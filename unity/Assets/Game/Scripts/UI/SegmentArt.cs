@@ -393,9 +393,11 @@ namespace Game.Unity.UI
                     Add(s, Ink.K, "M12 2.5 Q5.5 3 5.5 10 L5.5 15 L3.5 18.5 L20.5 18.5 L18.5 15 L18.5 10 Q18.5 3 12 2.5Z");
                     AddEllipse(s, Ink.K, 12, 20.5f, 2.4f, 2.2f);
                     return s;
-                case "ico.flag":
+                case "ico.flag": // 깃발: 깃대 · 받침 + 갈라진 천 (2026-11-29 사용자: 깃대가 안 보임)
                     s.W = 24; s.H = 24; s.Scale = 6;
-                    Add(s, Ink.K, "M5 4 L21 6 L16.5 10 L21 14 L5 14Z");
+                    AddRect(s, Ink.K, 5, 2.5f, 2.2f, 19);
+                    Add(s, Ink.K, "M7.2 3.5 L21 5.5 L16.5 9.5 L21 13.5 L7.2 13.5Z");
+                    AddRect(s, Ink.K, 2.5f, 20.5f, 7.5f, 2);
                     return s;
                 case "ico.shop":
                     s.W = 24; s.H = 24; s.Scale = 6;

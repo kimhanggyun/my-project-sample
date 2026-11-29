@@ -307,7 +307,7 @@ namespace Game.Unity.Screens
             // 우상단 같은 줄 = [+] [−] [내 위치]. 연합이 없으면 연합 버튼은 가입 유도 창 (가입 → 연합 탭, 취소 → 닫기)
             bool hasAlliance = myAlliance != null;
             var left = MapBar(map, new Vector2(0f, 1f), new Vector2(12, -12));
-            MapToggle(left, "ico.group", ShowOthers, () => { ShowOthers = !ShowOthers; app.ShowMain("territory"); });
+            MapToggle(left, "ico.battle", ShowOthers, () => { ShowOthers = !ShowOthers; app.ShowMain("territory"); });
             MapToggle(left, "ico.flag", ShowMine, () => { ShowMine = !ShowMine; app.ShowMain("territory"); });
             void JoinPrompt() => Ui.Confirm(root, ctx.T("ui.terr.joinTitle"), ctx.T("ui.terr.joinBody"), ctx.T("ui.terr.joinGo"), () => { AllianceChecked = false; app.ShowMain("alliance"); },
                 (ctx.T("ui.common.cancel"), () => { }));
