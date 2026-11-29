@@ -502,6 +502,22 @@ namespace Game.Unity.UI
             return panel;
         }
 
+        /// <summary>설명 말풍선: 짙은 판에 글 몇 줄 (작은 ⓘ를 누르면). 바깥 누름 · 다시 누름이면 닫힘.</summary>
+        public static RectTransform TextTip(RectTransform overlayRoot, RectTransform anchor, string text, float width = 680)
+        {
+            const float pad = 24f, lineH = 40f;
+            int perLine = Mathf.Max(8, Mathf.FloorToInt((width - pad * 2) / 27f)); // 한 줄에 들어가는 글자 어림 (글자 크기 26)
+            int lines = 0;
+            foreach (var part in (text ?? "").Split('\n')) lines += Mathf.Max(1, Mathf.CeilToInt(part.Length / (float)perLine));
+            var panel = Popover(overlayRoot, anchor, width, lines * lineH + pad * 2, new Color(0.23f, 0.2f, 0.16f, 0.96f));
+            var t = Label(panel, text, 26, TextAnchor.UpperLeft, Palette.PromptText);
+            t.raycastTarget = false;
+            Fill(t.rectTransform);
+            t.rectTransform.offsetMin = new Vector2(pad, pad);
+            t.rectTransform.offsetMax = new Vector2(-pad, -pad);
+            return panel;
+        }
+
         /// <summary>능력치 말풍선: 짙은 판에 줄마다 아이콘 + 이름 + 숫자(굵게). 바깥 누름·다시 누름이면 닫힘.</summary>
         public static RectTransform StatTip(GameContext ctx, RectTransform overlayRoot, RectTransform anchor, params (string iconId, string name, string value)[] lines)
         {
@@ -1435,7 +1451,7 @@ namespace Game.Unity.UI
         /// 화면 타이틀 줄: [‹ 뒤로](onBack이 있을 때) · 제목 · 오른쪽 칸 · ⓘ 자리 (infoGap). 모든 화면 · 탭은 이것(또는 NoTitle)으로 맨 위를 만든다.
         /// 돌려주는 것은 오른쪽 칸 (화면마다 버튼 · 칩 · 쪽 번호를 넣는다, 오른쪽 정렬).
         /// </summary>
-        public static RectTransform TitleBar(RectTransform header, string title, Action onBack = null, bool infoGap = true)
+        public static RectTransform TitleBar(RectTransform header, string title, Action onBack = null, bool infoGap = false)
         {
             var row = Row(header, "TitleBar", TitleHeight, 12);
             row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;

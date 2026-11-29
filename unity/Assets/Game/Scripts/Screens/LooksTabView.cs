@@ -63,7 +63,6 @@ namespace Game.Unity.Screens
             var ctx = _app.Context;
             var list = Ui.ScrollList(_root, "List", 14, 20);
             Ui.Fill((RectTransform)list.parent.parent); // 탭 전체를 채움 ([테스트] 탭과 같음 — 빠지면 목록 크기가 0)
-            InfoButton.Add(_root, T(_general ? "ui.glooks.note" : "ui.looks.note"));
             var look = Current();
             var lib = look.Library;
             // 고르기: 병종 (다섯씩 줄) · 장수 성향 + 총대장

@@ -54,9 +54,6 @@ namespace Game.Unity.Screens
             int roots = 0;
             foreach (var u in ctx.State.Units) if (Depth(ctx, u) == 0) roots++;
             var head = Ui.HeaderRow(list, ctx.T("ui.tab.troop"), ctx.T("ui.troops.count", roots));
-            Ui.Size(Ui.Rect(head, "InfoGap"), 70, 66).flexibleWidth = 0;
-            var info = InfoButton.Add(root, ctx.T("ui.troops.note"));
-            ((RectTransform)info.transform).anchoredPosition = new Vector2(-25f, -(25f + 50f - InfoButton.Size / 2f));
             var units = ctx.State.Units;
             for (int i = 0; i < units.Count; i++)
             {

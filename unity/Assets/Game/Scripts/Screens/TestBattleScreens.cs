@@ -146,7 +146,6 @@ namespace Game.Unity.Screens
             var scroll = Ui.Fill((RectTransform)list.parent.parent);
             var vScroll = scroll.GetComponent<ScrollRect>();
             scroll.offsetMin = new Vector2(0f, StartBarHeight); // 아래는 [전투 시작] 자리 (늘 보임, 2026-11-21 사용자)
-            InfoButton.Add(_root, T("ui.test.note"));
 
             // 맨 위 (2026-11-23 사용자): 우리 편 [공격][수비], 그 아래 시작 배속 [1배속][2배속][4배속]
             // 공수 (R-139): 수비면 맵을 뒤집어 우리가 지키는 쪽

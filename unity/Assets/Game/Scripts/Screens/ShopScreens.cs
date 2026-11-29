@@ -21,7 +21,6 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var (header, list, _, _) = Ui.TitledPage(root, ctx.T("ui.tab.shop"), null); // 공통 타이틀 (탭이라 뒤로 없음)
-            InfoButton.Add(root, ctx.T("ui.shop.note"));
             // 위 탭 = 사는 수단 (economy.md 0장 세 단, 2026-11-16 사용자): 엽전구매 · 금괴 · 현금
             Ui.MajorTabs(header, new[] { (Gold, ctx.T("ui.shop.tab.gold"), "fig.coins"), (Gem, ctx.T("ui.shop.tab.gem"), "fig.gold"), (Cash, ctx.T("ui.shop.tab.cash"), "fig.cash") }, Tab,
                 t => { Tab = t; app.ShowMain(TabId); }, band: false);

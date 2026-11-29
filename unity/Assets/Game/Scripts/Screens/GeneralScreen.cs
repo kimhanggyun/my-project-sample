@@ -89,7 +89,6 @@ namespace Game.Unity.Screens
             }
             AddSwipe(cardHolder, gs, at);
             Ui.PageDots(header, at, gs.Count);
-            InfoButton.Add(Root, T("ui.general.note"));
             Ui.MidTabs(header, new[] { ("grow", T("ui.general.tab.grow")), ("skill", T("ui.general.tab.skill")), ("record", T("ui.general.tab.record")) }, _tab, t => { _tab = t; App.Show(new GeneralScreen(_generalId)); });
 
             if (_tab == "grow")

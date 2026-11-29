@@ -28,7 +28,6 @@ namespace Game.Unity.Screens
             Ui.Size(bar.parent, width: 240);
             Ui.SetGauge(bar, max <= 0 ? 0f : Mathf.Clamp01((float)n / max));
             Ui.Size(Ui.Label(top, n + " / " + max, 24, TextAnchor.MiddleRight), width: 110);
-            InfoButton.Add(Root, T("ui.replay.note"));
             if (_message != null) Ui.Label(header, _message, 24, TextAnchor.MiddleLeft, Palette.Good);
 
             BuildMine(header, body);

@@ -54,7 +54,6 @@ namespace Game.Unity.Screens
             // 공통 타이틀: 모집 본 화면은 [모집] 탭 안이라 타이틀 없음(틀만), 확률 판 · 결과는 [‹] 제목 (보석은 위 막대 · 결과 버튼에 있어 뺌)
             if (_mode == Mode.Main) Ui.NoTitle(header);
             else Ui.TitleBar(header, T(_mode == Mode.Result ? "ui.gacha.result" : "ui.gacha.ratesHead"), Back);
-            InfoButton.Add(Root, T("ui.gacha.note"));
             if (_pendingNotice != null || _pendingReason != null) { Toast.Show(_pendingNotice ?? Reason(_pendingReason), bad: true); _pendingNotice = _pendingReason = null; }
 
             if (_mode == Mode.Result) BuildResult(body, footer, b);

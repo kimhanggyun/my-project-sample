@@ -66,12 +66,11 @@ namespace Game.Unity.Screens
             // 대분류 세그먼트 [지도 · 내 깃발] (2026-11-27 사용자): 내 깃발 = 흩어진 깃발을 카드 목록으로
             Ui.Column(root, 0, 0);
             Ui.MajorTabs(root, new[] { ("map", ctx.T("ui.terr.seg.map"), "fig.globe"), ("flags", ctx.T("ui.terr.seg.flags"), "fig.flags") }, Seg,
-                id => { if (id == Seg) return; Seg = id; app.ShowMain("territory"); }, infoGap: true);
+                id => { if (id == Seg) return; Seg = id; app.ShowMain("territory"); });
             var page = Ui.Rect(root, "Page");
             Ui.Size(page, flexibleHeight: 1);
             if (Seg == "flags")
             {
-                InfoButton.Add(root, ctx.T("ui.terr.flagsNote"));
                 BuildFlagList(app, root, page);
                 return;
             }
@@ -87,7 +86,6 @@ namespace Game.Unity.Screens
             }
 
             // 위치 확인 띠 없음 (2026-11-15 사용자): 위치는 깃발을 꽂거나 공격할 때만, 그때 동의를 받고 확인한다 (WithLocation)
-            InfoButton.Add(root, ctx.T("ui.terr.note"));
 
             long myRadius = TerritoryFlags.RadiusOf(ctx.Defs, ctx.State);
             GeoPoint here = Last != null && Last.Ok ? Last.Point : FakeLocationService.Default;
@@ -956,7 +954,6 @@ namespace Game.Unity.Screens
         {
             // [연합] 탭 (공통 타이틀, 탭이라 뒤로 없음)
             var (header, list, _, _) = Ui.TitledPage(Root, T("ui.alliance.title"), null);
-            InfoButton.Add(Root, T("ui.alliance.note"));
             var loading = Ui.Label(list, T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             Ctx.LoadAlliances(res =>
             {
@@ -1111,7 +1108,6 @@ namespace Game.Unity.Screens
             if (TerritoryTabView.Owners != null && TerritoryTabView.Owners.TryGetValue(_regionId, out var flag)) owner = flag.OwnerAccountId;
             Ui.TitleBar(header, owner != null ? T("ui.sortie.siegeOf", Ctx.DisplayName(owner)) : T(step.NameKey), () => App.ShowMain("territory"));
             bool flagBattle = FlagDefs.IsFlagKey(_regionId);
-            InfoButton.Add(Root, T("ui.sortie.siegeNote"));
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
             if (flagBattle)

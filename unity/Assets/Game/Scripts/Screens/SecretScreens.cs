@@ -93,7 +93,6 @@ namespace Game.Unity.Screens
             var top = Ui.TitleBar(header, T("ui.codex.head"), back);
             bool sec = _tab == "secrets";
             Ring(top, sec ? found : owned, sec ? codex.Count : gens.Count);
-            InfoButton.Add(Root, T(sec ? "ui.codex.note" : "ui.codex.noteGenerals"));
             Ui.MajorTabs(header, new[] { ("secrets", T("ui.codex.tab.secrets"), "fig.scroll"), ("generals", T("ui.codex.tab.generals"), "fig.general") }, _tab, id => { _tab = id; Replace(new CodexScreen()); }, band: false);
 
             if (!sec) BuildGenerals(header, body, gens);
