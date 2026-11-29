@@ -74,8 +74,6 @@ namespace Game.Unity.Screens
                 Ui.PickMenu(root, copyRt, 360, items.ToArray());
             });
             Ui.Size(Ui.SecondaryButton(top, ctx.T("ui.formation.autoAll"), () => { ed.AutoFill(); _sel = -1; app.ShowMain("formation"); }, 70, 26), 70, 170).flexibleWidth = 0;
-            Ui.Size(Ui.Rect(top, "InfoGap"), 70, 66).flexibleWidth = 0;
-            InfoButton.Add(root, ctx.T("ui.formation.note"));
             Ui.MidTabs(header, tabs, ed.Situation ?? "", id => Leave(app, () => { ctx.SelectFormationSituation(id == "" ? null : id); _sel = -1; app.ShowMain("formation"); }));
             Ui.RankBar(ctx, header, root, ed.Draft.Count, ed.Draft.Count > 0 ? 1 : 0);
             Ui.Size(Ui.Label(header, ctx.T("ui.formation.troopsHeaderBoard"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 30);

@@ -51,7 +51,6 @@ namespace Game.Unity.Screens
             var page = Ui.Rect(Root, "Page");
             Ui.Size(page, flexibleHeight: 1);
             var (header, body, _, right) = Ui.TitledPage(page, T("ui.cos.title", FormationTabView.TroopName(Ctx, _line)), () => App.ShowMain("troop"));
-            InfoButton.Add(Root, T("ui.cos.note"));
 
             // 큰 미리보기: 머리(고정)에 — 아래 목록을 내려도 올라가지 않음 (2026-11-27 사용자)
             var stage = Ui.Card(header, "Preview", 10, 4);

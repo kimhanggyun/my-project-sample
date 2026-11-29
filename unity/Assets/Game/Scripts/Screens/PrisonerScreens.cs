@@ -25,7 +25,6 @@ namespace Game.Unity.Screens
             var svc = new CaptivityService(ctx.Defs, ctx.Defs.ResolveFlags(), ctx.Time);
             var list = Ui.ScrollList(root, "List", 12, 16);
             Ui.Fill((RectTransform)list.parent.parent);
-            InfoButton.Add(root, ctx.T("ui.prisoner.note"));
             if (_lastResult != null) { Ui.Label(list, _lastResult, Ui.FontBody, TextAnchor.MiddleCenter); _lastResult = null; }
             if (ctx.State.Prisoners.Count == 0) { Ui.Label(list, ctx.T("ui.prisoner.none"), Ui.FontBody, TextAnchor.MiddleCenter, Palette.TextDim); return; }
 

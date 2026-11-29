@@ -50,16 +50,16 @@ namespace Game.Unity.Screens
             return t;
         }
 
-        /// <summary>구역 카드 오른쪽 위 ⓘ: 그 구역 설명 한두 줄 (10 시안 "글자는 줄이고 설명은 ⓘ").</summary>
+        /// <summary>구역 카드 오른쪽 위 작은 ⓘ (하얀 바탕, 카드 ⓘ와 같은 꼴): 누르면 그 구역 설명 말풍선 (10 시안 "글자는 줄이고 설명은 ⓘ", 2026-11-29 사용자: 초록 ⓘ 없앰).</summary>
         public static void Info(GameContext ctx, RectTransform card, string key)
         {
-            // 카드 안 ⓘ는 페이지 ⓘ(64)보다 작게 · 모서리에 붙여 (2026-11-17 캡처: 곡식 카드 [+]와 겹침)
-            var b = InfoButton.Add(card, ctx.T(key));
+            string text = ctx.T(key);
+            var b = Ui.SmallInfo(card, anchor => Ui.TextTip((RectTransform)anchor.GetComponentInParent<Canvas>().rootCanvas.transform, anchor, text), 40);
             var rt = (RectTransform)b.transform;
-            rt.sizeDelta = new Vector2(40f, 40f);
-            rt.anchoredPosition = new Vector2(-6f, -6f);
-            var label = b.GetComponentInChildren<UnityEngine.UI.Text>();
-            if (label != null) label.fontSize = 26;
+            rt.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+            rt.sizeDelta = new Vector2(40f, 40f); // 레이아웃 밖이라 크기를 직접 (안 정하면 100 × 100으로 커져 숫자를 덮음, 캡처 2026-11-29)
+            rt.anchoredPosition = new Vector2(-10f, -10f);
         }
 
         /// <summary>전력: 파랑 내 병력 ─ 막대 ─ 빨강 상대 병력, 판단 알약 (우세 · 비슷 · 위험). ⓘ = 전력 · 내 편성 설명.</summary>
