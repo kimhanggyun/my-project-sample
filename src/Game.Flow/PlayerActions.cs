@@ -119,13 +119,6 @@ namespace Game.Flow
                 s.Generals.Add(GeneralState.Join(ad));
                 return true;
             }));
-            Register(new Handler(ActionKinds.DevUnlockAll, (s, a) =>
-            {
-                bool any = false;
-                foreach (var id in defs.StepIndex.Order)
-                    if (!s.ClearedSteps.Contains(id)) { s.ClearedSteps.Add(id); any = true; }
-                return any;
-            }));
             Register(new Handler(ActionKinds.DevGiveGeneral, (s, a) =>
             {
                 if (a.GeneralId == null) return false;
@@ -144,7 +137,6 @@ namespace Game.Flow
         public const long DevGrantMax = 1_000_000_000;
 
         public static PlayerAction DevGrant(string resource, long amount) => new PlayerAction { Kind = ActionKinds.DevGrant, PayWith = resource, Count = amount };
-        public static PlayerAction DevUnlockAll() => new PlayerAction { Kind = ActionKinds.DevUnlockAll };
         public static PlayerAction DevLordLevel(long delta) => new PlayerAction { Kind = ActionKinds.DevLordLevel, Count = delta };
         public static PlayerAction AvatarCreate() => new PlayerAction { Kind = ActionKinds.AvatarCreate };
         public static PlayerAction DevGiveGeneral(string generalId) => new PlayerAction { Kind = ActionKinds.DevGiveGeneral, GeneralId = generalId };

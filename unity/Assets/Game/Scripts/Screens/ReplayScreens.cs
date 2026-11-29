@@ -15,12 +15,7 @@ namespace Game.Unity.Screens
     /// </summary>
     public sealed class ReplayListScreen : GameScreen
     {
-        private static string _tab = "mine";
-        /// <summary>캡처 도구: 처음 열 탭 (mine / shared).</summary>
-        public static string Tab { set => _tab = value; }
         private static string _cat = "all";
-        private static string _sharedStep;
-        private static string _sort = "won";
         private readonly string _message;
         public ReplayListScreen(string message = null) { _message = message; }
 
@@ -34,13 +29,9 @@ namespace Game.Unity.Screens
             Ui.SetGauge(bar, max <= 0 ? 0f : Mathf.Clamp01((float)n / max));
             Ui.Size(Ui.Label(top, n + " / " + max, 24, TextAnchor.MiddleRight), width: 110);
             InfoButton.Add(Root, T("ui.replay.note"));
-            if (!Ctx.OnlineEnabled) _tab = "mine";
-            if (Ctx.OnlineEnabled)
-                Ui.MajorTabs(header, new[] { ("mine", T("ui.replay.tab.mine"), "fig.film"), ("shared", T("ui.replay.tab.shared"), "fig.share") }, _tab, id => { _tab = id; Replace(new ReplayListScreen()); }, band: false);
             if (_message != null) Ui.Label(header, _message, 24, TextAnchor.MiddleLeft, Palette.Good);
 
-            if (_tab == "shared") BuildShared(header, body);
-            else BuildMine(header, body);
+            BuildMine(header, body);
         }
 
         // ---- 내 녹화 ----
@@ -201,84 +192,10 @@ namespace Game.Unity.Screens
         private void Menu(RectTransform anchor, ReplayRecord rec)
         {
             Ui.PickMenu(Root, anchor, 420,
-                (T("ui.replay.share"), "", Ctx.OnlineEnabled, () => Share(rec)),
                 (T("ui.replay.video"), T("ui.replay.later"), false, () => { }),
                 (Ui.Colored(T("ui.replay.delete"), Palette.Bad), "", true, () =>
                     Ui.Confirm(Root, T("ui.replay.deleteTitle"), T("ui.replay.deleteBody", StepName(rec.StepId)), T("ui.replay.delete"),
                         () => { Ctx.DeleteReplay(rec.Id); Replace(new ReplayListScreen()); }, (T("ui.common.cancel"), () => { }))));
-        }
-
-        // ---- 공략 ----
-        private void BuildShared(RectTransform header, RectTransform body)
-        {
-            var steps = Ctx.State.ClearedSteps;
-            if (_sharedStep == null && steps.Count > 0) _sharedStep = steps[steps.Count - 1];
-            var pick = Ui.Row(header, "Pick", 64, 10);
-            Button stepBtn = null;
-            stepBtn = Ui.Button(pick, (_sharedStep == null ? T("ui.replay.pickStep") : StepName(_sharedStep)) + " ▾", () =>
-            {
-                var items = new List<(string, string, bool, Action)>();
-                foreach (var s in steps) { string id = s; items.Add((StepName(id), "", true, () => { _sharedStep = id; Replace(new ReplayListScreen()); })); }
-                if (items.Count > 0) Ui.PickMenu(Root, (RectTransform)stepBtn.transform, 520, items.ToArray());
-            }, 64, fontSize: 24);
-            Ui.MinorTabs(header, new[] { ("won", T("ui.replay.sort.won")), ("losses", T("ui.replay.sort.losses")), ("fast", T("ui.replay.sort.fast")), ("new", T("ui.replay.sort.new")) }, _sort, id => { _sort = id; Replace(new ReplayListScreen()); });
-            if (_sharedStep == null) { Ui.Label(body, T("ui.replay.noCleared"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim); return; }
-            var loading = Ui.Label(body, T("ui.shared.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
-            string step = _sharedStep;
-            Ctx.Online.GetSharedReplays(step, res =>
-            {
-                if (body == null) return;
-                loading.text = res == null ? T("ui.shared.failed") : res.Items.Count == 0 ? T("ui.shared.empty") : "";
-                if (res == null) return;
-                var items = new List<Game.Online.SharedReplaySummary>(res.Items);
-                Comparison<Game.Online.SharedReplaySummary> cmp;
-                switch (_sort)
-                {
-                    case "losses": cmp = (a, b) => Ratio(a).CompareTo(Ratio(b)); break;
-                    case "fast": cmp = (a, b) => a.Seconds.CompareTo(b.Seconds); break;
-                    case "new": cmp = (a, b) => b.SharedAtUnixSeconds.CompareTo(a.SharedAtUnixSeconds); break;
-                    default: cmp = (a, b) => a.Won != b.Won ? (a.Won ? -1 : 1) : Ratio(a).CompareTo(Ratio(b)); break;
-                }
-                items.Sort(cmp);
-                foreach (var it in items)
-                {
-                    var item = it;
-                    var card = Ui.Card(body, item.Id, 14, 4);
-                    var line = Ui.Row(card, "Line", 120, 12);
-                    var info = Ui.Rect(line, "Info");
-                    Ui.Size(info, flexibleWidth: 1);
-                    Ui.Column(info, 4, 0);
-                    var title = Ui.Row(info, "Title", 48, 8);
-                    Ui.Size(Ui.Label(title, string.IsNullOrEmpty(item.OwnerName) ? T("ui.shared.anonymous") : item.OwnerName, 26), flexibleWidth: 1);
-                    Ui.Size(Ui.Tag(title, T(item.Won ? "ui.result.win" : "ui.result.lose"), item.Won ? Palette.Good : Palette.Bad, 20, 40), width: 80);
-                    long pct = item.PlayerStartTroops <= 0 ? 0 : item.PlayerLosses * 100 / item.PlayerStartTroops;
-                    Ui.Label(info, T("ui.replay.stat", item.Seconds / 60, (item.Seconds % 60).ToString("00"), pct) + "   " + DateTimeOffset.FromUnixTimeSeconds(item.SharedAtUnixSeconds).ToLocalTime().ToString("MM.dd"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                    Ui.Size(Ui.Button(line, "▶", () => Watch(item.Id), 100, Palette.ButtonActive, 40), width: 100);
-                }
-            });
-        }
-
-        private static long Ratio(Game.Online.SharedReplaySummary s) => s.PlayerStartTroops <= 0 ? 0 : s.PlayerLosses * 10000 / s.PlayerStartTroops;
-
-        private void Watch(string id)
-        {
-            Ctx.Online.GetSharedReplay(id, Loading.Wrap<Game.Online.SharedReplayResponse>(res =>
-            {
-                if (res == null) { Replace(new ReplayListScreen(T("ui.shared.failed"))); return; }
-                ReplayRecord rec;
-                try { rec = ReplayService.Read(res.ReplayJson); } catch (Exception) { rec = null; }
-                var playback = rec == null ? null : Ctx.ReplayService.Check(rec);
-                if (playback != null && playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
-                Replace(new ReplayListScreen(T(playback?.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
-            }));
-        }
-
-        private void Share(ReplayRecord rec)
-        {
-            Ctx.Online.ShareReplay(new Game.Online.ShareReplayRequest { ReplayJson = ReplayService.Write(rec) }, Loading.Wrap<Game.Online.ShareReplayResponse>(res =>
-                Replace(new ReplayListScreen(res == null ? T("ui.shared.failed")
-                    : res.Ok ? T("ui.replay.shared")
-                    : T(res.Reason == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")))));
         }
 
         private void Play(ReplayRecord rec)
@@ -296,54 +213,4 @@ namespace Game.Unity.Screens
         }
     }
 
-    /// <summary>
-    /// 공략 (R-81): 다른 사람이 공유한 이 스텝의 녹화. 이긴 것·손실 적은 것 먼저. [보기]는 받아서 지금 규칙으로 확인한 뒤 재생.
-    /// </summary>
-    public sealed class SharedReplayScreen : GameScreen
-    {
-        private readonly string _stepId;
-        private readonly string _message;
-        public SharedReplayScreen(string stepId, string message = null) { _stepId = stepId; _message = message; }
-
-        public override void Build()
-        {
-            string stepName;
-            try { stepName = T(Ctx.Flow.LoadStep(_stepId).NameKey); } catch (Exception) { stepName = _stepId; }
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.shared.title", stepName), () => App.Show(new ReplayListScreen()));
-            InfoButton.Add(Root, T("ui.shared.note"));
-            if (_message != null) Ui.Label(header, _message, 26, TextAnchor.MiddleLeft, Palette.Bad);
-            var loading = Ui.Label(list, T("ui.shared.loading"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
-
-            Ctx.Online.GetSharedReplays(_stepId, res =>
-            {
-                if (list == null) return; // 화면이 바뀜
-                loading.text = res == null ? T("ui.shared.failed") : res.Items.Count == 0 ? T("ui.shared.empty") : "";
-                if (res == null) return;
-                foreach (var it in res.Items)
-                {
-                    var item = it;
-                    var card = Ui.Card(list, item.Id);
-                    string result = item.Won ? Ui.Colored(T("ui.result.win"), Palette.Good) : Ui.Colored(T("ui.result.lose"), Palette.Bad);
-                    Ui.Label(card, result + "  " + (string.IsNullOrEmpty(item.OwnerName) ? T("ui.shared.anonymous") : item.OwnerName), Ui.FontSmall);
-                    string when = DateTimeOffset.FromUnixTimeSeconds(item.SharedAtUnixSeconds).ToLocalTime().ToString("MM-dd HH:mm");
-                    Ui.Label(card, T("ui.replay.line", item.Seconds / 60, (item.Seconds % 60).ToString("00"), item.PlayerLosses.ToString("N0"), item.PlayerStartTroops.ToString("N0"), when),
-                        24, TextAnchor.MiddleLeft, Palette.TextDim);
-                    Ui.Button(card, T("ui.shared.watch"), () => Watch(item.Id), 80, Palette.ButtonActive, 28);
-                }
-            });
-        }
-
-        private void Watch(string id)
-        {
-            Ctx.Online.GetSharedReplay(id, Loading.Wrap<Game.Online.SharedReplayResponse>(res =>
-            {
-                if (res == null) { App.Show(new SharedReplayScreen(_stepId, T("ui.shared.failed"))); return; }
-                ReplayRecord rec;
-                try { rec = ReplayService.Read(res.ReplayJson); } catch (Exception) { rec = null; }
-                var playback = rec == null ? null : Ctx.ReplayService.Check(rec);
-                if (playback != null && playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
-                App.Show(new SharedReplayScreen(_stepId, T(playback?.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
-            }));
-        }
-    }
 }

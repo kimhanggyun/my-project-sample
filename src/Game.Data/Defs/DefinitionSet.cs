@@ -48,7 +48,6 @@ namespace Game.Data.Defs
         public IReadOnlyDictionary<string, ConditionDef> TimesOfDay { get; private set; }
         public CampaignRules Campaign { get; private set; }
         public IReadOnlyList<GrowthTrackDef> GrowthTracks { get; private set; }
-        public StepIndexDef StepIndex { get; private set; }
         public SpeechRules Speech { get; private set; }
         public LevelRules Levels { get; private set; }
         public IReadOnlyList<SecretDef> Secrets { get; private set; }
@@ -267,7 +266,6 @@ namespace Game.Data.Defs
 
             set.Campaign = CampaignRules.From(Read(RulesDir + "campaign.json"));
             set.GrowthTracks = GrowthTrackDef.LoadAll(Read(RulesDir + "growthTracks.json"));
-            set.StepIndex = StepIndexDef.From(Read("Steps/steps.json"));
             set.Speech = SpeechRules.From(Read(RulesDir + "speech.json"));
             set.Levels = LevelRules.From(Read(RulesDir + "levels.json"));
             set.Secrets = SecretDef.LoadAll(Read(RulesDir + "secrets.json"));

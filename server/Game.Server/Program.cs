@@ -163,20 +163,6 @@ app.MapPost("/v1/games/{game}/hire/listings", async (string game, HttpRequest re
 });
 app.MapDelete("/v1/games/{game}/hire/listings/{listing}", (string game, string listing, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => g.Unregister(id, listing) ? Results.NoContent() : Results.NotFound()));
-// 녹화 공유 (R-81)
-app.MapPost("/v1/games/{game}/replays", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
-{
-    var body = await Body<ShareReplayRequest>(req);
-    return InGame(req, p, r, game, Now(), (id, g) =>
-    {
-        var res = g.ShareReplay(id, p.NicknameOf(id), body);
-        return res.Ok ? Json(res) : Json(res, StatusCodes.Status422UnprocessableEntity);
-    });
-});
-app.MapGet("/v1/games/{game}/replays", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
-    InGame(req, p, r, game, Now(), (id, g) => Json(g.SharedReplays(req.Query.TryGetValue("step", out var s) ? s.ToString() : null))));
-app.MapGet("/v1/games/{game}/replays/{replay}", (string game, string replay, HttpRequest req, IPlatformStore p, GameRegistry r) =>
-    InGame(req, p, r, game, Now(), (id, g) => { var res = g.SharedReplay(replay); return res == null ? Results.NotFound() : Json(res); }));
 app.MapGet("/v1/games/{game}/mail", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => Json(g.MailOf(id))));
 // 내 용병이 고용된 전투 녹화 (R-120)
@@ -453,7 +439,7 @@ namespace Game.Server
 
     public static class ServerPaths
     {
-        /// <summary>데이터 폴더: 설정값, 없으면 실행 위치에서 위로 올라가며 data/Steps가 있는 곳.</summary>
+        /// <summary>데이터 폴더: 설정값, 없으면 실행 위치에서 위로 올라가며 data/Rules가 있는 곳.</summary>
         public static string DataRoot(string configured)
         {
             if (!string.IsNullOrEmpty(configured)) return configured;
@@ -461,7 +447,7 @@ namespace Game.Server
             while (dir != null)
             {
                 var candidate = Path.Combine(dir.FullName, "data");
-                if (Directory.Exists(Path.Combine(candidate, "Steps"))) return candidate;
+                if (Directory.Exists(Path.Combine(candidate, "Rules"))) return candidate;
                 dir = dir.Parent;
             }
             throw new DirectoryNotFoundException("data 폴더를 찾지 못했습니다. Game:DataRoot를 설정하세요.");

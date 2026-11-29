@@ -81,7 +81,6 @@ namespace Game.Unity.Boot
             shots.Add(("12d_gacha_in_tab", () => { ScreenTabView.Hand("gacha", new GachaScreen("limited_winter")); return new MainScreen("gacha"); }, 0f)); // 탭 안에서 배너 바꾸기 = 아래 탭 유지 (2026-11-20)
             shots.Add(("12c_gacha_limited", () => new GachaScreen("limited_winter"), 0f)); // 기간 배너 꼬리표 (R-121, 예시 배너가 열려 있을 때)
             shots.Add(("13b_codex_generals", () => { CodexScreen.Tab = "generals"; return new CodexScreen(); }, 0f));
-            shots.Add(("14b_replays_shared", () => { ReplayListScreen.Tab = "shared"; return new ReplayListScreen(); }, 1f));
             shots.Add(("15b_profile", () => new ProfileScreen(), 0.5f));
             shots.Add(("22_main_practice", () => new MainScreen("practice"), 0f));
             shots.Add(("24_main_prisoner", () => new MainScreen("prisoner"), 0f));
@@ -109,7 +108,6 @@ namespace Game.Unity.Boot
                 foreach (var kv in keepArmor) Ctx.State.EquippedArmor[kv.Key] = kv.Value;
             }
             CodexScreen.Tab = "secrets";
-            ReplayListScreen.Tab = "mine";
 
             // 샘플전투2 (R-125, 2026-11-21): 병사 단위 전투 — 시작 화면, 맞붙는 곳 0.1초(1틱) 간격 연속 프레임, 중간 · 끝, V자 vs 두툼
             var s2 = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup

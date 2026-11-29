@@ -14,17 +14,6 @@ namespace Game.Unity.Screens
     /// </summary>
     internal static class SortiePrep
     {
-        public static void Tiles(GameContext ctx, Transform parent, StepDef step)
-        {
-            var row = Ui.Row(parent, "Field", 96, 8);
-            foreach (var t in new[] { ctx.T("battleType." + step.BattleType), ctx.T("ui.sortie.minutes", step.MaxMinutes), ctx.T("timeOfDay." + step.TimeOfDay), ctx.T("weather." + step.Weather), (step.WindStrength.ToString() == "0" ? ctx.T("ui.battle.windNone") : ctx.T("ui.sortie.wind", ctx.T("ui.battle.windLevel." + step.WindStrength))) })
-            {
-                var tile = Ui.Rect(row, "Tile");
-                Ui.Round(Ui.Background(tile, Palette.Card));
-                Ui.Fill(Ui.Label(tile, t, 24, TextAnchor.MiddleCenter).rectTransform);
-            }
-        }
-
         /// <summary>내 닉네임 장수가 척후 파견을 안다 → 적 병력 정확히 (10 시안).</summary>
         public static bool Scout(GameContext ctx)
         {

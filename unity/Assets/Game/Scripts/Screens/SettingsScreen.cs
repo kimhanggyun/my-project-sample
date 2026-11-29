@@ -480,7 +480,6 @@ namespace Game.Unity.Screens
                 Ui.Size(Ui.Label(r, value, 26, TextAnchor.MiddleRight), width: 300);
             }
             Line("ui.profile.generals", Ctx.State.Generals.Count.ToString());
-            Line("ui.profile.cleared", Ctx.State.ClearedSteps.Count.ToString());
             Line("ui.profile.playTime", T("ui.profile.hoursMinutes", play / 3600, play % 3600 / 60));
             long since = Ctx.StartupRecord?.TermsAcceptedAtUnixSeconds ?? 0;
             if (since > 0) Line("ui.profile.since", System.DateTimeOffset.FromUnixTimeSeconds(since).ToLocalTime().ToString("yyyy.MM.dd"));

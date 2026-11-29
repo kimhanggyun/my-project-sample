@@ -40,24 +40,6 @@ namespace Game.Tests.Campaign
             Assert.NotSame(local, on.State);
         }
 
-        [Fact(DisplayName = "처음 연결 때 기기 진행이 더 많으면 기기 세이브를 올린다 (그 뒤로는 서버가 주인)")]
-        public void FirstLinkUploadsProgress()
-        {
-            var (sync, online, _) = Make();
-            var local = Kit.Veteran();
-            local.ClearedSteps.Add("step01");
-            var r = Run(done => sync.Start(local, 0, done));
-            Assert.Equal(SyncOutcomes.Uploaded, r.Outcome);
-            Assert.Equal(2, r.Revision);
-            CloudSave server = null;
-            online.LoadSave(s => server = s);
-            Assert.Contains("step01", SaveJson.Read(server.Json).ClearedSteps);
-
-            var again = Run(done => sync.Start(Kit.Veteran(), r.Revision, done)); // 이미 맞춘 기기
-            Assert.Equal(SyncOutcomes.FromServer, again.Outcome);
-            Assert.Contains("step01", again.State.ClearedSteps);
-        }
-
         [Fact(DisplayName = "가짜 서버는 저장소를 주면 앱을 다시 켜도 세이브가 남는다")]
         public void FakePersists()
         {

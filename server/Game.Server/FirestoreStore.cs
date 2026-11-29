@@ -580,31 +580,8 @@ namespace Game.Server
 
         // ================= 공유 녹화 =================
 
-        public SharedReplaySummary AddSharedReplay(string gameCode, SharedReplaySummary summary, string json, int storeMax)
-        {
-            var s = JsonConvert.DeserializeObject<SharedReplaySummary>(J(summary));
-            s.Id = "r-" + NewId(8);
-            var col = G(gameCode, "sharedReplays");
-            Atomic(() =>
-            {
-                foreach (var d in Query(col.WhereEqualTo("owner", s.OwnerAccountId).WhereEqualTo("hash", s.Hash))) Del(d.Reference);
-                Put(col.Document(s.Id), new Dictionary<string, object> { ["s"] = J(s), ["j"] = json, ["owner"] = s.OwnerAccountId, ["hash"] = s.Hash, ["step"] = s.StepId, ["pos"] = Seq() });
-                return 0;
-            });
-            if (storeMax > 0 && Current.Value == null)
-                foreach (var old in col.OrderByDescending("pos").Offset(storeMax).Limit(50).GetSnapshotAsync().GetAwaiter().GetResult().Documents)
-                    old.Reference.DeleteAsync().GetAwaiter().GetResult();
-            return s;
-        }
 
-        public List<SharedReplaySummary> SharedReplays(string gameCode) =>
-            Query(G(gameCode, "sharedReplays")).OrderBy(d => d.TryGetValue<long>("pos", out var p) ? p : 0).Select(d => FromJ<SharedReplaySummary>(d, "s")).Where(x => x != null).ToList();
 
-        public (SharedReplaySummary summary, string json) GetSharedReplay(string gameCode, string id)
-        {
-            var d = Read(G(gameCode, "sharedReplays").Document(Id(id ?? "")));
-            return d.Exists ? (FromJ<SharedReplaySummary>(d, "s"), Str(d, "j")) : (null, null);
-        }
 
         // ================= 우편 =================
 
@@ -738,10 +715,6 @@ namespace Game.Server
                 }
             foreach (var g in s.Alliances ?? new Dictionary<string, Dictionary<string, Alliance>>())
                 foreach (var kv in g.Value) W("alliances", G(g.Key, "alliances").Document(Id(kv.Key)), AllianceDoc(kv.Value));
-            foreach (var g in s.SharedReplays ?? new Dictionary<string, List<InMemoryStore.SharedReplayEntry>>())
-                foreach (var e in g.Value)
-                    if (e?.Summary?.Id != null)
-                        W("sharedReplays", G(g.Key, "sharedReplays").Document(Id(e.Summary.Id)), new Dictionary<string, object> { ["s"] = J(e.Summary), ["j"] = e.Json, ["owner"] = e.Summary.OwnerAccountId, ["hash"] = e.Summary.Hash, ["step"] = e.Summary.StepId, ["pos"] = ++seq });
             foreach (var g in s.HireReplays ?? new Dictionary<string, List<InMemoryStore.HireReplayEntry>>())
                 foreach (var e in g.Value)
                     W("hireReplays", G(g.Key, "hireReplays").Document(Id(e.Id)), new Dictionary<string, object> { ["j"] = e.Json, ["viewers"] = e.Viewers ?? new List<string>(), ["at"] = e.AtUnixSeconds, ["pos"] = ++seq });

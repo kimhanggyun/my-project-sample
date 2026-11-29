@@ -20,7 +20,6 @@ namespace Game.Flow
         public const string NotEnough = "notEnough";
         public const string NoPromotion = "noPromotion";
         public const string LowTraining = "lowTraining";
-        public const string StepLocked = "stepLocked";
         /// <summary>승급할 인원이 1 미만이거나 지금 병력보다 많다.</summary>
         public const string BadCount = "badCount";
         /// <summary>새 승급 부대를 만들어야 하는데 부대 수 상한 (campaign units.maxCount).</summary>
@@ -86,7 +85,6 @@ namespace Game.Flow
             if (count <= 0) count = u.Troops;
             if (count < 1 || count > u.Troops) return BadCount;
             if (u.Training < p.Training) return LowTraining;
-            if (p.Step != null && !s.ClearedSteps.Contains(p.Step)) return StepLocked;
             var child = PromotedChild(s, unitId, to);
             if (child == null && s.Units.Count >= _defs.Campaign.UnitCountMax) return UnitLimit;
             if (child != null && child.Troops + child.Wounded + count > Army.TroopMax(_defs, s)) return NoRoom;

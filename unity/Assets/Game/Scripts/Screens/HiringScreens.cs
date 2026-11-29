@@ -547,7 +547,7 @@ namespace Game.Unity.Screens
 
         public override void Build()
         {
-            var step = Game.Data.Defs.StepDef.Load(Ctx.Data, _stepId);
+            var step = Ctx.Flow.LoadStep(_stepId);
             var draft = Ctx.HiresFor(_stepId);
             var comps = Ctx.State.CompositionsFor(step.BattleType);
             var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.pickTitle"), () => App.ShowMain("territory"), infoGap: false);

@@ -263,69 +263,11 @@ namespace Game.Data.Defs
         }
     }
 
-    /// <summary>스텝 순서와 구출 전투 연결 (Steps/steps.json).</summary>
-    public sealed class StepIndexDef
-    {
-        public IReadOnlyList<string> Order { get; private set; }
-        /// <summary>수용소 id → 구출 전투 스텝 id.</summary>
-        public IReadOnlyDictionary<string, string> RescueSteps { get; private set; }
-        /// <summary>훈련 전투 (R-85): 스텝 id → 열리는 데 필요한 병종 태그 (그 태그의 부대가 있으면). 스토리 순서 밖, 반복 가능.</summary>
-        public IReadOnlyDictionary<string, string> Drills { get; private set; } = new Dictionary<string, string>();
-
-        public static StepIndexDef From(JObject o)
-        {
-            var rescue = new Dictionary<string, string>();
-            if (o["rescue"] is JObject r) foreach (var p in r.Properties()) rescue[p.Name] = p.Value.Value<string>();
-            var drills = new Dictionary<string, string>();
-            if (o["drills"] is JObject d) foreach (var p in d.Properties()) drills[p.Name] = p.Value.Value<string>();
-            return new StepIndexDef { Order = JsonUtil.StringList(o, "order"), RescueSteps = rescue, Drills = drills };
-        }
-    }
-
     public sealed class StepUnitDef
     {
         public string Slot { get; internal set; }
         public string TroopType { get; internal set; }
         public long Troops { get; internal set; }
-    }
-
-    /// <summary>스텝 맵 오브젝트 (R-78): depot·watchtower·zone.</summary>
-    public sealed class StepObjectDef
-    {
-        public string Id { get; internal set; }
-        public string Type { get; internal set; }
-        public Fix X { get; internal set; }
-        public Fix Y { get; internal set; }
-        public Fix Radius { get; internal set; }
-        public Fix Value { get; internal set; }
-        public string Team { get; internal set; }
-        public Fix Seconds { get; internal set; }
-        /// <summary>둑(dam): 터지면 잠기는 곳 (중심·반경, R-84).</summary>
-        public Fix FloodX { get; internal set; }
-        public Fix FloodY { get; internal set; }
-        public Fix FloodRadius { get; internal set; }
-
-        internal static List<StepObjectDef> List(JObject o, string c)
-        {
-            var list = new List<StepObjectDef>();
-            if (!(o["objects"] is JArray arr)) return list;
-            foreach (JObject x in arr)
-                list.Add(new StepObjectDef
-                {
-                    Id = JsonUtil.RequireString(x, "id", c + ".objects"),
-                    Type = JsonUtil.RequireString(x, "type", c + ".objects"),
-                    X = JsonUtil.RequireFix(x, "x", c + ".objects"),
-                    Y = JsonUtil.RequireFix(x, "y", c + ".objects"),
-                    Radius = JsonUtil.FixOr(x, "radius", Fix.FromInt(3), c + ".objects"),
-                    Value = JsonUtil.FixOr(x, "value", Fix.Zero, c + ".objects"),
-                    Team = x.Value<string>("team"),
-                    Seconds = JsonUtil.FixOr(x, "seconds", Fix.Zero, c + ".objects"),
-                    FloodX = JsonUtil.FixOr(x, "floodX", Fix.Zero, c + ".objects"),
-                    FloodY = JsonUtil.FixOr(x, "floodY", Fix.Zero, c + ".objects"),
-                    FloodRadius = JsonUtil.FixOr(x, "floodRadius", Fix.Zero, c + ".objects"),
-                });
-            return list;
-        }
     }
 
     public sealed class StepEnemyCorpsDef
@@ -349,29 +291,8 @@ namespace Game.Data.Defs
         public bool Reserve { get; internal set; }
     }
 
-    /// <summary>스텝 연출 하나 (조건 → 행동들). 팀은 "player"/"enemy".</summary>
-    public sealed class StepEventDef
-    {
-        public string Id { get; internal set; }
-        public string TriggerType { get; internal set; }
-        public long TriggerTick { get; internal set; }
-        public string TriggerCorps { get; internal set; }
-        public string TriggerTeam { get; internal set; }
-        public Fix TriggerRatio { get; internal set; }
-        public bool Once { get; internal set; }
-        public IReadOnlyList<StepEventActionDef> Actions { get; internal set; }
-    }
-
-    public sealed class StepEventActionDef
-    {
-        public string Type { get; internal set; }
-        public string Key { get; internal set; }
-        public string Corps { get; internal set; }
-        public string Stance { get; internal set; }
-    }
-
     /// <summary>
-    /// 스텝 하나 (Steps/&lt;id&gt;.json, battle.md 6장). 적군·맵·조건·보상만 정하고, 아군은 편성에서 가져온다.
+    /// 전투 스텝 하나 (영토 전투, TerritoryBattles.StepFor가 만든다). 적군·맵·조건만 정하고, 아군은 편성에서 가져온다.
     /// </summary>
     public sealed class StepDef
     {
@@ -381,53 +302,21 @@ namespace Game.Data.Defs
         public string Map { get; private set; }
         public int? MaxCorps { get; private set; }
         public Fix MaxMinutes { get; private set; }
-        /// <summary>이 스텝에서 아군 장수가 잡히면 갇히는 수용소.</summary>
-        public string Camp { get; private set; }
-        /// <summary>구출 전투면 그 수용소 id (이기면 그 수용소의 아군 장수 구출).</summary>
-        public string RescueCamp { get; private set; }
         public IReadOnlyList<string> DefeatConditions { get; private set; }
-        /// <summary>맵 오브젝트·점령 구역 (R-78). 팀은 "player"/"enemy".</summary>
-        public IReadOnlyList<StepObjectDef> Objects { get; private set; } = new List<StepObjectDef>();
-        /// <summary>버티기 (R-78): 이 팀("player"/"enemy")이 HoldOutSeconds까지 남으면 이긴다. 없으면 null.</summary>
-        public string HoldOutTeam { get; private set; }
         /// <summary>권장 장수 레벨 (출진 화면 안내, E22). 없으면 0 = 표시 안 함.</summary>
         public int RecommendedLevel { get; private set; }
-        public Fix HoldOutSeconds { get; private set; }
-        public string Weather { get; private set; }
-        public string TimeOfDay { get; private set; }
-        /// <summary>장 번호 (17 대화 장 표시, 이름 = "chapter.{n}.name"). 0 = 장 표시 없음.</summary>
-        public int Chapter { get; private set; }
-        /// <summary>대화 배경 키 (17 시안, 스텝 지형 수묵). 없으면 전투 종류(battleType).</summary>
-        public string Backdrop { get; private set; }
-        public string WindDirection { get; private set; }
-        public Fix WindStrength { get; private set; }
-        public bool DuelAllowed { get; private set; }
-        public bool DebateAllowed { get; private set; }
         /// <summary>규칙 스위치·balance·combat 덮어쓰기 (스텝 단계).</summary>
         public JObject RuleOverrides { get; private set; }
         public JObject BalanceOverrides { get; private set; }
         public JObject CombatOverrides { get; private set; }
         public IReadOnlyList<StepEnemyCorpsDef> Enemy { get; private set; }
-        public IReadOnlyList<string> RewardFormations { get; private set; }
-        public IReadOnlyList<string> RewardSkills { get; private set; }
-        /// <summary>첫 클리어에 합류하는 장수 (rewards.joinGenerals, generals.md 1장: 뽑기에서만 나오는 장수 없음). 이미 있으면 조각 1개.</summary>
-        public IReadOnlyList<string> RewardGenerals { get; private set; }
-        /// <summary>첫 클리어 치장 보상 (cosmetics.md 5장, R-111): 치장 id. 이미 가졌으면 엽전으로 바꿔 준다.</summary>
-        public IReadOnlyList<string> RewardCosmetics { get; private set; } = new List<string>();
-        public IReadOnlyDictionary<string, long> RewardResources { get; private set; }
         /// <summary>승리 시 출전 장수 경험치 (전투 레벨업 배율 적용 전).</summary>
         public long RewardExp { get; private set; }
-        public IReadOnlyList<StepEventDef> Events { get; private set; }
-        /// <summary>밸런스 목표: 위임 출진 승률 범위 (없으면 null).</summary>
-        public Fix? TargetWinRateMin { get; private set; }
-        public Fix? TargetWinRateMax { get; private set; }
         /// <summary>스텝 종류: story(스토리, 기본) / territory(영토 전투: 해금·클리어·첫 보상·탐색 기억 없음).</summary>
         public string Kind { get; private set; }
         public const string StoryKind = "story";
         public const string TerritoryKind = "territory";
         public bool IsTerritory => Kind == TerritoryKind;
-
-        public static StepDef Load(IDataSource source, string id) => From(JsonUtil.ParseObject(source.ReadText("Steps/" + id + ".json")));
 
         public static StepDef From(JObject o)
         {
@@ -462,38 +351,6 @@ namespace Game.Data.Defs
                     Reserve = e.Value<bool?>("reserve") ?? false,
                 });
             }
-            var rewards = o["rewards"] as JObject ?? new JObject();
-            var res = new Dictionary<string, long>();
-            foreach (var p in rewards.Properties())
-                if (p.Value.Type == JTokenType.Integer && p.Name != "exp") res[p.Name] = p.Value.Value<long>();
-            var events = new List<StepEventDef>();
-            if (o["events"] is JArray evs)
-                foreach (JObject ev in evs)
-                {
-                    var t = JsonUtil.RequireObject(ev, "trigger", c + ".events");
-                    var actions = new List<StepEventActionDef>();
-                    foreach (JObject a in (JArray)ev["actions"])
-                        actions.Add(new StepEventActionDef
-                        {
-                            Type = JsonUtil.RequireString(a, "type", c + ".events"),
-                            Key = a.Value<string>("key"),
-                            Corps = a.Value<string>("corps"),
-                            Stance = a.Value<string>("stance"),
-                        });
-                    events.Add(new StepEventDef
-                    {
-                        Id = JsonUtil.RequireString(ev, "id", c + ".events"),
-                        TriggerType = JsonUtil.RequireString(t, "type", c + ".events"),
-                        TriggerTick = t.Value<long?>("tick") ?? 0,
-                        TriggerCorps = t.Value<string>("corps"),
-                        TriggerTeam = t.Value<string>("team"),
-                        TriggerRatio = JsonUtil.FixOr(t, "ratio", Fix.Zero, c + ".events"),
-                        Once = ev.Value<bool?>("once") ?? true,
-                        Actions = actions,
-                    });
-                }
-            var contests = o["contests"] as JObject ?? new JObject();
-            var wind = o["wind"] as JObject;
             return new StepDef
             {
                 Id = id,
@@ -503,34 +360,13 @@ namespace Game.Data.Defs
                 Map = JsonUtil.RequireString(o, "map", c),
                 MaxCorps = o.Value<int?>("maxCorps"),
                 MaxMinutes = JsonUtil.FixOr(o, "maxMinutes", Fix.FromInt(10), c),
-                Camp = o.Value<string>("camp"),
-                RescueCamp = o.Value<string>("rescueCamp"),
                 DefeatConditions = o["defeatConditions"] != null ? JsonUtil.StringList(o, "defeatConditions") : new List<string> { "annihilation", "commander" },
-                Objects = StepObjectDef.List(o, "steps"),
-                HoldOutTeam = (o["holdOut"] as JObject)?.Value<string>("team"),
                 RecommendedLevel = o.Value<int?>("recommendedLevel") ?? 0,
-                HoldOutSeconds = o["holdOut"] is JObject ho ? JsonUtil.RequireFix(ho, "seconds", "steps.holdOut") : Fix.Zero,
-                Weather = o.Value<string>("weather") ?? "clear",
-                TimeOfDay = o.Value<string>("timeOfDay") ?? "day",
-                Chapter = o.Value<int?>("chapter") ?? 0,
-                Backdrop = o.Value<string>("backdrop") ?? o.Value<string>("battleType"),
-                WindDirection = wind?.Value<string>("direction"),
-                WindStrength = wind != null ? JsonUtil.FixOr(wind, "strength", Fix.Zero, c) : Fix.Zero,
-                DuelAllowed = contests.Value<bool?>("duel") ?? false,
-                DebateAllowed = contests.Value<bool?>("debate") ?? false,
                 RuleOverrides = o["rules"] as JObject,
                 BalanceOverrides = o["balance"] as JObject,
                 CombatOverrides = o["combat"] as JObject,
                 Enemy = enemy,
-                RewardFormations = JsonUtil.StringList(rewards, "unlockFormations"),
-                RewardSkills = JsonUtil.StringList(rewards, "unlockSkills"),
-                RewardGenerals = JsonUtil.StringList(rewards, "joinGenerals"),
-                RewardCosmetics = JsonUtil.StringList(rewards, "cosmetics"),
-                RewardResources = res,
-                RewardExp = rewards.Value<long?>("exp") ?? 0,
-                Events = events,
-                TargetWinRateMin = o["balanceTarget"] is JObject bt1 ? JsonUtil.RequireFix(bt1, "winRateMin", c + ".balanceTarget") : (Fix?)null,
-                TargetWinRateMax = o["balanceTarget"] is JObject bt2 ? JsonUtil.RequireFix(bt2, "winRateMax", c + ".balanceTarget") : (Fix?)null,
+                RewardExp = (o["rewards"] as JObject)?.Value<long?>("exp") ?? 0,
             };
         }
     }

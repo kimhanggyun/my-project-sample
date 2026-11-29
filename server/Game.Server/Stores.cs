@@ -99,10 +99,7 @@ namespace Game.Server
 
         // ---- 녹화 공유 (게임별, R-81) ----
         /// <summary>올린다 (같은 계정·같은 지문이면 바꿔 넣음). storeMax를 넘으면 오래된 것부터 지운다. Id는 저장소가 정한다.</summary>
-        SharedReplaySummary AddSharedReplay(string gameCode, SharedReplaySummary summary, string json, int storeMax);
-        List<SharedReplaySummary> SharedReplays(string gameCode);
         /// <summary>(요약, 녹화 JSON). 없으면 (null, null).</summary>
-        (SharedReplaySummary summary, string json) GetSharedReplay(string gameCode, string id);
 
         // ---- 우편 (게임별) ----
         void AddMail(string gameCode, string accountId, Mail mail);
@@ -202,7 +199,6 @@ namespace Game.Server
             /// <summary>게임 코드 → (연합 id → 연합).</summary>
             public Dictionary<string, Dictionary<string, Alliance>> Alliances { get; set; } = new Dictionary<string, Dictionary<string, Alliance>>();
             /// <summary>게임 코드 → 공유 녹화 (올린 순서).</summary>
-            public Dictionary<string, List<SharedReplayEntry>> SharedReplays { get; set; } = new Dictionary<string, List<SharedReplayEntry>>();
             /// <summary>게임 코드 → (계정 → 출석 기록, R-112).</summary>
             public Dictionary<string, Dictionary<string, Game.Flow.AttendanceRecord>> Attendance { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.AttendanceRecord>>();
             /// <summary>게임 코드 → 고용된 전투 녹화 (오래된 것 먼저, R-120).</summary>
@@ -367,7 +363,6 @@ namespace Game.Server
                 if (Data.HireReplays != null) foreach (var l in Data.HireReplays.Values) { foreach (var e in l) e.Viewers.RemoveAll(gone.Contains); l.RemoveAll(e => e.Viewers.Count == 0); }
                 foreach (var g in Data.Territory.Values) Drop(g, (k, v) => v != null && gone.Contains(v.OwnerAccountId));
                 foreach (var l in Data.Listings.Values) l.RemoveAll(x => gone.Contains(x.OwnerAccountId));
-                foreach (var l in Data.SharedReplays.Values) l.RemoveAll(x => x.Summary != null && gone.Contains(x.Summary.OwnerAccountId));
                 Persist();
                 return gone.Count;
             }
@@ -762,48 +757,11 @@ namespace Game.Server
             public long AtUnixSeconds { get; set; }
         }
 
-        public sealed class SharedReplayEntry
-        {
-            public SharedReplaySummary Summary { get; set; }
-            public string Json { get; set; }
-        }
 
-        private List<SharedReplayEntry> Shared(string gameCode)
-        {
-            if (!Data.SharedReplays.TryGetValue(gameCode, out var list)) Data.SharedReplays[gameCode] = list = new List<SharedReplayEntry>();
-            return list;
-        }
 
-        private static SharedReplaySummary Copy(SharedReplaySummary s) => OnlineJson.Read<SharedReplaySummary>(OnlineJson.Write(s));
 
-        public SharedReplaySummary AddSharedReplay(string gameCode, SharedReplaySummary summary, string json, int storeMax)
-        {
-            lock (Fresh())
-            {
-                var list = Shared(gameCode);
-                var s = Copy(summary);
-                s.Id = "r-" + NewId(8);
-                list.RemoveAll(e => e.Summary.OwnerAccountId == s.OwnerAccountId && e.Summary.Hash == s.Hash);
-                list.Add(new SharedReplayEntry { Summary = s, Json = json });
-                if (storeMax > 0 && list.Count > storeMax) list.RemoveRange(0, list.Count - storeMax);
-                Persist();
-                return Copy(s);
-            }
-        }
 
-        public List<SharedReplaySummary> SharedReplays(string gameCode)
-        {
-            lock (Fresh()) return Shared(gameCode).ConvertAll(e => Copy(e.Summary));
-        }
 
-        public (SharedReplaySummary summary, string json) GetSharedReplay(string gameCode, string id)
-        {
-            lock (Fresh())
-            {
-                var e = Shared(gameCode).Find(x => x.Summary.Id == id);
-                return e == null ? (null, null) : (Copy(e.Summary), e.Json);
-            }
-        }
 
         public void AddMail(string gameCode, string accountId, Mail mail)
         {

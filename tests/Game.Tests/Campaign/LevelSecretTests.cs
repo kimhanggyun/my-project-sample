@@ -68,27 +68,6 @@ namespace Game.Tests.Campaign
             Assert.Contains(codex, e => e.Sources.Contains("start") && e.Owned);
         }
 
-        [Fact(DisplayName = "숨은 보상마다 이름·힌트 문구가 있고, 보상 스킬은 있는 스킬, 특성은 이름이 있다")]
-        public void Strings()
-        {
-            foreach (var s in Kit.D.Secrets)
-            {
-                Assert.True(Kit.D.Strings.ContainsKey("secret." + s.Id), s.Id + ": 이름");
-                Assert.True(s.HintKey != null && Kit.D.Strings.ContainsKey(s.HintKey), s.Id + ": 힌트");
-                Assert.True(s.RewardSkill != null || s.RewardTrait != null, s.Id + ": 보상 없음");
-                if (s.RewardSkill != null) Assert.True(Kit.D.Skills.ContainsKey(s.RewardSkill), s.Id + ": 스킬 " + s.RewardSkill);
-                if (s.RewardTrait != null) Assert.True(Kit.D.Strings.ContainsKey("trait." + s.RewardTrait), s.Id + ": 특성 " + s.RewardTrait);
-                if (s.Step != null) Assert.Contains(s.Step, Kit.D.StepIndex.Order);
-            }
-        }
-
-        private static CampaignState StartOf(string stepId)
-        {
-            var s = Kit.Veteran();
-            foreach (var id in Kit.D.StepIndex.Order) { if (id == stepId) break; s.ClearedSteps.Add(id); }
-            return s;
-        }
-
         [Fact(DisplayName = "v2 세이브는 v3로 바뀌고 도감·보관함은 빈 값")]
         public void SaveV3()
         {

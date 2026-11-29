@@ -1111,8 +1111,6 @@ namespace Game.Unity.Screens
             if (TerritoryTabView.Owners != null && TerritoryTabView.Owners.TryGetValue(_regionId, out var flag)) owner = flag.OwnerAccountId;
             Ui.TitleBar(header, owner != null ? T("ui.sortie.siegeOf", Ctx.DisplayName(owner)) : T(step.NameKey), () => App.ShowMain("territory"));
             bool flagBattle = FlagDefs.IsFlagKey(_regionId);
-            // 옛 전투 칸 (시간 · 날씨 · 바람)은 깃발전에 안 맞음 (5분 · 날씨 안 봄) → 깃발전은 전장 카드가 대신 (2026-11-28 캡처)
-            if (!flagBattle) SortiePrep.Tiles(Ctx, header, step);
             InfoButton.Add(Root, T("ui.sortie.siegeNote"));
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));

@@ -3,7 +3,6 @@ using Game.Battle.Model.Contests;
 using Game.Battle.Model.Simulation;
 using Game.Campaign;
 using Game.Campaign.Captivity;
-using Game.Campaign.Progress;
 using Game.Campaign.Roster;
 using Game.Campaign.Troops;
 using Game.Data.Defs;
@@ -79,7 +78,6 @@ namespace Game.Flow
     public sealed class BattleReport
     {
         public bool Won { get; internal set; }
-        public bool FirstClear { get; internal set; }
         public List<UnitReport> Units { get; } = new List<UnitReport>();
         public long SupplyReturned { get; internal set; }
         /// <summary>배신한 용병 장수 (R-99).</summary>
@@ -90,17 +88,10 @@ namespace Game.Flow
         public Dictionary<string, string> Injuries { get; } = new Dictionary<string, string>();
         public List<string> CapturedOwn { get; } = new List<string>();
         public List<string> NewPrisoners { get; } = new List<string>();
-        public List<string> Rescued { get; } = new List<string>();
-        public List<string> UnlockedFormations { get; } = new List<string>();
-        public List<string> UnlockedSkills { get; } = new List<string>();
-        /// <summary>합류한 장수 (첫 클리어 보상). 이미 있던 장수면 JoinedAsShard에.</summary>
-        public List<string> JoinedGenerals { get; } = new List<string>();
         /// <summary>새로 얻은 치장 (R-111).</summary>
         public List<string> Cosmetics { get; } = new List<string>();
         /// <summary>이미 가진 치장 보상 대신 받은 엽전 (R-111).</summary>
         public long CosmeticRefundGold { get; set; }
-        public List<string> JoinedAsShard { get; } = new List<string>();
-        public Dictionary<string, long> RewardResources { get; } = new Dictionary<string, long>();
         public List<(string generalId, GrowthReward reward)> GrowthRewards { get; } = new List<(string, GrowthReward)>();
         /// <summary>장수 id → 레벨업 결과 (오른 것만).</summary>
         public Dictionary<string, LevelUpResult> LevelUps { get; } = new Dictionary<string, LevelUpResult>();
@@ -135,9 +126,9 @@ namespace Game.Flow
             }
         }
 
-        /// <summary>스텝 id → 스텝: "territory.지역"이면 지역 수비군으로, 아니면 Steps/ 파일.</summary>
+        /// <summary>스텝 id → 스텝: 영토 전투 ("territory.지역")만 있다 (이야기 제거, 2026-11-29).</summary>
         public StepDef LoadStep(string stepId) =>
-            TerritoryBattles.IsTerritoryStep(stepId) ? TerritoryBattles.StepFor(Territory, TerritoryBattles.RegionOf(stepId)) : StepDef.Load(_source, stepId);
+            TerritoryBattles.IsTerritoryStep(stepId) ? TerritoryBattles.StepFor(Territory, TerritoryBattles.RegionOf(stepId)) : throw new System.ArgumentException("스텝 없음 (이야기 제거, 영토 전투만): " + stepId);
 
         /// <summary>
         /// 스텝에서 정해지는 전투 규칙 (데이터·맵·보정·스위치)을 채운다. 녹화 재생이 기록에 없는 부분을 지금 데이터로 다시 채울 때 쓴다 (replay.md 2·4장).
@@ -178,18 +169,6 @@ namespace Game.Flow
             Captivity.ReleaseExpired(state);
         }
 
-        public bool IsUnlocked(CampaignState state, string stepId)
-        {
-            // 훈련 전투 (R-85): 그 태그의 부대가 있으면 열린다 (스토리 순서 밖, 반복 가능)
-            if (_defs.StepIndex.Drills.TryGetValue(stepId, out var tag))
-            {
-                foreach (var u in state.Units)
-                    if (_defs.TroopTypes.TryGetValue(u.TroopType, out var t) && t.HasTag(tag)) return true;
-                return false;
-            }
-            return StepProgress.IsUnlocked(_defs.StepIndex, state, stepId, Captivity.CampsWithCaptives(state));
-        }
-
         /// <summary>출진 준비: 상태는 바꾸지 않는다. 문제(편성·군량·해금)는 Errors로 돌려준다.</summary>
         /// <summary>전투 소부대 id에서 병종 묶음 id를 나누는 표시 (묶음 id + "@" + 진형 칸).</summary>
         public const string SubUnitMark = "@";
@@ -219,7 +198,6 @@ namespace Game.Flow
                 var err = TerritoryBattles.CheckSortie(Territory, TerritoryBattles.RegionOf(step.Id), request.Location, _defs, state);
                 if (err != null) plan.Errors.Add(err);
             }
-            else if (!IsUnlocked(state, step.Id)) plan.Errors.Add($"스텝 '{step.Id}'가 아직 열리지 않았습니다.");
 
             // 전장 유형에 맞는 편성 (R-35), 계급의 군단·칸 수까지·병력이 줄었으면 비율대로 (army-v2.md 4장)
             var comps = Army.ForSortie(_defs, state, request.Compositions ?? state.CompositionsFor(step.BattleType));
@@ -505,7 +483,7 @@ namespace Game.Flow
                 }
                 else if (state.FindGeneral(cap.GeneralId) != null)
                 {
-                    captivity.CaptureOwn(state, cap.GeneralId, step.Camp ?? step.Id);
+                    captivity.CaptureOwn(state, cap.GeneralId, step.Id);
                     report.CapturedOwn.Add(cap.GeneralId);
                 }
             }
@@ -525,18 +503,9 @@ namespace Game.Flow
             RecordContests(state, result, report);
             BattleRecords.Record(state, plan.PlayerCorps, result);
 
-            // 영토 전투는 탐색 기억·스텝 클리어·첫 보상이 없다 (차지는 서버가 기록, R-46)
-            if (!step.IsTerritory && result.Explored.TryGetValue(PlayerTeam, out var explored)) StepProgress.MergeExplored(state, step.Id, explored);
-
             if (report.Won) GrantBattleExp(state, plan, step, report);
             report.Secrets.AddRange(new SecretEngine().Evaluate(new SecretContext { Defs = _defs, State = state, Step = step, Plan = plan, Result = result, Won = report.Won, NowUnixSeconds = _time.UtcNow.ToUnixTimeSeconds() }));
 
-            if (report.Won && !step.IsTerritory)
-            {
-                if (step.RescueCamp != null) report.Rescued.AddRange(captivity.Rescue(state, step.RescueCamp));
-                report.FirstClear = StepProgress.MarkCleared(state, step.Id);
-                if (report.FirstClear) GrantRewards(state, step, report);
-            }
             return report;
         }
 
@@ -575,40 +544,6 @@ namespace Game.Flow
                     g.StatGrowth[kv.Key] = v + kv.Value;
                 }
                 if (r.LevelsGained > 0) report.LevelUps[g.GeneralId] = r;
-            }
-        }
-
-        private void GrantRewards(CampaignState state, StepDef step, BattleReport report)
-        {
-            foreach (var f in step.RewardFormations)
-                if (!state.LearnedFormations.Contains(f)) { state.LearnedFormations.Add(f); report.UnlockedFormations.Add(f); }
-            foreach (var s in step.RewardSkills) report.UnlockedSkills.Add(s); // 스킬 해금 = 스킬북 획득처 (상점·보상), 장수에게 쓰는 것은 키우기 탭
-            var wallet = new Wallet(state.Wallet);
-            foreach (var kv in step.RewardResources) { wallet.Add(kv.Key, kv.Value); report.RewardResources[kv.Key] = kv.Value; }
-            // 장수 합류 (A3): 없으면 새 장수(기본 스킬·특성), 있으면 조각 1개 (모집 중복과 같다)
-            foreach (var id in step.RewardGenerals)
-            {
-                if (!_defs.Generals.TryGetValue(id, out var def)) continue;
-                if (state.FindGeneral(id) != null)
-                {
-                    state.GeneralShards.TryGetValue(id, out var n);
-                    state.GeneralShards[id] = n + 1;
-                    report.JoinedAsShard.Add(id);
-                    continue;
-                }
-                state.Generals.Add(GeneralState.Join(def));
-                report.JoinedGenerals.Add(id);
-            }
-            // 치장 (R-111): 없으면 얻고, 이미 가졌으면 엽전 n
-            if (step.RewardCosmetics.Count > 0)
-            {
-                var cos = new CosmeticService(_defs);
-                foreach (var id in step.RewardCosmetics)
-                {
-                    long gold = cos.GrantOrRefund(state, id);
-                    if (gold > 0) report.CosmeticRefundGold += gold;
-                    else if (gold == 0 && CosmeticService.Owns(state, id)) report.Cosmetics.Add(id);
-                }
             }
         }
 
