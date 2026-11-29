@@ -26,9 +26,6 @@ namespace Game.Flow
             }
             // 포로: 처리할 포로가 있음
             if (s.Prisoners.Count > 0) on.Add("prisoner");
-            // 부대 돌보기: 부상병이 있거나 편성 한도까지 보충할 자리가 있음
-            foreach (var u in s.Units) if (u.Wounded > 0) { on.Add("care"); break; }
-            if (!on.Contains("care") && new TroopService(defs).RefillPlan(s).Count > 0) on.Add("care");
             // 연습 대결: 오늘 남은 횟수
             if (defs.Practice.DailyLimit > 0 && PracticeService.TodayCount(s, nowUnixSeconds) < defs.Practice.DailyLimit) on.Add("practice");
             return on;

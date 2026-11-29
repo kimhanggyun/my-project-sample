@@ -39,8 +39,6 @@ namespace Game.Unity.Screens
             { "territory", () => new TerritoryTabView() },
             // 따로 열던 화면도 탭으로 (나중에 필요 없는 탭은 mainTabs.json에서 hidden으로)
             { "practice", () => new PracticeTabView() },
-            { "care", () => new TroopCareTabView() },
-            { "formationDrag", () => new FormationDragTabView() },
             { "shop", () => new ShopTabView() },
             { "gacha", () => new ScreenTabView("gacha", () => new GachaScreen()) },
             { "codex", () => new ScreenTabView("codex", () => new CodexScreen()) },

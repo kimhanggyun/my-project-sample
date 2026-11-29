@@ -132,18 +132,6 @@
       "nameKey": "ui.tab.hiring",
       "status": "hidden",
       "row": "dev"
-    },
-    {
-      "id": "care",
-      "nameKey": "ui.tab.care",
-      "status": "hidden",
-      "row": "dev"
-    },
-    {
-      "id": "formationDrag",
-      "nameKey": "ui.tab.formationDrag",
-      "status": "hidden",
-      "row": "dev"
     }
   ]
 }
