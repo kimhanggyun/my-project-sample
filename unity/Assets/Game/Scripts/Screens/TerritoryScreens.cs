@@ -303,42 +303,31 @@ namespace Game.Unity.Screens
                 app.ShowMain("territory");
             };
             _pinch = 1f;
-            if (PanM != Vector2.zero)
+            // 지도 위 버튼 (2026-11-29 사용자): 좌상단 = 보일 깃발 셋(주변 부대 · 내 깃발 · 내 연합, 같은 모양 · 같은 동작),
+            // 우상단 같은 줄 = [+] [−] [내 위치]. 연합이 없으면 연합 버튼은 가입 유도 창 (가입 → 연합 탭, 취소 → 닫기)
+            bool hasAlliance = myAlliance != null;
+            var left = MapBar(map, new Vector2(0f, 1f), new Vector2(12, -12));
+            MapToggle(left, "ico.group", ShowOthers, () => { ShowOthers = !ShowOthers; app.ShowMain("territory"); });
+            MapToggle(left, "ico.flag", ShowMine, () => { ShowMine = !ShowMine; app.ShowMain("territory"); });
+            void JoinPrompt() => Ui.Confirm(root, ctx.T("ui.terr.joinTitle"), ctx.T("ui.terr.joinBody"), ctx.T("ui.terr.joinGo"), () => { AllianceChecked = false; app.ShowMain("alliance"); },
+                (ctx.T("ui.common.cancel"), () => { }));
+            MapToggle(left, "ico.alliance", hasAlliance && ShowAlly, () =>
             {
-                // 옮긴 지도를 내 위치로 되돌리기
-                var back = Ui.Button(map, ctx.T("ui.terr.recenter"), () => { PanM = Vector2.zero; app.ShowMain("territory"); }, 56, Palette.Card, 22);
-                var bt = (RectTransform)back.transform;
-                bt.anchorMin = bt.anchorMax = bt.pivot = new Vector2(1f, 0f);
-                bt.sizeDelta = new Vector2(170, 56);
-                bt.anchoredPosition = new Vector2(-14, 14);
-            }
-            // 좌상단: 보일 깃발 체크 (주변 부대 · 내 깃발 · 연합)
-            var filters = Ui.Rect(map, "Filters");
-            filters.anchorMin = filters.anchorMax = filters.pivot = new Vector2(0f, 1f);
-            filters.anchoredPosition = new Vector2(12, -12);
-            filters.sizeDelta = new Vector2(196, 3 * 50 + 2 * 6);
-            Ui.Column(filters, 6, 0);
-            void Filter(string label, bool on, Color col, System.Action toggle)
-            {
-                var b = Ui.Button(filters, (on ? "☑ " : "☐ ") + label, () => { toggle(); app.ShowMain("territory"); }, 50, on ? Palette.Card : new Color(Palette.Card.r, Palette.Card.g, Palette.Card.b, 0.7f), 20);
-                var t = b.GetComponentInChildren<Text>();
-                t.color = on ? (Palette.IsLight ? col : Color.Lerp(col, Color.white, 0.4f)) : Palette.TextDim;
-                t.alignment = TextAnchor.MiddleLeft;
-            }
-            Filter(ctx.T("ui.terr.tab.near"), ShowOthers, OtherRed, () => ShowOthers = !ShowOthers);
-            Filter(ctx.T("ui.terr.tab.mine"), ShowMine, SealRed, () => ShowMine = !ShowMine);
-            if (myAlliance != null) Filter(ctx.T("ui.terr.tab.ally"), ShowAlly, AllyGreen, () => ShowAlly = !ShowAlly);
-            else
-            {
-                // 연합이 없으면 연합 체크 대신 [연합 가입] (연합 화면)
-                var join = Ui.Button(filters, ctx.T("ui.terr.joinAlliance"), () => { AllianceChecked = false; app.ShowMain("alliance"); }, 50, new Color(0.24f, 0.48f, 0.25f), 20);
-                join.GetComponentInChildren<Text>().color = Color.white;
-            }
+                if (hasAlliance) { ShowAlly = !ShowAlly; app.ShowMain("territory"); return; }
+                JoinPrompt();
+            });
+            if (TourJoinPrompt) { TourJoinPrompt = false; if (!hasAlliance) JoinPrompt(); }
+            var right = MapBar(map, new Vector2(1f, 1f), new Vector2(-12, -12));
+            var plus = MapButton(right, null, "+", () => { Zoom = Mathf.Max(0, Zoom - 1); app.ShowMain("territory"); });
+            if (Zoom <= 0) Dim(plus);
+            var minus = MapButton(right, null, "−", () => { Zoom = Mathf.Min(ViewMeters.Length - 1, Zoom + 1); app.ShowMain("territory"); });
+            if (Zoom >= ViewMeters.Length - 1) Dim(minus);
+            // 내 위치: 위치를 (동의 뒤) 다시 확인하고 그 자리를 가운데로
+            MapButton(right, "locate", null, () => WithLocation(app, root, ok => { PanM = Vector2.zero; if (root != null) app.ShowMain("territory"); }));
             if ((ctx.Online is LocalOnlineService || ctx.IsMaster) && Last != null && Last.Ok)
             {
                 // 적 깃발 놓기 (R-169): 가짜 서버 · 마스터 계정 — 맵 셋 (평원 · 숲길 + 매복 · 함정 · 고개)
-                filters.sizeDelta = new Vector2(196, 4 * 50 + 3 * 6);
-                Ui.Button(filters, ctx.T("ui.terr.seed"), () =>
+                var seed = Ui.Button(map, ctx.T("ui.terr.seed"), () =>
                 {
                     var end = Loading.Begin();
                     ctx.DevSeedFlags(new DevSeedRequest { Location = center.ToString() }, r =>
@@ -348,16 +337,12 @@ namespace Game.Unity.Screens
                         Reload(app, root, end);
                     });
                 }, 50, fontSize: 18);
+                var st = (RectTransform)seed.transform;
+                st.gameObject.GetComponent<LayoutElement>().ignoreLayout = true;
+                st.anchorMin = st.anchorMax = st.pivot = new Vector2(0f, 1f);
+                st.sizeDelta = new Vector2(196, 50);
+                st.anchoredPosition = new Vector2(12, -12 - MapCtlSize - 14);
             }
-            // 줌 버튼 · 줌 칩
-            var zoomCol = Ui.Rect(map, "Zoom");
-            zoomCol.anchorMin = zoomCol.anchorMax = new Vector2(1, 0.5f);
-            zoomCol.pivot = new Vector2(1, 0.5f);
-            zoomCol.anchoredPosition = new Vector2(-14, 0);
-            zoomCol.sizeDelta = new Vector2(70, 160);
-            Ui.Column(zoomCol, 12, 0);
-            Ui.SetEnabled(Ui.Button(zoomCol, "+", () => { Zoom = Mathf.Max(0, Zoom - 1); app.ShowMain("territory"); }, 70, fontSize: 34), Zoom > 0);
-            Ui.SetEnabled(Ui.Button(zoomCol, "−", () => { Zoom = Mathf.Min(ViewMeters.Length - 1, Zoom + 1); app.ShowMain("territory"); }, 70, fontSize: 34), Zoom < ViewMeters.Length - 1);
             var chip = Chip(map, Vector2.zero, ctx.T("ui.terr.zoom." + Mode, ViewMeters[Zoom] / 1000) + " · " + ctx.T("ui.terr.rankRadius", ctx.T("rank." + ctx.Defs.Campaign.RankFor(ctx.State.LordLevel).Id), FormatKm(myRadius)), Palette.Card, Palette.Text);
             chip.anchorMin = chip.anchorMax = chip.pivot = new Vector2(0, 0);
             chip.anchoredPosition = new Vector2(14, 14);
@@ -825,6 +810,112 @@ namespace Game.Unity.Screens
                 FlagBody(app, root, card, o, null, true);
             }
             if (Notice != null) { Game.Unity.UI.Toast.Show(Notice); Notice = null; }
+        }
+
+        // ---------------- 지도 위 버튼 (2026-11-29 사용자: 시안 A 둥근 아이콘) ----------------
+
+        private const float MapCtlSize = 72f;
+        /// <summary>캡처 투어: 지도를 열자마자 연합 가입 유도 창 (연합이 없을 때).</summary>
+        internal static bool TourJoinPrompt;
+        internal static GameScreen JoinPromptForTour() { TourJoinPrompt = true; return new MainScreen("territory"); }
+
+        /// <summary>지도 모서리에 붙는 가로 버튼 줄.</summary>
+        private static RectTransform MapBar(RectTransform map, Vector2 corner, Vector2 offset)
+        {
+            var bar = Ui.Rect(map, "MapBar");
+            bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            bar.anchorMin = bar.anchorMax = bar.pivot = corner;
+            bar.anchoredPosition = offset;
+            var h = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 10;
+            h.childControlWidth = h.childControlHeight = true;
+            h.childForceExpandWidth = h.childForceExpandHeight = false;
+            h.childAlignment = TextAnchor.MiddleCenter;
+            var fit = bar.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return bar;
+        }
+
+        /// <summary>켜기 · 끄기 버튼 (보일 깃발): 켜짐 = 초록 원 · 흰 아이콘, 꺼짐 = 한지 원 · 흐린 아이콘.</summary>
+        private static void MapToggle(RectTransform bar, string icon, bool on, System.Action tap) => MapButton(bar, icon, null, tap, on);
+
+        /// <summary>지도 둥근 버튼 하나: icon(코드 아이콘 "ico.*", "locate" = 내 위치 과녁) 또는 글자(+ · −). on이면 초록.</summary>
+        private static RectTransform MapButton(RectTransform bar, string icon, string glyph, System.Action tap, bool on = false)
+        {
+            var b = Ui.Rect(bar, "Map_" + (icon ?? glyph));
+            var le = b.gameObject.AddComponent<LayoutElement>();
+            le.minWidth = le.preferredWidth = le.minHeight = le.preferredHeight = MapCtlSize;
+            var bg = Ui.Background(b, on ? Palette.ButtonActive : Palette.Card);
+            bg.sprite = UiShapes.Circle;
+            var ring = Ui.Rect(b, "Ring");
+            Ui.Fill(ring);
+            var ri = ring.gameObject.AddComponent<Image>();
+            ri.sprite = UiKit.Ring(64, 3);
+            ri.type = Image.Type.Sliced;
+            ri.fillCenter = false;
+            ri.color = on ? Color.Lerp(Palette.ButtonActive, Color.black, 0.35f) : Palette.Line;
+            ri.raycastTarget = false;
+            Color ink = on ? Ui.OnAccent : Palette.Text;
+            float s = MapCtlSize * 0.5f;
+            if (icon == "locate") Locate(b, s, ink);
+            else if (icon != null)
+            {
+                var pic = Ui.Rect(b, "Icon");
+                pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
+                pic.sizeDelta = new Vector2(s, s);
+                var img = Ui.Background(pic, on ? ink : Palette.TextDim);
+                img.sprite = SegmentArt.Icon(icon);
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+            }
+            else
+            {
+                var t = Ui.Label(b, glyph, 40, TextAnchor.MiddleCenter, ink);
+                t.fontStyle = FontStyle.Bold;
+                t.raycastTarget = false;
+                Ui.Fill(t.rectTransform);
+            }
+            var btn = b.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); tap(); });
+            return b;
+        }
+
+        /// <summary>내 위치 과녁: 고리 + 가운데 점 + 네 방향 짧은 금 (흔한 지도 앱의 내 위치 아이콘).</summary>
+        private static void Locate(RectTransform b, float s, Color ink)
+        {
+            var ring = Ui.Rect(b, "LocRing");
+            ring.anchorMin = ring.anchorMax = new Vector2(0.5f, 0.5f);
+            ring.sizeDelta = new Vector2(s * 0.8f, s * 0.8f);
+            var ri = ring.gameObject.AddComponent<Image>();
+            ri.sprite = UiKit.Ring(32, 4);
+            ri.type = Image.Type.Sliced;
+            ri.fillCenter = false;
+            ri.color = ink;
+            ri.raycastTarget = false;
+            var dot = Ui.Rect(b, "LocDot");
+            dot.anchorMin = dot.anchorMax = new Vector2(0.5f, 0.5f);
+            dot.sizeDelta = new Vector2(s * 0.3f, s * 0.3f);
+            var di = Ui.Background(dot, ink);
+            di.sprite = UiShapes.Circle;
+            di.raycastTarget = false;
+            foreach (var d in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+            {
+                var tick = Ui.Rect(b, "LocTick");
+                tick.anchorMin = tick.anchorMax = new Vector2(0.5f, 0.5f);
+                tick.sizeDelta = d.x != 0 ? new Vector2(s * 0.18f, 4f) : new Vector2(4f, s * 0.18f);
+                tick.anchoredPosition = d * (s * 0.49f);
+                Ui.Background(tick, ink).raycastTarget = false;
+            }
+        }
+
+        /// <summary>못 누르는 지도 버튼 (줌 끝): 흐리게 · 안 눌림.</summary>
+        private static void Dim(RectTransform b)
+        {
+            var btn = b.GetComponent<Button>();
+            if (btn != null) btn.interactable = false;
+            var g = b.gameObject.AddComponent<CanvasGroup>();
+            g.alpha = 0.4f;
         }
 
         /// <summary>
