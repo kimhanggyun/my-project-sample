@@ -31,23 +31,18 @@
 | [art-direction.md](design/art-direction.md) | 아트 방향: 수묵·한지 화면 + 단순 3D 전장 (2026-11-11 결정) |
 | [planning-notes.md](design/planning-notes.md) | 논의·결정 기록, 미결 사항, 다음 단계 |
 | [open-values.md](design/open-values.md) | **미결 수치 정리**: 지금 임시값, 측정 결과, 정하는 순서 |
-| [review.md](design/review.md) | 전투 기획 검토 메모 |
 
 ### 컨텐츠 (design/content/)
+
+> 2026-11-29: 이야기 모드 · 옛 전투(군단 지휘)를 지우면서 그 설계 문서(battle · story · tutorial · ai · skills · formations · review, 이야기 · 대사 · 옛 전투 시안)도 지웠다. 지금 전투는 [battle-crowd.md](design/content/battle-crowd.md) 하나. 다른 문서의 옛 링크는 "(지운 문서)"로 남김.
 
 | 문서 | 내용 | 상태 |
 |---|---|---|
 | [startup.md](design/content/startup.md) | 스플래시·로그인·약관 | 확정 |
 | [main-screen.md](design/content/main-screen.md) | 메인 화면: 상단 바, 띠 배너, 하단 탭 | 확정 |
-| [story.md](design/content/story.md) | 스토리 탭, 스텝, 대사, 출진 준비 | 확정 |
-| [tutorial.md](design/content/tutorial.md) | 튜토리얼 (스텝 3개로 해 보는 안내, H11) | 제안 |
 | [formation.md](design/content/formation.md) | 부대 편성, 초기 지급, 병력 관리 | 확정 |
-| [battle.md](design/content/battle.md) | 전투 (실시간 군단 지휘) | 확정 (수치 미결) |
-| [battle-crowd.md](design/content/battle-crowd.md) | 샘플전투2: 병사 단위 전투 (R-125) | 시험 중 |
+| [battle-crowd.md](design/content/battle-crowd.md) | **전투 (병사 단위)**: 이 게임의 전투 — 병종 · 사기 · 조작 · 스킬 · 지형 · 공성 · 깃발전 · 녹화 · 이어하기 (R-125 ~ R-171) | 사용 중 |
 | [maps.md](design/content/maps.md) | 맵과 지형: 부품 목록, 높이, 맵 데이터, 유형 템플릿, 지형 변화, 제작 방식 | 뼈대 확정 (수치 미정) |
-| [ai.md](design/content/ai.md) | 적 AI와 난이도: 계층, 작전 방침, 성향, 난이도, 스텝 스크립트, 위임 | 뼈대 확정 (수치 미정) |
-| [skills.md](design/content/skills.md) | 스킬 체계: 10계열 약 35종, 반격 수단, 전조, 개발 순서 | 뼈대 확정 (수치 미정) |
-| [formations.md](design/content/formations.md) | 진형 체계: 특성치, 10종, 상성, 병종·지형 궁합, 습득 단계 | 뼈대 확정 (수치 미정) |
 | [troops.md](design/content/troops.md) | 병종 체계: 뼈대, 태그, 계열별 트리(T1~T3), 상성, 개발 순서 | 뼈대 확정 (수치 미정) |
 | [generals.md](design/content/generals.md) | 장수: 획득(뽑기·등용·초기), 등급제, 데이터, 기본 스킬·스킬북, 확률 공개 | 기획 중 |
 | [traits.md](design/content/traits.md) | 장수 성향 7종, 특성 약 40종(계열별), 특성 칸·획득·데이터 | 뼈대 확정 (수치 미정) |
@@ -57,7 +52,7 @@
 | [ads.md](design/content/ads.md) | 광고, 광고 제거 상품 | 확정 |
 | [hiring.md](design/content/hiring.md) | 장수·부대 등록과 고용, 전투 이력 (온라인) | 확정 (보상 미결) |
 | [hiring-v2.md](design/content/hiring-v2.md) | 용병 개편: 닉네임 장수 용병, 빌리는 단위, 배신(첫 교전 직후 · 반간이면 낌새) | 확정 (2026-11-14), 구현 전 |
-| [replay.md](design/content/replay.md) | 전투 녹화·재생, 공략 공유 | 기획 중 |
+| [replay.md](design/content/replay.md) | 전투 녹화·재생 (공략 공유는 이야기와 함께 지움) | 구현 |
 | [pvp.md](design/content/pvp.md) | 유저 대전 1:1 · N:N | 확장 예정 (구조만 대비) |
 | [territory.md](design/content/territory.md) | 영토: 실제 지역(GPS) 땅따먹기, 지역 단계별 연합, 위치정보법·조작 방지 | 별도 컨텐츠, 기획 중 (서버 도입 후) |
 | [territory-v2.md](design/content/territory-v2.md) | 영토 개편: 깃발 원형 땅(반지름 = 계급), 공성전(준비 1분 · 유저 대전/AI 수비), 전장 지원, 줌 단계, Natural Earth 지도 | 확정 (2026-11-14), 구현 전 |

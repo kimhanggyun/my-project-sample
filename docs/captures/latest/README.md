@@ -14,7 +14,7 @@
 | 01 타이틀 | [01_title](01_title.jpg) | [mock_connecting](../../design/mockups/01_title/mock_connecting.jpg) | 맞음. 그림 자리(그림 없으면 비움) + 붓 획 제목, 낙관·"눌러 시작" 없음. 캡처는 서버 연결 중이라 [시작]이 꺼진 회색 (준비되면 주홍) |
 | 02 로그인 | [02_signin](02_signin.jpg) | [mock_default](../../design/mockups/02_signin/mock_default.jpg) | 맞음. 구글 흰 버튼(색 "G" 글자 — 공식 로고 그림은 아직), Apple 검은 버튼 꺼짐(흐림), 게스트 보조 버튼, 설명은 게스트 아래 |
 | 03 약관 | [03_terms](03_terms.jpg) | [mock_default](../../design/mockups/03_terms/mock_default.jpg) | 맞음. 체크 상자 줄, 맨 위 "전체 동의", "보기 ›" → 본문 화면, 진행 안내 + 꺼진 [동의하고 시작] |
-| 04 메인 틀 + 스토리 | [04_main_story](04_main_story.jpg) | [mock_story](../../design/mockups/04_main_story/mock_story.jpg) | 맞음. 자원 칩·가방/톱니 아이콘 버튼, 띠 배너 자리(광고 꺼짐 → 높이 0), 다음 도전 카드, 깬 스텝 ✓ 줄, 잠긴 스텝 자물쇠 줄 |
+| 04 메인 틀 + 스토리 | 04_main_story (지운 문서) | mock_story (지운 문서) | 맞음. 자원 칩·가방/톱니 아이콘 버튼, 띠 배너 자리(광고 꺼짐 → 높이 0), 다음 도전 카드, 깬 스텝 ✓ 줄, 잠긴 스텝 자물쇠 줄 |
 | 05 장수 탭 | [05_main_general](05_main_general.jpg) | [mock_default](../../design/mockups/05_generals/mock_default.jpg) | 맞음. 2열 카드(등급 테두리·꼬리표·Lv·능력치·작은 ⓘ), 정렬 ▾·모집·주홍 ⓘ. 초상 그림이 없어 원 안에 이름 첫 글자 |
 | 06 부대 관리 | [06_main_troop](06_main_troop.jpg) | [mock_list](../../design/mockups/06_troops/mock_list.jpg) | 군대 개편 뒤: **병종 카드 5개** (예전 부대 13개가 세이브를 읽을 때 병종별로 합쳐짐 — 보병 7,149 등). 계급 십부장(최대 3,000)이라 넘친 병종은 [충원] "가득". 탭은 배포 줄 |
 | 07 부대 편성 | [07_main_formation](07_main_formation.jpg) | [mock_main](../../design/mockups/07_formation/mock_main.jpg) | 맞음: 고정 머리(상황 탭·[복사]·[군단 편성 ›]·계급 띠·보유 병력 미니 카드), 접는 군단 카드(진형 미리보기·병종 칸 [−][n][+][최대][빼기]·잠긴 칸), 아래 [자동 편성][되돌리기][저장]. 예전 세이브라 계급 초과로 빨간 테두리·저장 꺼짐 (정책대로) |

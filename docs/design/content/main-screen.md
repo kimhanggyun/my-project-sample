@@ -111,7 +111,7 @@
 
 | 탭 | 문서 | 상태 |
 |---|---|---|
-| 스토리 | [story.md](story.md) | 이번 범위 |
+| 스토리 | story.md (지운 문서) | 이번 범위 |
 | 장수 키우기 | [general-growth.md](general-growth.md) | 일부 먼저 (스킬북·특성서·대결 보상) |
 | 부대 키우기 | [troop-growth.md](troop-growth.md) | TO-BE |
 | 부대 편성 | [formation.md](formation.md) | 이번 범위 |

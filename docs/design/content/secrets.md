@@ -1,7 +1,7 @@
 # 숨은 보상 (이스터 에그)
 
 > 상태: 1차 구현 (규칙 R-53, 예시 목록 8개 · 도감 화면 · 결과 화면 발견 알림). 특성 효과·특별 연출·말풍선은 이어서
-> 관련: [skills.md](skills.md), [traits.md](traits.md), [story.md](story.md), [general-growth.md](general-growth.md) 2.3(보상 규칙 엔진), [generals.md](generals.md)
+> 관련: skills.md (지운 문서), [traits.md](traits.md), story.md (지운 문서), [general-growth.md](general-growth.md) 2.3(보상 규칙 엔진), [generals.md](generals.md)
 
 ---
 

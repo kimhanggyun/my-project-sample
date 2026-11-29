@@ -62,9 +62,9 @@ flowchart TD
 | 1 | 스플래시·로그인·약관 | 자동 로그인, 게스트, 계정 연동, 약관·광고 동의 | [content/startup.md](content/startup.md) | Step 1 |
 | 2 | 새 게임 초기 지급 | 장수 3명, 군단, 진형, 시작 군량, 기본 편성 | [content/formation.md](content/formation.md) | Step 1 |
 | 3 | 메인 화면 | 상단 바, 띠 배너, 하단 탭, 설정 | [content/main-screen.md](content/main-screen.md) | Step 1 |
-| 4 | 스토리 탭 | 스텝 목록, 대사, 출진 준비 | [content/story.md](content/story.md) | Step 1~2 |
+| 4 | 스토리 탭 | 스텝 목록, 대사, 출진 준비 | content/story.md (지운 문서) | Step 1~2 |
 | 5 | 부대 편성 탭 | 군단 구성, 상황별 편성 | [content/formation.md](content/formation.md) | Step 1~2 |
-| 6 | 전투 | 실시간 군단 지휘 | [content/battle.md](content/battle.md) | Step 2 |
+| 6 | 전투 | 실시간 군단 지휘 | content/battle.md (지운 문서) | Step 2 |
 | 7 | 결과·포로 처리 | 부대 결속, (더딘) 장수 경험치, 군량 포획, 숨은 보상, 등용·해방, 구출 | [content/captivity.md](content/captivity.md), [content/economy.md](content/economy.md) | Step 2 |
 | 8 | 장수 키우기 | 스킬북·특성서 사용, 대결 전적 보상 (세부 성장은 TO-BE) | [content/general-growth.md](content/general-growth.md) | 일부 먼저 |
 | 9 | 부대 키우기 | 병종 승급, 진형 해금 | [content/troop-growth.md](content/troop-growth.md) | TO-BE |

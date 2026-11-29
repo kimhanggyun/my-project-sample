@@ -3,7 +3,7 @@
 > 지금까지의 논의, 결정, 제안, 미결 사항을 한곳에 모은 문서.
 > 기획이 구체화되는 대로 계속 갱신한다.
 >
-> - 전투 기획: [content/battle.md](content/battle.md)
+> - 전투 기획: content/battle.md (지운 문서)
 > - 구조 설계 (엔진 무관): [structure.md](structure.md)
 > - 구현 선택 (Unity, 잠정): [../impl/unity/decisions.md](../impl/unity/decisions.md), [../impl/unity/architecture.md](../impl/unity/architecture.md)
 > - 전체 흐름: [flow.md](flow.md)

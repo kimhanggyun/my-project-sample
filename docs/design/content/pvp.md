@@ -1,7 +1,7 @@
 # 유저 대전 (1:1 · N:N) — 확장
 
 > 상태: **확장 예정** — 지금 만들지는 않지만, 나중에 붙일 수 있게 **구조를 미리 맞춘다**.
-> 전체 흐름: [../flow.md](../flow.md) · 전투 규칙: [battle.md](battle.md) · 구조: [../structure.md](../structure.md) 3.4
+> 전체 흐름: [../flow.md](../flow.md) · 전투 규칙: battle.md (지운 문서) · 구조: [../structure.md](../structure.md) 3.4
 
 ---
 
