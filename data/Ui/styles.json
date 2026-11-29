@@ -146,10 +146,10 @@
       "cornerRadius": 14,
       "fontScale": 0.95,
       "colors": {
-        "background": "#161513",
-        "bar": "#1E1C19",
-        "card": "#24211D",
-        "button": "#2E2A25",
+        "background": "#121110",
+        "bar": "#1C1A17",
+        "card": "#302C27",
+        "button": "#3B3630",
         "buttonActive": "#3F7F4A",
         "buttonDisabled": "#2A2723",
         "text": "#ECE6DA",
@@ -164,10 +164,10 @@
         "promptBack": "#161513E6",
         "promptText": "#ECE6DA",
         "accentLight": "#7DBE84",
-        "line": "#3A3630",
-        "pictureBack": "#2B2723",
-        "track": "#34302A",
-        "board": "#2A2622",
+        "line": "#5C5449",
+        "pictureBack": "#24211D",
+        "track": "#45403A",
+        "board": "#2C2824",
         "cellOn": "#2E3B2C"
       },
       "parts": {
@@ -241,7 +241,7 @@
         "head.top": {
           "variant": "kit",
           "iconColor": "text",
-          "chipColor": "bar"
+          "chipColor": "button"
         },
         "head.title": {
           "variant": "brush",
