@@ -121,7 +121,7 @@
           "border": "good",
           "borderWidth": 6,
           "radius": 10,
-          "dim": 0,
+          "dim": 0.45,
           "appear": "rise",
           "art": "scene.castle",
           "artAlpha": 1
