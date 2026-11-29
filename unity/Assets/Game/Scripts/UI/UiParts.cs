@@ -131,6 +131,31 @@ namespace Game.Unity.UI
         /// <summary>
         /// 체크 상자 줄: 상자 + 글자 (+ 오른쪽 링크). 줄 전체가 누르는 칸. 켜짐 = 주홍 바탕·흰 체크, 꺼짐 = 한지 바탕·먹 테두리.
         /// </summary>
+        /// <summary>
+        /// 켜기 · 끄기 스위치 (2026-11-29 사용자: 설정을 글 대신 아이콘 위주로): 둥근 막대 + 동그라미. 켜짐 = 초록 바탕 · 동그라미 오른쪽, 꺼짐 = 회색 · 왼쪽.
+        /// </summary>
+        public static Button Switch(Transform parent, bool on, Action onToggle, float width = 104, float height = 56)
+        {
+            var track = Rect(parent, "Switch");
+            Size(track, height, width).flexibleWidth = 0;
+            var bg = Background(track, on ? Palette.ButtonActive : Palette.Track);
+            bg.sprite = UiShapes.Rounded(Mathf.RoundToInt(height / 2));
+            bg.type = Image.Type.Sliced;
+            var knob = Rect(track, "Knob");
+            float k = height - 12;
+            knob.anchorMin = knob.anchorMax = knob.pivot = new Vector2(on ? 1f : 0f, 0.5f);
+            knob.sizeDelta = new Vector2(k, k);
+            knob.anchoredPosition = new Vector2(on ? -6f : 6f, 0f);
+            var ki = Background(knob, OnAccent);
+            ki.sprite = UiShapes.Circle;
+            ki.raycastTarget = false;
+            var b = track.gameObject.AddComponent<Button>();
+            b.targetGraphic = bg;
+            b.transition = Selectable.Transition.None;
+            if (onToggle != null) b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); onToggle(); });
+            return b;
+        }
+
         public static Button CheckRow(Transform parent, string text, bool on, Action onToggle, bool big = false, string link = null, Action onLink = null)
         {
             var row = Rect(parent, "CheckRow");
