@@ -401,50 +401,86 @@ namespace Game.Unity.Screens
 
         /// <summary>마지막 출석 결과 (차례 표시 · 이미 받음 안내).</summary>
         private static AttendanceResponse _lastAttendance;
+        private const int AttendCols = 6;
 
-        /// <summary>우편함 위 출석 칸 (R-112): 7일 차례 · [출석 받기] → 오늘 보상이 우편으로 (이미 받았으면 다음까지 남은 시간).</summary>
-        private void AttendanceCard(RectTransform header)
+        /// <summary>
+        /// 우편함 위 출석 판 (R-112, 2026-11-29 사용자: 30일 · 아이콘): 칸 = 날 · 재화 아이콘 · 양, 받은 날은 낙관 도장(完), 오늘 받은 칸은 초록.
+        /// [출석 받기] → 오늘 보상이 우편으로 가고 곧바로 받는다 (이미 받았으면 다음까지 남은 시간).
+        /// </summary>
+        private void AttendanceCard(RectTransform parent)
         {
             var econ = new DailyEconomy(Ctx.Defs);
             if (!econ.AttendanceOn || !Ctx.OnlineEnabled) return;
-            var card = Ui.Card(header, "Attendance", 14, 6);
-            Ui.Label(card, T("ui.attend.title"), 26).fontStyle = FontStyle.Bold;
-            var days = Ui.Row(card, "Days", 84, 6);
+            var card = Ui.Card(parent, "Attendance", 16, 8);
+            var head = Ui.Row(card, "Head", 48, 8);
+            Ui.Size(Ui.Label(head, T("ui.attend.title"), 28), flexibleWidth: 1).GetComponent<UnityEngine.UI.Text>().fontStyle = FontStyle.Bold;
+            bool known = _lastAttendance != null && (_lastAttendance.Result == AttendanceResults.Ok || _lastAttendance.Result == AttendanceResults.Already);
+            int doneUpTo = known ? _lastAttendance.Index : -1;
+            Ui.Size(Ui.Label(head, T("ui.attend.count", doneUpTo + 1, econ.Cycle.Count), 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
+            RectTransform row = null;
             for (int i = 0; i < econ.Cycle.Count; i++)
             {
-                var r = econ.Cycle[i];
-                bool today = _lastAttendance != null && _lastAttendance.Index == i && _lastAttendance.Result != AttendanceResults.Off;
-                var cell = Ui.Rect(days, "Day" + (i + 1));
-                var bg = Ui.Background(cell, today ? new Color(0.24f, 0.48f, 0.25f) : new Color(0.9f, 0.86f, 0.76f));
-                bg.sprite = UiShapes.Rounded(10);
-                bg.type = UnityEngine.UI.Image.Type.Sliced;
-                var t = Ui.Label(cell, T("ui.attend.day", i + 1) + "\n" + T("resource." + r.Resource) + " " + Ui.Compact(r.Amount), 18, TextAnchor.MiddleCenter, today ? Color.white : Palette.Text);
-                Ui.Fill(t.rectTransform);
+                if (i % AttendCols == 0) row = Ui.Row(card, "Days", 150, 8);
+                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == doneUpTo);
             }
+            for (int i = econ.Cycle.Count % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 150, flexibleWidth: 1);
             string status = _lastAttendance == null ? T("ui.attend.hint")
                 : _lastAttendance.Result == AttendanceResults.Ok ? T("ui.attend.got", _lastAttendance.Index + 1)
                 : _lastAttendance.Result == AttendanceResults.Already ? T("ui.attend.already", Left(_lastAttendance.NextDayAtUnixSeconds))
                 : T("ui.attend.off");
-            Ui.Label(card, status, 22, TextAnchor.MiddleLeft, Palette.TextDim);
+            Ui.Hint(card, status, 44);
             // 오늘 이미 받았으면 [출석 받기]를 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
-            bool doneToday = _lastAttendance != null && (_lastAttendance.Result == AttendanceResults.Already || _lastAttendance.Result == AttendanceResults.Ok)
-                && Ctx.Clock.UtcNow.ToUnixTimeSeconds() < _lastAttendance.NextDayAtUnixSeconds;
-            var check = Ui.Button(card, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
+            bool doneToday = known && Ctx.Clock.UtcNow.ToUnixTimeSeconds() < _lastAttendance.NextDayAtUnixSeconds;
+            var check = Ui.PrimaryButton(card, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
             {
-            var end = Loading.Begin(); // 공통 로딩 (H5): 출석 → 보상 받기까지
-            Ctx.CheckIn(r =>
-            {
-                _lastAttendance = r;
-                if (r == null) { end(); Replace(new MailScreen(T("ui.hire.failed"), _backTab, bad: true)); return; }
-                Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance, sum =>
+                var end = Loading.Begin(); // 공통 로딩 (H5): 출석 → 보상 받기까지
+                Ctx.CheckIn(r =>
                 {
-                    end();
-                    string got = sum == null ? null : Amounts(Ctx, sum);
-                    Replace(new MailScreen(got != null ? T("ui.attend.claimed", got) : null, _backTab));
+                    _lastAttendance = r;
+                    if (r == null) { end(); Replace(new MailScreen(T("ui.hire.failed"), _backTab, bad: true)); return; }
+                    Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance, sum =>
+                    {
+                        end();
+                        string got = sum == null ? null : Amounts(Ctx, sum);
+                        Replace(new MailScreen(got != null ? T("ui.attend.claimed", got) : null, _backTab));
+                    });
                 });
-            });
-            }, 72, Palette.ButtonActive, 26);
-            Ui.SetEnabled(check, !doneToday);
+            }, 110);
+            Ui.SetPrimaryEnabled(check, !doneToday);
+        }
+
+        /// <summary>출석 칸 하나: 위 "n일" · 가운데 재화 아이콘 · 아래 양. 받은 날 = 흐린 바탕 + 도장, 오늘 받은 날 = 초록.</summary>
+        private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today)
+        {
+            var cell = Ui.Rect(row, "Day" + (i + 1));
+            Ui.Size(cell, 150, flexibleWidth: 1);
+            var bg = Ui.Background(cell, today ? Palette.ButtonActive : done ? Palette.Track : Palette.PictureBack); // 고른 색(초록 기운)은 오늘만
+            bg.sprite = UiShapes.Rounded(12);
+            bg.type = UnityEngine.UI.Image.Type.Sliced;
+            var col = Ui.Column(cell, 2, 6);
+            col.childAlignment = TextAnchor.MiddleCenter;
+            Color ink = today ? Ui.OnAccent : Palette.Text;
+            Ui.Size(Ui.Label(cell, T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : Palette.TextDim), 26);
+            var iconRow = Ui.Row(cell, "Icon", 60, 0);
+            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+            Icons.Make(Ctx, iconRow, r.Resource, 56);
+            Ui.Size(Ui.Label(cell, Ui.Compact(r.Amount), 20, TextAnchor.MiddleCenter, ink), 30);
+            if (!done) return;
+            // 받은 날 도장: 오른쪽 위 작은 낙관 (完)
+            var stamp = Ui.Rect(cell, "Stamp");
+            stamp.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            stamp.anchorMin = stamp.anchorMax = new Vector2(1f, 1f);
+            stamp.pivot = new Vector2(1f, 1f);
+            stamp.sizeDelta = new Vector2(44, 44);
+            stamp.anchoredPosition = new Vector2(-4, -4);
+            var si = Ui.Background(stamp, Palette.Seal);
+            si.sprite = UiArt.Seal;
+            si.raycastTarget = false;
+            var sg = Ui.Label(stamp, T("ui.attend.stamp"), 24, TextAnchor.MiddleCenter, Ui.OnAccent);
+            sg.font = Ui.TitleFont; // 한자는 제목 글꼴(본명조)에 있다
+            sg.raycastTarget = false;
+            Ui.Fill(sg.rectTransform);
         }
 
         /// <summary>거점 이름: 깃발이면 "내 깃발 (37.571, 126.973)", 지역이면 지역 이름.</summary>
@@ -479,22 +515,54 @@ namespace Game.Unity.Screens
             return T("ui.attend.left", s / 3600, s % 3600 / 60);
         }
 
+        /// <summary>
+        /// 우편 한 줄 (공통 카드): 왼쪽 큰 아이콘(받는 재화 · 공성 알림은 종) · 종류 이름 + 받는 것(아이콘 + 값) · 오른쪽 [받기].
+        /// </summary>
+        private void MailRow(RectTransform list, string name, string title, string iconId, SortedDictionary<string, long> gets, bool alert, System.Action claim)
+        {
+            var card = Ui.Strip(Ui.Card(list, name, 16, 4));
+            var row = Ui.Row(card, "Row", 110, 16);
+            Icons.Make(Ctx, row, iconId, 80);
+            var col = Ui.Rect(row, "Info");
+            Ui.Size(col, flexibleWidth: 1);
+            Ui.Column(col, 4, 0).childAlignment = TextAnchor.MiddleLeft;
+            Ui.Label(col, title, 26, TextAnchor.MiddleLeft, alert ? Palette.Bad : Palette.Text);
+            if (gets != null && gets.Count > 0)
+            {
+                var amounts = Ui.Row(col, "Gets", 40, 18);
+                amounts.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+                foreach (var kv in gets) Icons.Value(Ctx, amounts, kv.Key, kv.Value.ToString("N0"), 36, 26);
+            }
+            if (claim != null) Ui.Size(Ui.SecondaryButton(row, T("ui.hire.claim"), () => claim(), 80, 26), width: 170).flexibleWidth = 0;
+        }
+
+        private static SortedDictionary<string, long> Sum(IEnumerable<Mail> mail)
+        {
+            var sum = new SortedDictionary<string, long>(System.StringComparer.Ordinal);
+            foreach (var x in mail) if (x.Resource != null && x.Amount > 0) sum[x.Resource] = (sum.TryGetValue(x.Resource, out var v) ? v : 0) + x.Amount;
+            return sum;
+        }
+
         public override void Build()
         {
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.mailTitle"), () => App.ShowMain(_backTab), infoGap: false);
-            AttendanceCard(header);
-            var loading = Ui.Label(list, T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
+            var (header, list, footer, _) = Ui.TitledPage(Root, T("ui.hire.mailTitle"), () => App.ShowMain(_backTab), 150, infoGap: false);
+            footer.gameObject.SetActive(false); // [모두 받기]는 받을 우편이 둘 이상일 때만
+            AttendanceCard(list);
+            var loading = Ui.Hint(list, T("ui.hire.loading"));
             Ctx.LoadMail(mail =>
             {
                 if (list == null) return;
                 Object.Destroy(loading.gameObject);
-                if (mail == null) { Ui.Label(list, T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
+                if (mail == null) { Ui.ErrorLine(list, T("ui.hire.failed")); return; }
                 mail.RemoveAll(m => Ctx.ClaimedMail.Contains(m.Id));
-                if (mail.Count == 0) Ui.Label(list, T("ui.hire.mailEmpty"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
-                // [모두 받기]: 받을 것이 있는 우편 전부
+                if (mail.Count == 0) Ui.EmptyNote(list, T("ui.hire.mailEmpty"), 200);
+                // [모두 받기]: 받을 것이 있는 우편 전부 (아래 고정 주요 버튼)
                 var claimable = mail.FindAll(m => m.Kind != MailKinds.SiegeAlert && m.Amount > 0);
                 if (claimable.Count > 1)
-                    Ui.Button(list, T("ui.mail.claimAll", claimable.Count), () => Replace(new MailScreen(ClaimSome(claimable), _backTab)), 80, Palette.ButtonActive, 28);
+                {
+                    footer.gameObject.SetActive(true);
+                    Ui.PrimaryButton(footer, T("ui.mail.claimAll", claimable.Count), () => Replace(new MailScreen(ClaimSome(claimable), _backTab)), 110);
+                }
                 // 영토 수입은 거점(깃발 · 지역)마다 한 통으로 묶어 보인다 (2026-11-16 사용자)
                 var incomeCards = new Dictionary<string, List<Mail>>();
                 foreach (var m in mail)
@@ -509,24 +577,20 @@ namespace Game.Unity.Screens
                     {
                         var group = incomeCards[m.RegionId];
                         if (group[0] != m) continue; // 거점마다 첫 우편 자리에 한 장
-                        var sum = new SortedDictionary<string, long>(System.StringComparer.Ordinal);
-                        foreach (var x in group) if (x.Resource != null) sum[x.Resource] = (sum.TryGetValue(x.Resource, out var v) ? v : 0) + x.Amount;
-                        var gcard = Ui.Card(list, "Income " + m.RegionId, 20, 6);
-                        Ui.Label(gcard, T("ui.mail.territoryIncomeAt", PlaceName(m.RegionId), Amounts(Ctx, sum) ?? "0"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.Text);
-                        Ui.Button(gcard, T("ui.hire.claim"), () => Replace(new MailScreen(ClaimSome(group), _backTab)), 72, fontSize: 26);
+                        var sum = Sum(group);
+                        string first = null;
+                        foreach (var kv in sum) { first = kv.Key; break; }
+                        MailRow(list, "Income " + m.RegionId, T("ui.mail.kind.territoryIncome") + " · " + PlaceName(m.RegionId), first ?? ResourceIds.Supply, sum, false, () => Replace(new MailScreen(ClaimSome(group), _backTab)));
                         continue;
                     }
                     var item = m;
-                    var card = Ui.Strip(Ui.Card(list, m.Id, 20, 6));
-                    // 종류별 줄 (R-112 출석 · R-113 공성전 알림, 영토 수입, 그 밖 = 고용 보상)
-                    string line = m.Kind == MailKinds.SiegeAlert ? T("ui.mail.siegeAlert", T("ui.mail.myFlag"))
-                        : m.Kind == MailKinds.Attendance ? T("ui.mail.attendance", m.Amount.ToString("N0"), T("resource." + m.Resource))
-                        : m.Kind == MailKinds.AdminGift ? T("ui.mail.adminGift", m.Amount.ToString("N0"), T("resource." + m.Resource)) + (string.IsNullOrEmpty(m.Note) ? "" : " · " + m.Note)
-                        : T(m.Kind == MailKinds.TerritoryIncome ? "ui.mail.territoryIncome" : "ui.hire.mailLine", m.Amount.ToString("N0"), T("resource." + m.Resource), m.RegionId != null ? T("region." + m.RegionId) : "");
-                    Ui.Label(card, line, Ui.FontSmall, TextAnchor.MiddleLeft, m.Kind == MailKinds.SiegeAlert ? Palette.Bad : Palette.Text);
-                    // 받을 것이 있는 우편만 [받기] (공성전 알림은 알림뿐)
-                    if (m.Kind != MailKinds.SiegeAlert && m.Amount > 0)
-                        Ui.Button(card, T("ui.hire.claim"), () => ClaimOne(item), 72, fontSize: 26);
+                    // 종류별 (R-112 출석 · R-113 공성전 알림, 영토 수입, 운영 선물, 그 밖 = 고용 보상)
+                    if (m.Kind == MailKinds.SiegeAlert) { MailRow(list, m.Id, T("ui.mail.siegeAlert", T("ui.mail.myFlag")), "bell", null, true, null); continue; }
+                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
+                    string title = T("ui.mail.kind." + kind)
+                        + (m.Kind == MailKinds.AdminGift && !string.IsNullOrEmpty(m.Note) ? " · " + m.Note : "")
+                        + (m.Kind != MailKinds.AdminGift && m.RegionId != null ? " · " + T("region." + m.RegionId) : "");
+                    MailRow(list, m.Id, title, m.Resource ?? ResourceIds.Supply, Sum(new[] { m }), false, m.Amount > 0 ? () => ClaimOne(item) : (System.Action)null);
                 }
             });
         }

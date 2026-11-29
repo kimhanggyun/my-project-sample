@@ -423,8 +423,8 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 내 정보 (좌상단 사진을 누름): 사진 · 닉네임 [바꾸기] · 계급 · Lv · 계정 번호 [복사] · 로그인(게스트면 [구글 계정 연동 · 추천]) ·
-    /// 기록(장수 수 · 깬 스텝 · 이 기기 플레이 시간 · 처음 시작) · [설정 ›].
+    /// 내 정보 (좌상단 사진을 누름, 2026-11-29 사용자: 글보다 아이콘): 사진 · 닉네임 · [바꾸기] 한 줄 (계급 · Lv 꼬리표는 닉네임 아래) ·
+    /// 계정(게스트 / 연동 꼬리표 · 게스트면 [구글 계정 연동] · 계정 번호 [복사]) · 기록 칸 셋(아이콘 · 큰 값 · 작은 이름: 장수 · 플레이 시간 · 처음 시작) · 타이틀 오른쪽 설정 톱니.
     /// </summary>
     public sealed class ProfileScreen : GameScreen
     {
@@ -435,56 +435,75 @@ namespace Game.Unity.Screens
         {
             Ctx.EnsureAvatar(); // 닉네임 장수 (장수 수 · Lv)
             var (header, body, _) = Ui.PageLayout(Root, 0);
-            Ui.TitleBar(header, T("ui.profile.title"), () => App.ShowMain(), infoGap: false);
+            var right = Ui.TitleBar(header, T("ui.profile.title"), () => App.ShowMain(), infoGap: false);
+            Ui.IconButton(right, "settings", "⚙", () => Replace(new SettingsScreen()));
 
+            // 사진 · 닉네임 · [바꾸기] 한 줄
             var card = Ui.Card(body, "Me", 24, 10);
             var row = Ui.Row(card, "Row", 180, 20);
+            var rh = row.GetComponent<HorizontalLayoutGroup>();
+            rh.childForceExpandHeight = false; // [바꾸기]가 줄 높이만큼 늘지 않게 (캡처 2026-11-29)
+            rh.childAlignment = TextAnchor.MiddleLeft;
             ProfilePhoto.Make(Ctx, row, 170);
             var col = Ui.Rect(row, "Info");
             Ui.Size(col, flexibleWidth: 1);
             Ui.Column(col, 8, 0).childAlignment = TextAnchor.MiddleLeft;
             var name = Ui.Label(col, Ctx.Nickname ?? T("ui.settings.noNickname"), 44);
             var tags = Ui.Row(col, "Tags", 44, 8);
-            Ui.Size(Ui.Tag(tags, T("ui.settings.rank", Ctx.State.LordLevel), Palette.Ally, 20, 40), width: 150);
+            tags.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false; // 꼬리표끼리 붙여서
+            Ui.Tag(tags, T("ui.settings.rank", Ctx.State.LordLevel), Palette.Ally, 20, 40);
             var me = Ctx.State.FindGeneral(Game.Flow.AvatarGeneral.GeneralId);
-            if (me != null) Ui.Size(Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40), width: 110);
-            var change = Ui.Button(col, T("ui.profile.changeNickname"), () => App.Show(new NicknameScreen()), 64, fontSize: 24);
+            if (me != null) Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40);
+            var change = Ui.SecondaryButton(row, T("ui.settings.change"), () => App.Show(new NicknameScreen()), 84, 26);
+            Ui.Size(change, width: 180).flexibleWidth = 0;
             Ui.SetEnabled(change, Ctx.OnlineEnabled);
             if (Ctx.OnlineEnabled) Ctx.LoadProfile(p => { if (name != null && p?.Nickname != null) name.text = p.Nickname; });
 
-            // 계정
-            var acc = Ui.Card(body, "Account", 18, 8);
+            // 계정: 꼬리표 하나 + (게스트면) 연동 버튼 · 계정 번호 [복사]
+            var acc = Ui.Card(body, "Account", 18, 10);
             bool guest = Ctx.IsGuestAccount;
-            Ui.Label(acc, T("ui.profile.login") + "  " + Ui.Colored(T(guest ? "ui.settings.guest" : "ui.settings.linked"), guest ? Palette.TextDim : Palette.Good), 26);
-            if (guest)
-            {
-                Ui.Label(acc, T("ui.profile.guestNote"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                if (Ctx.OnlineEnabled)
-                    Ui.Button(acc, T("ui.settings.linkGoogleFirst"), () => LinkFlow.Run(App, Ctx, () => Root, r => new ProfileScreen(T("ui.settings.link." + r))), 76, Palette.Good, 26);
-            }
+            var login = Ui.Row(acc, "Login", 56, 12);
+            login.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            Ui.Tag(login, T(guest ? "ui.settings.guest" : "ui.settings.linked"), guest ? Palette.TextDim : Palette.Good, 22, 48);
+            if (guest) Ui.Size(Ui.Label(login, T("ui.settings.guestNote"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 56, -1, -1, 1);
+            if (guest && Ctx.OnlineEnabled)
+                Ui.Button(acc, T("ui.settings.linkGoogleFirst"), () => LinkFlow.Run(App, Ctx, () => Root, r => new ProfileScreen(T("ui.settings.link." + r))), 80, Palette.Good, 26)
+                    .GetComponentInChildren<Text>().color = Ui.OnAccent;
             if (Ctx.AccountId != null)
             {
                 var id = Ui.Row(acc, "Id", 64, 10);
-                Ui.Size(Ui.Label(id, T("ui.settings.accountId") + "  " + Ui.Colored(Ctx.AccountId, Palette.TextDim), 22), flexibleWidth: 1);
-                Ui.Size(Ui.Button(id, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Ctx.AccountId; App.Show(new ProfileScreen(T("ui.settings.copied"))); }, 60, fontSize: 22), width: 140);
+                Ui.Size(Ui.Label(id, Ui.Colored(Ctx.AccountId, Palette.TextDim), 22), flexibleWidth: 1);
+                Ui.Size(Ui.SecondaryButton(id, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Ctx.AccountId; App.Show(new ProfileScreen(T("ui.settings.copied"))); }, 60, 22), width: 140);
             }
 
-            // 기록
-            var rec = Ui.Card(body, "Records", 18, 6);
-            Ui.Label(rec, T("ui.profile.records"), 26);
+            // 기록 칸 셋: 아이콘 · 큰 값 · 작은 이름
+            var rec = Ui.Row(body, "Records", 220, 14);
             long play = Ctx.PlaySeconds;
-            void Line(string key, string value)
-            {
-                var r = Ui.Row(rec, key, 48, 10);
-                Ui.Size(Ui.Label(r, T(key), 24, TextAnchor.MiddleLeft, Palette.TextDim), flexibleWidth: 1);
-                Ui.Size(Ui.Label(r, value, 26, TextAnchor.MiddleRight), width: 300);
-            }
-            Line("ui.profile.generals", Ctx.State.Generals.Count.ToString());
-            Line("ui.profile.playTime", T("ui.profile.hoursMinutes", play / 3600, play % 3600 / 60));
+            Tile(rec, "ico.group", Ctx.State.Generals.Count.ToString(), T("ui.profile.generals"));
+            Tile(rec, "ico.march", T("ui.profile.hoursMinutes", play / 3600, play % 3600 / 60), T("ui.profile.playTime"));
             long since = Ctx.StartupRecord?.TermsAcceptedAtUnixSeconds ?? 0;
-            if (since > 0) Line("ui.profile.since", System.DateTimeOffset.FromUnixTimeSeconds(since).ToLocalTime().ToString("yyyy.MM.dd"));
+            Tile(rec, "ico.flag", since > 0 ? System.DateTimeOffset.FromUnixTimeSeconds(since).ToLocalTime().ToString("yyyy.MM.dd") : "-", T("ui.profile.since"));
+        }
 
-            Ui.Button(body, T("ui.profile.toSettings"), () => Replace(new SettingsScreen()), 76, fontSize: 26);
+        /// <summary>기록 칸: 위 아이콘(코드 그림, 먹색) · 가운데 큰 값 · 아래 작은 이름.</summary>
+        private static void Tile(RectTransform row, string icon, string value, string label)
+        {
+            var card = Ui.Card(row, "Tile_" + icon, 14, 4);
+            Ui.Size(card, 220, flexibleWidth: 1);
+            card.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            var holder = Ui.Rect(card, "Icon");
+            Ui.Size(holder, 64);
+            var pic = Ui.Rect(holder, "Pic");
+            pic.anchorMin = pic.anchorMax = new Vector2(0.5f, 0.5f);
+            pic.sizeDelta = new Vector2(60, 60);
+            var img = Ui.Background(pic, Palette.Text);
+            img.sprite = SegmentArt.Icon(icon);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            var v = Ui.Label(card, value, 30, TextAnchor.MiddleCenter);
+            v.fontStyle = FontStyle.Bold;
+            Ui.Size(v, 48);
+            Ui.Size(Ui.Label(card, label, 20, TextAnchor.MiddleCenter, Palette.TextDim), 34);
         }
     }
 
