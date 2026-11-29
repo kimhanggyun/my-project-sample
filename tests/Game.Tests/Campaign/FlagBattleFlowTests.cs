@@ -178,6 +178,7 @@ namespace Game.Tests.Campaign
             int cap = Flags.DailyLossCap;
             Assert.True(cap >= 1);
             var owners = new Dictionary<string, TerritoryOwner>();
+            var mine = Rival("me", Here); owners[mine.RegionId] = mine; // 겹친 내 깃발 (R-172)
             var lats = new[] { "37.568", "37.570", "37.572", "37.574", "37.576", "37.578" };
             var flags = new List<TerritoryOwner>();
             for (int i = 0; i <= cap; i++) { var f = Rival(at: lats[i] + ",126.978"); owners[f.RegionId] = f; flags.Add(f); }
@@ -199,7 +200,8 @@ namespace Game.Tests.Campaign
         {
             var me = Kit.Veteran();
             var rival = Rival();
-            var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival };
+            var mine = Rival("me", Here);
+            var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival, [mine.RegionId] = mine }; // 겹친 내 깃발 (R-172)
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax;
             Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Here, Now));
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax - 1;
