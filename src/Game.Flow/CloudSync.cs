@@ -121,40 +121,6 @@ namespace Game.Flow
             });
         }
 
-        /// <summary>전투 제출 메시지 (출진 준비 결과 + 명령 기록 + 기기 결과).</summary>
-        public static BattleSubmission SubmissionOf(SortiePlan plan, IReadOnlyList<Game.Battle.Model.Commands.BattleCommand> commands, BattleResult result, long baseRevision)
-        {
-            var s = new BattleSubmission
-            {
-                BaseRevision = baseRevision,
-                StepId = plan.Step.Id,
-                Seed = plan.Setup.Seed,
-                Supply = plan.SupplyTaken,
-                Commands = new List<Game.Battle.Model.Commands.BattleCommand>(commands),
-                ClaimedHash = result.StateHash.ToString("x16"),
-                ClaimedTicks = result.Ticks,
-                PlayedAtUnixSeconds = plan.PreparedAtUnixSeconds,
-                Location = plan.Location,
-                DefenseVersion = plan.Defense?.Version ?? 0,
-            };
-            if (plan.Hired != null && !plan.Hired.IsEmpty)
-            {
-                s.Hires = new List<HireUse>(plan.Hired.Uses);
-                s.Compositions = PlayerActionRunner.ToActionCorps(plan.Compositions);
-            }
-            bool all = true;
-            foreach (var c in plan.Setup.Corps)
-                if (c.Team == StoryFlow.PlayerTeam)
-                {
-                    if (c.Delegated) s.DelegateGenerals.Add(c.General.Id);
-                    else all = false;
-                }
-            if (all && s.DelegateGenerals.Count > 0) { s.Delegate = true; s.DelegateGenerals.Clear(); }
-            foreach (var c in plan.Setup.Contests)
-                s.ContestChoices[c.ContestId] = c.ChoicesA == null ? new List<string>() : new List<string>(c.ChoicesA);
-            return s;
-        }
-
         /// <summary>
         /// 기기 행동 제출 (R-41): 서버가 자기 세이브에 다시 적용한 세이브를 받는다. 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 Offline (행동은 기기에 남겨 두고 나중에 다시).
         /// </summary>
@@ -350,7 +316,7 @@ namespace Game.Flow
                 || TerritoryFlags.CheckSiegeReady(TerritoryData, _owners, flagKey, AccountId, Now) != null))
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
             var v = BattleVerifier.VerifySave(_defs, _source, _save, s, Now, out var json, out var at, out var hired, FindListing, AccountId, _hireLog,
-                region => TerritoryLedger.DefenseOf(_owners, region), region => FlagBattles.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));
+                region => TerritoryLedger.DefenseOf(_owners, region), region => CrowdSorties.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));
             if (v.Valid) Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
             if (v.Valid && flagKey != null)
             {

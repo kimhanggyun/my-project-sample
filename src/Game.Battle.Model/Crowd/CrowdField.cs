@@ -154,8 +154,13 @@ namespace Game.Battle.Model.Crowd
         public int FlagAttackersIn { get; private set; }
         public int FlagDefendersIn { get; private set; }
 
+        private bool _commanderDefeats;
+        private int _maxTicks = -1;
+
         private void SetupField(CrowdSetup setup)
         {
+            _commanderDefeats = setup.CommanderDefeats ?? Rules.CommanderDefeats;
+            if (setup.MaxSeconds.HasValue && setup.MaxSeconds.Value > 0) _maxTicks = (int)(Fix.FromInt(setup.MaxSeconds.Value) / Rules.TickSeconds).FloorToLong();
             if (setup.FlagBattle)
             {
                 FlagDefender = setup.FlagDefender;
@@ -206,7 +211,10 @@ namespace Game.Battle.Model.Crowd
             return true;
         }
 
-        private int MaxTicksNow => FlagDefender >= 0 ? (int)(Rules.FlagMaxSeconds / Rules.TickSeconds).FloorToLong() : Rules.MaxTicks;
+        private int MaxTicksNow => _maxTicks > 0 ? _maxTicks : FlagDefender >= 0 ? (int)(Rules.FlagMaxSeconds / Rules.TickSeconds).FloorToLong() : Rules.MaxTicks;
+
+        /// <summary>이 전투의 시간 제한 (틱, 화면의 남은 시간).</summary>
+        public int TickLimit => MaxTicksNow;
 
         private void UpdateFlag()
         {

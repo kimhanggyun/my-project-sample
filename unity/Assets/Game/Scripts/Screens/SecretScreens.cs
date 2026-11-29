@@ -236,7 +236,7 @@ namespace Game.Unity.Screens
         private void PlayBattle(Game.Flow.ReplayRecord rec)
         {
             var playback = Ctx.ReplayService.Check(rec);
-            if (playback.Ok) { App.Show(new BattleScreen(playback)); return; }
+            if (playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
             Ctx.MarkReplayUnplayable(rec.Id);
             App.Show(new ReplayListScreen(T(playback.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
         }

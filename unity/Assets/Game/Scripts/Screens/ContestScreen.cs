@@ -29,8 +29,6 @@ namespace Game.Unity.Screens
 
         private enum Phase { Choosing, Reveal, Over }
 
-        private readonly SortiePlan _plan;
-        private readonly int _index;
         private IContestPlay _play;
         /// <summary>전투 중 일기토 (R-71): 끝나면 부를 것 (전투로 돌아감). 전투 직전 대결이면 null.</summary>
         private readonly Action _onDone;
@@ -57,7 +55,6 @@ namespace Game.Unity.Screens
         private readonly List<Tween> _tweens = new List<Tween>();
         private sealed class Tween { public float Start, Duration; public Action<float> Step; public Action Done; }
 
-        public ContestScreen(SortiePlan plan, int index) { _plan = plan; _index = index; }
         /// <summary>전투 중 일기토: 한 판을 마치면 onDone (선택 기록을 전투에 넣고 돌아간다).</summary>
         public ContestScreen(IContestPlay play, Action onDone) { _play = play; _onDone = onDone; }
 
@@ -73,7 +70,6 @@ namespace Game.Unity.Screens
 
         public override void Build()
         {
-            if (_play == null) _play = new ContestPlay(_plan.Setup, _index);
             _debate = _play.Def.Id == "debate";
             Ui.Column(Root, 10, 20);
             Ui.Size(Ui.Label(Root, T("ui.contest." + _play.Def.Id), 52, TextAnchor.MiddleCenter), 70);
@@ -545,9 +541,7 @@ namespace Game.Unity.Screens
         private void Next()
         {
             if (!_play.IsOver) return;
-            if (_onDone != null) { _onDone(); return; }
-            if (_index + 1 < _plan.Setup.Contests.Count) App.Show(new ContestScreen(_plan, _index + 1));
-            else App.Show(new BattleScreen(_plan));
+            _onDone?.Invoke();
         }
 
         private string ResultText(ContestResult r)

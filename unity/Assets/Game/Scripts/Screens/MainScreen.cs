@@ -31,7 +31,6 @@ namespace Game.Unity.Screens
         /// <summary>탭 id → 내용. 새 탭은 구현을 만들고 여기에 한 줄 + mainTabs.json에 한 줄.</summary>
         private static readonly Dictionary<string, System.Func<ITabView>> Views = new Dictionary<string, System.Func<ITabView>>
         {
-            { "story", () => new StoryTabView() },
             { "general", () => new GeneralsTabView() },
             { "prisoner", () => new PrisonerTabView() },
             { "formation", () => new FormationTabView() },
@@ -51,11 +50,9 @@ namespace Game.Unity.Screens
             { "settings", () => new ScreenTabView("settings", () => new SettingsScreen()) },
             { "master", () => new MasterTabView() },
             { "parts", () => new PartsTabView() }, // 부품 미리보기 (공통부품.md 0장)
-            { "sampleBattle", () => new SampleBattleTabView() },
             { "test", () => new TestBattleTabView() }, // 테스트 탭 (R-131): 샘플전투2를 3×3 칸으로 짜서
             { "looks", () => new LooksTabView() }, // 병사꾸미기 탭 (R-149 · R-150, 개발용): 병종 겉모습을 부품으로 입혀 봄 → 샘플전투2 우리 편
             { "generalLooks", () => new LooksTabView(general: true) }, // 장수꾸미기 탭 (R-150, 개발용) → 샘플전투2 우리 장수
-            { "map", () => new MapTabView() },
             // 묶은 탭 (2026-11-15 사용자 결정): 군대 = 장수 · 병력 · 편성, 모집 = 장수 · 용병
             { "army", () => new GroupTabView("army", ("general", "ui.seg.general", "fig.general"), ("troop", "ui.seg.troop", "fig.troop5"), ("formation", "ui.seg.formation", "fig.command")) },
             { "recruit", () => new GroupTabView("recruit", ("gacha", "ui.seg.gacha", "fig.general"), ("hiring", "ui.seg.hiring", "fig.merc")) },

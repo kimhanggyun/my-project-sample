@@ -40,53 +40,5 @@ namespace Game.Tests.Campaign
             Assert.False(bad.Ok);
         }
 
-        [Fact(DisplayName = "R-46 결과 반영: 손실·경험은 스토리와 같고, 스텝 클리어·탐색 기억·첫 보상은 남지 않는다")]
-        public void ApplyWithoutProgress()
-        {
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var state = Kit.Veteran();
-            var plan = flow.Prepare(state, new SortieRequest { StepId = "territory.dev_zone_a1", Seed = 2, Delegate = true, Location = Here });
-            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
-            Assert.Equal(Here, plan.Location);
-            Assert.True(flow.Confirm(state, plan));
-            var result = BattleSimulation.Run(plan.Setup, new System.Collections.Generic.List<Game.Battle.Model.Commands.BattleCommand>());
-            long troopsBefore = state.Units.Sum(u => u.Troops);
-            var report = flow.ApplyResult(state, plan, result);
-            Assert.Empty(state.ClearedSteps);
-            Assert.False(report.FirstClear);
-            Assert.DoesNotContain(state.ExploredBySteps.Keys, k => k.StartsWith("territory."));
-            Assert.True(state.Units.Sum(u => u.Troops) <= troopsBefore);
-        }
-
-        [Fact(Skip = "군대 개편 PR 2에서 다시 켬: 새 군대 규모(army-v2.md, 처음 십부장 보병 3,000)에 맞춘 스텝·영토 밸런스 재조정 전", DisplayName = "R-46 가짜 서버: 영토 전투를 이기면 그 지역 주인이 내가 되고, 제출에 위치가 실린다")]
-        public void FakeCapture()
-        {
-            var clock = new ServerClock(Kit.Clock());
-            var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
-            var sync = new CloudSync(fake, clock);
-            SyncResult start = null;
-            sync.Start(null, 0, r => start = r);
-            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-            SyncResult won = null;
-            for (ulong seed = 1; seed <= 10 && won == null; seed++)
-            {
-                var state = SaveJson.Read(SaveJson.Write(start.State));
-                var plan = flow.Prepare(state, new SortieRequest { StepId = "territory.dev_zone_a1", Seed = seed, Delegate = true, Location = Here });
-                Assert.True(flow.Confirm(state, plan));
-                var sim = new BattleSimulation(plan.Setup);
-                while (!sim.IsOver) sim.Step();
-                flow.ApplyResult(state, plan, sim.Result);
-                if (sim.Result.Winner != StoryFlow.PlayerTeam) continue;
-                var sub = CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, start.Revision);
-                Assert.Equal(Here, sub.Location);
-                sync.SubmitBattle(sub, state, r => won = r);
-            }
-            Assert.NotNull(won);
-            Assert.Equal(SyncOutcomes.Accepted, won.Outcome);
-            TerritoryResponse owners = null;
-            fake.GetTerritory(x => owners = x);
-            var o = Assert.Single(owners.Owners);
-            Assert.Equal(("dev_zone_a1", fake.AccountId), (o.RegionId, o.OwnerAccountId));
-        }
     }
 }

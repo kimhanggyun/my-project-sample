@@ -550,7 +550,7 @@ namespace Game.Unity.Screens
             var step = Game.Data.Defs.StepDef.Load(Ctx.Data, _stepId);
             var draft = Ctx.HiresFor(_stepId);
             var comps = Ctx.State.CompositionsFor(step.BattleType);
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.pickTitle"), () => App.Show(new StepScreen(_stepId)), infoGap: false);
+            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.pickTitle"), () => App.ShowMain("territory"), infoGap: false);
             if (_kind == HireKinds.Unit)
             {
                 var pct = Ui.Row(header, "Percent", 80, 8);
@@ -594,7 +594,7 @@ namespace Game.Unity.Screens
                         var b = Ui.Button(card, label, () =>
                         {
                             draft.Picks.Add(new HirePick { Listing = listing, CorpsIndex = corps, Count = count });
-                            App.Show(new StepScreen(_stepId));
+                            App.ShowMain("territory");
                         }, 72, fontSize: 26);
                         Ui.SetEnabled(b, !waiting && !full && (l.Kind == HireKinds.General || count > 0));
                     }

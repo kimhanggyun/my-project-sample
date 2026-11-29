@@ -26,29 +26,5 @@ namespace Game.Tests.Campaign
             Assert.Equal(2, SharedReplays.Pick(all, "s", 2).Count);
         }
 
-        [Fact(DisplayName = "R-81 가짜 서버: 공유한 녹화가 스텝 목록에 나오고 받아서 재생할 수 있다, 고친 녹화는 거절")]
-        public void LocalShare()
-        {
-            var online = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var plan = flow.Prepare(StartingKitService.CreateNewGame(Kit.D), new SortieRequest { StepId = "step01", Seed = 2, Delegate = true });
-            var sim = new BattleSimulation(plan.Setup);
-            while (!sim.IsOver) sim.Step();
-            var rec = ReplayService.Capture(plan, sim.CommandLog, sim.Result, 5);
-            ShareReplayResponse res = null;
-            online.ShareReplay(new ShareReplayRequest { ReplayJson = ReplayService.Write(rec) }, r => res = r);
-            Assert.True(res.Ok);
-            rec.Won = !rec.Won;
-            rec.Hash = "00";
-            online.ShareReplay(new ShareReplayRequest { ReplayJson = ReplayService.Write(rec) }, r => res = r);
-            Assert.False(res.Ok);
-
-            SharedReplayListResponse list = null;
-            online.GetSharedReplays("step01", r => list = r);
-            var item = Assert.Single(list.Items);
-            SharedReplayResponse got = null;
-            online.GetSharedReplay(item.Id, r => got = r);
-            Assert.True(new ReplayService(flow).Check(ReplayService.Read(got.ReplayJson)).Ok);
-        }
     }
 }

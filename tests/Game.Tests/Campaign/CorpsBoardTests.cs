@@ -33,31 +33,6 @@ namespace Game.Tests.Campaign
             Assert.Contains(ed.Errors(), e => e.Contains("3×3 밖"));
         }
 
-        [Fact(DisplayName = "R-95 출진: 총대장 ★ 군단이 대장, 앞 줄 군단은 진영 앞쪽·뒤 줄은 뒤쪽에서 시작한다")]
-        public void SortiePositions()
-        {
-            var s = Kit.Veteran();
-            var ed = new FormationEditor(Kit.D, s);
-            ed.SetBoard(0, 2, 1); // 제1군 뒤
-            ed.SetBoard(1, 0, 1); // 제2군 앞
-            ed.SetBoard(2, 1, 0); // 제3군 가운데 왼
-            ed.SetCommander(2);
-            Assert.True(ed.Apply());
-            var plan = Flow().Prepare(s, new SortieRequest { StepId = "step01", Seed = 1 });
-            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
-            var mine = plan.Setup.Corps.Where(c => c.Team == StoryFlow.PlayerTeam).ToList();
-            Assert.Equal(Game.Battle.Model.Simulation.CorpsRoles.Commander, mine[2].Role);
-            Assert.Null(mine[0].Role);
-            Assert.Equal(("rear", "vanguard", "flank"), (mine[0].AdvanceRole, mine[1].AdvanceRole, mine[2].AdvanceRole));
-            var sim = new BattleSimulation(plan.Setup);
-            var back = sim.Context.FindCorps(mine[0].Id).Anchor;
-            var front = sim.Context.FindCorps(mine[1].Id).Anchor;
-            var facing = sim.Context.FindCorps(mine[1].Id).Facing;
-            // 앞 줄이 진영 앞 방향으로 더 나가 있다 (두 줄 = spawnSpacingCells × 2)
-            var d = front - back;
-            Assert.True((d.X * facing.X + d.Y * facing.Y) > Game.Foundation.Math.Fix.Zero, "앞 줄 군단이 뒤 줄보다 앞에 있어야 한다");
-        }
-
         [Fact(DisplayName = "R-95 자동 편성: 계급 군단 수까지 통솔 큰 장수, 남은 병력이 많은 병종부터 칸 수·통솔 한도까지, 자리·총대장도 채운다")]
         public void AutoFill()
         {

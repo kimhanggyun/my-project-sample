@@ -110,7 +110,7 @@ namespace Game.Unity.Screens
         {
             var ctx = Ctx;
             var fd = ctx.Territory?.Flags;
-            string map = Game.Flow.FlagBattles.MapOf(fd, _flag);
+            string map = Game.Flow.CrowdSorties.MapOf(fd, _flag);
             var (_, body, footer, _) = Ui.TitledPage(Root, T("ui.defBoard.title"), () => App.ShowMain("territory"), 120);
             var list = body; // 페이지 몸통이 이미 스크롤 목록 (2026-11-28 캡처: 안에 목록을 또 넣으면 빈 화면)
             InfoButton.Add(Root, T("ui.defBoard.note"));

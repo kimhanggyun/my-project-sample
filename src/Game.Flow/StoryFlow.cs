@@ -143,6 +143,10 @@ namespace Game.Flow
         /// 스텝에서 정해지는 전투 규칙 (데이터·맵·보정·스위치)을 채운다. 녹화 재생이 기록에 없는 부분을 지금 데이터로 다시 채울 때 쓴다 (replay.md 2·4장).
         /// <see cref="Prepare"/>와 같은 값이어야 한다 (녹화 테스트가 같은 결과인지 본다).
         /// </summary>
+        /// <summary>정의 · 데이터 (병사 단위 전투 설정을 만들 때, R-171).</summary>
+        public DefinitionSet Defs => _defs;
+        public IDataSource Source => _source;
+
         public void ApplyStepRules(BattleSetup setup, StepDef step)
         {
             setup.Defs = _defs;
@@ -237,20 +241,7 @@ namespace Game.Flow
                 Seed = request.Seed,
                 MaxMinutes = step.MaxMinutes,
                 DefeatConditions = new List<string>(step.DefeatConditions),
-                HoldOut = step.HoldOutTeam == null ? null : new Game.Battle.Model.Victory.HoldOutSetup { Team = StepTeam(step.HoldOutTeam), Seconds = step.HoldOutSeconds },
-                Weather = step.Weather,
-                TimeOfDay = step.TimeOfDay,
-                BattleType = step.BattleType,
-                Wind = new WindSetup { Direction = step.WindDirection, Strength = step.WindStrength },
             };
-            setup.InitialExplored[PlayerTeam] = StepProgress.Explored(state, step.Id, map.Width * map.Height);
-            foreach (var ob in step.Objects) // 맵 오브젝트·점령 구역 (R-78)
-                setup.Objects.Add(new Game.Battle.Model.Victory.MapObjectSetup
-                {
-                    Id = ob.Id, Type = ob.Type, X = ob.X, Y = ob.Y, Radius = ob.Radius, Value = ob.Value,
-                    Team = ob.Team == null ? null : StepTeam(ob.Team), Seconds = ob.Seconds,
-                    FloodX = ob.FloodX, FloodY = ob.FloodY, FloodRadius = ob.FloodRadius,
-                });
 
             // 아군: 편성에서 (부상병은 부대에 따로 있으므로 병력만), 군량은 하루 소비 비율로 나눔
             var daily = new List<long>();
@@ -362,18 +353,6 @@ namespace Game.Flow
                 setup.Corps.Add(cs);
             }
 
-            foreach (var ev in step.Events)
-            {
-                var es = new EventSetup
-                {
-                    Id = ev.Id,
-                    Once = ev.Once,
-                    Trigger = new TriggerSetup { Type = ev.TriggerType, Tick = ev.TriggerTick, CorpsId = ev.TriggerCorps, Team = TeamOf(ev.TriggerTeam), Ratio = ev.TriggerRatio },
-                };
-                foreach (var a in ev.Actions) es.Actions.Add(new ActionSetup { Type = a.Type, Key = a.Key, CorpsId = a.Corps, Stance = a.Stance });
-                setup.Events.Add(es);
-            }
-
             // 수상전 (R-85): 배(naval)만 물에 뜬다 → 수군이 아닌 부대가 있으면 출진 불가
             if (step.BattleType == NavalBattleType)
                 foreach (var c in setup.Corps)
@@ -387,7 +366,6 @@ namespace Game.Flow
                         }
                 }
             naval_done:
-            PlanContests(step, setup, request);
             plan.Setup = setup;
             return plan;
         }
@@ -676,26 +654,5 @@ namespace Game.Flow
             return false;
         }
 
-        /// <summary>전투 직전 대결: 양쪽 대장끼리, 능력치 차이가 기준 이내면 확률로 (스위치·스텝 허용). 판정 난수는 전투 시드에서 따로 만든다.</summary>
-        private void PlanContests(StepDef step, BattleSetup setup, SortieRequest request)
-        {
-            CorpsSetup mine = null, theirs = null;
-            foreach (var c in setup.Corps)
-            {
-                if (c.Role != CorpsRoles.Commander) continue;
-                if (c.Team == PlayerTeam && mine == null) mine = c;
-                if (c.Team == EnemyTeam && theirs == null) theirs = c;
-            }
-            var rng = new SeededRandom(unchecked(request.Seed ^ 0x5DEECE66DUL));
-            foreach (var (id, allowed) in new[] { ("duel", step.DuelAllowed), ("debate", step.DebateAllowed) })
-            {
-                if (!allowed || !_defs.Contests.TryGetValue(id, out var def) || !setup.Flags.IsEnabled(def.Flag)) continue;
-                if (def.TriggerWhen == ContestDef.WhenEncounter) { setup.EncounterContests.Add(id); continue; } // 전투 중 마주칠 때 (R-89)
-                if (mine == null || theirs == null) continue;
-                if (!ContestTrigger.Occurs(def, mine.General.Stat(def.Stat), theirs.General.Stat(def.Stat), mine.General.Temperament, theirs.General.Temperament, rng)) continue;
-                request.ContestChoices.TryGetValue(id, out var choices);
-                setup.Contests.Add(new ContestSetup { ContestId = id, CorpsA = mine.Id, CorpsB = theirs.Id, ChoicesA = choices });
-            }
-        }
     }
 }

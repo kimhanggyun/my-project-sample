@@ -71,27 +71,6 @@ namespace Game.Tests.Campaign
             Assert.Equal(3, Layout(("infantry", 3)).Count); // 0명 칸은 만들지 않는다
         }
 
-        [Fact(DisplayName = "R-94 출진: 병종 칸이 진형 칸 6개로 나뉘어 전투에 들어가고, 결과는 병종 묶음으로 모인다")]
-        public void SortieAndResult()
-        {
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var s = StartingKitService.CreateNewGame(Kit.D);
-            var plan = flow.Prepare(s, new SortieRequest { StepId = "step01", Seed = 1, Delegate = true });
-            Assert.True(plan.Ok, string.Join("; ", plan.Errors));
-            var mine = plan.Setup.Corps.Single(c => c.Team == StoryFlow.PlayerTeam);
-            Assert.Equal(6, mine.Units.Count);
-            Assert.All(mine.Units, u => Assert.Equal("infantry", StoryFlow.PoolIdOf(u.UnitId)));
-            Assert.Equal(3000, mine.Units.Sum(u => u.Troops));
-            Assert.True(flow.Confirm(s, plan));
-            var result = Game.Battle.Model.Simulation.BattleSimulation.Run(plan.Setup);
-            var report = flow.ApplyResult(s, plan, result);
-            var inf = Army.Pool(s, "infantry");
-            var line = Assert.Single(report.Units);
-            Assert.Equal("infantry", line.UnitId);
-            Assert.Equal(3000 - line.Losses, inf.Troops); // 병력은 손실만큼 줄었다 (칸 6개 손실을 한 줄로)
-            Assert.Equal(line.Wounded, inf.Wounded);
-        }
-
         [Fact(DisplayName = "R-94 예전 세이브 바꾸기: 같은 병종 부대를 합치고(훈련도·결속 가중 평균), 칸 편성을 병종 칸으로")]
         public void Normalize()
         {

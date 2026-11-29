@@ -26,7 +26,7 @@ namespace Game.Unity.Screens
         {
             var r = Ctx.ResumeBattle();
             if (r == null) { App.Show(new ResumeFailedScreen()); return; }
-            App.Show(new BattleScreen(r, autoFinish));
+            App.Show(CrowdSortie.Resume(App, r, autoFinish));
         }
     }
 

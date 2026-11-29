@@ -72,8 +72,24 @@ namespace Game.Unity.Screens
         public System.Action<CrowdBattle, string> Finish;
         /// <summary>부대 이름 (영지: 캠페인 장수 이름). 없으면 성향 이름.</summary>
         public System.Func<CrowdArmy, string> NameOf;
+        /// <summary>출진 전투 (이야기 · 깃발전): [다시] 없음, [닫기] = 물러나기, 끝나면 Finish.</summary>
         private bool Territory => Finish != null;
         private bool _finished;
+        /// <summary>이긴 결과 창에서 [깃발 뺏기][깃발 없애기]를 고름 (깃발전). false면 [결과 보기] (이야기, R-170).</summary>
+        public bool FlagChoice = true;
+        /// <summary>이어하기 (R-55 · R-171): 멈춘 틱까지 돌려 둔 전투. 있으면 새로 만들지 않고 멈춘 채로 시작.</summary>
+        public CrowdBattle Existing;
+        /// <summary>[자동으로 끝내기] (이어하기): 우리 부대를 모두 위임하고 끝까지 돌려 바로 결과.</summary>
+        public bool AutoFinish;
+        /// <summary>이어하기 기록을 남긴다 (시작 · 몇 초마다 · 앱이 뒤로 갈 때). null이면 남기지 않음.</summary>
+        public System.Action<CrowdBattle> Suspend;
+        private float _suspendTimer;
+        private int _suspendedTick = -1;
+        private const float SuspendEverySeconds = 5f;
+        /// <summary>녹화 보기 (R-171): 명령은 기록대로, 화면 입력은 받지 않음. 끝나면 내 녹화 목록.</summary>
+        public Game.Flow.ReplayPlayback Playback;
+        private int _nextCommand;
+        private bool IsReplay => Playback != null;
 
         /// <param name="speed">시작 배속 (1 · 2 · 4, 시험 탭에서 고름).</param>
         public SampleBattle2Screen(CrowdSetup setup = null, bool startNow = false, string returnTab = "test", int speed = 1)
@@ -91,10 +107,12 @@ namespace Game.Unity.Screens
         public override void Build()
         {
             var rules = CrowdRules.Load(Ctx.Data);
-            if (_setup.Seed <= 1 && Finish == null) _setup.Seed = (ulong)Ctx.NewSeed(); // 영지 깃발전은 출진 준비의 시드 그대로 (서버 확인)
-            _battle = NewBattle(rules);
+            if (_setup.Seed <= 1 && Finish == null && !IsReplay && Existing == null) _setup.Seed = (ulong)Ctx.NewSeed(); // 출진 전투는 출진 준비의 시드 그대로 (서버 확인)
+            _battle = Existing ?? NewBattle(rules);
             _tickSeconds = (float)rules.TickSeconds.ToDisplayDouble();
-            _running = _startNow;
+            _running = _startNow || Existing != null;
+            if (Existing != null && !AutoFinish) _paused = true; // 이어 할 때는 멈춘 채로 시작
+            if (Existing == null && Suspend != null) { Suspend(_battle); _suspendedTick = _battle.Tick; } // 가져간 군량을 쓴 뒤 바로 남김 (전투 중 꺼져도 이어서)
 
             Ui.Column(Root, 6, 8);
             var top = Ui.Row(Root, "Top", TopHeight, 8);
@@ -105,7 +123,7 @@ namespace Game.Unity.Screens
             Ui.Size(_pauseButton, width: 130);
             _speedButton = Ui.Button(top, "", NextSpeed, TopHeight, fontSize: 26);
             Ui.Size(_speedButton, width: 100);
-            Ui.Size(Ui.Button(top, T(Territory ? "ui.flagBattle.withdraw" : "ui.sample2.close"), CloseOrWithdraw, TopHeight, fontSize: 26), width: 120);
+            Ui.Size(Ui.Button(top, T(Territory && !IsReplay ? "ui.flagBattle.withdraw" : "ui.sample2.close"), CloseOrWithdraw, TopHeight, fontSize: 26), width: 120);
 
             App.SetBackdrop(false);
             _field = new CrowdField3D(_battle) {
@@ -128,6 +146,7 @@ namespace Game.Unity.Screens
             UiKit.Chrome(_panel, 0f, MainScreen.ChromeBleed); // 판 · 버튼 사이 틈 = 위 · 아래 바와 같은 바탕 (2026-11-27 사용자: 틈이 어두워 칸 구분이 흐림)
             Ui.Column(_panel, 6, 8);
             BuildPanel();
+            if (IsReplay) _panel.gameObject.AddComponent<CanvasGroup>().interactable = false; // 녹화 보기: 부대 줄 · 명령은 보이기만
             UpdateTexts();
         }
 
@@ -754,7 +773,7 @@ namespace Game.Unity.Screens
         /// <summary>전장을 누름: 우리 부대 → 고르기, 적 부대 → 공격, 땅 → 이동 (전체면 부대 사이를 지키며 같이).</summary>
         private void OnFieldTap(Vector2 screen)
         {
-            if (!Started || _battle.IsOver) return;
+            if (!Started || _battle.IsOver || IsReplay) return;
             if (!_field.ScreenToGround(screen, out var world)) return;
             CommandAt(ToField(world));
         }
@@ -943,13 +962,27 @@ namespace Game.Unity.Screens
         public override void Tick(float deltaTime)
         {
             if (_battle == null) return;
+            if (AutoFinish && !_finished)
+            {
+                // [자동으로 끝내기]: 모두 위임하고 끝까지 → 바로 결과
+                foreach (var a in _battle.TeamArmies(CrowdBattle.Ally)) if (_battle.Standing(a) && !a.Delegated) _battle.SetDelegated(a.Id, true);
+                for (int i = 0; i < 40000 && !_battle.IsOver; i++) _battle.Step();
+                Send(Game.Online.FlagActions.Take);
+                return;
+            }
             bool stepping = _running && !_paused && !_battle.IsOver;
+            if (stepping && Suspend != null)
+            {
+                _suspendTimer += deltaTime;
+                if (_suspendTimer >= SuspendEverySeconds) { _suspendTimer = 0f; SuspendNow(); }
+            }
             if (stepping)
             {
                 _accumulator += deltaTime * Speeds[_speed];
                 int steps = 0;
                 while (_accumulator >= _tickSeconds && steps < 8 && !_battle.IsOver)
                 {
+                    if (IsReplay) _nextCommand = Playback.IssueDue(_battle, _nextCommand);
                     _battle.Step();
                     _accumulator -= _tickSeconds;
                     steps++;
@@ -978,6 +1011,17 @@ namespace Game.Unity.Screens
             Ui.Label(_result, title, 44, TextAnchor.MiddleCenter, _battle.Winner == CrowdBattle.Ally ? Palette.Good : Palette.Bad);
             Ui.Label(_result, T("ui.sample2.end." + _battle.EndReason) + " · " + T("ui.sample2.resultCount", _battle.AliveCount(CrowdBattle.Ally), _battle.AliveCount(CrowdBattle.Enemy)),
                 24, TextAnchor.MiddleCenter, Palette.PromptText);
+            if (IsReplay)
+            {
+                Ui.Button(_result, T("ui.sample2.result.back"), () => App.Show(new ReplayListScreen(T("ui.replay.ended"))), 84, Palette.ButtonActive, 28);
+                return;
+            }
+            if (Territory && !FlagChoice)
+            {
+                // 이야기 전투 (R-170): 결과 반영 · 결과 화면으로
+                Ui.Button(_result, T("ui.crowdSortie.toResult"), () => Send(null), 84, Palette.ButtonActive, 28);
+                return;
+            }
             if (Territory)
             {
                 // 깃발전 (R-163): 이기면 뺏기 · 없애기를 고르고, 지면 그대로 보냄
@@ -998,6 +1042,7 @@ namespace Game.Unity.Screens
         /// <summary>[닫기]: 시험이면 돌아가기, 영지 깃발전이면 물러나기 (묻고, 모두 후퇴 → 끝까지).</summary>
         private void CloseOrWithdraw()
         {
+            if (IsReplay) { App.Show(new ReplayListScreen(null)); return; }
             if (!Territory) { App.ShowMain(_returnTab); return; }
             if (_battle.IsOver) { ShowResult(); return; }
             Ui.Confirm(Root, T("ui.flagBattle.withdraw"), T("ui.flagBattle.withdrawAsk"), T("ui.flagBattle.withdraw"), () =>
@@ -1008,7 +1053,24 @@ namespace Game.Unity.Screens
             }, (T("ui.common.cancel"), null));
         }
 
-        /// <summary>영지 깃발전 결과 보내기 (한 번만).</summary>
+        /// <summary>이어하기 기록을 지금 남김 (같은 틱이면 건너뜀).</summary>
+        private void SuspendNow()
+        {
+            if (Suspend == null || _battle.IsOver || _finished || _battle.Tick == _suspendedTick) return;
+            _suspendedTick = _battle.Tick;
+            Suspend(_battle);
+        }
+
+        /// <summary>앱이 뒤로 가면 멈추고 이어하기 기록을 남긴다.</summary>
+        public override void OnAppPause(bool paused)
+        {
+            if (!paused || Suspend == null || _finished || _battle == null || _battle.IsOver) return;
+            _paused = true;
+            UpdateTexts();
+            SuspendNow();
+        }
+
+        /// <summary>출진 전투 결과 보내기 (한 번만).</summary>
         private void Send(string flagAction)
         {
             if (_finished) return;

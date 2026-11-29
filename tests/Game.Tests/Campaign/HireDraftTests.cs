@@ -85,33 +85,5 @@ namespace Game.Tests.Campaign
             Assert.Contains("하나만", e2);
         }
 
-        [Fact(DisplayName = "가짜 서버에서 고용 출진 → 같은 시장으로 재현해 반영된다")]
-        public void FakeHireBattle()
-        {
-            var clock = new ServerClock(Kit.Clock());
-            var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
-            var sync = new CloudSync(fake, clock);
-            SyncResult start = null;
-            sync.Start(null, 0, r => start = r);
-            var state = start.State;
-            var unit = Market(fake).First(l => l.Kind == HireKinds.Unit && l.TroopType == "cavalry");
-            var draft = new HireDraft(Kit.D);
-            draft.Picks.Add(new HirePick { Listing = unit, CorpsIndex = 0, Count = 300 });
-            var step = Game.Data.Defs.StepDef.Load(Kit.Source, "step01");
-            var (comps, hired) = draft.Build(state, step.BattleType, fake.AccountId, out var error);
-            Assert.Null(error);
-
-            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-            var plan = flow.Prepare(state, new SortieRequest { StepId = "step01", Seed = 4, Delegate = true, Compositions = comps, Hired = hired });
-            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
-            Assert.True(flow.Confirm(state, plan));
-            var sim = new BattleSimulation(plan.Setup);
-            while (!sim.IsOver) sim.Step();
-            flow.ApplyResult(state, plan, sim.Result);
-            SyncResult r = null;
-            sync.SubmitBattle(CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, start.Revision), state, x => r = x);
-            Assert.Equal(SyncOutcomes.Accepted, r.Outcome);
-            Assert.Equal(state.Wallet["gold"], r.State.Wallet["gold"]); // 고용 비용(2 × 300)까지 같게
-        }
     }
 }

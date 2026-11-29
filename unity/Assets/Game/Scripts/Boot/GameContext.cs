@@ -468,28 +468,11 @@ namespace Game.Unity.Boot
             foreach (var a in list) a?.Invoke(r);
         }
 
-        /// <summary>
-        /// 전투 뒤 (R-40, R-42): 전투를 기록에 더해 올린다. 서버가 같은 입력·같은 시각으로 다시 돌려 맞으면 서버 세이브를 받아 쓰고,
-        /// 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과 그대로 두고 다음 연결 때 올린다 (Queued).
-        /// 전투 전에 한 행동이 남아 있으면 그것부터 올린다 (서버가 같은 편성으로 출진하도록).
-        /// </summary>
-        public void SubmitBattle(SortiePlan plan, IReadOnlyList<Game.Battle.Model.Commands.BattleCommand> commands, Game.Battle.Model.Simulation.BattleResult result, Action<SyncResult> done)
+        /// <summary>병사 단위 전투 뒤 (R-166 · R-170): 명령 기록을 올린다 — 서버가 같은 출진 준비 · 기록으로 다시 돌려 확인. flagAction = take · remove (깃발전에서 이겼을 때).</summary>
+        public void SubmitCrowdBattle(SortiePlan plan, Game.Battle.Model.Crowd.CrowdBattle battle, string flagAction, Action<SyncResult> done)
         {
             if (!OnlineEnabled) { done?.Invoke(null); return; }
-            Link.Journal.Add(new JournalEntry { Battle = CloudSync.SubmissionOf(plan, commands, result, Link.Revision) });
-            WriteLink();
-            Flush(r =>
-            {
-                if (r != null) OnlineStatus = r.Outcome;
-                done?.Invoke(r);
-            });
-        }
-
-        /// <summary>깃발전 뒤 (R-166): 명령 기록을 올린다 — 서버가 같은 출진 준비 · 기록으로 다시 돌려 확인. flagAction = take · remove (이겼을 때).</summary>
-        public void SubmitFlagBattle(SortiePlan plan, Game.Battle.Model.Crowd.CrowdBattle battle, string flagAction, Action<SyncResult> done)
-        {
-            if (!OnlineEnabled) { done?.Invoke(null); return; }
-            Link.Journal.Add(new JournalEntry { Battle = FlagBattles.SubmissionOf(plan, battle, Link.Revision, flagAction) });
+            Link.Journal.Add(new JournalEntry { Battle = CrowdSorties.SubmissionOf(plan, battle, Link.Revision, flagAction) });
             WriteLink();
             Flush(r =>
             {
@@ -856,11 +839,11 @@ namespace Game.Unity.Boot
         private Game.Battle.Model.Simulation.BattleResult _recentOf;
         private ReplayRecord _recentRecord;
 
-        /// <summary>끝난 전투를 최근 녹화에 저절로 남긴다 (R-101, 같은 결과는 한 번만).</summary>
-        public ReplayRecord RecordRecent(SortiePlan plan, IReadOnlyList<Game.Battle.Model.Commands.BattleCommand> commands, Game.Battle.Model.Simulation.BattleResult result)
+        /// <summary>끝난 전투를 최근 녹화에 저절로 남긴다 (R-101, 같은 결과는 한 번만). flagMap = 깃발전 전장 맵.</summary>
+        public ReplayRecord RecordRecent(SortiePlan plan, Game.Battle.Model.Simulation.BattleResult result, string flagMap = null)
         {
             if (ReferenceEquals(_recentOf, result)) return _recentRecord;
-            var r = ReplayService.Capture(plan, commands, result, Clock.UtcNow.ToUnixTimeSeconds());
+            var r = ReplayService.Capture(plan, result, Clock.UtcNow.ToUnixTimeSeconds(), flagMap);
             Replays.AddRecent(r, ReplayRules.RecentKeep);
             Replays.Write(_saveStore);
             _recentOf = result;
@@ -914,9 +897,9 @@ namespace Game.Unity.Boot
         }
 
         /// <summary>끝난 전투를 바로 내 녹화에 (최근에 있으면 옮기고, 없으면 새로).</summary>
-        public ReplayRecord SaveReplay(SortiePlan plan, IReadOnlyList<Game.Battle.Model.Commands.BattleCommand> commands, Game.Battle.Model.Simulation.BattleResult result)
+        public ReplayRecord SaveReplay(SortiePlan plan, Game.Battle.Model.Simulation.BattleResult result, string flagMap = null)
         {
-            var r = RecordRecent(plan, commands, result);
+            var r = RecordRecent(plan, result, flagMap);
             if (!KeepReplay(r.Id) && Replays.Find(r.Id) == null) { Replays.Add(r, ReplayRules.MaxSaved); Replays.Write(_saveStore); }
             return r;
         }
@@ -925,14 +908,15 @@ namespace Game.Unity.Boot
         /// <summary>하다 만 전투 (없으면 null).</summary>
         public SuspendedBattle SuspendedBattle { get; private set; }
 
-        /// <summary>지금 전투를 이어하기 기록으로 남긴다 (고용 출진·끝난 전투는 남기지 않는다).</summary>
-        public void SuspendBattle(SortiePlan plan, Game.Battle.Model.Simulation.BattleSimulation sim)
+        /// <summary>지금 병사 단위 전투를 이어하기 기록으로 남긴다 (R-171, 끝난 전투는 남기지 않는다). flagMap = 깃발전 맵.</summary>
+        public void SuspendCrowdBattle(SortiePlan plan, Game.Battle.Model.Crowd.CrowdBattle battle, string flagMap)
         {
-            var s = BattleResume.Capture(plan, sim, Clock.UtcNow.ToUnixTimeSeconds());
+            var s = BattleResume.Capture(plan, battle, Clock.UtcNow.ToUnixTimeSeconds(), flagMap);
             if (s == null) return;
             SuspendedBattle = s;
             BattleResume.Write(_saveStore, s);
         }
+
 
         public void ClearSuspendedBattle()
         {

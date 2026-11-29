@@ -57,50 +57,5 @@ namespace Game.Tests.Campaign
             Assert.Equal(("B", 5400L), (owners["dev_zone_a1"].OwnerAccountId, owners["dev_zone_a1"].CollectedUnixSeconds));
         }
 
-        [Fact(Skip = "군대 개편 PR 2에서 다시 켬: 새 군대 규모(army-v2.md, 처음 십부장 보병 3,000)에 맞춘 스텝·영토 밸런스 재조정 전", DisplayName = "R-47 가짜 서버: 차지 → 2시간 뒤 받기 → 우편 → mail.claim으로 지갑에, 같은 우편 두 번은 거절")]
-        public void FakeCollectAndClaim()
-        {
-            var time = new ManualTimeProvider(Kit.Clock().UtcNow);
-            var clock = new ServerClock(time);
-            var fake = new LocalOnlineService(Kit.D, Kit.Source, time);
-            var sync = new CloudSync(fake, clock);
-            SyncResult start = null;
-            sync.Start(null, 0, r => start = r);
-            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-            string here = FakeLocationService.Default.ToString();
-            SyncResult won = null;
-            for (ulong seed = 1; seed <= 10 && won == null; seed++)
-            {
-                var state = SaveJson.Read(SaveJson.Write(start.State));
-                var plan = flow.Prepare(state, new SortieRequest { StepId = "territory.dev_zone_a1", Seed = seed, Delegate = true, Location = here });
-                Assert.True(flow.Confirm(state, plan));
-                var sim = new BattleSimulation(plan.Setup);
-                while (!sim.IsOver) sim.Step();
-                flow.ApplyResult(state, plan, sim.Result);
-                if (sim.Result.Winner == StoryFlow.PlayerTeam) sync.SubmitBattle(CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, start.Revision), state, r => won = r);
-            }
-            Assert.Equal(SyncOutcomes.Accepted, won.Outcome);
-
-            time.Advance(TimeSpan.FromHours(2));
-            TerritoryResponse view = null;
-            fake.GetTerritory(x => view = x);
-            Assert.Equal(4000, view.Owners.Single().Pending["supply"]);
-            MailListResponse sent = null;
-            fake.CollectTerritory(x => sent = x);
-            Assert.Equal(2, sent.Mail.Count);
-            MailListResponse box = null;
-            fake.GetMail(x => box = x);
-            var supply = box.Mail.Single(m => m.Resource == "supply");
-
-            long before = won.State.Wallet["supply"];
-            var claim = new ActionSubmission { BaseRevision = won.Revision, Actions = { PlayerActionRunner.ClaimMail(supply) } };
-            ActionVerdict v = null;
-            fake.SubmitActions(claim, x => v = x);
-            Assert.True(v.Valid);
-            Assert.Equal(before + 4000, SaveJson.Read(v.Save.Json).Wallet["supply"]);
-            claim.BaseRevision = v.Save.Revision;
-            fake.SubmitActions(claim, x => v = x);
-            Assert.Equal(VerdictReasons.BadAction, v.Reason);
-        }
     }
 }

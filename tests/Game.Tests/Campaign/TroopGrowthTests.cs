@@ -43,24 +43,6 @@ namespace Game.Tests.Campaign
             Assert.Equal(TroopGrowthService.NotEnough, svc.CheckTrain(s, "spearman"));
         }
 
-        [Fact(DisplayName = "R-52 승급 조건: 부모 병종에서만, 훈련도·클리어한 스텝·돈이 모두 되면")]
-        public void PromoteChecks()
-        {
-            var svc = new TroopGrowthService(Kit.D);
-            var s = Rich();
-            var u = s.FindUnit("infantry");
-            Assert.Equal(new[] { "shieldbearer", "engineer" }, svc.PromotionsFor(u).Select(p => p.To)); // 보병 → 방패병 또는 공병 (R-83)
-            Assert.Equal(TroopGrowthService.LowTraining, svc.CheckPromote(s, "infantry", "shieldbearer"));
-            u.Training = Fix.FromRaw(5000);
-            Assert.Equal(TroopGrowthService.StepLocked, svc.CheckPromote(s, "infantry", "shieldbearer"));
-            s.ClearedSteps.Add("step02");
-            Assert.Equal(TroopGrowthService.NoPromotion, svc.CheckPromote(s, "infantry", "pikeman")); // 다른 계열
-            Assert.Equal(TroopGrowthService.BadCount, svc.CheckPromote(s, "infantry", "shieldbearer", 4001)); // 지금 병력보다 많음
-            Assert.Equal(TroopGrowthService.Ok, svc.CheckPromote(s, "infantry", "shieldbearer", 800));
-            s.Wallet[ResourceIds.Gold] = 399;
-            Assert.Equal(TroopGrowthService.NotEnough, svc.CheckPromote(s, "infantry", "shieldbearer", 800));
-        }
-
         [Fact(DisplayName = "R-52 부분 승급: 800명만 방패병 부대로 갈라 나가고(돈 1,000명당 400, 올림) 보병 3,200명은 남는다. 훈련도·결속은 물려받음")]
         public void PartialPromotion()
         {
@@ -173,21 +155,6 @@ namespace Game.Tests.Campaign
                 Assert.True(p3.Training > p2.Training && p3.Gold > p2.Gold, t3.Id);
                 Assert.True(Kit.D.Strings.ContainsKey(t3.NameKey) && Kit.D.Strings.ContainsKey("troop.desc." + t3.Id), t3.Id);
             }
-        }
-
-        [Fact(DisplayName = "R-52 훈련도 전투 보정: 같은 조건에서 훈련도 1인 부대가 더 많이 남긴다, 훈련도 0이면 보정 없음 (기준 전투 그대로)")]
-        public void TrainingInBattle()
-        {
-            long Remaining(long trainingRaw)
-            {
-                var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-                var s = Kit.Veteran();
-                foreach (var u in s.Units) u.Training = Fix.FromRaw(trainingRaw);
-                var plan = flow.Prepare(s, new SortieRequest { StepId = "step01", Seed = 1, Delegate = true });
-                var r = BattleSimulation.Run(plan.Setup, new List<Game.Battle.Model.Commands.BattleCommand>());
-                return r.Corps.Where(c => c.Team == StoryFlow.PlayerTeam).Sum(c => c.RemainingTroops);
-            }
-            Assert.True(Remaining(10000) > Remaining(0));
         }
 
         [Fact(DisplayName = "부대 키우기 데이터 검사: 승급의 to는 from의 자식 병종, 같은 승급 두 번 없음")]

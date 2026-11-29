@@ -15,37 +15,6 @@ namespace Game.Tests.Campaign
     public class WoundedRecoveryTests
     {
         [Fact]
-        public void WoundedReturnAfterRecoverMinutes()
-        {
-            var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-            var s = Kit.Veteran();
-            var plan = flow.Prepare(s, new SortieRequest { StepId = "step01", Seed = 1, Delegate = true });
-            Assert.True(plan.Ok);
-            Assert.True(flow.Confirm(s, plan));
-            flow.ApplyResult(s, plan, BattleSimulation.Run(plan.Setup));
-
-            var hurt = s.Units.Where(u => u.Wounded > 0).ToList();
-            Assert.NotEmpty(hurt);
-            long minutes = Kit.D.Balance.WoundedRecoverMinutes;
-            Assert.Equal(30, minutes);
-            var before = hurt.ToDictionary(u => u.UnitId, u => (u.Troops, u.Wounded));
-
-            clock.Advance(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
-            flow.Tick(s);
-            Assert.All(hurt, u => Assert.Equal(before[u.UnitId].Wounded, u.Wounded));
-
-            clock.Advance(TimeSpan.FromSeconds(1));
-            flow.Tick(s);
-            foreach (var u in hurt)
-            {
-                Assert.Equal(0, u.Wounded);
-                Assert.Equal(before[u.UnitId].Troops + before[u.UnitId].Wounded, u.Troops);
-                Assert.Equal(0, u.WoundedRecoverAtUnixSeconds);
-            }
-        }
-
-        [Fact]
         public void NewWoundedResetsTimer()
         {
             var u = new Game.Campaign.Roster.UnitState { UnitId = "infantry", Troops = 1000, Wounded = 0 };

@@ -309,6 +309,10 @@ namespace Game.Battle.Model.Crowd
         public int FlagDefender = CrowdBattle.Enemy;
         /// <summary>전투 전 함정 (R-165).</summary>
         public List<CrowdTrapSpec> Traps;
+        /// <summary>이 전투만 총대장이 쓰러지면 패배 (R-170: 이야기 스텝의 패배 조건에 commander가 있을 때). null이면 규칙 commanderDefeats.</summary>
+        public bool? CommanderDefeats;
+        /// <summary>이 전투의 시간 제한 (초, R-170: 이야기 스텝의 maxMinutes). null이면 규칙 maxSeconds (깃발전은 flagMaxSeconds).</summary>
+        public int? MaxSeconds;
     }
 
     /// <summary>
@@ -1535,8 +1539,8 @@ namespace Game.Battle.Model.Crowd
             // 4) 끝: 병사가 다 쓰러지거나 모두 무너지면 (총대장은 commanderDefeats일 때만, R-162), 깃발 점령 (R-163), 시간이 다 되면 남은 병사 많은 쪽 (깃발전이면 수비)
             // 모두 무너지면 RoutEndTicks 동안 도망치는 모습을 보인 뒤 끝 (바로 끝내면 무너진 줄 모름)
             for (int t = 0; t < 2; t++) { if (!AllRouted(t)) _allRoutedSince[t] = -1; else if (_allRoutedSince[t] < 0) _allRoutedSince[t] = Tick; }
-            bool allyOut = (r.CommanderDefeats && !Commander(Ally).General.Alive) || AliveCount(Ally) == 0 || (_allRoutedSince[Ally] >= 0 && Tick - _allRoutedSince[Ally] >= r.RoutEndTicks);
-            bool enemyOut = (r.CommanderDefeats && !Commander(Enemy).General.Alive) || AliveCount(Enemy) == 0 || (_allRoutedSince[Enemy] >= 0 && Tick - _allRoutedSince[Enemy] >= r.RoutEndTicks);
+            bool allyOut = (_commanderDefeats && !Commander(Ally).General.Alive) || AliveCount(Ally) == 0 || (_allRoutedSince[Ally] >= 0 && Tick - _allRoutedSince[Ally] >= r.RoutEndTicks);
+            bool enemyOut = (_commanderDefeats && !Commander(Enemy).General.Alive) || AliveCount(Enemy) == 0 || (_allRoutedSince[Enemy] >= 0 && Tick - _allRoutedSince[Enemy] >= r.RoutEndTicks);
             if (FlagDefender >= 0 && FlagProgress >= Fix.FromInt(100))
             {
                 Winner = 1 - FlagDefender;
@@ -1547,7 +1551,7 @@ namespace Game.Battle.Model.Crowd
                 Winner = allyOut && enemyOut ? -2 : allyOut ? Enemy : Ally;
                 int lt = allyOut ? Ally : Enemy;
                 var lg = Commander(lt).General;
-                EndReason = r.CommanderDefeats && !lg.Alive ? (lg.FledTick >= 0 ? "generalFled" : "general") : AliveCount(lt) == 0 ? "wiped" : "routed"; // 총대장이 달아남 (R-138) · 사로잡음
+                EndReason = _commanderDefeats && !lg.Alive ? (lg.FledTick >= 0 ? "generalFled" : "general") : AliveCount(lt) == 0 ? "wiped" : "routed"; // 총대장이 달아남 (R-138) · 사로잡음
             }
             else if (Tick >= MaxTicksNow)
             {
@@ -1728,10 +1732,53 @@ namespace Game.Battle.Model.Crowd
                 if (!a.Leading || !AiControls(a)) continue;
                 if (AiSiege(a)) continue; // 공성 중엔 공성 명령 (R-145)
                 if (AiFlag(a)) continue;  // 깃발전: 공격은 깃발로, 수비는 깃발 둘레만 지킴 (R-163)
-                if (a.Order == CrowdOrders.Attack && a.OrderTarget >= 0 && Standing(Armies[a.OrderTarget])) continue;
-                int best = NearestEnemyArmy(a.Id);
+                int fighting = NearestFightingEnemy(a);
+                // 치던 부대가 무너졌고 아직 싸우는 적이 있으면 그쪽으로 (무너진 부대를 쫓다 숲에 걸려 시간만 가지 않게, R-170)
+                if (a.Order == CrowdOrders.Attack && a.OrderTarget >= 0 && Standing(Armies[a.OrderTarget])
+                    && !(Armies[a.OrderTarget].Routed && fighting >= 0)) continue;
+                int best = fighting >= 0 ? fighting : NearestEnemyArmy(a.Id);
                 if (best >= 0) OrderAttack(a.Id, best);
+                else
+                {
+                    // 보이는 적이 없으면 (모두 매복) 가장 가까운 적 자리로 걸어감 — 다가가면 매복이 드러남 (R-170: 서서 시간만 가지 않게)
+                    int hid = NearestStandingEnemy(a);
+                    if (hid >= 0)
+                    {
+                        var at = Armies[hid].Centroid();
+                        if (a.Order != CrowdOrders.Move || (a.OrderPoint - at).Length > Fix.FromInt(4)) OrderMove(a.Id, at);
+                    }
+                }
             }
+        }
+
+        /// <summary>보이고 무너지지 않은 가장 가까운 적 부대 (없으면 -1).</summary>
+        private int NearestFightingEnemy(CrowdArmy a)
+        {
+            int best = -1;
+            Fix bestD = Fix.Zero;
+            var me = a.Centroid();
+            foreach (var o in Armies)
+            {
+                if (o.Team == a.Team || !Standing(o) || o.Hidden || o.Routed) continue;
+                Fix d = Vec.DistanceSquared(o.Centroid(), me);
+                if (best < 0 || d < bestD) { best = o.Id; bestD = d; }
+            }
+            return best;
+        }
+
+        /// <summary>숨은 부대까지 포함해 가장 가까운 서 있는 적 부대 (없으면 -1).</summary>
+        private int NearestStandingEnemy(CrowdArmy a)
+        {
+            int best = -1;
+            Fix bestD = Fix.Zero;
+            var me = a.Centroid();
+            foreach (var o in Armies)
+            {
+                if (o.Team == a.Team || !Standing(o)) continue;
+                Fix d = Vec.DistanceSquared(o.Centroid(), me);
+                if (best < 0 || d < bestD) { best = o.Id; bestD = d; }
+            }
+            return best;
         }
 
         /// <summary>부대 가운데를 명령대로 옮긴다. 공격이면 가까워질 때 돌격 (궁병은 사거리에서 멈춤), 맞붙으면 돌격 끝 · 느려짐.</summary>

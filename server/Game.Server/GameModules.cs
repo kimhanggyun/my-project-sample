@@ -256,7 +256,7 @@ namespace Game.Server
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
             var verdict = BattleVerifier.VerifySave(_defs, _source, save, s, Now, out var json, out var at, out var hired, id => _store.GetListing(Code, id), accountId,
                 _store.HireLog(Code, accountId, Now), region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => TerritoryLedger.DefenseOf(owners, region)),
-                region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => FlagBattles.MapOf(_territory?.Flags, owners.TryGetValue(region ?? "", out var fo) ? fo : null)));
+                region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => CrowdSorties.MapOf(_territory?.Flags, owners.TryGetValue(region ?? "", out var fo) ? fo : null)));
             if (!verdict.Valid) { verdict.Save = save; return verdict; }
             var (ok, current) = _store.PutSave(Code, accountId, save.Revision, json, at);
             if (!ok) return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };

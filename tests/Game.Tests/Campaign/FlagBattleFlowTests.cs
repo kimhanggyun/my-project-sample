@@ -45,8 +45,8 @@ namespace Game.Tests.Campaign
             var r2 = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, Target = "37.5705,126.978", GeneralId = "general_b", MapId = "nowhere" }, Now);
             Assert.Equal(Flags.DefaultMap, r2.Flag.MapId);
             Assert.Equal("crowd_plain", Flags.DefaultMap);
-            Assert.Equal("crowd_forest", FlagBattles.MapOf(Flags, r.Flag));
-            Assert.Equal("crowd_plain", FlagBattles.MapOf(Flags, new TerritoryOwner()));
+            Assert.Equal("crowd_forest", CrowdSorties.MapOf(Flags, r.Flag));
+            Assert.Equal("crowd_plain", CrowdSorties.MapOf(Flags, new TerritoryOwner()));
             foreach (var m in Flags.Maps) Assert.True(Kit.Source.Exists("Maps/" + m + ".json"), m);
         }
 
@@ -64,7 +64,7 @@ namespace Game.Tests.Campaign
         {
             var (_, plan, rival) = Plan();
             var rules = CrowdRules.Load(Kit.Source);
-            var setup = FlagBattles.Setup(Kit.D, Kit.Source, plan, "crowd_plain");
+            var setup = CrowdSorties.Setup(Kit.D, Kit.Source, plan, "crowd_plain");
             int allyCorps = plan.Setup.Corps.Count(c => c.Team == StoryFlow.PlayerTeam && !c.Reserve);
             Assert.Equal(allyCorps, setup.AllyUnits.Count);
             Assert.Single(setup.EnemyUnits);
@@ -85,14 +85,14 @@ namespace Game.Tests.Campaign
                 Traps = { new BoardTrap { Kind = CrowdTrapKinds.Pit, X = Fix.FromInt(30), Y = Fix.FromInt(60) }, new BoardTrap { Kind = CrowdTrapKinds.Slow, X = Fix.FromInt(20), Y = Fix.FromInt(60) } },
             };
             var (_, plan2, _) = Plan(rival);
-            var s2 = FlagBattles.Setup(Kit.D, Kit.Source, plan2, "crowd_forest");
+            var s2 = CrowdSorties.Setup(Kit.D, Kit.Source, plan2, "crowd_forest");
             var e = Assert.Single(s2.EnemyUnits);
             Assert.Equal((2, 0), (e.Row, e.Col));
             Assert.Equal(CrowdUnitSpec.Behaviors.Hold, e.Behavior);
             Assert.True(e.Ambush);
             Assert.Equal(2, s2.Traps.Count);
             Assert.All(s2.Traps, t => Assert.Equal(CrowdBattle.Enemy, t.Team));
-            var b = FlagBattles.New(Kit.D, Kit.Source, s2);
+            var b = CrowdSorties.New(Kit.D, Kit.Source, s2);
             Assert.Equal(b.Commander(CrowdBattle.Enemy).General.Pos, b.FlagPos.Value);
             Assert.Equal(2, b.Traps.Count);
         }
@@ -100,7 +100,7 @@ namespace Game.Tests.Campaign
         /// <summary>기기에서 한 판: 우리 부대 모두 위임 (AI가 깃발로) + 처음에 명령 몇 개.</summary>
         private static CrowdBattle PlayOnDevice(SortiePlan plan, string map, int maxTicks = 3000)
         {
-            var b = FlagBattles.New(Kit.D, Kit.Source, FlagBattles.Setup(Kit.D, Kit.Source, plan, map));
+            var b = CrowdSorties.New(Kit.D, Kit.Source, CrowdSorties.Setup(Kit.D, Kit.Source, plan, map));
             var mine = b.Armies.Where(a => a.Team == CrowdBattle.Ally).ToList();
             for (int t = 0; t < maxTicks && !b.IsOver; t++)
             {
@@ -118,7 +118,7 @@ namespace Game.Tests.Campaign
             var device = PlayOnDevice(plan, "crowd_plain");
             _out.WriteLine($"device: tick {device.Tick} winner {device.Winner} {device.EndReason} flag {device.FlagProgress} commands {device.Commands.Count}");
             Assert.True(device.Commands.Count >= 2);
-            var s = FlagBattles.SubmissionOf(plan, device, 1, FlagActions.Remove);
+            var s = CrowdSorties.SubmissionOf(plan, device, 1, FlagActions.Remove);
             Assert.Equal(FlagActions.Remove, s.FlagAction);
 
             // JSON으로 오가도 같게
@@ -145,10 +145,10 @@ namespace Game.Tests.Campaign
             var forged = OnlineJson.Read<BattleSubmission>(OnlineJson.Write(s));
             forged.ClaimedHash = "0000000000000000";
             Assert.Equal(VerdictReasons.Mismatch, new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(Kit.Veteran(), forged, null, rival.Defense, "crowd_plain", out _).Reason);
-            // 영지 깃발이 아닌 스텝에 깃발전 기록 → 거절
+            // 깃발전 기록을 이야기 스텝으로 보내면 이야기 전투로 다시 돌림 (R-170) → 다른 전투
             var story = OnlineJson.Read<BattleSubmission>(OnlineJson.Write(s));
             story.StepId = "step01";
-            Assert.Equal(VerdictReasons.BadSortie, new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(Kit.Veteran(), story, null, rival.Defense, "crowd_plain", out _).Reason);
+            Assert.False(new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(Kit.Veteran(), story, null, rival.Defense, "crowd_plain", out _).Valid);
         }
 
         [Fact(DisplayName = "R-163 이긴 뒤: 뺏기 = 내 깃발 (맵 그대로), 없애기 = 깃발이 사라지고 쌓인 수입은 이전 주인에게")]

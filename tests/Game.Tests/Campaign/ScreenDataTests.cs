@@ -9,29 +9,6 @@ namespace Game.Tests.Campaign
     /// <summary>디자인 시안 04·05가 쓰는 값 (스토리 카드, 장수 정렬·할 일 점, 약관 다시 동의).</summary>
     public class ScreenDataTests
     {
-        [Fact(DisplayName = "스토리 카드: 새 게임은 step01이 다음 도전(열림), 나머지 본편은 앞 스텝 잠김, 요약은 스텝 데이터에서")]
-        public void StoryCards()
-        {
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var s = StartingKitService.CreateNewGame(Kit.D);
-            var cards = StoryBoard.Build(Kit.D, flow, s);
-            var first = cards.Single(c => c.IsNext);
-            Assert.Equal("step01", first.Id);
-            Assert.Equal(StepCardState.Open, first.State);
-            var step = flow.LoadStep("step01");
-            Assert.Equal(step.Enemy.Count, first.EnemyCorps);
-            Assert.Equal(step.Enemy.Sum(e => e.Units.Sum(u => u.Troops)), first.EnemyTroops);
-            Assert.Equal(step.MaxMinutes, first.MaxMinutes);
-            Assert.All(cards.Where(c => c.Id != "step01" && !c.IsRescue), c => { Assert.Equal(StepCardState.Locked, c.State); Assert.Equal("previous", c.LockReason); });
-            Assert.Equal((0, Kit.D.StepIndex.Order.Count), StoryBoard.Progress(Kit.D, s));
-
-            s.ClearedSteps.Add("step01");
-            cards = StoryBoard.Build(Kit.D, flow, s);
-            Assert.Equal(StepCardState.Cleared, cards.First(c => c.Id == "step01").State);
-            Assert.Equal("step02", cards.Single(c => c.IsNext).Id);
-            Assert.Equal(1, StoryBoard.Progress(Kit.D, s).cleared);
-        }
-
         [Fact(DisplayName = "장수 정렬: 등급(높은 순)·레벨·출전 가능 먼저, 할 일 점은 탭 할 일 점과 같은 조건")]
         public void GeneralSortAndAttention()
         {

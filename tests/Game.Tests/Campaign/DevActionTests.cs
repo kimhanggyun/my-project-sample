@@ -23,16 +23,6 @@ namespace Game.Tests.Campaign
             Assert.False(runner.Apply(s, PlayerActionRunner.DevGrant("gold", PlayerActionRunner.DevGrantMax + 1)));
         }
 
-        [Fact(DisplayName = "R-86 dev.unlockAll: 모든 스텝을 깬 것으로 (다시 하면 바뀔 것이 없어 false)")]
-        public void UnlockAll()
-        {
-            var runner = new PlayerActionRunner(Kit.D);
-            var s = StartingKitService.CreateNewGame(Kit.D);
-            Assert.True(runner.Apply(s, PlayerActionRunner.DevUnlockAll()));
-            foreach (var id in Kit.D.StepIndex.Order) Assert.Contains(id, s.ClearedSteps);
-            Assert.False(runner.Apply(s, PlayerActionRunner.DevUnlockAll()));
-        }
-
         [Fact(DisplayName = "R-98 avatar.create: 닉네임 장수가 없을 때만 합류 (예전 세이브), 있으면 false")]
         public void AvatarCreate()
         {

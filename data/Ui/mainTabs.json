@@ -38,12 +38,6 @@
       "row": "release"
     },
     {
-      "id": "story",
-      "nameKey": "ui.tab.story",
-      "status": "hidden",
-      "row": "dev"
-    },
-    {
       "id": "shop",
       "nameKey": "ui.tab.shop",
       "status": "active",
@@ -65,12 +59,6 @@
       "id": "generalLooks",
       "nameKey": "ui.tab.generalLooks",
       "status": "active",
-      "row": "dev"
-    },
-    {
-      "id": "sampleBattle",
-      "nameKey": "ui.tab.sampleBattle",
-      "status": "hidden",
       "row": "dev"
     },
     {
@@ -142,12 +130,6 @@
     {
       "id": "hiring",
       "nameKey": "ui.tab.hiring",
-      "status": "hidden",
-      "row": "dev"
-    },
-    {
-      "id": "map",
-      "nameKey": "ui.tab.map",
       "status": "hidden",
       "row": "dev"
     },

@@ -18,7 +18,7 @@ namespace Game.Tests.Campaign
             var svc = Svc();
             Assert.Empty(svc.Validate());
             var goldShop = svc.Items.Where(i => i.PriceGold != null).Select(i => i.Id);
-            Assert.Equal(new[] { "armor_brown", "horse_navy", "armor_coin_white", "armor_coin_black", "armor_coin_gold", "armor_coin_red" }, goldShop); // 첫 목록 (엽전) + 상품 세트 샘플 (R-150, 2026-11-25). 보상 · 결제 치장은 R-111
+            Assert.Equal(new[] { "armor_brown", "horse_navy", "armor_iron", "armor_crimson", "armor_coin_white", "armor_coin_black", "armor_coin_gold", "armor_coin_red" }, goldShop); // 첫 목록 (엽전) + 이야기 보상이던 철 · 진홍 갑옷 (이야기 제거, 2026-11-29) + 상품 세트 샘플 (R-150). 결제 치장은 R-111
             Assert.Equal("infantry", CosmeticService.LineOf(Kit.D, "guard"));
             Assert.Equal("spearman", CosmeticService.LineOf(Kit.D, "pikeWall"));
             Assert.Equal("cavalry", CosmeticService.LineOf(Kit.D, "ironCavalry"));
@@ -88,27 +88,5 @@ namespace Game.Tests.Campaign
             Assert.Equal("horse_navy", back.EquippedHorse["cavalry"]);
         }
 
-        [Fact(DisplayName = "R-108 전투: 입은 갑옷이 출진 설정의 소부대에 실리지만, 같은 시드면 입은 전투와 안 입은 전투의 결과 · 상태 해시가 같다")]
-        public void BattleLooksOnly()
-        {
-            var plain = Kit.Veteran();
-            var dressed = Kit.Veteran();
-            foreach (var line in CosmeticService.PersonLines) dressed.EquippedArmor[line] = "armor_brown";
-            dressed.OwnedCosmetics.Add("armor_brown");
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var a = flow.Prepare(plain, new SortieRequest { StepId = "step01", Seed = 3, Delegate = true });
-            var b = flow.Prepare(dressed, new SortieRequest { StepId = "step01", Seed = 3, Delegate = true });
-            Assert.True(a.Ok && b.Ok);
-            var mine = b.Setup.Corps.Where(c => c.Team == StoryFlow.PlayerTeam).SelectMany(c => c.Units).ToList();
-            Assert.NotEmpty(mine);
-            Assert.All(mine.Where(u => CosmeticService.LineOf(Kit.D, u.TroopType) != null), u => Assert.Equal("armor_brown", u.Armor));
-            Assert.All(a.Setup.Corps.SelectMany(c => c.Units), u => Assert.Null(u.Armor));
-            var sa = new BattleSimulation(a.Setup);
-            var sb = new BattleSimulation(b.Setup);
-            while (!sa.IsOver) sa.Step();
-            while (!sb.IsOver) sb.Step();
-            Assert.Equal(sa.Result.StateHash, sb.Result.StateHash);
-            Assert.Equal(sa.Result.Winner, sb.Result.Winner);
-        }
     }
 }

@@ -33,30 +33,6 @@ namespace Game.Tests.Campaign
             Assert.Equal(TerritoryDefenses.BadFormation, e2);
         }
 
-        [Fact(DisplayName = "R-48 수비 편성과 싸우기: 적 군단 = 주인 편성(같은 장수가 있어도), 결과는 내 장수에게만, 수비 장수는 포로로 오지 않는다")]
-        public void FightOwnerDefense()
-        {
-            var defense = TerritoryDefenses.Snapshot(Kit.D, Kit.Veteran(), null, out _);
-            defense.Version = 3;
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var state = Kit.Veteran();
-            var plan = flow.Prepare(state, new SortieRequest { StepId = "territory.dev_zone_a1", Seed = 3, Delegate = true, Location = Here, Defense = defense });
-            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
-            var enemies = plan.Setup.Corps.Where(c => c.Team == StoryFlow.EnemyTeam).ToList();
-            Assert.Equal(new[] { "D1", "D2", "D3" }, enemies.Select(c => c.Id));
-            Assert.Equal(new[] { "general_a", "general_b", "general_c" }, enemies.Select(c => c.General.Id));
-            Assert.All(enemies, c => Assert.Equal(Game.Battle.Model.Ai.AiStanceIds.Defensive, c.AiStance));
-            Assert.Same(defense, plan.Defense);
-
-            Assert.True(flow.Confirm(state, plan));
-            var sim = new BattleSimulation(plan.Setup);
-            while (!sim.IsOver) sim.Step();
-            var report = flow.ApplyResult(state, plan, sim.Result);
-            Assert.Empty(report.NewPrisoners);
-            Assert.Empty(state.Prisoners);
-            Assert.Equal(3, CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, 1).DefenseVersion);
-        }
-
         [Fact(DisplayName = "R-48 장부: 주인만 등록, 다시 등록하면 판 +1, 빼앗기면 수비 편성은 사라진다")]
         public void Ledger()
         {
@@ -72,56 +48,5 @@ namespace Game.Tests.Campaign
             Assert.Null(TerritoryLedger.DefenseOf(owners, "dev_zone_a1"));
         }
 
-        [Fact(Skip = "군대 개편 PR 2에서 다시 켬: 새 군대 규모(army-v2.md, 처음 십부장 보병 3,000)에 맞춘 스텝·영토 밸런스 재조정 전", DisplayName = "R-48 가짜 서버: 차지 → 수비 등록 → 그 편성과 싸운 제출은 받고, 판이 다르면 거절")]
-        public void FakeVersionCheck()
-        {
-            var clock = new ServerClock(Kit.Clock());
-            var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
-            var sync = new CloudSync(fake, clock);
-            SyncResult start = null;
-            sync.Start(null, 0, r => start = r);
-            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-
-            SyncResult Fight(CampaignState from, long rev, TerritoryDefense defense, ulong seed, System.Action<BattleSubmission> tamper = null)
-            {
-                var state = SaveJson.Read(SaveJson.Write(from));
-                var plan = flow.Prepare(state, new SortieRequest { StepId = "territory.dev_zone_a1", Seed = seed, Delegate = true, Location = Here, Defense = defense });
-                Assert.True(flow.Confirm(state, plan));
-                var sim = new BattleSimulation(plan.Setup);
-                while (!sim.IsOver) sim.Step();
-                flow.ApplyResult(state, plan, sim.Result);
-                var sub = CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, rev);
-                tamper?.Invoke(sub);
-                SyncResult r = null;
-                sync.SubmitBattle(sub, state, x => r = x);
-                return r;
-            }
-
-            DefenseResponse reg = null;
-            fake.RegisterDefense(new DefenseRequest { RegionId = "dev_zone_a1" }, x => reg = x);
-            Assert.Equal(TerritoryDefenses.NotOwner, reg.Reason); // 아직 내 지역 아님
-
-            SyncResult cur = start;
-            for (ulong seed = 1; seed <= 10; seed++)
-            {
-                var r = Fight(cur.State, cur.Revision, null, seed);
-                cur = r;
-                TerritoryResponse v0 = null;
-                fake.GetTerritory(x => v0 = x);
-                if (v0.Owners.Count > 0) break;
-            }
-            fake.RegisterDefense(new DefenseRequest { RegionId = "dev_zone_a1" }, x => reg = x);
-            Assert.True(reg.Ok);
-            TerritoryResponse view = null;
-            fake.GetTerritory(x => view = x);
-            var defense = view.Owners.Single().Defense;
-            Assert.Equal(1, defense.Version);
-
-            var ok = Fight(cur.State, cur.Revision, defense, 20);
-            Assert.Equal(SyncOutcomes.Accepted, ok.Outcome);
-            var stale = Fight(ok.State, ok.Revision, null, 21); // 수비 편성이 있는데 AI 수비군(판 0)으로 싸움
-            Assert.Equal(SyncOutcomes.Rejected, stale.Outcome);
-            Assert.Equal(VerdictReasons.BadSortie, stale.Verdict.Reason);
-        }
     }
 }
