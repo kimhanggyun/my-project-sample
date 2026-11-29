@@ -20,8 +20,10 @@ namespace Game.Unity.Boot
     /// </summary>
     public sealed class ScreenTour
     {
-        /// <summary>꾸미기 샷 (병사 · 장수 꾸미기, 부품 꾸미기 · 키트, 스타일 비교): 꾸미기를 다시 할 때 켬 (2026-11-29 사용자: 잠시 캡처에서 뺌).</summary>
+        /// <summary>꾸미기 샷 (병사 · 장수 꾸미기, 부품 꾸미기 · 키트): 꾸미기를 다시 할 때 켬 (2026-11-29 사용자: 잠시 캡처에서 뺌).</summary>
         public static bool IncludeLooks = false;
+        /// <summary>평원이 아닌 맵 샷 (맵 보기 · 맵마다 전투 · 고지전 · 공성 · 숲 깃발전): 맵 작업 때 켬 (2026-11-29 사용자: 개발 중엔 평원만).</summary>
+        public static bool IncludeMaps = false;
 
         private readonly GameApp _app;
         private readonly string _folder;
@@ -297,48 +299,51 @@ namespace Game.Unity.Boot
             yield return Shot("39j_ctl_result", null, 0.4f);
             // 지형 (R-133): 맵마다 전체 · 가까이 · 진군 뒤
             yield return Shot("40_test_tab_maps", () => new MainScreen("test"), 0.3f);
-            yield return Shot("40b_map_view_river", () => new MapViewScreen("crowd_river"), 0.6f); // 맵 보기 (부대 없이)
-            yield return Shot("40c_map_view_hills", () => new MapViewScreen("crowd_highland"), 0.6f);
-            string[] maps = { "crowd_highland", "crowd_gorge", "crowd_river", "crowd_marsh", "crowd_forest", "crowd_pass" };
-            for (int mi = 0; mi < maps.Length; mi++)
+            if (IncludeMaps) // 평원이 아닌 맵 (맵 작업 때만, 2026-11-29 사용자: 지금은 평원만)
             {
-                var units = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
+                yield return Shot("40b_map_view_river", () => new MapViewScreen("crowd_river"), 0.6f); // 맵 보기 (부대 없이)
+                yield return Shot("40c_map_view_hills", () => new MapViewScreen("crowd_highland"), 0.6f);
+                string[] maps = { "crowd_highland", "crowd_gorge", "crowd_river", "crowd_marsh", "crowd_forest", "crowd_pass" };
+                for (int mi = 0; mi < maps.Length; mi++)
                 {
-                    new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 0, Troop = "cavalry", Formation = "wedge" },
-                    new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 1, Troop = "infantry", Commander = true },
-                    new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 2, Troop = "spearman", Formation = "thick" },
-                    new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 2, Col = 1, Troop = "archer" },
-                };
-                var foes = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>();
-                foreach (var u in units) foes.Add(new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = u.Row, Col = u.Col, Troop = u.Troop, Formation = u.Formation, Commander = u.Commander });
-                var sm = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup { AllyUnits = units, EnemyUnits = foes, AllyAdvance = false, EnemyAdvance = true, Seed = 5,
-                    Terrain = TestBattleTabView.TerrainOf(_app.Context, maps[mi]) }, startNow: true);
-                string tag = $"41{(char)('a' + mi)}_map_{maps[mi]}";
-                yield return Shot(tag + "_0open", () => sm, 0.5f);
-                sm.StepForTour(1);
-                sm.FocusPointForTour(30f, 50f, 70f);
-                yield return Shot(tag + "_1whole", null, 0.3f);
-                sm.FocusArmyForTour(0, 22f);
-                yield return Shot(tag + "_2near", null, 0.3f);
-                sm.PressForTour(null, "advance");
-                sm.StepForTour(260);
-                sm.FocusArmyForTour(0, 34f);
-                yield return Shot(tag + "_3advance", null, 0.3f);
-                sm.FocusArmyForTour(0, 14f); // 가까이: 나무 · 바위 사이로 비켜 가는지 (R-134)
-                yield return Shot(tag + "_4close", null, 0.3f);
-                if (maps[mi] == "crowd_gorge" || maps[mi] == "crowd_forest")
-                {
-                    // 진형 그대로 이동 (막힌 병사는 지름길로, R-137) · 뒤 궁병은 [행군 이동] (R-136)
-                    sm.MoveForTour("middle_center", 30f, 86f);
-                    sm.MoveForTour("front_left", 30f, 86f);
-                    sm.MoveForTour("front_right", 30f, 86f);
-                    sm.MoveForTour("back_center", 30f, 86f, march: true);
-                    sm.StepForTour(120);
-                    sm.FocusArmyForTour(0, 30f);
-                    yield return Shot(tag + "_5move", null, 0.3f);
-                    sm.StepForTour(200);
-                    sm.FocusArmyForTour(0, 30f);
-                    yield return Shot(tag + "_6move_later", null, 0.3f);
+                    var units = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
+                    {
+                        new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 0, Troop = "cavalry", Formation = "wedge" },
+                        new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 1, Troop = "infantry", Commander = true },
+                        new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 2, Troop = "spearman", Formation = "thick" },
+                        new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 2, Col = 1, Troop = "archer" },
+                    };
+                    var foes = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>();
+                    foreach (var u in units) foes.Add(new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = u.Row, Col = u.Col, Troop = u.Troop, Formation = u.Formation, Commander = u.Commander });
+                    var sm = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup { AllyUnits = units, EnemyUnits = foes, AllyAdvance = false, EnemyAdvance = true, Seed = 5,
+                        Terrain = TestBattleTabView.TerrainOf(_app.Context, maps[mi]) }, startNow: true);
+                    string tag = $"41{(char)('a' + mi)}_map_{maps[mi]}";
+                    yield return Shot(tag + "_0open", () => sm, 0.5f);
+                    sm.StepForTour(1);
+                    sm.FocusPointForTour(30f, 50f, 70f);
+                    yield return Shot(tag + "_1whole", null, 0.3f);
+                    sm.FocusArmyForTour(0, 22f);
+                    yield return Shot(tag + "_2near", null, 0.3f);
+                    sm.PressForTour(null, "advance");
+                    sm.StepForTour(260);
+                    sm.FocusArmyForTour(0, 34f);
+                    yield return Shot(tag + "_3advance", null, 0.3f);
+                    sm.FocusArmyForTour(0, 14f); // 가까이: 나무 · 바위 사이로 비켜 가는지 (R-134)
+                    yield return Shot(tag + "_4close", null, 0.3f);
+                    if (maps[mi] == "crowd_gorge" || maps[mi] == "crowd_forest")
+                    {
+                        // 진형 그대로 이동 (막힌 병사는 지름길로, R-137) · 뒤 궁병은 [행군 이동] (R-136)
+                        sm.MoveForTour("middle_center", 30f, 86f);
+                        sm.MoveForTour("front_left", 30f, 86f);
+                        sm.MoveForTour("front_right", 30f, 86f);
+                        sm.MoveForTour("back_center", 30f, 86f, march: true);
+                        sm.StepForTour(120);
+                        sm.FocusArmyForTour(0, 30f);
+                        yield return Shot(tag + "_5move", null, 0.3f);
+                        sm.StepForTour(200);
+                        sm.FocusArmyForTour(0, 30f);
+                        yield return Shot(tag + "_6move_later", null, 0.3f);
+                    }
                 }
             }
 
@@ -383,6 +388,7 @@ namespace Game.Unity.Boot
             }
 
             // 공수 교대 (R-139): 고지전 수비 = 맵을 뒤집어 우리가 꼭대기, 적이 올라온다
+            if (IncludeMaps)
             {
                 var du = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
                 {
@@ -413,6 +419,7 @@ namespace Game.Unity.Boot
                 yield return Shot("43e_height_archers_far", null, 0.3f);
             }
             // 공성 (R-140): 성문 앞에 모여 치고, 부서지면 들어간다
+            if (IncludeMaps)
             {
                 var su = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
                 {
@@ -443,6 +450,7 @@ namespace Game.Unity.Boot
                 yield return Shot("44e_siege_wall_after", null, 0.3f);
             }
             // 공성전 맵 3개 (원격 PR #282): 맵 보기 (성 전체) · 성문 앞 · 부서진 뒤
+            if (IncludeMaps)
             foreach (var sm in new[] { "crowd_siege_plain", "crowd_siege_river", "crowd_siege_mountain" })
             {
                 yield return Shot("45_" + sm + "_view", () => new MapViewScreen(sm), 0.6f);
@@ -509,6 +517,7 @@ namespace Game.Unity.Boot
                 for (int k = 0; k < 3; k++) { sf.StepForTour(20); sf.FocusArmyForTour(0, 30f); yield return Shot($"46e_formation_now_{k}", null, 0.1f); }
             }
             // 공성 명령 (R-145): 치는 쪽 — 충차 · 사다리 · 성벽 쏘기 · 돌입 대기, 지키는 적은 AI (궁병 · 창병 성벽, 보병 문 막기)
+            if (IncludeMaps)
             {
                 var au = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
                 {
@@ -548,6 +557,7 @@ namespace Game.Unity.Boot
                 yield return Shot("47e_siege_breach_field_commands", null, 0.3f);
             }
             // 공성 명령 (R-145): 지키는 쪽 (맵을 뒤집어 우리가 성 안) — 성벽 배치 · 성벽 지키기 · 문 막기, 치는 적은 AI
+            if (IncludeMaps)
             {
                 var du2 = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
                 {
@@ -578,6 +588,7 @@ namespace Game.Unity.Boot
                 yield return Shot("48d_siege_defend_gate", null, 0.3f);
             }
             // 출격 (R-153): 지키는 쪽은 자기 성문을 지나감 — 기병 [출격], 성문은 닫힌 채
+            if (IncludeMaps)
             {
                 var su = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec>
                 {
@@ -839,30 +850,33 @@ namespace Game.Unity.Boot
                 TestBattleSetup.FlagBattle = keepFlag; TestBattleSetup.Traps = keepTraps;
 
                 var CU = (System.Func<int, int, string, int, bool, Game.Battle.Model.Crowd.CrowdUnitSpec>)((r, c, troop, n, cmd) => new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = r, Col = c, Troop = troop, Count = n, Commander = cmd, Behavior = Game.Battle.Model.Crowd.CrowdUnitSpec.Behaviors.Delegate });
-                var fa = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { CU(0, 1, "infantry", 160, true), CU(0, 0, "cavalry", 80, false), CU(1, 1, "archer", 120, false) };
-                foreach (var u in fa) u.Behavior = Game.Battle.Model.Crowd.CrowdUnitSpec.Behaviors.Hold;
-                fa[2].General = "strategist";
-                var fe = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { CU(1, 1, "spearman", 140, true), CU(0, 0, "infantry", 100, false), CU(0, 2, "archer", 80, false) };
-                fe[1].Ambush = true;
-                var fsetup = new Game.Battle.Model.Crowd.CrowdSetup { AllyUnits = fa, EnemyUnits = fe, AllyAdvance = false, EnemyAdvance = false, Seed = 43, FlagBattle = true,
-                    Terrain = TestBattleTabView.TerrainOf(_app.Context, "crowd_forest") };
-                fsetup.Traps = TestBattleTabView.TrapsBefore(_app.Context, fsetup, Game.Battle.Model.Crowd.CrowdBattle.Enemy, "both");
-                var fb = new SampleBattle2Screen(fsetup, startNow: true);
-                yield return Shot("74b_flag_battle_start", () => fb, 0.5f);
-                fb.FocusFlagForTour(34f);
-                yield return Shot("74c_flag_camp", null, 0.3f); // 진지 깃발 · 원 (매복은 안 보임)
-                var fire = fb.AreaSkillForTour(Game.Battle.Model.Crowd.CrowdBattle.FireAttack);
-                if (fire.HasValue)
+                if (IncludeMaps) // 숲 판 (화계 · 매복은 숲 · 풀에서만) — 맵 작업 때만
                 {
-                    fb.StepForTour(40);
-                    fb.FocusPointForTour(fire.Value.x, fire.Value.y, 26f);
-                    yield return Shot("74d_fire_spreads", null, 0.3f);
-                    fb.StepForTour(160);
-                    fb.FocusPointForTour(fire.Value.x, fire.Value.y, 26f);
-                    yield return Shot("74e_fire_burnt", null, 0.3f);
+                    var fa = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { CU(0, 1, "infantry", 160, true), CU(0, 0, "cavalry", 80, false), CU(1, 1, "archer", 120, false) };
+                    foreach (var u in fa) u.Behavior = Game.Battle.Model.Crowd.CrowdUnitSpec.Behaviors.Hold;
+                    fa[2].General = "strategist";
+                    var fe = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { CU(1, 1, "spearman", 140, true), CU(0, 0, "infantry", 100, false), CU(0, 2, "archer", 80, false) };
+                    fe[1].Ambush = true;
+                    var fsetup = new Game.Battle.Model.Crowd.CrowdSetup { AllyUnits = fa, EnemyUnits = fe, AllyAdvance = false, EnemyAdvance = false, Seed = 43, FlagBattle = true,
+                        Terrain = TestBattleTabView.TerrainOf(_app.Context, "crowd_forest") };
+                    fsetup.Traps = TestBattleTabView.TrapsBefore(_app.Context, fsetup, Game.Battle.Model.Crowd.CrowdBattle.Enemy, "both");
+                    var fb = new SampleBattle2Screen(fsetup, startNow: true);
+                    yield return Shot("74b_flag_battle_start", () => fb, 0.5f);
+                    fb.FocusFlagForTour(34f);
+                    yield return Shot("74c_flag_camp", null, 0.3f); // 진지 깃발 · 원 (매복은 안 보임)
+                    var fire = fb.AreaSkillForTour(Game.Battle.Model.Crowd.CrowdBattle.FireAttack);
+                    if (fire.HasValue)
+                    {
+                        fb.StepForTour(40);
+                        fb.FocusPointForTour(fire.Value.x, fire.Value.y, 26f);
+                        yield return Shot("74d_fire_spreads", null, 0.3f);
+                        fb.StepForTour(160);
+                        fb.FocusPointForTour(fire.Value.x, fire.Value.y, 26f);
+                        yield return Shot("74e_fire_burnt", null, 0.3f);
+                    }
+                    fb.DelegateAllForTour();
+                    for (int k = 0; k < 4; k++) { fb.StepForTour(k == 0 ? 150 : 300); if (k < 2) fb.FocusFrontForTour(30f); else fb.FocusFlagForTour(30f); yield return Shot($"74f_flag_push_{k}", null, 0.2f); } // 앞선 부대 (함정 · 매복 드러남) → 깃발 (게이지)
                 }
-                fb.DelegateAllForTour();
-                for (int k = 0; k < 4; k++) { fb.StepForTour(k == 0 ? 150 : 300); if (k < 2) fb.FocusFrontForTour(30f); else fb.FocusFlagForTour(30f); yield return Shot($"74f_flag_push_{k}", null, 0.2f); } // 앞선 부대 (함정 · 매복 드러남) → 깃발 (게이지)
 
                 // 영지 깃발전 결과: 이기면 [깃발 뺏기][깃발 없애기]
                 var wa = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { CU(0, 1, "infantry", 300, true), CU(0, 0, "cavalry", 200, false), CU(0, 2, "spearman", 200, false) };
@@ -905,8 +919,7 @@ namespace Game.Unity.Boot
                 }
             }
 
-            // 화면 스타일 비교 (2026-11-27 사용자: 한지 기본 · 어두움 · 나전칠기 · 백자) — 개발 값은 빼고 데이터 값으로
-            if (IncludeLooks)
+            // 화면 스타일 비교 (2026-11-27 사용자: 한지 기본 · 어두움 · 나전칠기 · 백자) — 개발 값은 빼고 데이터 값으로 (테마라 꾸미기와 달리 늘 찍음)
             {
                 string keepStyle = UiStyle.Current;
                 var data = GameDataPaths.Data();
