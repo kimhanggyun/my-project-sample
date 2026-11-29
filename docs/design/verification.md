@@ -1,7 +1,8 @@
 # 검증 예시
 
 > 상태: 설계 뼈대 · 누가 구현해도 **같은 규칙이면 같은 답**이 나오는지 확인하는 기준
-> 관련: [structure.md](structure.md) 7장(검증 도구), [content/battle.md](content/battle.md) 외 각 컨텐츠 문서
+> 관련: [structure.md](structure.md) 7장(검증 도구), [content/battle-crowd.md](content/battle-crowd.md) (전투) 외 각 컨텐츠 문서
+> 2026-11-29: 옛 전투(군단 지휘) · 이야기를 지우면서 그 규칙도 지움 — 피해 계산 · 사기 보정 · 옛 스킬 · 진형 상성표 · 기준 전투 절, 규칙 R-20 · R-23 · R-28 · R-34 · R-36 · R-37 · R-38 · R-56 · R-58 · R-60 · R-63 · R-65 · R-67 · R-68 · R-69 · R-70 · R-71 · R-72 · R-73 · R-74 · R-76 · R-77 · R-78 · R-79 · R-80 · R-81 · R-82 · R-83 · R-84 · R-85 · R-87 · R-88 · R-89 · R-91 · R-92 · R-93 · R-103 · R-106 · R-107, R-1 ~ R-8 · R-11 ~ R-17. 지금 전투 규칙은 R-125 ~ R-171
 
 ---
 
@@ -14,7 +15,6 @@
 
 - 코드 테스트에서 **규칙 예시(R)는 현재 `balance.json` 값을 읽어 계산**한다 → 수치를 바꿔도 테스트가 깨지지 않고, 계산 방식이 틀렸을 때만 실패한다.
 - **수치 예시(N)는 아래 "예시 수치"로 고정**해서 돌린다 → 수치를 확정하면 정답을 갱신한다.
-- 첫 구현이 나오면 **기준 전투(정답 파일)**를 추가한다 (9장).
 
 **예시 수치 (balance.json 확정 전)**
 
@@ -36,56 +36,7 @@
 
 ---
 
-## 1. 피해 계산 ([battle.md](content/battle.md) 2.4.2)
-
-**R-1 가산 → 상한 → 한 번 적용**
-- 모든 보정(병종 상성, 진형 상성, 방향, 지형, 사기, 장수, 특성, 스킬, 날씨)을 **%p로 더한다**.
-- 합계를 하한·상한으로 자른다.
-- `최종 피해 = 기본 피해 × (100% + 잘린 합계)` — 곱하기는 **한 번만**.
-- 꺼진 스위치의 보정은 0으로 본다.
-
-**R-2 보정 내역**
-- 계산 결과와 함께 "어떤 보정이 몇 %p였는지" 목록을 돌려준다. 목록의 합 = 잘리기 전 합계.
-
-**N-1**
-| 입력 | 값 |
-|---|---|
-| 기본 피해 | 100 |
-| 병종 유리 / 측면 / 상대가 숲 | +20 / +15 / −10 |
-| 합계 → 결과 | +25 → **125** |
-
-**N-2 상한에 걸리는 경우**
-| 입력 | 값 |
-|---|---|
-| 기본 피해 | 100 |
-| 보정 | +40, +35, +30, +20 (합계 +125) |
-| 잘린 합계 → 결과 | +100 → **200** (225가 아님) |
-
-**N-3 하한**
-| 보정 합계 −80 | 잘린 합계 −60 → 기본 100이면 **40** |
-|---|---|
-
----
-
-## 2. 사기 보정 ([battle.md](content/battle.md) 2.5)
-
-**R-3**
-- 사기 ≥ 기준(50): 공격 가산 = (사기 − 50) ÷ 50 × 계수 × **무력**, 방어 가산 = (사기 − 50) ÷ 50 × 계수 × **지략**.
-- 사기 < 기준: 공격·방어 모두 감산 = (50 − 사기) ÷ 50 × 최저 감산.
-- 사기 보정은 R-1의 가산 항목으로 들어간다.
-
-**N-4**
-| 사기 | 무력 | 지략 | 공격 가산 | 방어 가산 |
-|---|---|---|---|---|
-| 100 | 80 | 40 | **+20** | **+10** |
-| 75 | 80 | 40 | +10 | +5 |
-| 50 | 80 | 40 | 0 | 0 |
-| 25 | (무관) | (무관) | −15 | −15 |
-| 0 | (무관) | (무관) | −30 | −30 |
-
----
-
-## 3. 병력 한도와 편성 ([battle.md](content/battle.md) 2.4.4, [formation.md](content/formation.md) 2장)
+## 3. 병력 한도와 편성 ([formation.md](content/formation.md) 2장)
 
 **R-4** `한도 = 최저 + (통솔 − 1) ÷ 99 × (최고 − 최저)`
 
@@ -102,7 +53,7 @@
 
 ---
 
-## 4. 군량 ([battle.md](content/battle.md) 2.15, [economy.md](content/economy.md))
+## 4. 군량 ([economy.md](content/economy.md))
 
 **R-6** 전투 중 소비 = Σ(부대 병력 × 병종 하루 소비량) × 7 × 경과 분.
 
@@ -120,7 +71,7 @@
 
 ---
 
-## 5. 손실·치료 ([battle.md](content/battle.md) 2.4.4)
+## 5. 손실·치료
 
 **R-9** 손실 = 사망 + 부상. 부상 = 손실 × 부상 비율, 사망 = 나머지. 사망은 회복 불가.
 
@@ -130,45 +81,18 @@
 
 ---
 
-## 6. 스킬 ([battle.md](content/battle.md) 2.8, [skills.md](content/skills.md))
-
-**R-11** 시작 책략 점수 = 지략. 사용 가능 = (점수 ≥ 비용) **그리고** (남은 횟수 ≥ 1) **그리고** 발동 조건 충족.
-
-**R-12** 사용하면 점수와 횟수가 줄어든다. **실패·취소해도** 돌려주지 않는다.
-
-**R-13** 점수 회복(`skillPointRegen` 켜짐일 때)은 사기 ≥ 기준일 때만, 시작 점수(지략)를 넘지 않는다.
-
-**N-10** 지략 80 장수: 화계(40, 1회) → 점수 40 남음, 화계 남은 횟수 0 → 화계 **다시 못 씀**. 간파(15, 2회) 두 번 → 점수 10 남음.
-
----
-
-## 7. 상성표 규칙 ([formations.md](content/formations.md) 4장, [troops.md](content/troops.md) 4장)
-
-**R-14 대칭**: A가 B에 유리(○)이면 B는 A에 불리(×)다. 보통(-)은 서로 보통.
-
-**R-15 핵심 6진형**: 각 진형은 핵심 6종 안에서 유리 2, 불리 2, 보통 1.
-
-**R-16 같은 능력치 진형 대결**: 같은 병력·능력치·병종으로 진형만 다르게 자동 대전하면, 상성표의 ○ 쪽이 이긴다 (100개 조합 회귀 테스트).
-
-**R-17 지형 상성 순서**: 숲에서 같은 조건이면 보병 > 창병 > 궁병 > 기병 순으로 전투력이 높다.
-
----
-
 ## 8. 그 밖의 규칙
 
 | 번호 | 규칙 | 관련 문서 |
 |---|---|---|
 | R-18 | 덮어쓰기 순서: 공통 기본값 → 스텝 → 규칙 세트(대전 등). 나중 것이 이긴다 | [structure.md](structure.md) |
 | R-19 | 상위 스위치가 꺼지면 하위 스위치는 꺼진 것으로 본다 (예: `capture` 꺼짐 → `duelCapture` 무시) | [captivity.md](content/captivity.md) 3장 |
-| R-20 | 사거리 안의 적은 반드시 공격한다 (은신 유지 중 복병 예외) | [battle.md](content/battle.md) 4.3.1 |
-| R-21 | 일기토: 퇴각 vs 활쏘기 → 체력 > 50이면 −50, 50 이하면 0 (쓰러짐) | [battle.md](content/battle.md) 2.7.3 |
-| R-22 | 일기토: 공격 vs 공격 → 무력이 높은 쪽이 차이만큼 상대 체력을 깎음 (무작위 폭 적용 전 기준) | [battle.md](content/battle.md) 2.7.3 |
-| R-23 | 일기토 패배(체력 0) → 중상(출전 불가). 경상은 능력치 × 0.9 | [battle.md](content/battle.md) 2.5.3 |
+| R-21 | 일기토: 퇴각 vs 활쏘기 → 체력 > 50이면 −50, 50 이하면 0 (쓰러짐) | battle.md (지운 문서) 2.7.3 |
+| R-22 | 일기토: 공격 vs 공격 → 무력이 높은 쪽이 차이만큼 상대 체력을 깎음 (무작위 폭 적용 전 기준) | battle.md (지운 문서) 2.7.3 |
 | R-24 | 부대 고용 가능 인원 = 최소(등록 인원, 내 군량으로 먹일 수 있는 인원, 장수 한도의 남은 자리) | [hiring.md](content/hiring.md) 2.2 |
 | R-25 | 부대 고용 비용 = 1명당 가격 × 인원. 등록자 보상은 고용 인원에 비례 | [hiring.md](content/hiring.md) |
 | R-26 | 같은 등록분을 여러 유저가 동시에 고용해도 등록 인원은 줄지 않는다 | [hiring.md](content/hiring.md) |
 | R-27 | 고용 가격 ≤ 추천 가격 × 상한 배수 | [hiring.md](content/hiring.md) 3.1 |
-| R-28 | 화면 병사 비율 N = 전장 전체 병력 ÷ 화면 병사 예산. 한 전투 안에서 모든 군단이 같은 N | [battle.md](content/battle.md) 2.4 |
 | R-29 | 같은 입력(시드·편성·명령 기록·데이터 버전)이면 같은 결과 | [structure.md](structure.md) |
 | R-30 | **상점 상품 데이터 검사**: 편의 기능도 치장(kind cosmetic, R-111)도 아닌 상품은 "플레이로 얻는 경로"가 비어 있으면 안 된다 (치장은 결제 전용 허용, 2026-11-15) | [economy.md](content/economy.md) 0장 |
 | R-31 | **스킬북 습득**: 돈으로 산다(가격 = 스킬 단계별). 배우려면 책 1권 + 요구 능력치 + 습득 최소 조건(스킬마다, 없으면 통과; `any`면 하나만)을 모두 채워야 하고, 배우면 책이 1권 줄어든다. 못 배우면 책은 그대로 보관 | [generals.md](content/generals.md) 4장 |
@@ -187,44 +111,15 @@
 | R-52 | **부대 키우기**: 훈련 = 돈(병력+부상병 1,000명당 goldPer1000, 올림)을 내고 훈련도 +step, 상한 max. 승급 = 데이터의 from → to(to의 부모가 from)만, 훈련도 ≥ 조건·조건 스텝 클리어·돈이 모두 될 때. **인원 N을 골라 갈라 낸다** (2026-11-14): 1 ≤ N ≤ 병력 (0 = 전부), 돈 = ⌈N/1000⌉ × 금액. N명이 기본 부대 아래 승급 부대(그 병종, 위 부대 id)로 옮기고 기본 부대는 남는다 (전부면 병력 0). 승급 부대가 없으면 새로 (부대 수 상한에 듦, 훈련도·결속 = 기본 부대 값), 있으면 합친다 (훈련도·결속 = 인원 가중 평균 내림, 병력+부상병 ≤ unitMax). 부상병은 옮기지 않는다. 예: 보병 4,000·훈련도 0.5에서 800명 → 보병 3,200 + 방패병 800(0.5), 돈 400; 다시 0.8에서 3,000명 → 방패병 4,000, 훈련도 0.725. 전투 보정 = 공격 부대 훈련도 × attackPp − 방어 부대 훈련도 × defensePp (%p, 훈련도 0이면 보정 없음) | [troop-growth.md](content/troop-growth.md) |
 | R-53 | **숨은 보상**: 전투가 끝나면 데이터의 숨은 보상마다 (스텝 지정이면 그 스텝만, victory면 이겼을 때만) 조건을 **모두** 만족하면 받는 장수(지휘 장수 / 일기토로 쓰러뜨린 장수 / 그 스킬을 쓴 장수)에게 스킬·특성. 요구 능력치가 모자라거나 이미 가졌으면 스킬북·특성서로 보관. once면 계정당 한 번. 도감은 찾은 것만 이름·보상, 못 찾은 것은 "???"와 힌트. 예: step04 손실 5% 이하로 이김 → 지휘 장수에게 재정비, step05 궁병 없이 이김 → 특성 야습 (기본 편성은 궁병이 있어 안 나옴) | [content/secrets.md](content/secrets.md) |
 | R-54 | **전투 녹화**: 녹화 = 전투 설정(스텝 규칙을 뺀 것: 시드·군단·대결·탐색·연출·환경) + 명령 기록 + 결과 지문. 재생은 스텝 규칙(데이터·맵·보정·스위치)을 **지금 데이터**로 다시 채워 같은 틱에 같은 명령을 넣는다 → 같은 결과 지문. 지문이 다르면 "규칙이 바뀌어 다시 볼 수 없음", 스텝이 없거나 형식이 다르면 "읽을 수 없음". 내 녹화는 새것이 앞, 한도(maxSaved)를 넘으면 가장 오래된 것부터 지움 | [content/replay.md](content/replay.md) |
-| R-55 | **전투 이어하기**: 전투 중 남긴 기록(설정 + 그때까지의 명령 + 멈춘 틱 + 출진 정보)으로 같은 틱까지 다시 돌린 뒤 이어서 끝까지 하면, 꺼지지 않은 전투와 결과 지문·명령 기록·결과 반영·서버 제출이 모두 같다. 스텝이 없거나 형식이 다르거나 기록대로 명령이 들어가지 않으면 이어 하지 않는다. 끝난 전투는 기록을 남기지 않는다. 고용 출진도 이어 하며, 이어서 끝낸 전투를 올리면 서버가 같은 시장으로 재현해 받아들인다 | [content/battle.md](content/battle.md) 4.5 |
-| R-56 | **규율·용맹**: 규율 = 통솔 × 0.8 + 지략 × 0.2, 용맹 = 무력 × 0.8 + 통솔 × 0.2. 진형 전환 시간 = 3초 × (1 − (규율 − 50) × 0.01) (1~6초, 틱 올림): 통솔 80·지략 50 → **23틱**, 50·50 → 30틱, 20·20 → 39틱. 전환 중에는 이전 진형을 쓰고 받는 피해 +10%p, 원래 진형을 고르면 전환을 그만둔다. 손실 사기 하락 × (1 − (용맹 − 50) × 0.005) (0.6~1.4배): 용맹 74 → 0.88배. 스위치 discipline·valor를 끄면 바로 바뀌고 배율 1 | [content/battle.md](content/battle.md) 2.6 |
+| R-55 | **전투 이어하기**: 전투 중 남긴 기록(설정 + 그때까지의 명령 + 멈춘 틱 + 출진 정보)으로 같은 틱까지 다시 돌린 뒤 이어서 끝까지 하면, 꺼지지 않은 전투와 결과 지문·명령 기록·결과 반영·서버 제출이 모두 같다. 스텝이 없거나 형식이 다르거나 기록대로 명령이 들어가지 않으면 이어 하지 않는다. 끝난 전투는 기록을 남기지 않는다. 고용 출진도 이어 하며, 이어서 끝낸 전투를 올리면 서버가 같은 시장으로 재현해 받아들인다 | content/battle.md (지운 문서) 4.5 |
 | R-57 | **한계 돌파**: 장수의 조각(모집에서 겹친 장수)으로 단계를 올린다. 단계마다 조각 1·1·2·2·3개 (끝 단계 5), 레벨 상한 = 기본 50 + 단계 × 5. 조각이 모자라거나 끝 단계면 안 됨. 조각 10개로 5단계 → 상한 75, 조각 1개 남음. 상한에 닿아 경험치가 0이던 장수도 돌파하면 다시 오른다. 행동 general.limitBreak (서버도 같은 규칙), 예전 세이브는 0단계 | [content/generals.md](content/generals.md) 5장 |
-| R-58 | **병종 태그 효과**: 손실 사기 하락 × 태그마다 (1 − 그 태그 병력 비율 × (1 − 배율)), 포위 포로 압력 × 배율(그 태그 부대가 살아 있으면). 지금 정예(elite) 사기 0.8, 근위(bodyguard) 포로 압력 0.5. 전원이 그 태그면 배율 그대로: 사기 배율 0.5면 첫 손실의 사기 하락이 정확히 절반, 포로 압력 배율 0.5면 처음 쌓인 압력이 정확히 절반. 받는 피해 방향 보정: 창벽(wall) 방원·횡진에서 정면 −25%p, 측면·배후 +10%p (다른 진형이면 정면 보정 없음) | [content/troops.md](content/troops.md) 2장 |
 | R-59 | **연습 대결**: 장수·대결·상대·시드·내 선택 차례로 다시 돌려 같은 결과. 결과(승/패/물러남/무)를 전투 대결과 같은 전적에 더하고 같은 성장 보상 (일기토 99승에서 1승 → 무력 +1), 결과별 경험치(승 30 …). 선택이 모자라거나·남거나·그 라운드에 고를 수 없거나(기운 0에서 필살), 없는 상대·장수면 반영하지 않음. 하루 상한 dailyLimit (0 = 없음), 날이 바뀌면 다시 0 | [content/general-growth.md](content/general-growth.md) 2.4 |
-| R-60 | **진군·후퇴 (명령 = 행위)**: 진군·전군 진군 = 군단마다 지금 가로 위치 그대로 우리 진영의 앞 방향으로 곧게 (전장 끝까지, 공격 이동). 후퇴 = 뒤로 곧게 fallBackCells(8)칸 강행 이동, 군단은 전장에 남고 계속 명령 가능 (다시 진군하면 앞으로). 퇴각(이탈)은 따로: 전장을 떠남 | [content/battle.md](content/battle.md) 4.3.2 |
-| R-61 | **부상병 자연 회복·보충**: 부대에 부상병이 새로 생기면 회복 시각 = 지금 + woundedRecoverMinutes(30분, 0이면 자연 회복 없음). 시각이 지나면 그 부대의 부상병 전부가 병력으로 (새 부상이 생기면 시각을 다시 잡는다). 치료로 부상병이 0이 되면 시각도 지운다. 시간 경과 처리는 화면을 열 때와 출진 직전(기기), 전투 검증 직전(서버, 출진 시각 기준)에 한다. 편성 한도까지 보충 = 기본 편성의 군단마다 장수 한도 − (병력 + 부상병)을 **가장 적은 부대부터 고르게**(같은 수면 선봉·중군·좌익·우익·좌후·우후 순) 부대 상한까지 나눠 징병 (부대마다 징병 행동, 2026-11-12 바꿈: 칸 id 순서로 채우면 선봉이 비었다) | [content/battle.md](content/battle.md) 2.4.4 |
-| R-62 | **처음 안내**: 안내 = id·자리(place)·문장 키들 (`Rules/guides.json`, id 겹침·빈 문장은 읽을 때 거절). 화면이 자리 id로 물으면 아직 안 본 첫 안내. 다 읽고 닫으면 행동 `guide.seen`(GuideId): 없는 안내이거나 이미 봤으면 거절. `guide.reset`은 본 기록을 모두 지운다 (지울 것이 없으면 거절). 본 기록은 세이브(SeenGuides)에 남는다 | [content/story.md](content/story.md) 7장 |
-| R-63 | **곧은 진군의 역할** (2026-11-11 고침): 진군·전군 진군에서 선봉·측면·역할 없음 = 자기 줄 그대로 앞으로 곧게(공격 이동, 군단마다 이동 명령 하나). 후위 = 앞으로 곧게 지원 이동(support): 가장 가까운 적이 rearStandoffCells(8) 안이면 제자리 (쫓지 않음) | [content/battle.md](content/battle.md) 4.3.2 |
-| R-65 | **AI 진군은 자기 줄로** (적·위임): 가장 가까운 보이는 적이 aiEngageCells(12) 안이면 그 적 공격(지금 대상이면 유지). 아니면 자기 줄 진군(Lane): 목표 = 지금 위치에서 앞 방향으로 전장 끝까지 (공격 이동). 줄 끝(1칸 안)에 닿았는데도 멀면 그 적 공격, 안 보이면 예전 진군(마지막 목격 위치·적 시작 위치) | [content/battle.md](content/battle.md) 4.3.2 |
+| R-61 | **부상병 자연 회복·보충**: 부대에 부상병이 새로 생기면 회복 시각 = 지금 + woundedRecoverMinutes(30분, 0이면 자연 회복 없음). 시각이 지나면 그 부대의 부상병 전부가 병력으로 (새 부상이 생기면 시각을 다시 잡는다). 치료로 부상병이 0이 되면 시각도 지운다. 시간 경과 처리는 화면을 열 때와 출진 직전(기기), 전투 검증 직전(서버, 출진 시각 기준)에 한다. 편성 한도까지 보충 = 기본 편성의 군단마다 장수 한도 − (병력 + 부상병)을 **가장 적은 부대부터 고르게**(같은 수면 선봉·중군·좌익·우익·좌후·우후 순) 부대 상한까지 나눠 징병 (부대마다 징병 행동, 2026-11-12 바꿈: 칸 id 순서로 채우면 선봉이 비었다) | content/battle.md (지운 문서) 2.4.4 |
+| R-62 | **처음 안내**: 안내 = id·자리(place)·문장 키들 (`Rules/guides.json`, id 겹침·빈 문장은 읽을 때 거절). 화면이 자리 id로 물으면 아직 안 본 첫 안내. 다 읽고 닫으면 행동 `guide.seen`(GuideId): 없는 안내이거나 이미 봤으면 거절. `guide.reset`은 본 기록을 모두 지운다 (지울 것이 없으면 거절). 본 기록은 세이브(SeenGuides)에 남는다 | content/story.md (지운 문서) 7장 |
 | R-66 | **포로 처리 행동**: prisoner.recruit(GeneralId, Seed) = 등용 시도: 감금 중이고 등용 가능 장수이고 재시도 대기가 끝났을 때만 (아니면 거절). 성공 확률 = 기본 + 성향 + 세뇌 보너스, 시드 난수 한 번. 성공 → 아군 장수(기본 스킬·특성), 실패 → 마지막 시도 시각 = 행동 시각(재시도 대기), 재시도 스위치가 꺼졌으면 해방. prisoner.release(GeneralId) = 해방 + 보상 (없는 포로면 거절). 시각은 행동 시각 | [content/captivity.md](content/captivity.md) 1.2 |
-| R-67 | **장수 특성 효과**: 특성 = traits.json의 효과 묶음. 군단 장수가 가진 특성의 효과 중 조건(지형·시간대·날씨·병종 태그·퇴각 중인 대상·대기 중)이 맞는 것을 더한다. attackPp(공격 쪽)·defensePp(방어 쪽, 빼기) = 피해 보정 %p로 다른 보정과 함께 상한(R-1). moraleLossMul = 손실 사기 하락에 곱. skillCostPct = 그 스킬(비면 전부) 비용 × (100 + 합)/100, 올림, 최소 0. contestDamagePct = 대결에서 주는 피해 %에 더함. 스위치 traits가 꺼지면 전투 효과 없음(대결 제외) | [content/traits.md](content/traits.md) 3장 |
-| R-68 | **장수 합류 보상**: 스텝 보상 `joinGenerals`의 장수는 그 스텝 **첫 클리어**에 합류한다. 새 장수(뽑기·등용·합류 모두 같음)는 레벨 1, 기본 스킬·기본 특성을 가진다. 이미 있는 장수면 대신 조각 1개. 뽑기 목록의 모든 장수는 초기 지급·스텝 합류·적으로 나와 등용 중 하나로도 얻을 수 있어야 한다 | [content/generals.md](content/generals.md) 0장, [content/story.md](content/story.md) |
-| R-69 | **예약할 때와 꺼낼 때의 검사**: 스킬 예약은 넣을 때 아는 스킬·요구 능력치·대상·남은 횟수만 보고, 점수·사용 조건(지형·바람·교전 중 아님 등)은 예약을 꺼낼 때 본다. 꺼낸 예약을 받을 수 없으면 건너뛰고 이벤트 queuedSkipped를 남긴다. 자리를 먼저 고르는 자신 스킬(target.moveFirst, 복병)은 지점을 고르면 그 자리로 이동 + 도착 후 스킬 예약 | [content/battle.md](content/battle.md) 4.2, 4.3.6 |
-| R-70 | **예약 고치기·막힘**: 명령 editQueue — "remove"는 Index번 예약 취소, "move"는 Index번 예약(지점 이동, 지점·범위 스킬)의 지점만 바꾼다. 지금 명령·다른 예약은 그대로, 명령 기록에 남는다. 지점 이동 중 길을 다시 찾았는데 더 갈 칸이 없으면(막힘) 이벤트 pathBlocked를 남기고 그 이동을 끝내 다음 예약으로 | [content/battle.md](content/battle.md) 4.3.5, 4.3.6 |
-| R-71 | **전투 중 일기토**: 스킬 challenge(적 군단, 사거리 10)를 쓰면 받는 장수가 성향별 확률(accept.<성향>, 없으면 acceptChance, 거부 성향이면 0)로 응한다. 거절 → 그 군단 사기 + refuseMorale(−10), 이벤트 duelRefused. 응함 → 두 군단은 서로 공격·접전하지 않고 제자리, 명령을 받지 않으며 AI도 생각하지 않는다 (이벤트 duelStarted). 플레이어 쪽 선택은 명령 duelChoices(행동 id 쉼표)로, decideSec(30초) 안에 오지 않으면 양쪽 AI. 대결 계산은 이 대결만의 시드(전투 시드·틱·두 군단 번호)로 하므로 화면이 보여 준 결과와 전투 결과가 같다. 결과의 전투 영향은 전투 직전 일기토와 같다 (2.7.5) | [content/battle.md](content/battle.md) 2.7.5, [content/skills.md](content/skills.md) |
-| R-72 | **진형 특성치**: formations.json stats (모두 가산). 칠 때: 정면이면 breakthroughPp, 측면·배후면 envelopPp, 원거리 소부대면 rangedPp를 더한다. 맞을 때: 정면 frontDefensePp, 측면 flankDefensePp, 배후 rearDefensePp를 뺀다 (모두 피해 %p, 다른 보정과 함께 상한 R-1). 이동 거리 × (100 + moveSpeedPct)/100 (최소 10%), 범위 피해(화살비·화계) × (100 + areaDamageTakenPct)/100, 손실 사기 × (100 + moraleLossPct)/100. 바꾸는 중이면 지금 진형 기준. 스위치 formationStats | [content/formations.md](content/formations.md) 2장 |
-| R-73 | **전열과 후열**: 근접 소부대가 칠 때 쓰는 병력 = min(병력, 앞줄 병력). 앞줄 한도 = frontLine.troopsPerUnit(4000) × (100 + 진형 frontWidthPct)/100. 첫 틱 앞줄 = min(병력, 한도). 손실을 반영할 때마다 앞줄에서 잃은 수를 빼고, 1초에 한도의 refillPctPerSecond(25)%만큼 뒷줄이 채운다 (최대 min(병력, 한도)). 원거리 소부대는 접전 상대가 아니면 전체 병력으로 쏜다. 스위치 frontLine | [content/battle.md](content/battle.md) 2.4.1 |
-| R-74 | **소부대 자율 판단**: ① 닿는 적 소부대 중 점수 = −거리 + 판단력(judgment)/100 × (병종 상성 %p 합/10 + (1 − 병력/처음 병력) × 3)이 가장 큰 상대를 친다 (같으면 먼저 본 것). ② 선봉 칸 부대가 없거나 쓰러지면 중군의 근접 부대가 선봉 자리에 선다. ③ 지난 틱에 치던 적의 군단이 퇴각 중이면 진형 자리에서 그쪽으로 추격(pursuit)/25칸까지 나간다. 스위치 unitAutonomy | [content/battle.md](content/battle.md) 2.2.2 |
-| R-75 | **전체 난이도·사령관 협공**: 세이브의 난이도 설정(쉬움·보통·어려움, 행동 settings.difficulty)이 스텝 적 군단 난이도를 ai.json difficultyOrder에서 settingShift(−1·0·+1)칸 옮긴다 (끝을 넘지 않음). 어려움(coordinate)인 AI 공격형 군단은 ① 아직 붙지 않았을 때 같은 편 공격형 군단 중 가장 먼 군단보다 적에 coordinateGapCells(4)칸 넘게 가까우면 제자리에서 기다리고, ② 붙으면 aiEngageCells × 1.5 안에서 같은 편이 이미 치는 적을 함께 친다 | [content/ai.md](content/ai.md) 4장·7장 |
-| R-76 | **2차 스킬 효과**: confuse = 대상 군단 살아 있는 소부대 중 ratio(올림)만큼을 시드 난수로 골라 혼란(결속 저항 R-적용). fortify = durationSec 동안 제자리(퇴각 제외), 받는 피해 −defensePp, 손실 사기 × (100 + moraleLossPct)/100. quickFormation = 지속 안의 다음 진형 변경 한 번은 바로. focusFire = 지속 동안 원거리 소부대가 닿으면 대상 군단부터 쏘고 그 군단에 +pp. clearConfusion에 allyRadius가 있으면 둘레 아군 군단도 (재정비 6칸). 화전 일제사격·척후 파견은 기존 효과(점화+범위 피해, 간파) 조합 | [content/skills.md](content/skills.md) 6장 |
-| R-77 | **수비·휴식 기습·지휘 범위**: ① 수비 — 명령이 대기(보통)이고 이번 틱에 움직이지 않은 군단은 받는 피해 −holdDefensePp(10)%p (스위치 holdDefense). ② 휴식 중 측면·배후로 맞으면 소부대마다 restSurpriseConfusionChance(0.5)로 restSurpriseConfusionSec(3)초 혼란 (결속 저항, 스위치 restSurprise). ③ 지휘 범위 — 장수 무력·통솔이 소부대 공격·방어에 주는 영향 × 계수: 군단 중심에서 baseCells(2.5) × 통솔/50칸 안이면 1, 넘으면 fadeCells(3)에 걸쳐 minFactor(0.5)까지 (스위치 commandRange) | [content/battle.md](content/battle.md) 2.6, 4.3.4 |
-| R-78 | **승리 조건·맵 오브젝트**: 패배 조건 supplyOut = 전장의 그 팀 군단(가져온 군량이 있던) 군량이 모두 0. holdOut = 스텝 holdOut.team이 holdOut.seconds까지 전장에 군단을 남기면 다른 팀 패배. zone = 점령 구역(objects type zone)의 목표 팀만 반경 안에 군단 중심이 있는 틱이 seconds만큼 이어지면 다른 팀 패배 (다른 팀이 들어오거나 비우면 0부터). 맵 오브젝트: 반경 안에 군단 중심이 있는 팀이 하나뿐이면 그 팀이 차지(다툼·빈 곳은 주인 그대로). 보급소(depot) = 주인 팀의 반경 안 군단 군량을 1초에 value씩 (가져온 양까지) 되돌림. 망루(watchtower) = 주인 팀이 그 자리에서 value칸을 본다 (숨은 부대는 못 봄) | [content/battle.md](content/battle.md) 6장 |
-| R-79 | **적이 거는 일기토·AI 2차 스킬**: 일기토 신청을 받는 쪽이 플레이어가 직접 지휘하는 군단(위임 아님)이면 바로 정하지 않고 신청을 남긴다 (이벤트 duelOffered, 그동안 두 군단은 계속 싸운다). 명령 duelAnswer(Mode accept = 응함, 그 밖 = 거절)로 답하고, offerSec(10초) 안에 답이 없으면 성향 확률(R-71)로 정한다. 응하면 R-71과 같이 대결 (플레이어 = B, 선택 기록 duelChoices도 B 군단으로). 신청이 걸린 군단은 다른 신청을 받거나 걸 수 없다. AI 판단: 일기토 = 난이도 challenges(어려움)만, 내 군단이 접전 중이고 대결 능력치가 상대보다 challengeEdge(10) 이상 높은 사거리 안 적 장수에게 (점수 7). 혼란 = 사거리 안 접전 중인 적 (8). 철벽 = 맞는 중이고 사기가 시작 − rallyMoraleDrop 이하, 철벽 아님 (9). 집중 사격 = 사거리 안 가장 가까운 적, 집중 중 아님 (6). 진형 급변 = 가장 가까운 적 진형에 밀리고 이길 진형을 앎 (5). 일기토 신청 조건 무력 55 | [content/battle.md](content/battle.md) 2.7.5, [content/ai.md](content/ai.md) 3장·7장 |
-| R-80 | **계략 4종**: 함정(trap) = 지점(사거리 8, 반경 1.5, 접전 중 불가)에 setupSec(3) 뒤 작동하는 숨은 함정. 놓은 팀만 본다. 상대 소부대가 반경 안에 들어오면 그 군단의 반경 × 1.5 안 소부대가 병력 lossPct(8)% 손실·confuseSec(4) 혼란(결속 저항), 함정은 사라진다 (trapSprung). 상대 팀 간파 범위에 들면 사라진다 (trapFound). 낙석(rockfall) = 시전 군단 칸 높이 > 대상 지점 칸 높이일 때만(casterAbove), 전조 2초 뒤 반경 1.5 안 상대 소부대마다 병력 12% 손실·3초 혼란 (rockfallHit). 위장 깃발(decoy) = 지점(사거리 20)에 40초 가짜 깃발. 상대 AI 군단은 aiEngageCells 안에 진짜 적이 없고, 보이는 깃발이 가장 가까운 진짜 적보다 가까우면 그 깃발로 공격 이동한다. 상대 팀 간파에 들거나 상대 군단 중심이 1.5칸 안에 오면 들통 (decoyExposed). 거짓 퇴각(feignedRetreat) = 접전 중(근접 접촉 또는 피격)에만, 적 반대쪽 fallCells(4)칸 강행 이동 + 5초 동안 AI 판단 없음. 끝날 때 아직 나를 공격 대상으로 둔 상대 군단마다 소부대 50%(올림, 시드 난수)가 4초 혼란 (feignSprung). 하나라도 걸리면 나는 8초 공격 +15%p. AI: 함정 = 아직 붙지 않았고 다가오는 적과 나 사이 (5), 낙석 = 아래의 사거리 안 적 (8), 위장 깃발 = 공격형이 아니고 적이 안 보일 때 옆 4칸·앞 2칸 (3), 거짓 퇴각 = 접전 중·사기 여유·나를 치는 적이 있을 때 (6) | [content/skills.md](content/skills.md) 6장 |
-| R-81 | **녹화 공유 (공략)**: 올리기 = 녹화 JSON을 지금 규칙으로 다시 돌려 결과 지문이 같을 때만 받는다 (읽을 수 없으면 broken, 다르면 versionChanged → HTTP 422). 같은 계정·같은 지문은 하나만 (바꿔 넣음). 게임마다 sharedStoreMax(500)개, 넘으면 오래된 것부터. 목록 = 그 스텝의 것을 이긴 것 → 손실률(손실/시작 병력) 낮은 것 → 짧은 것 → 최근 것 순으로 sharedListMax(20)개. 받은 녹화는 재생 전에 다시 확인 (R-54) | [content/replay.md](content/replay.md) 7장, [../impl/server.md](../impl/server.md) |
-| R-82 | **3·4차 스킬 9종** (새 병종·맵 불필요): 강행군 = 15초 이동 +60% (상태 movePct, 다른 이동 보정 뒤 곱, 최소 10%), 끝나면 사기 −8. 은밀 행군 = 숨는 지형·밤·안개(stealthCover)에서만, 바로 숨고 40초 동안 움직여도 숨음. 가림막을 벗어나거나 접전·교전·피격하면 풀림 (간파는 R-22대로). 선두 돌파 = 대상 적을 공격 명령, 12초 공격 +25%p, 장수 포위 압력 증가 × (100 + 100)/100. 이간 = 성공 확률 0.5 + (내 지략 − 상대 지략) × 0.02, [0.1, 0.95]. 성공하면 20초 동안 그 군단은 지휘 범위 배율 = minFactor, 같은 편 협공 대기에서 빠지고(기다려 주지 않음), 그 군단의 눈은 팀 시야에 보태지지 않음 (discorded / discordFailed). 유언비어 = 상대 팀 모든 군단 사기 −6. 반간 = 60초 동안 나를 노린 상대의 교란(disrupt) 군단 대상 스킬 한 번과 유언비어 한 번을 막고, 건 장수 책략 점수 −15 (counterIntrigued). 군량 습격 = 사거리 8 적 군단의 지금 군량 25% 없애고 그 50%를 내 군량으로 (가져온 양까지). 군량 보급 = 아군 군단(나 포함) 군량 + 가져온 양의 20% (가져온 양까지). 응급 치료 = 칼이 맞닿아 있지 않을 때(notInMelee), 살아 있는 소부대마다 잃은 병력의 30% 되돌림. 군량 가감은 누적 소비를 고쳐서 (SupplySystem과 같은 식). AI: 강행군(멀 때 4)·은밀 행군(가림막 안·적 못 봄 3)·선두 돌파(접전·사기 시작 이상 7)·이간(나보다 지략 낮은 적 6)·유언비어(적 둘 이상 보임 5)·반간(적이 보이면 3)·군량 습격(사거리 안 적 6)·군량 보급(군량 40% 밑 아군 7)·응급 치료(병력 75% 밑 6) | [content/skills.md](content/skills.md) 6장 |
-| R-83 | **공병·투석기**: 병종 투석기(catapult, T1, 태그 siege·ranged·area, 사거리 18, 숲·산 불가, 기병 +30%p·light +20%p 상성), 공병(engineer, T2, 보병에서 승급). 목책(palisade) = 공병(casterHasTag engineer)·접전 아님, 지점(사거리 3, 반경 1.5)에 setupSec(5) 뒤 선다. 막는 소부대가 같은 편 목책 반경 안이면 받는 피해 −15%p, 치는 쪽이 mounted면 −30%p 더 (겹쳐도 한 번). 목책 칸에 불이 붙으면 무너진다. 다리 파괴(destroyBridge) = 공병·대상 칸이 bridge(targetTerrain), 사거리 2, 작업(전조) 5초 뒤 반경 1(+0.5) 안의 bridge 칸을 river로 (모든 군단 길 다시 찾기). 집중 포격(bombard) = siege 태그 군단, 범위(사거리 18, 반경 2), 전조 2초, 피해 = siege 병력 × 0.6 (화살비와 같은 규칙, AI도 같은 판단) | [content/troops.md](content/troops.md) 6.1, [content/skills.md](content/skills.md) 6장 |
-| R-84 | **둑·수공**: 맵 오브젝트 dam (반경 = 차지 범위, floodX·floodY·floodRadius = 잠기는 원). 차지 규칙은 R-78과 같다. 수공(floodAttack) = 내 군단 중심이 내 팀이 차지한 안 터진 둑 반경 안(atOwnDam), 전조 3초. 터지면 둑은 Broken. 잠기는 원 안의 칸 중 높이 0이고 모두 막는 지형이 아닌 칸 → flood(기병·공성 불가, 비용 4) floodSec(20) 동안 → mud(비용 2, 기병·중장 3, 공성 4) mudSec(30) 동안 → 원래 지형. 터지는 순간 그 칸들 위의 소부대는 팀과 상관없이 병력 15% 손실·4초 혼란(결속 저항), 그 칸의 불은 꺼진다 (damBroken, flooded). 전조 동안 둑을 떠나면 아무 일 없음(소모는 그대로, R-12). 전투 보정: flood 보병·창 −15, 원거리 −20, light −5 / mud 기병 −15, 중장 −10 (%p). AI: 둑에 서 있고 잠길 곳의 적 소부대가 아군보다 많으면 (9) | [content/maps.md](content/maps.md), [content/skills.md](content/skills.md) 6장 |
-| R-85 | **수상전**: 지형 water(물, 강 river도 물) = 수군(naval 태그)만 지나간다. 수군은 물이 아닌 칸에 못 간다 (다른 막힘 규칙보다 먼저). 병종 전투선 warship(T1, naval·melee), 누선 towerShip(T2, 사거리 10)·충각선 ramShip(T2, ram·heavy)·쾌속선 fastBoat(T2, light) — 전투선에서 승급. 상성 ram → naval +15%p. 전장 유형 naval (스텝 battleType → setup.BattleType, 녹화에도 남김): 진형 상성·진형 특성치 %p × combat.json battleTypes.naval.formationPct(50)/100 (배 위 난전). 수상전 출진은 아군 부대가 모두 수군이어야 한다 (아니면 계획 오류). 퇴각: 가장자리로 갈 길이 아예 없으면(길 찾기 결과 없음) 그 자리에서 퇴각 완료. 훈련 전투 (steps.json drills: 스텝 → 태그): 그 태그 병종의 부대가 있으면 열리고 반복할 수 있다 (naval_drill ← naval, 호수 맵 lake_naval). 화선 fireShip = 수군만, 범위(사거리 10, 반경 2), 전조 2초, 내 소부대마다 병력 15%를 잃고(보낸 배) 반경 안 적 소부대가 (보낸 병력 × 2)를 나눠 받으며 4초 혼란, 맞은 군단 사기 −8. 충각 돌격 ramming = ram 태그, 적 군단(사거리 8, 배끼리 맞붙은 거리)을 공격 명령, 6초 공격 +40%p, 대상 소부대 30%(올림) 3초 혼란. AI: 화선(사거리 안 적 병력 ≥ 내 절반, 7)·충각(사거리 안 가장 가까운 적, 7) | [content/battle.md](content/battle.md) 10장, [content/troops.md](content/troops.md) 3.7 |
+| R-75 | **전체 난이도·사령관 협공**: 세이브의 난이도 설정(쉬움·보통·어려움, 행동 settings.difficulty)이 스텝 적 군단 난이도를 ai.json difficultyOrder에서 settingShift(−1·0·+1)칸 옮긴다 (끝을 넘지 않음). 어려움(coordinate)인 AI 공격형 군단은 ① 아직 붙지 않았을 때 같은 편 공격형 군단 중 가장 먼 군단보다 적에 coordinateGapCells(4)칸 넘게 가까우면 제자리에서 기다리고, ② 붙으면 aiEngageCells × 1.5 안에서 같은 편이 이미 치는 적을 함께 친다 | content/ai.md (지운 문서) 4장·7장 |
 | R-86 | **마스터 계정·개발 행동**: 행동 `dev.grant`(PayWith = supply·gold·gem, Count 1 ~ 10억 → 그만큼 더함), `dev.unlockAll`(모든 스텝을 깬 것으로, 보상 없음, 바뀔 것이 없으면 거절), `dev.giveGeneral`(GeneralId, 가지지도 잡혀 있지도 않은 장수를 합류 — "*" = 그런 모든 장수, 없으면 거절). 서버는 `dev.`로 시작하는 행동을 마스터 계정(설정 `Game:Masters`, 쉼표 구분)의 것만 받고 아니면 묶음 전체 거절(422). `GET /v1/me`는 IsMaster를 준다. 기기: 개발 줄 탭은 개발 빌드이거나 마스터일 때만 | [content/main-screen.md](content/main-screen.md) 2.1.1, [../impl/server.md](../impl/server.md) |
-| R-87 | **샘플전투·맵 목록**: 맵 목록 = 스텝 순서(본편 → 훈련 → 구출)로 스텝이 쓰는 맵을 모은 것 (맵마다 한 줄, 쓰는 스텝 목록). 샘플전투 = 세이브 사본(모든 스텝 깸, 군량 10억)으로 그 맵을 쓰는 스텝에 출진. 편성은 저장된 편성 그대로, 다른 출진 규칙(수상전은 수군만 등)은 같다. 결과·보상·군량·부상·진행·이어하기는 남지 않는다 (원본 세이브는 그대로). 공성전 맵은 아직 없음 (공성 시스템 필요) | [content/main-screen.md](content/main-screen.md) 2.1.1 |
-| R-88 | **접전 중 빼기**: 플레이어가 직접 지휘하는(위임 아님) 군단의 보통 지점 이동(MoveTo, 방식 normal)은 접전·교전으로 멈추는 규칙에서, 목표 방향과 가장 가까운(보이는) 적 방향의 내적이 0 이하(적에게서 멀어지거나 옆)이면 멈추지 않는다. 보이는 적이 없어도 멈추지 않는다. 적 쪽 이동·공격 이동·후위 이동·AI·위임 군단은 그대로 멈춘다 (강행·퇴각은 원래 멈추지 않음) | [content/battle.md](content/battle.md) 이동 방식 표 |
-| R-89 | **마주침 일기토**: 대결 정의 trigger.when = encounter(일기토)이면 출진 때 판정하지 않고, 스텝이 허용하면(duelAllowed·스위치) setup.EncounterContests에 넣는다. 전투 중 틱마다: 짝(pairs = commanders → 양쪽 총대장 군단끼리, any → 장수 군단 아무끼리)인 두 편 군단이 둘 다 전장·장수 있음·대결/신청 중 아님·아직 마주침 대결 안 함이고, 거리 ≤ encounterCells(8)이며 어느 한쪽 팀이 상대를 보면 그 쌍을 한 번만 판정 (전투 직전 대결과 같은 규칙: 거부 성향 없음, 능력치 차이 ≤ maxStatDifference(3), chance(0.8), 전투 난수). 일어나면 (duelEncounter, 군단 = 받는 쪽, 값 = 건 쪽) 플레이어 쪽이 받는 쪽: 직접 지휘 중이면 신청(duelOffered)으로 offerSec(10) 동안 답을 기다리고 답이 없으면 응함, 거절하면 받은 군단 사기 + refuseMorale(−5). 위임·AI끼리면 바로 시작하고 고르는 시간 없이 다음 틱에 AI로 끝낸다. 플레이어가 응하면 decideSec(30) 안에 고른다 (R-71과 같음). 한 전투에 maxPerBattle(1)번까지. 논쟁(when = sortie)은 그대로 전투 직전 | [content/battle.md](content/battle.md) 2.7 |
-| R-90 | **장수 탈것 (보기만)**: 장수 정의 mount(horse·palanquin, stats.json mounts.kinds 밖이면 데이터 오류)가 있으면 그것, 없으면 지금 능력치로 지력 ≥ 무력 + palanquinIntellectOverMight(10)이면 가마, 아니면 말. 전투 규칙에는 영향 없음 (전장 3D 장수 인형·일기토 화면 인형만). 논쟁 화면은 걸어서 | [content/battle.md](content/battle.md) 2.7, [../impl/unity/art.md](../impl/unity/art.md) 2.2 |
-| R-91 | **일기토는 신청과 응답으로** (R-89를 바꿈): 마주침(R-89 조건)이 일어나면 "기회"만 생긴다 (duelEncounter, 군단 = 거는 쪽). 거는 쪽 = 대결 능력치가 높은 쪽, 같으면 trigger.boldOrder에서 앞선 성향, 같으면 번호가 앞선 군단. 거는 쪽이 직접 지휘하는 플레이어 군단이면 기회(duelChance)를 offerSec(10) 동안 기다려 명령 duelChance(challenge/pass)로 답, 답이 없으면 넘어감(duelChancePassed). AI·위임은 신청한다. 신청(마주침·스킬 공통): 받는 쪽이 직접 지휘하는 플레이어 군단이면 duelOffered로 묻고 답이 없으면, 그 밖은 바로, 받는 장수 성향의 응할 확률(contests.json duel.accept, 거부 성향이면 0, 스킬 매개변수가 있으면 그것)로 정한다. 거절: 받은 군단 사기 + refuse.morale(−10), refuse.sec(10)초 동안 공격 refuse.attackPp(−10)%p (상태 duelRefused), 같은 편 다른 전장 군단 사기 + refuse.allyMorale(−3). 응하면 R-71대로 (고를 사람이 없는 쪽끼리면 다음 틱에 AI로 끝냄). 스킬 challenge는 forAll(모든 장수가 가짐, 스킬북 판매 없음), 점수 0, 한 전투 3번, cooldownSec(60) | [content/battle.md](content/battle.md) 2.7, [content/skills.md](content/skills.md) |
-| R-92 | **진형 전환 중 자리 옮기기** (R-56을 더함): 전환 시간(규율로 정한 틱 수, ReformTotalTicks) 동안 소부대 자리 = 옛 진형 자리 + (새 진형 자리 − 옛 자리) × 진행(지난 틱 / 전체 틱). 전환이 끝나면 새 자리. 전환 중인 군단은 받는 피해 + reformingDamageTakenPp(10)%p, 주는 피해 + reformingAttackPp(−10)%p (스위치 discipline). 진형 특성치는 끝날 때까지 옛 진형 | [content/battle.md](content/battle.md) 진형 표 |
-| R-93 | **퇴각 선택**: 퇴각 조건 = 병력 ≤ retreat.troopRatio(0.3) × 출진 병력이면 까닭 troops, 아니면 사기 ≤ 성향 기준이면 morale. 직접 지휘하는(위임 아님) 플레이어 군단이고 스위치 retreatChoice면 퇴각하지 않고 묻는다 (retreatAsked, 값 = 까닭), askSec(8)초 기한, 명령 retreatAnswer(retreat/hold). 기한까지 답이 없으면 그 까닭으로 퇴각. 조건이 풀리면(사기 회복 등) 묻기도 끝. hold = 버티기(standFast): 그 뒤 병력 ≤ standFastTroopRatio(0.1) × 출진 또는 사기 ≤ standFastMorale(0)이면 까닭 rout으로 퇴각. 위임·AI는 바로 퇴각. retreatStarted 값 = 까닭 (morale·troops·order(퇴각 명령)·rout(버티다 무너짐·패주 효과)·other) | [content/battle.md](content/battle.md) 2.5.1 |
+| R-90 | **장수 탈것 (보기만)**: 장수 정의 mount(horse·palanquin, stats.json mounts.kinds 밖이면 데이터 오류)가 있으면 그것, 없으면 지금 능력치로 지력 ≥ 무력 + palanquinIntellectOverMight(10)이면 가마, 아니면 말. 전투 규칙에는 영향 없음 (전장 3D 장수 인형·일기토 화면 인형만). 논쟁 화면은 걸어서 | content/battle.md (지운 문서) 2.7, [../impl/unity/art.md](../impl/unity/art.md) 2.2 |
 | R-94 | **군대 개편 (병종 묶음·계급)**: 병사는 병종마다 묶음 하나(보유 부대 id = 병종 id). 계급 = 계정 레벨(`campaign.json lord`): Lv1 십부장 = 출진 군단 1·병종 칸 1·병종 최대 3,000, Lv3 백부장 2·1·5,000, Lv6 천부장 3·1·8,000, Lv10 교위 4·1·12,000, Lv15 장군 6·1·16,000, Lv21 대장군 9·1·20,000 (R-159: 칸은 모두 1). 새 병사(징병·모병) 훈련도·결속 = min(90, 50 + 2 × (레벨 − 1)), 기존과 인원 가중 평균 내림 (보병 2,000·훈련도 80 + Lv1 500명 → 74). 치료·자연 회복은 값을 안 바꿈. 편성 = 장수 + 병종 칸(병종, 인원): 군단 수·칸 수 ≤ 계급, 한 군단에 같은 병종 두 칸 금지, 병종마다 모든 군단 인원 합 ≤ 그 묶음 병력, 군단 합 ≤ 통솔 한도. 출진 때 계급을 넘는 군단·칸은 뒤에서부터 빼고, 묶음 병력보다 많이 적힌 병종은 비율대로 줄인다. 진형 칸 6개 자동 배치: 근접만/원거리만이면 6칸, 둘 다면 근접 = 선봉·좌익·우익·중군, 원거리 = 좌비·우비 (한쪽 가지 수가 칸보다 많으면 다른 쪽 끝 칸을 빌림), 무리 안에서 큰 병종부터 1칸씩 + 남는 칸은 칸당 인원이 많은 병종, 칸 인원 = 병종 인원 ÷ 칸 수(나머지 앞 칸부터). 보병 3,000 하나 → 6칸 × 500. 전투 결과는 병종 묶음으로 모은다 (결속은 묶음마다 한 번). 예전 세이브는 읽을 때 병종별로 합친다 (병력·부상병 더함, 훈련도·결속 가중 평균, 칸 편성 → 병종 칸). 마스터 `dev.lordLevel`(Count = ±) 1~30 | [content/army-v2.md](content/army-v2.md) |
 | R-95 | **군단 편성 (3×3 포진판)**: 편성마다 자리(줄 0 앞 · 1 가운데 · 2 뒤, 칸 0 왼 · 1 가운데 · 2 오른)와 총대장(★, 하나). 자리가 있으면 진군 역할 = 줄(앞 선봉 · 가운데 측면 · 뒤 후위), 전투 시작 위치 = 팀 시작 위치 + 진영 앞 방향 × spawnSpacingCells × (1 − 줄) + 오른쪽 × spawnSpacingCells × (칸 − 1). 총대장 군단이 대장(없으면 첫 군단). 자리를 겹치거나 3×3 밖, 총대장 둘 이상이면 저장 안 됨. 다른 군단 자리로 옮기면 맞바꿈. 자동 편성 = 계급 군단 수까지 통솔 한도 큰 장수, 군단마다 남은 병력이 많은 병종부터 칸 수·통솔 한도까지, 빈 자리는 앞 가운데 → 가운데 왼·오른 → … 순, 총대장이 없으면 첫 군단. 편성 복사 = 검사 통과한 사본을 다른 상황 편성으로 | [mockups/07_formation](mockups/07_formation/변경점.md) |
 | R-96 | **영토 깃발 꽂기** (territory-v2.md 2.1 · 2.2): 좌표는 칸(cellLatE6 × cellLonE6, 백만분의 1도) 가운데로 맞춘다 (음수는 아래로 내림). 거리² = (Δ위도 × 1도당 m)² + (Δ경도 × 1도당 m)² (정수, 평면 근사). 원 반지름 = 계정 계급 flagRadiusM (모든 깃발 같음, 경계 포함). 꽂기 검사 순서: 위치 → 꽂는 칸이 내 위치에서 반지름 안 → 장수 있음 · 출전 가능(CanDeploy) · 다른 내 깃발에 없음 · 기본 편성에 그 장수 군단이 있음 → 같은 칸에 내 · 우리 연합 깃발이면 occupied → 다른 주인(우리 연합 아님) 원 안이면 꽂지 않고 가장 가까운 깃발과 공성전(siege, 같은 거리면 키 순서), 그 깃발이 보호 중이면 protected. 내 · 우리 연합 원과는 겹쳐도 된다. 꽂으면 키 "flag:위도E6,경도E6", 장수, 반지름, 수비 = 그 장수 군단 하나의 스냅샷(R-48 방식, 판 1) | [territory-v2.md](content/territory-v2.md) |
@@ -234,11 +129,8 @@
 | R-100 | **무료 모집** (12 시안): 모집마다 하루 freeDaily번 (서버 시각 unix 일, 날이 바뀌면 다시). 재화 없이 1회 모집과 같게 뽑는다 (천장도 센다). 오늘 남은 무료가 없으면 아무것도 바뀌지 않는다. 행동 gacha.free (BannerId · Seed · 시각). 광고는 화면이 (끝까지 본 경우에만, 광고가 꺼져 있거나 광고 제거면 광고 없이) | [generals.md](content/generals.md) 5장 |
 | R-101 | **최근 녹화 자동 보관** (14 시안): 끝난 전투는 저장하지 않아도 최근 목록에 recentKeep개 (replay.json, 새것이 앞, 넘으면 가장 오래된 것이 밀려남, 같은 결과는 한 번). [저장]하면 id 그대로 저장 목록(maxSaved)으로 옮긴다. 분류: 영토 전투 = territory, 고용을 데리고 나감 = merc, 나머지 story. 기기에만 | [replay.md](content/replay.md) |
 | R-102 | **계정 삭제** (15 시안, 스토어 정책): 설정에서 요청하면 서버가 요청 시각을 남기고(다시 눌러도 처음 시각) 7일(AccountDeletion.GraceSeconds) 뒤 영구 삭제 — 토큰 · 외부 로그인 · 이메일 · 닉네임 · 가입 · 게임별 세이브 · 우편 · 고용 기록 · 고용 등록 · 깃발 · 공유 녹화. 그 안에 다시 들어오면(/me) 취소 (DeletionCancelled). 요청한 기기는 로그아웃 | [startup.md](content/startup.md) |
-| R-103 | **새 명령** (19 시안, battle.md 4.3.4.1): 돌격(이동 +chargeMovePct, 첫 접전에 상대 사기 −chargeShockMorale 한 번 → 보통 공격) · 사격만(원거리 필요, 사거리 안이면 멈춰 쏨) · 유인(맞붙으면 정한 지점으로 강행) · 은밀(이동 stealthMovePct, 적 시야 stealthSightPct %) · 지키기(지점 둘레 guardRadiusCells 안 적만, 아니면 지점) · 엄호(아군 둘레 escortRadiusCells 안 적, 아니면 escortFollowCells 안으로). 여러 군단 일제 공격 = 같은 적 협공 대기, 집결 = 한 지점 둘레 2칸 간격, 경로 = 첫 점 + 예약 이동 + 끝 적이면 예약 공격. 명령 검사: 사격만은 원거리, 유인 · 지키기는 전장 안 지점, 엄호는 다른 아군. 재현 같음 | [battle.md](content/battle.md) 4.3.4.1 |
-| R-104 | **패배 팁** (20 시안): 진 전투에서 Rules/defeatTips.json order 차례로 첫 맞는 이유 — supply(아군 군단 군량이 0) · commander(아군 총대장 군단이 물러남) · troops(처음 병력 < 적 처음 병력 × troopsRatio) · losses(내 손실 ≥ heavyLossPct %, 적 손실 < enemyLightLossPct %) · time(시간 제한), 없으면 other. 이유마다 바로가기 목록(shortcuts). 이기면 팁 없음. 보고에 장수마다 경험치 전 · 후(ExpGains, 성장 게이지) | [story.md](content/story.md) 5장 |
+| R-104 | **패배 팁** (20 시안): 진 전투에서 Rules/defeatTips.json order 차례로 첫 맞는 이유 — supply(아군 군단 군량이 0) · commander(아군 총대장 군단이 물러남) · troops(처음 병력 < 적 처음 병력 × troopsRatio) · losses(내 손실 ≥ heavyLossPct %, 적 손실 < enemyLightLossPct %) · time(시간 제한), 없으면 other. 이유마다 바로가기 목록(shortcuts). 이기면 팁 없음. 보고에 장수마다 경험치 전 · 후(ExpGains, 성장 게이지) | story.md (지운 문서) 5장 |
 | R-105 | **구글 연동 · 로그아웃** (15 설정): 게스트 계정에 구글(Firebase ID 토큰)을 붙이면(POST /v1/me/link/firebase) 계정 번호 · 진행 그대로, 다음 구글 로그인도 그 계정. 그 구글이 이미 다른 계정 것이면 409 taken (섞지 않음) — 화면은 "그 계정으로 바꿀까요?"를 묻고, 바꾸면 이 기기의 게스트 진행을 지우고 구글로 다시 시작해 그 계정의 진행을 받는다. 이 계정에 이미 구글이 있으면 alreadyLinked. /me의 Linked = 외부 로그인이 붙었는지. 로그아웃 = 남은 기록을 올린 뒤(못 올리면 묻고) 이 기기의 계정 토큰 · 세이브 · 로그인 수단을 지움 → 다음 게스트는 새 계정, 같은 구글은 그 계정의 서버 세이브. 게스트 로그아웃은 "다시 찾을 수 없음" 경고 + 구글 연동 추천. 계정 삭제 요청 뒤에도 같은 로그아웃 | [startup.md](content/startup.md) 2장 |
-| R-106 | **위임 켜면 바로 AI 지휘** (R-103 위임 스위치를 고침): 위임을 켜는 순간 진행 중인 플레이어 명령도 AI에게 넘기고(플레이어 명령 표시 끔) 예약을 비운다. 그 뒤 AI 판단 주기에 R-65대로 가까운 적을 공격하거나 줄 진군. 위임 중 새로 내린 플레이어 명령은 예전처럼 끝날 때까지 우선. 끄면 지금 명령 그대로 플레이어에게 (예전: 켜도 진행 중 이동을 두어, 적에게서 멀어지던 이동이 접전으로 멈춘 채 끝나지 않아 등을 보인 채 싸우지 않음) | [content/ai.md](content/ai.md) 9장 |
-| R-107 | **근접 공격** (공격 › 근접 공격): 상대를 누르지 않고, 고른 군단마다 가장 가까운 보이는 전투 중 적 군단을 보통 공격 (같은 거리면 앞 순서). 보이는 적이 없으면 받지 않음. 상대를 누르는 공격은 "지명 공격"(여러 군단이면 일제 공격) | [content/battle.md](content/battle.md) 4.3.4.1 |
 | R-108 | **치장 1단계** (cosmetics.md): 데이터 Rules/cosmetics.json items (kind armor = 갑옷 한 벌 · horse = 말 색, lines, look = 그림 값, obtain.shop = 가격 하나 gold · gem · priceKRW, playPaths). 계열 = 부모를 따라 올라간 1단계 병종 (공병 태그면 engineer, 투석기 · 배는 없음), 갑옷은 사람 계열 · 말은 말 탄 계열(기병)만. 사기(cosmetic.buy): 안 가진 것만, 엽전 · 금괴 가격만큼 빠짐(모자라면 거절), 결제 가격만이면 거절. 입히기(cosmetic.equip, TroopType = 계열 · Situation = 종류 · CosmeticId, 없으면 벗기): 가진 것 · 입을 수 있는 것만, 이미 그 모습이면 거절, 하나 사면 입을 수 있는 모든 계열에. 출진 때 내 소부대 설정에 입은 갑옷 · 말 id(Armor · Horse, 빌린 부대는 없음)를 싣고 녹화에도 남지만 **규칙 계산 · 상태 해시는 읽지 않는다** (입은 전투와 안 입은 전투의 결과 · 해시가 같다). 데이터 검사: 종류 · 계열 · 가격 하나 · 플레이로 얻는(엽전 가격 또는 playPaths) 공용 갑옷 하나 이상 | [content/cosmetics.md](content/cosmetics.md) |
 | R-109 | **깃발 장수 여럿 · 회수** (R-96을 넓힘, 2026-11-15 사용자): 꽂기 요청 GeneralIds(1명 이상, 겹친 것 빼고 차례대로, 없으면 GeneralId 하나). 장수마다 R-96 검사(있음 · 출전 가능 · 다른 내 깃발에 없음 · 기본 편성 군단), 하나라도 안 되면 꽂지 않음. 깃발 GeneralIds = 그 장수들(GeneralId = 첫째), 수비 = 그 장수들 군단 스냅샷. 회수(RecallRequest: 깃발 키 · 장수들, 없으면 모두): 없는 깃발 noFlag, 남의 깃발 notMine, 깃발에 없는 장수 notOnFlag. 남는 장수가 있으면 수비를 남은 장수로 다시(판 + 1), 모두 회수하면 쌓인 수입을 우편으로 보내고 깃발을 지운다. 회수한 장수는 다시 다른 깃발에 나갈 수 있다. 공성전에서 이긴 공격자 깃발은 장수 1명 | [territory-v2.md](content/territory-v2.md) |
 | R-110 | **용병 등록 서버 검사** (hiring-v2.md 1장, R-98을 넓힘): ① 등록하는 계정의 영토 깃발(flag: 키, 그 계정 것)에 닉네임 장수가 나가 있으면 장수·부대 모두 거절 (까닭 `onFlag`). 깃발에서 회수하면 다시 된다. ② 부대 등록 = 닉네임 장수가 **기본 편성**(CompositionsFor(null))에서 이끄는 군단의 병종 칸(Picks, 고용 칸 제외)에 있는 병종 묶음만 (아니면 `notAvatarCorps`). 등록 인원 = min(묶음 병력, 그 칸 인원 합). 예전 칸 편성(Slots)만 있으면 그 부대 전부. 서버(StrategyGameModule.RegisterHire)와 가짜 서버(LocalOnlineService)가 같은 규칙(HireRules.Register + TerritoryFlags.GeneralsOnFlags) | [content/hiring-v2.md](content/hiring-v2.md) 1·3장 |
@@ -304,11 +196,7 @@
 | R-171 | **녹화 · 이어하기 = 병사 단위 명령 기록**: 녹화 형식 2 = 예전 설정 + CrowdCommands + 깃발 맵 · 수비판, 보기 = 틱마다 그 틱 명령을 넣고 Step, 끝 지문이 다르면 versionChanged, 형식 1 = versionChanged. 이어하기 형식 2 = 예전 설정 + CrowdCommands + 멈춘 틱 + 깃발 맵: 그 틱까지 기록대로 돌려 이어 함 (끝까지 하면 같은 결과 · 같은 기록), 형식 1 · 기록이 안 맞으면 이어 할 수 없음 | 120틱에 남긴 기록으로 이어 하면 안 꺼진 전투와 지문 같음, 녹화 명령 하나 빼면 versionChanged |
 | R-64 | **결제 상품 받기**: 행동 `store.purchase`(ProductId, Receipt). 상점 상품(가격 있음)이 아니거나 영수증이 비면 거절. 반영 = grants 자원 더하기 + 광고 제거(adFreeDays 0 = 영구, 아니면 끝나는 시각 = max(지금 끝, 행동 시각) + 일수 × 86400). 서버는 영수증을 먼저 검사: 결제가 아니면 통과, 가짜 영수증(`fake:`)은 서버 설정이 허락할 때만, 같은 영수증은 한 번만 | [content/economy.md](content/economy.md) 4장 |
 | R-39 | **부대 창설·해산**: 창설은 기본 병종(1단계)만, 보유 부대 수 상한(`campaign.json` `units.maxCount`)까지, 병력 0·훈련도 0·결속 0으로 생긴다 (징병·모병으로 채움). 해산은 기본·상황별 어느 편성에도 없는 부대만, 병력·부상병은 사라진다 | [formation.md](content/formation.md) 4.1 |
-| R-36 | **명령 예약**: 예약 명령은 지금 명령이 대기면 바로, 아니면 뒤에 (상한 넘으면 거절). 지금 명령이 끝나면(도착·대상 사라짐·지점 스킬 사용) 차례로 꺼내고, 받을 수 없는 예약은 건너뛴다. 예약이 아닌 새 명령은 예약을 비운다 | [battle.md](content/battle.md) 4.3.5·4.3.6 |
-| R-37 | **협공 대기**: 같은 팀에서 협공 대기 중이거나 예약에 협공 대기가 있는 군단이 모두 협공 대기에 들어서면 함께 공격 (정한 적 또는 진군). 혼자 `coordinateWaitSec` 기다리면 한 번 묻고, `coordinateResponseSec`가 더 지나면 단독 공격. 다시 협공 대기를 내리면 시간을 다시 센다 | [battle.md](content/battle.md) 4.3.4 |
-| R-38 | **휴식**: 휴식 중 싸우지 않으면 사기·책략 점수 회복 × 배율. 교전·피격하면 보통 대기로 바뀐다 | [battle.md](content/battle.md) 4.3.4 |
 | R-35 | **출진 편성 선택**: 출진할 때 스텝 전장 유형(야전·성새전·수상전 …)의 상황별 편성이 있으면 그것, 없거나 비어 있으면 기본 편성. 상황별 편성은 기본 편성을 복사해 만들고, 지우면 다시 기본 편성을 쓴다. 기본 편성은 지울 수 없고 빈 편성은 저장되지 않는다 | [formation.md](content/formation.md) 4장 |
-| R-34 | **역할 진군**: 플레이어 진군 명령에서 선봉(역할 없음 포함)은 가장 가까운 적으로, 측면은 기준선(아군 중심→적) 자기 쪽 옆으로 벌린 자리로 갔다가 가까워지면 돌아들고, 후위는 적과 `rearStandoffCells` 거리를 두고 멈춘다. AI의 진군은 역할과 무관 | [battle.md](content/battle.md) 4.3.2 |
 | R-33 | **병력 보충**: 징병(군량)·모병(돈)은 부대 최대 병력까지만 (병력 + 부상병 ≤ `troopCap.unitMax`). 남은 자리보다 많이 요청하면 남은 자리만큼, 비용이 모자라면 아무것도 바뀌지 않는다 | [formation.md](content/formation.md) 4.1 |
 | R-32 | **전투 기록**: 전투가 끝나면 아군 군단에 일어난 전투 이벤트마다 그 장수의 카운터 `battle.<이벤트 종류>`가 1 오른다 (적 군단 이벤트는 세지 않는다). 숨은 적 발견(`hiddenFound`: 간파를 쓴 군단, 또는 복병 준비를 들킨 경우 가장 가까운 적 군단), 복병 기습 당함(`ambushed`: 닿은 적 군단마다) | [generals.md](content/generals.md) 4장 |
 
@@ -338,29 +226,9 @@
 - 역할 진군(R-34)은 `tests/Game.Tests/Battle/RoleAdvanceTests.cs`.
 - 편성 편집(R-5 저장 검사)·병력 보충(R-33)·치료(R-10)는 `tests/Game.Tests/Campaign/FormationEditorTests.cs`.
 - 스킬북 습득·전투 기록(R-31, R-32, N-13)은 `tests/Game.Tests/Campaign/SkillBookTests.cs`, 이벤트 발생 자체는 `Battle/VisionSkillTests.cs`.
-- 장수 모집(R-51)은 `tests/Game.Tests/Campaign/GachaTests.cs`, 부대 키우기(R-52)는 `TroopGrowthTests.cs`, 숨은 보상(R-53)은 `LevelSecretTests.cs`, 전투 녹화(R-54)·최근 자동 보관(R-101)은 `ReplayTests.cs`, 전투 이어하기(R-55)는 `BattleResumeTests.cs`, 규율·용맹(R-56)은 `tests/Game.Tests/Battle/DisciplineValorTests.cs`, 한계 돌파(R-57)·무료 모집(R-100)은 `GachaTests.cs`, 병종 태그 효과(R-58)는 `tests/Game.Tests/Battle/TagEffectTests.cs`, 연습 대결(R-59)은 `PracticeTests.cs`, 진군·후퇴(R-60)·곧은 진군의 역할(R-63)은 `BattleControlTests.cs`, AI 진군(R-65)은 기준 전투·`StepBalanceTests`, 부상병 자연 회복·보충(R-61)은 `WoundedRecoveryTests.cs`·`CampaignPlaythroughTests.cs`(새 게임 위임 출진 + 회복·보충으로 모든 스텝 클리어), 처음 안내(R-62)는 `GuideTests.cs`, 포로 처리(R-66)는 `PrisonerActionTests.cs`, 장수 특성(R-67)은 `tests/Game.Tests/Battle/TraitTests.cs`, 장수 합류(R-68)는 `GeneralJoinTests.cs`, 예약 검사·복병 지점(R-69)·예약 고치기(R-70)는 `BattleControlTests.cs`, 전투 중 일기토(R-71)는 `tests/Game.Tests/Battle/InBattleDuelTests.cs`, 진형 특성치(R-72)는 `FormationStatTests.cs`, 전열·후열(R-73)은 `FrontLineTests.cs`, 소부대 자율 판단(R-74)은 `UnitAutonomyTests.cs`, 난이도·협공(R-75)은 `DifficultyTests.cs`, 2차 스킬(R-76)은 `SkillTier2Tests.cs`, 수비·휴식 기습·지휘 범위(R-77)는 `HoldRestCommandTests.cs`, 승리 조건·맵 오브젝트(R-78)는 `ObjectiveTests.cs`, 적이 거는 일기토·AI 2차 스킬(R-79)은 `AiChallengeTests.cs`, 계략 4종(R-80)은 `StratagemTests.cs`, 3·4차 스킬(R-82)은 `Tier3SkillTests.cs`, 공병·투석기(R-83)는 `EngineeringTests.cs`, 둑·수공(R-84)은 `FloodTests.cs`, 수상전(R-85)은 `NavalTests.cs`, 녹화 공유(R-81)는 `SharedReplayTests.cs`·서버 `ServerTests.ShareReplay`, 마스터·개발 행동(R-86)은 `DevActionTests.cs`·서버 `ServerTests.MasterOnlyDevActions`, 샘플전투·맵 목록(R-87)은 `SampleBattleTests.cs`, 접전 중 빼기(R-88)는 `tests/Game.Tests/Battle/DisengageMoveTests.cs`, 마주침 일기토(R-89)는 `EncounterDuelTests.cs`, 장수 탈것(R-90)은 `tests/Game.Tests/Campaign/MountTests.cs`, 일기토 신청·응답(R-91)은 `EncounterDuelTests.cs`, 진형 전환 이동·퇴각 선택(R-92·R-93)은 `ReformRetreatTests.cs`, 고르게 보충(R-61)은 `WoundedRecoveryTests.cs`, 결제(R-64)는 `PurchaseTests.cs`·서버 `ServerTests.Purchase`, 새 명령(R-103)·위임 넘김(R-106)·근접 공격(R-107)은 `tests/Game.Tests/Battle/NewCommandTests.cs`, 치장(R-108)은 `tests/Game.Tests/Campaign/CosmeticTests.cs`, 깃발 장수 여럿 · 회수(R-109)는 `TerritoryFlagTests.cs`, 패배 팁(R-104)은 `DefeatAdviceTests.cs`, 용병 등록 서버 검사(R-110)는 `HiringTests.RegisterLimits`·`TerritoryFlagTests.AvatarOnFlagBlocksHire`·`HireDraftTests.FakeMarket`·서버 `ServerTests.HireFlow`, 치장 2단계(R-111)는 `CosmeticRewardTests.cs`, 출석 · 교환 · 금괴 해금(R-112)은 `DailyEconomyTests.cs`·서버 `ServerTests.AttendanceFlow`, 공성전 준비(R-113)는 `TerritoryFlagTests.SiegePrep`·서버 `ServerTests.SiegePrepFlow`, 추가 파견(R-115)은 `TerritoryFlagTests.Reinforce`, 영수증 검증기(R-114)는 `PurchaseTests.ReceiptVerifiers`·서버 `ReceiptVerifierTests`, 구글 영수증 · 결제 기록(R-116)은 서버 `GooglePlayTests`, 결제 복원(R-117)은 `PurchaseTests.RestoreAction`·`RestoreCheck`·서버 `ServerTests.RestorePurchase`, 버전 · 점검(R-118)은 `AppStatusTests.cs`·서버 `AdminTests.StatusNotice`, 푸시(R-119)는 `tests/Game.Tests/Territory/PushRulesTests.cs`·서버 `PushTests`, 고용된 전투 녹화(R-120)는 `HiringTests.HiredBattles`·서버 `ServerTests.HireFlow`, 기간 배너(R-121)는 `GachaTests.PeriodBanner`, 운영 켜고 끄기(R-122)는 `GachaTests.Toggles`·서버 `AdminTests.BannerToggles`, 상점 상품 표출(R-123)은 `PurchaseTests.ShopToggles`·서버 `AdminTests.ProductToggles`, 결제 검증 덮어쓰기(R-124)는 서버 `AdminTests.ReceiptOverride*`·`FirestoreStoreTests.ReceiptOverride*`, 샘플전투2 병사 단위 전투(R-125) · 조작 · 돌격 · 부딪침(R-126) · 병종 · 상성(R-127) · 사기 · 퇴각(R-128) · 명령 예약(R-129) · 스킬(R-130) · 3×3 배치(R-131) · 조작 명령(R-132) · 지형(R-133) · 막는 소품(R-134) · 맵(R-135) · 행군(R-136 · R-137) · 장수(R-138 · R-139) · 공성(R-140) · 진형(R-141) · 성벽 위 · 장수 부상(R-142) · 높이(R-143) · 장수 자리 · 회복(R-144) · 공성 명령(R-145) · 시작 행동(R-146) · 부대 퇴각(R-147) · 사기 약화 · 이탈(R-148) · 책략 게이지(R-151) · 사기 충만 · 함성 혼란 · 상태 표시(R-152) · 출격(R-153)은 `tests/Game.Tests/Battle/CrowdBattleTests.cs`, 겉모습 부품 데이터(R-150)는 `tests/Game.Tests/LookPartsDataTests.cs`. 병종 뼈대 비율(R-154)은 `tests/Game.Tests/Battle/CrowdTroopRatioTests.cs`, 진형 길이(R-157)는 `tests/Game.Tests/Battle/CrowdFormationLengthTests.cs`, 위임 끄기 = 대기(R-158)는 `CrowdBattleTests.DelegateOffHolds`, 한 군단 = 병종 하나(R-159)는 `FormationEditorTests.RankLimits` · `ArmyTests.Normalize` · `HireDraftTests.DraftBuild` · `CorpsBoardTests.AutoFill`, 진형 대응(R-160)은 `CorpsBoardTests.FormationsMapToCrowd`, 깃발전 규칙(R-161 ~ R-166)은 `tests/Game.Tests/Battle/CrowdFlagBattleTests.cs`, 영지 연결 · 서버 재현 · 수비판 · 맵 · 보호(R-163 · R-166 ~ R-168)는 `tests/Game.Tests/Campaign/FlagBattleFlowTests.cs`, 서버 끝까지 · 적 깃발 놓기(R-169)는 서버 `ServerTests.CrowdFlagBattle`, 결정적 전투(R-29 · R-170)는 `tests/Game.Tests/Battle/CrowdDeterminismTests.cs` · Unity `GameCoreSmokeTests`, 녹화 · 이어하기(R-171)는 `tests/Game.Tests/Campaign/CrowdReplayResumeTests.cs`.
+- 장수 모집(R-51)은 `tests/Game.Tests/Campaign/GachaTests.cs`, 부대 키우기(R-52)는 `TroopGrowthTests.cs`, 숨은 보상(R-53)은 `LevelSecretTests.cs`, 한계 돌파(R-57)·무료 모집(R-100)은 `GachaTests.cs`, 연습 대결(R-59)은 `PracticeTests.cs`, AI 진군(R-65)은 기준 전투·`StepBalanceTests`, 처음 안내(R-62)는 `GuideTests.cs`, 포로 처리(R-66)는 `PrisonerActionTests.cs`, 장수 합류(R-68)는 `GeneralJoinTests.cs`, 난이도·협공(R-75)은 `DifficultyTests.cs`, 마스터·개발 행동(R-86)은 `DevActionTests.cs`·서버 `ServerTests.MasterOnlyDevActions`, 장수 탈것(R-90)은 `tests/Game.Tests/Campaign/MountTests.cs`, 고르게 보충(R-61)은 `WoundedRecoveryTests.cs`, 결제(R-64)는 `PurchaseTests.cs`·서버 `ServerTests.Purchase`, 치장(R-108)은 `tests/Game.Tests/Campaign/CosmeticTests.cs`, 깃발 장수 여럿 · 회수(R-109)는 `TerritoryFlagTests.cs`, 용병 등록 서버 검사(R-110)는 `HiringTests.RegisterLimits`·`TerritoryFlagTests.AvatarOnFlagBlocksHire`·`HireDraftTests.FakeMarket`·서버 `ServerTests.HireFlow`, 출석 · 교환 · 금괴 해금(R-112)은 `DailyEconomyTests.cs`·서버 `ServerTests.AttendanceFlow`, 공성전 준비(R-113)는 `TerritoryFlagTests.SiegePrep`·서버 `ServerTests.SiegePrepFlow`, 추가 파견(R-115)은 `TerritoryFlagTests.Reinforce`, 영수증 검증기(R-114)는 `PurchaseTests.ReceiptVerifiers`·서버 `ReceiptVerifierTests`, 구글 영수증 · 결제 기록(R-116)은 서버 `GooglePlayTests`, 결제 복원(R-117)은 `PurchaseTests.RestoreAction`·`RestoreCheck`·서버 `ServerTests.RestorePurchase`, 버전 · 점검(R-118)은 `AppStatusTests.cs`·서버 `AdminTests.StatusNotice`, 푸시(R-119)는 `tests/Game.Tests/Territory/PushRulesTests.cs`·서버 `PushTests`, 고용된 전투 녹화(R-120)는 `HiringTests.HiredBattles`·서버 `ServerTests.HireFlow`, 기간 배너(R-121)는 `GachaTests.PeriodBanner`, 운영 켜고 끄기(R-122)는 `GachaTests.Toggles`·서버 `AdminTests.BannerToggles`, 상점 상품 표출(R-123)은 `PurchaseTests.ShopToggles`·서버 `AdminTests.ProductToggles`, 결제 검증 덮어쓰기(R-124)는 서버 `AdminTests.ReceiptOverride*`·`FirestoreStoreTests.ReceiptOverride*`, 샘플전투2 병사 단위 전투(R-125) · 조작 · 돌격 · 부딪침(R-126) · 병종 · 상성(R-127) · 사기 · 퇴각(R-128) · 명령 예약(R-129) · 스킬(R-130) · 3×3 배치(R-131) · 조작 명령(R-132) · 지형(R-133) · 막는 소품(R-134) · 맵(R-135) · 행군(R-136 · R-137) · 장수(R-138 · R-139) · 공성(R-140) · 진형(R-141) · 성벽 위 · 장수 부상(R-142) · 높이(R-143) · 장수 자리 · 회복(R-144) · 공성 명령(R-145) · 시작 행동(R-146) · 부대 퇴각(R-147) · 사기 약화 · 이탈(R-148) · 책략 게이지(R-151) · 사기 충만 · 함성 혼란 · 상태 표시(R-152) · 출격(R-153)은 `tests/Game.Tests/Battle/CrowdBattleTests.cs`, 겉모습 부품 데이터(R-150)는 `tests/Game.Tests/LookPartsDataTests.cs`. 병종 뼈대 비율(R-154)은 `tests/Game.Tests/Battle/CrowdTroopRatioTests.cs`, 진형 길이(R-157)는 `tests/Game.Tests/Battle/CrowdFormationLengthTests.cs`, 위임 끄기 = 대기(R-158)는 `CrowdBattleTests.DelegateOffHolds`, 한 군단 = 병종 하나(R-159)는 `FormationEditorTests.RankLimits` · `ArmyTests.Normalize` · `HireDraftTests.DraftBuild` · `CorpsBoardTests.AutoFill`, 진형 대응(R-160)은 `CorpsBoardTests.FormationsMapToCrowd`, 깃발전 규칙(R-161 ~ R-166)은 `tests/Game.Tests/Battle/CrowdFlagBattleTests.cs`, 영지 연결 · 서버 재현 · 수비판 · 맵 · 보호(R-163 · R-166 ~ R-168)는 `tests/Game.Tests/Campaign/FlagBattleFlowTests.cs`, 서버 끝까지 · 적 깃발 놓기(R-169)는 서버 `ServerTests.CrowdFlagBattle`, 결정적 전투(R-29 · R-170)는 `tests/Game.Tests/Battle/CrowdDeterminismTests.cs` · Unity `GameCoreSmokeTests`, 녹화 · 이어하기(R-171)는 `tests/Game.Tests/Campaign/CrowdReplayResumeTests.cs`.
 - 좌표 → 지역(R-45)은 `tests/Game.Tests/TerritoryTests.cs`, 영토 전투·차지(R-46)는 `Campaign/TerritoryBattleTests.cs`, 수입(R-47)은 `Campaign/TerritoryIncomeTests.cs`, 수비 편성(R-48)은 `Campaign/TerritoryDefenseTests.cs`, 연합(R-49, R-50)은 `Campaign/AllianceTests.cs`, HTTP는 `ServerTests.TerritoryCapture`.
 - 고용(R-24~R-27 등록·가격·동시 고용, R-43)은 `tests/Game.Tests/Campaign/HiringTests.cs`, 제한·이력(R-44)은 `HireBookTests.cs`, HTTP는 `ServerTests.HireFlow`.
-
-## 9. 기준 전투
-
-- 고정 시드·편성·명령 기록으로 돌린 결과(승패, 군단별 남은 병력·손실·군량·사기, 소부대별 병력, 경과 시간, 상태 지문)를 **정답 파일**로 저장한다: `tests/Game.Tests/Golden/*.json`, 테스트 `GoldenBattleTests`.
-- 다시 구현했거나 코드를 고쳤을 때 같은 결과가 나오면 규칙 면에서 같은 게임이다.
-- 밸런스를 **의도적으로** 바꿨으면 정답 파일을 새로 저장하고(`UPDATE_GOLDEN=1 dotnet test`), 바뀐 내용을 PR에서 확인한다. 의도하지 않은 변화면 버그다.
-
-| 기준 전투 | 확인하는 것 | 상태 |
-|---|---|---|
-| `plain_mirror` 평원 1:1 같은 편성 | 대칭이면 무승부 근처 (남은 병력 차 1% 이하) | 있음 |
-| `formation_fishScale_vs_craneWing` 진형 상성 1쌍 | 상성대로 승패 | 있음 |
-| `supply_shortage_retreat` 군량 부족 | 군량 바닥 → 사기 하락 → 먼저 퇴각 | 있음 |
-| `forest_infantry_vs_cavalry` 숲 | 지형 전투 보정으로 보병 승 (평원에서는 기병 승) | 있음 |
-| `mountain_2v2_commands` 2:2 혼성 + 플레이어 명령 | 명령 기록 재생, 산 우회, 대장 패배 조건 | 있음 |
-| `forest_ambush_no_reveal` / `forest_ambush_with_reveal` 숲 복병 vs 간파 미사용 / 사용 | 간파 안 하면 기습(혼란·사기↓)으로 더 빨리 무너지고 복병 쪽 손실이 적다 | 있음 |
-| `duel_before_battle` 전투 직전 일기토 (AI 선택) | 대결 결과(퇴각·쓰러짐)가 사기·혼란·퇴각·부상으로 전투에 반영 | 있음 |
-| `ai_skills_normal` 스킬을 쓰는 AI끼리 (보통) | AI 스킬 판단·상성 대응이 결정적으로 재현 | 있음 |
-| `tailwind_fire_attack` 순풍 화계 | 숲 안 적의 바람 위쪽에 불 → 바람 방향으로 번져 적만 피해, 숲 → 불탄 땅 | 있음 |
-
----
 
 ## 10. 변경 기록
 
@@ -450,6 +318,7 @@
 | v2.21 | 2026-11-28 | R-160 편성 진형 → 새 전투 진형 대응, 편성 화면 3 × 3 판 |
 | v2.22 | 2026-11-28 | R-161 ~ R-169 깃발전 (공포 확산 · 총대장 사기 꺾임 · 진지 깃발 점령 · 화계 · 낙석 · 매복 · 함정 · 명령 기록 재현 · 수비판 · 깃발 맵 · 하루 잃는 상한 · 계급 차 · 적 깃발 놓기), 총대장은 패배 조건 아님 |
 | v2.23 | 2026-11-29 | R-170 이야기 · 옛 전투 제거 (전투 = 병사 단위 전투뿐, 옛 제출 거절, 위임 AI 매복 찾기 · 무너진 적 대신 싸우는 적), R-171 녹화 · 이어하기 형식 2 (병사 단위 명령 기록). 옛 전투 규칙 행(R-번호)은 기록으로 남김 |
+| v2.24 | 2026-11-29 | 옛 전투 · 이야기 규칙 정리: 피해 · 사기 · 옛 스킬 · 진형 상성 · 기준 전투 절과 지운 기능의 R 행을 뺌 (지운 번호는 머리에 적음), 녹화 공유(R-81) 없음 |
 | v1.85 | 2026-11-17 | R-121 기간 배너 (startsAt · endsAt, 기간 밖 모집 거절, n일 남음) |
 | v1.84 | 2026-11-16 | R-120 내 용병이 고용된 전투 녹화 (서버가 떠 둠, 등록자 · 고용한 사람만) |
 | v1.83 | 2026-11-16 | R-119 푸시 알림 서버 쪽 (설정 · 토큰, 공성전 · 연합 · 수입 가득, IPushSender) |
