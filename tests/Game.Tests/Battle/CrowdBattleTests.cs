@@ -19,7 +19,7 @@ namespace Game.Tests.Battle
 
         private static CrowdBattle Run(CrowdSetup setup, int maxTicks)
         {
-            var b = new CrowdBattle(Rules(), setup);
+            var b = TestField.Battle(Rules(), setup);
             for (int i = 0; i < maxTicks && !b.IsOver; i++) b.Step();
             return b;
         }
@@ -38,7 +38,7 @@ namespace Game.Tests.Battle
         public void SoldiersDoNotPileUp()
         {
             var setup = new CrowdSetup { AllyFormation = CrowdFormations.Thick, EnemyFormation = CrowdFormations.Thick, EnemyAdvance = true, Seed = 3 };
-            var b = new CrowdBattle(Rules(), setup);
+            var b = TestField.Battle(Rules(), setup);
             Fix minAllowed = b.Rules.SoldierRadius * Fix.FromRatio(4, 5); // 반지름의 80%보다 가까이 겹친 병사가 없어야 (밀어내기 — R-154 병종 수치를 바꾼 뒤 혼잡한 순간 0.87배까지 붙음)
             Fix worst = Fix.FromInt(100);
             for (int t = 0; t < 300 && !b.IsOver; t++)
@@ -65,7 +65,7 @@ namespace Game.Tests.Battle
         /// <summary>적 장수가 처음 맞은 틱 (안 맞았으면 큰 값).</summary>
         private static int TicksToReachGeneral(string ally, string enemy, ulong seed)
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyFormation = ally, EnemyFormation = enemy, Seed = seed });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyFormation = ally, EnemyFormation = enemy, Seed = seed });
             for (int t = 0; t < 2400 && !b.IsOver; t++)
             {
                 b.Step();
@@ -92,7 +92,7 @@ namespace Game.Tests.Battle
         public void ChargeSpeedsUpAndImpactPushes()
         {
             // 공격 명령: 가까워지면 돌격 (빨라짐), 달려와 처음 친 한 방은 부딪침 (밀침 · 피해 더)
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyFormation = CrowdFormations.Thick, EnemyFormation = CrowdFormations.Line, Seed = 4 });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyFormation = CrowdFormations.Thick, EnemyFormation = CrowdFormations.Line, Seed = 4 });
             var ally = b.Commander(CrowdBattle.Ally);
             bool charged = false;
             int impacts = 0;
@@ -110,7 +110,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void MoveOrderGoesToPointAndHolds()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyCorps = 3, EnemyCorps = 3, AllyAdvance = false, Seed = 2 });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyCorps = 3, EnemyCorps = 3, AllyAdvance = false, Seed = 2 });
             var left = b.Armies[0];
             Assert.Equal("left", left.Place);
             var goal = new Game.Battle.Model.Geometry.Vec(Fix.FromInt(8), Fix.FromInt(26));
@@ -125,7 +125,7 @@ namespace Game.Tests.Battle
         public void WaypointsAreFollowedInOrder()
         {
             // 명령 예약 (R-129): 이동 중에 더한 지점들을 차례로 지나 마지막에서 제자리
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 });
             var a = b.Commander(CrowdBattle.Ally);
             var p1 = new Game.Battle.Model.Geometry.Vec(Fix.FromInt(20), Fix.FromInt(20));
             var p2 = new Game.Battle.Model.Geometry.Vec(Fix.FromInt(40), Fix.FromInt(20));
@@ -165,7 +165,7 @@ namespace Game.Tests.Battle
 
         private static CrowdBattle RunTroops(string ally, string enemy, bool allyAdvance, bool enemyAdvance, ulong seed, int ticks)
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup
+            var b = TestField.Battle(Rules(), new CrowdSetup
             {
                 AllyTroops = new[] { ally }, EnemyTroops = new[] { enemy }, AllyAdvance = allyAdvance, EnemyAdvance = enemyAdvance,
                 AllyFormation = CrowdFormations.Line, EnemyFormation = CrowdFormations.Thick, Seed = seed,
@@ -197,7 +197,7 @@ namespace Game.Tests.Battle
         public void ArchersHitBeforeMeleeContact()
         {
             // 궁병(제자리)은 다가오는 보병이 닿기 전에 화살로 깎는다
-            var b = new CrowdBattle(Rules(), new CrowdSetup
+            var b = TestField.Battle(Rules(), new CrowdSetup
             {
                 AllyTroops = new[] { "archer" }, EnemyTroops = new[] { "infantry" }, AllyAdvance = false, EnemyAdvance = true, Seed = 3,
             }, Defs.TroopTypes, Defs.TroopCounters);
@@ -222,7 +222,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void CounterDamageFollowsData()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup(), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup(), Defs.TroopTypes, Defs.TroopCounters);
             var spear = CrowdTroop.Of("spearman", Defs.TroopTypes);
             var cav = CrowdTroop.Of("cavalry", Defs.TroopTypes);
             var archer = CrowdTroop.Of("archer", Defs.TroopTypes);
@@ -247,7 +247,7 @@ namespace Game.Tests.Battle
         /// <summary>적 부대가 처음 무너진 틱 (안 무너지면 큰 값) · 그때까지 적이 잃은 병사.</summary>
         private (int tick, int lost, int fled) FirstEnemyRout(string ally, ulong seed)
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyFormation = ally, EnemyFormation = CrowdFormations.Thick, Seed = seed });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyFormation = ally, EnemyFormation = CrowdFormations.Thick, Seed = seed });
             for (int t = 0; t < 2400 && !b.IsOver; t++)
             {
                 b.Step();
@@ -282,7 +282,7 @@ namespace Game.Tests.Battle
         public void RoutedArmyRunsToItsOwnEdge()
         {
             // 무너진 적은 싸우지 않고 자기 쪽 가장자리(위 = 큰 y)로 도망친다 — 끝나기 전 routEndSeconds 동안 보인다
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyFormation = CrowdFormations.Vee, EnemyFormation = CrowdFormations.Thick, Seed = 1 });
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyFormation = CrowdFormations.Vee, EnemyFormation = CrowdFormations.Thick, Seed = 1 });
             var e = b.Commander(CrowdBattle.Enemy);
             for (int t = 0; t < 2400 && !b.IsOver && !e.Routed; t++) b.Step();
             Assert.True(e.Routed, "never routed");
@@ -296,7 +296,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void FlankAndRearHitsAreStronger()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup());
+            var b = TestField.Battle(Rules(), new CrowdSetup());
             var a = b.Armies[0]; // 앞 = +y
             var at = a.Center;
             Assert.Equal(0, b.SideOf(a, at, at + new Game.Battle.Model.Geometry.Vec(Fix.Zero, Fix.OneValue)));
@@ -322,7 +322,7 @@ namespace Game.Tests.Battle
                 EnemyUnits = new System.Collections.Generic.List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = "spearman" } },
                 AllyAdvance = false,
             };
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var allies = new System.Collections.Generic.List<CrowdArmy>(b.TeamArmies(CrowdBattle.Ally));
             Assert.Equal(3, allies.Count);
             var cav = allies.Find(a => a.Place == "front_left");
@@ -358,7 +358,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void MapSetsFieldSizeAndDeploysAtSpawns()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "river_ford"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "river_ford"), Defs.TroopTypes, Defs.TroopCounters);
             Assert.Equal(Fix.FromInt(60), b.Rules.FieldWidth); // 24칸 × 2.5
             Assert.Equal(Fix.FromInt(100), b.Rules.FieldDepth); // 40칸 × 2.5
             var me = b.Commander(CrowdBattle.Ally).Center;
@@ -385,7 +385,7 @@ namespace Game.Tests.Battle
         {
             Fix Gone(string map)
             {
-                var b = new CrowdBattle(Rules(), One("cavalry", map), Defs.TroopTypes, Defs.TroopCounters);
+                var b = TestField.Battle(Rules(), One("cavalry", map), Defs.TroopTypes, Defs.TroopCounters);
                 var a = b.Commander(CrowdBattle.Ally);
                 var y0 = a.Center.Y;
                 b.OrderMove(a.Id, a.Center + new Game.Battle.Model.Geometry.Vec(Fix.Zero, Fix.FromInt(-8)));
@@ -400,7 +400,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void RiverIsCrossedOnlyAtFordOrBridge()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "river_ford"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "river_ford"), Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             var goal = new Game.Battle.Model.Geometry.Vec(Fix.FromInt(30), Fix.FromInt(66));
             b.OrderMove(a.Id, goal);
@@ -438,8 +438,8 @@ namespace Game.Tests.Battle
         [Fact]
         public void SameInputSameResultWithTerrain()
         {
-            var x = new CrowdBattle(Rules(), One("cavalry", "hills_valley"), Defs.TroopTypes, Defs.TroopCounters);
-            var y = new CrowdBattle(Rules(), One("cavalry", "hills_valley"), Defs.TroopTypes, Defs.TroopCounters);
+            var x = TestField.Battle(Rules(), One("cavalry", "hills_valley"), Defs.TroopTypes, Defs.TroopCounters);
+            var y = TestField.Battle(Rules(), One("cavalry", "hills_valley"), Defs.TroopTypes, Defs.TroopCounters);
             x.OrderAttackNearest(x.Commander(CrowdBattle.Ally).Id);
             y.OrderAttackNearest(y.Commander(CrowdBattle.Ally).Id);
             for (int t = 0; t < 300; t++) { x.Step(); y.Step(); }
@@ -471,7 +471,7 @@ namespace Game.Tests.Battle
             Assert.Equal(Fix.FromInt(60), tr.Width);
             Assert.Equal(Fix.FromInt(100), tr.Depth);
             // 우리 시작 자리 → 적 시작 자리: 보병 · 기병 모두 길이 있어야 (막힌 맵이면 싸울 수 없음)
-            var b = new CrowdBattle(Rules(), One("infantry", id), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", id), Defs.TroopTypes, Defs.TroopCounters);
             var from = b.Commander(CrowdBattle.Ally).Center;
             var to = b.Commander(CrowdBattle.Enemy).Center;
             foreach (var troop in new[] { "infantry", "cavalry", "archer" })
@@ -546,7 +546,7 @@ namespace Game.Tests.Battle
                 var setup = One("archer", "crowd_plain");
                 setup.EnemyUnits[0].Formation = formation;
                 setup.EnemyUnits[0].Count = 100;
-                var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+                var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
                 var a = b.Commander(CrowdBattle.Ally);
                 b.OrderAttack(a.Id, b.Commander(CrowdBattle.Enemy).Id);
                 for (int t = 0; t < 900 && !b.IsOver; t++) b.Step();
@@ -581,7 +581,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void HigherGroundHitsHarderAndShootsFarther()
         {
-            var b = new CrowdBattle(Rules(), One("archer", "crowd_highland"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("archer", "crowd_highland"), Defs.TroopTypes, Defs.TroopCounters);
             var (high, low) = HighLow(b);
             Assert.True(b.Terrain.LevelAt(high) - b.Terrain.LevelAt(low) >= Fix.FromInt(2));
             Assert.Equal(b.Rules.HeightMaxLevels, b.HeightDiff(high, low)); // ±heightMaxLevels까지
@@ -601,7 +601,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void WallTopStandsAboveTheGround()
         {
-            var b = new CrowdBattle(Rules(), One("archer", "crowd_siege"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("archer", "crowd_siege"), Defs.TroopTypes, Defs.TroopCounters);
             var t = b.Terrain;
             Vec top = Vec.Zero, ground = Vec.Zero;
             bool found = false;
@@ -622,7 +622,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void ClimbingIsSlowerThanDescending()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "crowd_highland"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "crowd_highland"), Defs.TroopTypes, Defs.TroopCounters);
             var (high, low) = HighLow(b);
             var t = b.Terrain;
             // 비탈 한 곳: 낮은 곳에서 높은 곳 쪽으로 걸으며 땅이 처음 오르는 자리
@@ -640,7 +640,7 @@ namespace Game.Tests.Battle
             Assert.True(up >= b.Rules.SlopeMinPct);
             Assert.True(down > Fix.FromInt(100) && down <= b.Rules.SlopeMaxPct);
             // 평지는 그대로
-            var flat = new CrowdBattle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
+            var flat = TestField.Battle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
             Assert.Equal(Fix.FromInt(100), flat.SlopePct(flat.Commander(CrowdBattle.Ally).Center, new Vec(Fix.Zero, Fix.OneValue)));
         }
 
@@ -649,7 +649,7 @@ namespace Game.Tests.Battle
         {
             int Ticks(string map)
             {
-                var b = new CrowdBattle(Rules(), One("infantry", map), Defs.TroopTypes, Defs.TroopCounters);
+                var b = TestField.Battle(Rules(), One("infantry", map), Defs.TroopTypes, Defs.TroopCounters);
                 var a = b.Commander(CrowdBattle.Ally);
                 var goal = new Vec(a.Center.X, a.Center.Y + Fix.FromInt(30));
                 b.OrderMove(a.Id, goal);
@@ -669,7 +669,7 @@ namespace Game.Tests.Battle
         {
             // R-142 (2026-11-22 사용자 영상 "진형 맞춘다고 성벽 위로 올라감"): 성벽 위 ↔ 땅은 바로 못 오감, 계단으로만
             var setup = One("infantry", "crowd_siege");
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var t = b.Terrain;
             int w = t.Map.Width, h = t.Map.Height, top = -1, ground = -1, stairs = -1;
             for (int r = 0; r < h && (top < 0 || stairs < 0); r++)
@@ -702,7 +702,7 @@ namespace Game.Tests.Battle
         }
 
         /// <summary>공성 평지 맵 공격 쪽 (캡처 투어 45와 같은 배치).</summary>
-        private static CrowdBattle SiegeAttack(string map) => new CrowdBattle(Rules(), new CrowdSetup
+        private static CrowdBattle SiegeAttack(string map) => TestField.Battle(Rules(), new CrowdSetup
         {
             AllyUnits = new System.Collections.Generic.List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = "infantry", Count = 120, Commander = true, General = "warrior" }, new CrowdUnitSpec { Row = 1, Col = 1, Troop = "archer" } },
             EnemyUnits = new System.Collections.Generic.List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = "spearman", Commander = true }, new CrowdUnitSpec { Row = 2, Col = 0, Troop = "archer" } },
@@ -718,7 +718,7 @@ namespace Game.Tests.Battle
             for (int k = 0; k < ally.Length; k++) au.Add(new CrowdUnitSpec { Row = k / 3, Col = k % 3, Troop = ally[k], Count = 90, Commander = k == 0 });
             var eu = new System.Collections.Generic.List<CrowdUnitSpec>();
             for (int k = 0; k < enemy.Length; k++) eu.Add(new CrowdUnitSpec { Row = k / 3, Col = k % 3, Troop = enemy[k], Count = 60, Commander = k == 0 });
-            return new CrowdBattle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = enemyAi, Seed = 7, Terrain = Terrain(map) },
+            return TestField.Battle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = enemyAi, Seed = 7, Terrain = Terrain(map) },
                 Defs.TroopTypes, Defs.TroopCounters);
         }
 
@@ -866,7 +866,7 @@ namespace Game.Tests.Battle
                 new CrowdUnitSpec { Row = 0, Col = 0, Troop = "spearman", Count = 80 },
                 new CrowdUnitSpec { Row = 1, Col = 1, Troop = "archer", Count = 80 },
             };
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = 37, Terrain = flipped }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = 37, Terrain = flipped }, Defs.TroopTypes, Defs.TroopCounters);
             Assert.Equal(CrowdBattle.Ally, b.SiegeDefender);
             b.OrderSiege(1, SiegeTasks.Wall);
             b.OrderSiege(0, SiegeTasks.Brace);
@@ -900,7 +900,7 @@ namespace Game.Tests.Battle
                 new CrowdUnitSpec { Row = 0, Col = 0, Troop = "spearman" },
                 new CrowdUnitSpec { Row = 1, Col = 1, Troop = "archer" },
             };
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = 31, Terrain = Terrain("crowd_siege") }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = 31, Terrain = Terrain("crowd_siege") }, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             for (int t = 0; t < waitBeforeOrders; t++) b.Step(); // 명령 내리는 때가 조금 달라도 (캡처 투어는 화면 시간으로 몇 틱 돈 뒤) 결과가 뒤집히지 않게
             int Id(string place) { foreach (var x in b.TeamArmies(CrowdBattle.Ally)) if (x.Place == place) return x.Id; return -1; }
@@ -968,7 +968,7 @@ namespace Game.Tests.Battle
         {
             var setup = One("infantry", "crowd_siege");
             setup.AllyUnits[0].Count = 120;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             Assert.Single(b.Gates);
             var gate = b.Gates[0];
             Assert.Equal(CrowdBattle.Enemy, gate.Defender); // 성 안에 선 편이 지킴
@@ -1008,7 +1008,7 @@ namespace Game.Tests.Battle
         {
             var setup = One("infantry", id);
             setup.AllyUnits[0].Count = 120;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             Assert.Equal(gates, b.Gates.Count);
             foreach (var g in b.Gates) Assert.Equal(CrowdBattle.Enemy, g.Defender);
             Assert.Equal(CrowdBattle.Enemy, b.SiegeDefender);
@@ -1050,7 +1050,7 @@ namespace Game.Tests.Battle
             var setup = One("infantry", map);
             setup.AllyUnits[0].General = ally;
             setup.EnemyUnits[0].General = enemy;
-            return new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            return TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
         }
 
         [Fact]
@@ -1071,7 +1071,7 @@ namespace Game.Tests.Battle
             var thickSetup = One("infantry", "crowd_plain");
             thickSetup.AllyUnits[0].General = "standard";
             thickSetup.AllyUnits[0].Formation = CrowdFormations.Thicker;
-            var tk = new CrowdBattle(Rules(), thickSetup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
+            var tk = TestField.Battle(Rules(), thickSetup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
             Fix tf = Fix.FromInt(-99), tb = Fix.FromInt(99);
             foreach (var s in tk.Soldiers) if (!s.IsGeneral) { if (s.Slot.Y > tf) tf = s.Slot.Y; if (s.Slot.Y < tb) tb = s.Slot.Y; }
             Assert.True(tk.General.Slot.Y < tf && tk.General.Slot.Y > tb, "standard in the middle of a thick block");
@@ -1094,7 +1094,7 @@ namespace Game.Tests.Battle
                 new CrowdUnitSpec { Row = 0, Col = 2, Troop = "infantry", Behavior = CrowdUnitSpec.Behaviors.Delegate },
             };
             var au = new System.Collections.Generic.List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = "infantry", Commander = true } };
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = false, Seed = 3, Terrain = Terrain("crowd_plain") }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = false, Seed = 3, Terrain = Terrain("crowd_plain") }, Defs.TroopTypes, Defs.TroopCounters);
             CrowdArmy At(string place) { foreach (var x in b.TeamArmies(CrowdBattle.Enemy)) if (x.Place == place) return x; return null; }
             for (int t = 0; t < 20; t++) b.Step();
             Assert.Equal(CrowdOrders.Hold, At("front_left").Order); // 대기 (기본)
@@ -1130,7 +1130,7 @@ namespace Game.Tests.Battle
             setup.AllyUnits[0].Formation = CrowdFormations.Thicker; // 3줄 넘게 두꺼운 대열 (R-157)
             setup.EnemyUnits[0].Count = 140;
             setup.EnemyAdvance = true;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             int swings = 0;
             Fix far = Fix.Zero;
@@ -1164,7 +1164,7 @@ namespace Game.Tests.Battle
                 var setup = One("infantry", "crowd_plain");
                 setup.AllyUnits[0].General = preset;
                 setup.AllyUnits[0].Formation = CrowdFormations.Column;
-                var a = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
+                var a = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
                 Fix front = Fix.FromInt(-99), back = Fix.FromInt(99);
                 foreach (var s in a.Soldiers) if (!s.IsGeneral) { if (s.Slot.Y > front) front = s.Slot.Y; if (s.Slot.Y < back) back = s.Slot.Y; }
                 Fix mid = (front + back) / 2, quarter = (front - back) / 4;
@@ -1216,7 +1216,7 @@ namespace Game.Tests.Battle
             var setup = One("infantry", "crowd_plain");
             setup.AllyUnits.Add(new CrowdUnitSpec { Row = 0, Col = 0, Troop = "infantry", General = "standard", Count = 100 });
             setup.AllyUnits.Add(new CrowdUnitSpec { Row = 0, Col = 2, Troop = "infantry", General = "standard", Count = 100 });
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             CrowdArmy At(string place) { foreach (var x in b.TeamArmies(CrowdBattle.Ally)) if (x.Place == place) return x; return null; }
             var thin = At("front_left");
             int k = 0;
@@ -1294,7 +1294,7 @@ namespace Game.Tests.Battle
             setup.AllyUnits[0].Count = 150;
             setup.EnemyUnits[0].Count = 60; // 부대가 버티는 싸움 (무너지면 장수도 함께 달아남)
             setup.EnemyAdvance = true;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             int t = 0;
             for (; t < 3000 && !b.IsOver && a.General.LastAttackTick < 0; t++) b.Step(); // 선봉에서 싸우기 시작
@@ -1319,7 +1319,7 @@ namespace Game.Tests.Battle
                 var setup = One("infantry", "crowd_plain");
                 setup.AllyUnits[0].General = preset;
                 setup.AllyUnits[0].Formation = CrowdFormations.Circle;
-                var a = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
+                var a = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters).Commander(CrowdBattle.Ally);
                 Assert.Equal(Vec.Zero, a.GeneralBaseSlot);
                 Assert.Equal(Vec.Zero, a.GeneralRoleSlot);
                 Assert.Equal(Vec.Zero, a.GeneralCommandSlot);
@@ -1332,7 +1332,7 @@ namespace Game.Tests.Battle
         {
             // R-142 (2026-11-22 사용자 영상 "진형 눌렀는데 이동 누르기 전까지 안 바뀜"): 대기 중 멈춘 병사도 바로 새 자리로
             var setup = One("infantry", "crowd_plain");
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             for (int t = 0; t < 200; t++) b.Step();
             Assert.Equal(CrowdOrders.Hold, a.Order);
@@ -1373,7 +1373,7 @@ namespace Game.Tests.Battle
             setup.AllyUnits[0].Count = 120;
             setup.EnemyUnits[0].Count = 120;
             setup.EnemyAdvance = true;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             int escapeTick = -1, aliveAtEscape = -1;
             bool shakyAtEscape = false;
@@ -1393,7 +1393,7 @@ namespace Game.Tests.Battle
             var flipped = new CrowdTerrain(map, Defs.TerrainRules, Defs.TerrainCombat, CrowdTerrain.CellSizeFor(map, Rules().MapFieldWidth), flipped: true);
             var setup = One("infantry", null);
             setup.Terrain = flipped;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var me = b.Commander(CrowdBattle.Ally).Center;
             var foe = b.Commander(CrowdBattle.Enemy).Center;
             Assert.True(me.Y < foe.Y); // 우리는 여전히 아래쪽
@@ -1422,7 +1422,7 @@ namespace Game.Tests.Battle
             var setup = One("infantry", "crowd_gorge");
             setup.AllyUnits[0].Count = 150;
             setup.AllyUnits[0].Formation = CrowdFormations.Thick;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             b.OrderMove(a.Id, new Game.Battle.Model.Geometry.Vec(Fix.FromInt(30), Fix.FromInt(84)), march: march); // [행군 이동] (R-137)
             bool marched = false;
@@ -1454,7 +1454,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void MarchBackDoesNotRetraceOldTrail()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             var start = a.Center;
             b.OrderMove(a.Id, start + new Game.Battle.Model.Geometry.Vec(Fix.Zero, Fix.FromInt(25)), march: true);
@@ -1477,7 +1477,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void PlainNeverMarches()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             b.OrderMove(a.Id, a.Center + new Game.Battle.Model.Geometry.Vec(Fix.Zero, Fix.FromInt(20)));
             for (int t = 0; t < 200; t++) { b.Step(); Assert.False(a.Marching); }
@@ -1488,14 +1488,14 @@ namespace Game.Tests.Battle
         [Fact]
         public void ObstaclesComeFromTerrainAndAreTheSameEachTime()
         {
-            var a = new CrowdBattle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
-            var b = new CrowdBattle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
+            var a = TestField.Battle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
             Assert.True(a.Obstacles.Count > 24 * 40 * 2, "trees " + a.Obstacles.Count); // 칸마다 2.2그루
             Assert.Equal(a.Obstacles.Count, b.Obstacles.Count);
             for (int k = 0; k < a.Obstacles.Count; k++) Assert.True(a.Obstacles[k].Pos.Equals(b.Obstacles[k].Pos));
-            var plain = new CrowdBattle(Rules(), One("infantry", "test_plain"), Defs.TroopTypes, Defs.TroopCounters);
+            var plain = TestField.Battle(Rules(), One("infantry", "test_plain"), Defs.TroopTypes, Defs.TroopCounters);
             Assert.Empty(plain.Obstacles); // 평지엔 없음
-            var pass = new CrowdBattle(Rules(), One("infantry", "test_mountain_pass"), Defs.TroopTypes, Defs.TroopCounters);
+            var pass = TestField.Battle(Rules(), One("infantry", "test_mountain_pass"), Defs.TroopTypes, Defs.TroopCounters);
             Assert.NotEmpty(pass.Obstacles);
             Assert.All(pass.Obstacles, o => Assert.Equal("mountain", o.Terrain)); // 산에만 바위
         }
@@ -1503,7 +1503,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void SoldiersGoAroundTreesNotThrough()
         {
-            var b = new CrowdBattle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), One("infantry", "test_forest"), Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             Fix y0 = Fix.Zero;
             foreach (var s in a.Soldiers) y0 += s.Pos.Y;
@@ -1536,7 +1536,7 @@ namespace Game.Tests.Battle
             var setup = One("infantry", "test_forest");
             setup.AllyUnits[0].Count = 150;
             setup.AllyUnits[0].Formation = CrowdFormations.Thick;
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             b.SetAutoMarch(a.Id, false); // 대기 떨림만 본다 (행군 뒤 다시 펼치는 중이 아니게)
             b.OrderMove(a.Id, a.Center + new Game.Battle.Model.Geometry.Vec(Fix.FromInt(3), Fix.FromInt(-6)));
@@ -1563,14 +1563,14 @@ namespace Game.Tests.Battle
         [Fact]
         public void AdvanceGoesStraightAheadAndFights()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 5 }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 5 }, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             var startX = a.Center.X;
             var startY = a.Center.Y;
             b.OrderAdvance(a.Id);
             Assert.Equal(CrowdOrders.Advance, a.Order);
             bool fought = false;
-            for (int t = 0; t < 300 && !b.IsOver; t++) { b.Step(); foreach (var s in a.Soldiers) if (s.LastAttackTick >= 0) fought = true; }
+            for (int t = 0; t < 1200 && !b.IsOver; t++) { b.Step(); foreach (var s in a.Soldiers) if (s.LastAttackTick >= 0) fought = true; }
             Assert.True(a.Center.Y > startY + Fix.FromInt(5));
             Assert.Equal(startX, a.Center.X); // 곧게
             Assert.True(fought);
@@ -1579,7 +1579,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void RetreatGoesBackShowingTheBack()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 5 }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 5 }, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             var startY = a.Center.Y;
             b.OrderRetreat(a.Id);
@@ -1597,7 +1597,7 @@ namespace Game.Tests.Battle
         public void AttackNearestSendsArchersIntoMelee()
         {
             var setup = new CrowdSetup { AllyCorps = 3, EnemyCorps = 3, AllyTroops = new[] { "infantry", "archer", "infantry" }, AllyAdvance = false, Seed = 4 };
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             var archers = b.Commander(CrowdBattle.Ally);
             Assert.True(archers.Troop.Ranged);
             Assert.True(b.OrderAttackNearest(archers.Id));
@@ -1605,7 +1605,7 @@ namespace Game.Tests.Battle
             Assert.Equal(b.NearestEnemyArmy(archers.Id), archers.OrderTarget);
             Assert.Equal("center", b.Armies[archers.OrderTarget].Place); // 마주 보는 적
             bool struck = false;
-            for (int t = 0; t < 400 && !b.IsOver && !struck; t++)
+            for (int t = 0; t < 1200 && !b.IsOver && !struck; t++)
             {
                 b.Step();
                 foreach (var s in archers.Soldiers) if (!s.IsGeneral && s.LastAttackTick == b.Tick && b.Soldiers[s.LastTargetId].Pos.Y - s.Pos.Y < Fix.FromInt(3)) struck = true;
@@ -1619,7 +1619,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void DelegatedAllyFightsByItself()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             var a = b.Commander(CrowdBattle.Ally);
             for (int t = 0; t < 20; t++) b.Step();
@@ -1633,7 +1633,7 @@ namespace Game.Tests.Battle
         [Fact(DisplayName = "R-158 위임을 끄면 그 자리에서 대기 (AI가 준 진군 · 공격이 남지 않음), 직접 명령은 그대로")]
         public void DelegateOffHolds()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             var a = b.Commander(CrowdBattle.Ally);
             b.SetDelegated(a.Id, true);
@@ -1657,7 +1657,7 @@ namespace Game.Tests.Battle
         [Fact]
         public void PathFollowsPointsThenAttacks()
         {
-            var b = new CrowdBattle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyAdvance = false, Seed = 2 }, Defs.TroopTypes, Defs.TroopCounters);
             var a = b.Commander(CrowdBattle.Ally);
             var foe = b.Commander(CrowdBattle.Enemy);
             var pts = new System.Collections.Generic.List<Game.Battle.Model.Geometry.Vec>();
@@ -1675,7 +1675,7 @@ namespace Game.Tests.Battle
 
         private static CrowdBattle WithSkills(CrowdSetup setup)
         {
-            var b = new CrowdBattle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), setup, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             return b;
         }

@@ -20,6 +20,9 @@ namespace Game.Unity.Boot
     /// </summary>
     public sealed class ScreenTour
     {
+        /// <summary>꾸미기 샷 (병사 · 장수 꾸미기, 부품 꾸미기 · 키트, 스타일 비교): 꾸미기를 다시 할 때 켬 (2026-11-29 사용자: 잠시 캡처에서 뺌).</summary>
+        public static bool IncludeLooks = false;
+
         private readonly GameApp _app;
         private readonly string _folder;
         public string Folder => _folder;
@@ -92,6 +95,7 @@ namespace Game.Unity.Boot
 
             System.Action endLoading = null;
             shots.Add(("29_loading", () => { endLoading = Game.Unity.UI.Loading.Begin(); return new MainScreen("territory"); }, 0.6f)); // 공통 로딩 표시 (H5): 0.25초 뒤 보임
+            if (!IncludeLooks) shots.RemoveAll(s => s.name.StartsWith("07c_") || (s.name.Length > 3 && s.name.StartsWith("07") && s.name[2] >= 'k' && s.name[2] <= 'w')); // 부품 꾸미기 · 키트
             foreach (var s in shots) yield return Shot(s.name, s.make, s.wait);
             endLoading?.Invoke();
             // 가진 세트 목록 (2026-11-25, 로딩 표시를 끈 뒤 — 캡처 06e에 로딩 고리가 덮임): 세트 둘을 가진 · 하나를 입은 모습 — 찍고 나서 세이브를 되돌림
@@ -595,6 +599,7 @@ namespace Game.Unity.Boot
                 yield return Shot("48g_sortie_outside", null, 0.3f);
             }
             // 병사꾸미기 · 장수꾸미기 탭 (R-149 · R-150, 개발용): 부위 칸마다 번호 붙은 부품 → 샘플전투2 우리 편 · 장수 (투어가 바꾼 개발용 고르기는 끝나면 되돌림)
+            if (IncludeLooks)
             {
                 string keep = Game.Unity.Battle3D.DevLooks.Snapshot();
                 Game.Unity.Battle3D.DevLooks.Restore("");
@@ -901,6 +906,7 @@ namespace Game.Unity.Boot
             }
 
             // 화면 스타일 비교 (2026-11-27 사용자: 한지 기본 · 어두움 · 나전칠기 · 백자) — 개발 값은 빼고 데이터 값으로
+            if (IncludeLooks)
             {
                 string keepStyle = UiStyle.Current;
                 var data = GameDataPaths.Data();

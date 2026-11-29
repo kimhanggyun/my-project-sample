@@ -372,7 +372,7 @@ namespace Game.Battle.Model.Crowd
         private bool TryDropStone(CrowdSoldier s)
         {
             var r = Rules;
-            if (s.IsGeneral || s.Cooldown > 0 || Terrain == null || !Terrain.IsRaised(s.Pos)) return false;
+            if (s.IsGeneral || s.Cooldown > 0 || !Terrain.IsRaised(s.Pos)) return false;
             int target = NearestEnemy(s, r.StoneRange * r.StoneRange, r.StoneRange);
             if (target < 0) return false;
             var e = Soldiers[target];

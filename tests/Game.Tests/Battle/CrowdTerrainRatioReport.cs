@@ -81,7 +81,7 @@ namespace Game.Tests.Battle
             bool aAlly = k % 2 == 0;
             var ua = new CrowdUnitSpec { Row = 0, Col = 1, Troop = a, Count = na, Commander = true, General = "strategist" };
             var ub = new CrowdUnitSpec { Row = 0, Col = 1, Troop = b, Count = nb, Commander = true, General = "strategist" };
-            var battle = new CrowdBattle(Rules, new CrowdSetup
+            var battle = TestField.Battle(Rules, new CrowdSetup
             {
                 AllyUnits = new List<CrowdUnitSpec> { aAlly ? ua : ub },
                 EnemyUnits = new List<CrowdUnitSpec> { aAlly ? ub : ua },
@@ -177,7 +177,7 @@ namespace Game.Tests.Battle
         /// <summary>공성 한 판: 우리(공격, 남쪽) a병종 na명 · 적(수비, 성 안, 적 AI가 성벽 · 문 막기를 고름) b병종 nb명. 공격 쪽은 진군만 (공성 명령 없음).</summary>
         private static int SiegeOne(MapDef map, string a, int na, string b, int nb, int k, out string end)
         {
-            var battle = new CrowdBattle(Rules, new CrowdSetup
+            var battle = TestField.Battle(Rules, new CrowdSetup
             {
                 AllyUnits = new List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = a, Count = na, Commander = true, General = "strategist" } },
                 EnemyUnits = new List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Troop = b, Count = nb, Commander = true, General = "strategist" } },
@@ -206,7 +206,7 @@ namespace Game.Tests.Battle
                 new CrowdUnitSpec { Row = 0, Col = 0, Troop = "spearman" },
                 new CrowdUnitSpec { Row = 1, Col = 1, Troop = "archer" },
             };
-            var b = new CrowdBattle(Rules, new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = (ulong)(31 + k), Terrain = TerrainOf(map) }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules, new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = (ulong)(31 + k), Terrain = TerrainOf(map) }, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             int Id(string place) { foreach (var x in b.TeamArmies(CrowdBattle.Ally)) if (x.Place == place) return x.Id; return -1; }
             b.OrderSiege(Id("front_center"), SiegeTasks.Ram);
@@ -285,7 +285,7 @@ namespace Game.Tests.Battle
         /// <summary>VeeHurtsThickBlockMoreThanLine과 같은 판 (맵 없는 평지 · 기본 설정 = 보병 200 대 200, 우리 진군 · 적 대기): 500틱에 적 손실, 끝까지 돌려 승패.</summary>
         private static (int enemyLost500, int allyLost500, int winner) FormationOne(string ally, string enemy, ulong seed)
         {
-            var b = new CrowdBattle(Rules, new CrowdSetup { AllyFormation = ally, EnemyFormation = enemy, Seed = seed });
+            var b = TestField.Battle(Rules, new CrowdSetup { AllyFormation = ally, EnemyFormation = enemy, Seed = seed });
             int t = 0;
             for (; t < 500 && !b.IsOver; t++) b.Step();
             int e500 = 200 - b.AliveCount(CrowdBattle.Enemy), a500 = 200 - b.AliveCount(CrowdBattle.Ally);

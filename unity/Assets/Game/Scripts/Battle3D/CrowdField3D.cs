@@ -106,7 +106,7 @@ namespace Game.Unity.Battle3D
             Rig = new BattleCameraRig(cam, _width, _depth);
             Rig.SetDistance(36f); // 처음엔 양쪽 군이 다 보이게 (캡처 2026-11-21: 우리 쐐기가 아래로 잘림)
             Rig.LookAt(new Vector3(_width / 2f, 0f, _depth * 0.45f));
-            if (battle.Terrain != null) Rig.LookAt(new Vector3(_width / 2f, 0f, (float)battle.Commander(CrowdBattle.Ally).Center.Y.ToDisplayDouble() + 12f)); // 지형 맵 (R-133): 우리 쪽부터
+            Rig.LookAt(new Vector3(_width / 2f, 0f, (float)battle.Commander(CrowdBattle.Ally).Center.Y.ToDisplayDouble() + 12f)); // 지형 맵 (R-133): 우리 쪽부터
 
             var lightGo = new GameObject("Sun");
             lightGo.transform.SetParent(_root.transform, false);
@@ -118,7 +118,7 @@ namespace Game.Unity.Battle3D
             // 바닥 (R-133): 지형 맵이면 높낮이 · 물 · 다리 · 나무, 아니면 풀색 판 (CrowdGround)
             // (기본 도형 Quad는 물리 충돌 부품이 딸려 와, 물리를 뺀 폰 빌드에서 "Can't add component … MeshCollider" 오류 — 2026-11-21 사용자 폰)
             Ground = new CrowdGround(_root.transform, battle, NewMaterial);
-            if (battle.Terrain != null) cam.backgroundColor = new Color(0.66f, 0.74f, 0.80f); // 하늘빛 (먼 가장자리)
+            cam.backgroundColor = new Color(0.66f, 0.74f, 0.80f); // 하늘빛 (먼 가장자리)
 
             // 살아 있는 병사 = 다리 없는 몸 + 따로 흔드는 다리 두 짝, 쓰러지는 병사 = 다리 붙은 통째
             // 병종 모형은 처음 쓸 때 만든다 (TroopBatch)
@@ -283,7 +283,7 @@ namespace Game.Unity.Battle3D
 
         private void DrawGates(Camera cam)
         {
-            if (_battle.Gates.Count == 0 || _battle.Terrain == null) return;
+            if (_battle.Gates.Count == 0) return;
             if (_gateBatch == null)
             {
                 var m = Own(NewMaterial(new Color(0.42f, 0.28f, 0.16f)));

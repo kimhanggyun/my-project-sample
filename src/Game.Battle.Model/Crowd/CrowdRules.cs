@@ -14,6 +14,7 @@ namespace Game.Battle.Model.Crowd
         public const string File = "crowd.json";
 
         public Fix TickSeconds { get; private set; }
+        /// <summary>전장 크기 = 맵 크기 (전투가 맵으로 정함, WithField). 규칙 파일에는 없음.</summary>
         public Fix FieldWidth { get; private set; }
         public Fix FieldDepth { get; private set; }
         /// <summary>병사 하나가 차지하는 반지름 (서로 이만큼 밀어낸다 — 적과도 섞이지 않음).</summary>
@@ -270,8 +271,6 @@ namespace Game.Battle.Model.Crowd
             var rules = new CrowdRules
             {
                 TickSeconds = JsonUtil.RequireFix(o, "tickSeconds", c),
-                FieldWidth = JsonUtil.RequireFix(o, "fieldWidth", c),
-                FieldDepth = JsonUtil.RequireFix(o, "fieldDepth", c),
                 SoldierRadius = JsonUtil.RequireFix(o, "soldierRadius", c),
                 Spacing = JsonUtil.RequireFix(o, "spacing", c),
                 MoveSpeed = JsonUtil.RequireFix(o, "moveSpeed", c),

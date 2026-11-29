@@ -107,6 +107,7 @@ namespace Game.Unity.Screens
         public override void Build()
         {
             var rules = CrowdRules.Load(Ctx.Data);
+            if (_setup.Terrain == null) _setup.Terrain = TestBattleTabView.TerrainOf(Ctx, "crowd_plain"); // 전투는 늘 맵 위 (맵 없는 녹색 평지는 지움, 2026-11-29)
             if (_setup.Seed <= 1 && Finish == null && !IsReplay && Existing == null) _setup.Seed = (ulong)Ctx.NewSeed(); // 출진 전투는 출진 준비의 시드 그대로 (서버 확인)
             _battle = Existing ?? NewBattle(rules);
             _tickSeconds = (float)rules.TickSeconds.ToDisplayDouble();

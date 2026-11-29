@@ -71,7 +71,7 @@ namespace Game.Tests.Battle
                 new CrowdUnitSpec { Row = 0, Col = 0, Troop = "spearman" },
                 new CrowdUnitSpec { Row = 1, Col = 1, Troop = "archer" },
             };
-            var b = new CrowdBattle(Rules, new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = (ulong)seed, Terrain = TerrainOf(mapId) }, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules, new CrowdSetup { AllyUnits = au, EnemyUnits = eu, AllyAdvance = false, EnemyAdvance = true, Seed = (ulong)seed, Terrain = TerrainOf(mapId) }, Defs.TroopTypes, Defs.TroopCounters);
             b.UseSkillData(Defs.Skills);
             int Id(string place) { foreach (var x in b.TeamArmies(CrowdBattle.Ally)) if (x.Place == place) return x.Id; return -1; }
             b.OrderSiege(Id("front_center"), SiegeTasks.Ram);
