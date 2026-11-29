@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Flow;
 using Game.Economy;
+using Game.Unity.Boot;
 using Game.Unity.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -56,7 +57,7 @@ namespace Game.Unity.Screens
             var stage = Ui.Card(header, "Preview", 10, 4);
             var picRow = Ui.Row(stage, "Pic", 340, 0);
             picRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-            var big = Picture(picRow, 340, showArmor, showHorse);
+            var big = LookCells.Picture(Ctx, picRow, _line, showArmor, showHorse);
             Ui.Size(big, 340, 340).flexibleWidth = 0;
             _bigPicture = big.transform.Find("Image")?.GetComponent<Image>();
             _lookingText = Ui.Label(stage, "", 22, TextAnchor.MiddleCenter, Palette.TextDim);
@@ -126,22 +127,6 @@ namespace Game.Unity.Screens
             return false;
         }
 
-        /// <summary>그 모습의 병종 그림 (못 찍으면 미리 그린 PNG).</summary>
-        private Image Picture(Transform parent, float size, string armor, string horse)
-        {
-            var box = Ui.Rect(parent, "Picture");
-            var bg = Ui.Background(box, Palette.PictureBack);
-            UiKit.PictureWell(bg); // 움푹 들어간 그림 칸 (card.picture)
-            bg.sprite = UiShapes.Rounded(14);
-            bg.type = Image.Type.Sliced;
-            var img = Ui.Background(Ui.Rect(box, "Image"), Color.white);
-            Ui.Fill(img.rectTransform);
-            img.preserveAspect = true;
-            img.raycastTarget = false;
-            img.sprite = TroopPictureRenderer.For(Ctx, _line, armor, horse) ?? Resources.Load<Sprite>("Ui/troops/" + _line);
-            return bg;
-        }
-
         /// <summary>세트 칸 격자 (셋씩 한 줄): owned = 기본 + 가진 것 ([입기] · 입음), 아니면 안 가진 것 ([사고 입기] · 얻는 길).</summary>
         private void Grid(RectTransform body, CosmeticService svc, string kind, string title, bool owned, string worn, string showArmor, string showHorse)
         {
@@ -173,7 +158,7 @@ namespace Game.Unity.Screens
             Ui.Column(cell, 4, 8);
             // 칸 그림: 그 갑옷(또는 말)을 입힌 모습
             string a = kind == CosmeticKinds.Armor ? id : showArmor, h = kind == CosmeticKinds.Horse ? id : showHorse;
-            Ui.Size(Picture(cell, 220, a, h), 220, flexibleWidth: 1); // 칸 너비를 채움 (그림은 비율 유지 · 가운데)
+            Ui.Size(LookCells.Picture(Ctx, cell, _line, a, h), 220, flexibleWidth: 1); // 칸 너비를 채움 (그림은 비율 유지 · 가운데)
             // 이름 줄: 얻는 재화 아이콘(엽전 · 금괴) + 이름 (2026-11-27 사용자), 그 밖(기본 · 결제 · 보상)은 아래 작은 글
             var nameRow = Ui.Row(cell, "Name", 34, 6);
             var nh = nameRow.GetComponent<HorizontalLayoutGroup>();
@@ -195,26 +180,10 @@ namespace Game.Unity.Screens
             if (isWorn) { btn = Ui.SecondaryButton(cell, T("ui.cos.worn"), () => { }, 56, 22); Ui.SetEnabled(btn, false); }
             else if (owned) btn = Ui.Button(cell, T("ui.cos.wear"), () => Wear(kind, id), 56, Palette.ButtonActive, 22);
             else if ((d.PriceGold != null || d.PriceGem != null) && !svc.OnSale(d)) { btn = Ui.SecondaryButton(cell, T("ui.cos.notForSale"), () => { }, 56, 22); Ui.SetEnabled(btn, false); } // 표출을 끈 판매 치장 (R-123)
-            else if (d.PriceGold != null) btn = PriceButton(cell, ResourceIds.Gold, d.PriceGold.Value, () => BuyAndWear(svc, kind, d));
-            else if (d.PriceGem != null) btn = PriceButton(cell, ResourceIds.Gem, d.PriceGem.Value, () => BuyAndWear(svc, kind, d));
+            else if (d.PriceGold != null) btn = LookCells.PriceButton(Ctx, cell, ResourceIds.Gold, d.PriceGold.Value, () => BuyAndWear(svc, kind, d));
+            else if (d.PriceGem != null) btn = LookCells.PriceButton(Ctx, cell, ResourceIds.Gem, d.PriceGem.Value, () => BuyAndWear(svc, kind, d));
             else { btn = Ui.SecondaryButton(cell, T("ui.cos.price.shop"), () => { }, 56, 22); Ui.SetEnabled(btn, false); }
             Ui.Size(btn, 56);
-        }
-
-        /// <summary>사기 버튼: 재화 아이콘 + 값 (엽전 · 금괴 글자 대신, 2026-11-27 사용자).</summary>
-        private Button PriceButton(RectTransform cell, string resource, long price, System.Action buy)
-        {
-            var b = Ui.Button(cell, price.ToString("N0"), buy, 56, Palette.ButtonActive, 24);
-            var label = b.GetComponentInChildren<Text>();
-            label.color = Ui.OnAccent;
-            label.rectTransform.offsetMin = new Vector2(44f, label.rectTransform.offsetMin.y);
-            var ic = Icons.Make(Ctx, b.transform, resource, 36);
-            ic.gameObject.GetComponent<LayoutElement>().ignoreLayout = true;
-            ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 0.5f);
-            ic.pivot = new Vector2(0.5f, 0.5f);
-            ic.sizeDelta = new Vector2(36, 36);
-            ic.anchoredPosition = new Vector2(-12f - price.ToString("N0").Length * 7f, 0f);
-            return b;
         }
 
         /// <summary>얻는 길 (기본 · 엽전 · 금괴 · 결제 · 플레이 보상).</summary>
@@ -246,6 +215,42 @@ namespace Game.Unity.Screens
                 _keepScroll = true;
                 App.Show(new CosmeticScreen(_line, ok ? T("ui.cos.boughtWore") : T("ui.cmd.rejected"), !ok));
             }, (T("ui.common.cancel"), () => { }));
+        }
+    }
+
+    /// <summary>치장 칸 공용 그림 · 가격 버튼 (꾸미기 화면 · 상점이 같이 씀, 2026-11-29 사용자: 상점에서도 갑옷 모양이 보이게 · 재화는 아이콘).</summary>
+    public static class LookCells
+    {
+        /// <summary>그 모습의 병종 그림 (못 찍으면 미리 그린 PNG).</summary>
+        public static Image Picture(GameContext ctx, Transform parent, string line, string armor, string horse)
+        {
+            var box = Ui.Rect(parent, "Picture");
+            var bg = Ui.Background(box, Palette.PictureBack);
+            UiKit.PictureWell(bg); // 움푹 들어간 그림 칸 (card.picture)
+            bg.sprite = UiShapes.Rounded(14);
+            bg.type = Image.Type.Sliced;
+            var img = Ui.Background(Ui.Rect(box, "Image"), Color.white);
+            Ui.Fill(img.rectTransform);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            img.sprite = TroopPictureRenderer.For(ctx, line, armor, horse) ?? Resources.Load<Sprite>("Ui/troops/" + line);
+            return bg;
+        }
+
+        /// <summary>사기 버튼: 재화 아이콘 + 값 (엽전 · 금괴 글자 대신, 2026-11-27 사용자).</summary>
+        public static Button PriceButton(GameContext ctx, Transform cell, string resource, long price, System.Action buy, float height = 56)
+        {
+            var b = Ui.Button(cell, price.ToString("N0"), buy, height, Palette.ButtonActive, 24);
+            var label = b.GetComponentInChildren<Text>();
+            label.color = Ui.OnAccent;
+            label.rectTransform.offsetMin = new Vector2(44f, label.rectTransform.offsetMin.y);
+            var ic = Icons.Make(ctx, b.transform, resource, 36);
+            ic.gameObject.GetComponent<LayoutElement>().ignoreLayout = true;
+            ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 0.5f);
+            ic.pivot = new Vector2(0.5f, 0.5f);
+            ic.sizeDelta = new Vector2(36, 36);
+            ic.anchoredPosition = new Vector2(-12f - price.ToString("N0").Length * 7f, 0f);
+            return b;
         }
     }
 }
