@@ -39,13 +39,13 @@ namespace Game.Unity.Screens
         public override void Build()
         {
             var g = Ctx.Defs.Gacha;
-            if (!g.Banners.TryGetValue(_bannerId, out var b)) { App.ShowMain("general"); return; }
+            if (!g.Banners.TryGetValue(_bannerId, out var b)) { NoneOpen(); return; }
             // 기간 배너가 끝났거나 아직이면 열린 첫 배너로 (R-121)
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             if (!Ctx.Gacha.IsOpen(b, now)) // 기간이 끝났거나 관리자가 껐으면 (R-121 · R-122)
             {
                 var open = Ctx.Gacha.OpenBanners(now);
-                if (open.Count == 0) { App.ShowMain("general"); return; }
+                if (open.Count == 0) { NoneOpen(); return; } // 열린 배너가 없으면 탭 안에 안내 (예전엔 말없이 장수 탭으로 가 군대 탭과 같아 보였음, 2026-11-29 사용자)
                 Replace(new GachaScreen(open[0].Id, null, false, null, T("ui.gacha.closed")));
                 return;
             }
@@ -60,6 +60,14 @@ namespace Game.Unity.Screens
             if (_mode == Mode.Result) BuildResult(body, footer, b);
             else if (_mode == Mode.Rates) BuildRates(body, footer, b);
             else BuildMain(header, body, footer, b);
+        }
+
+        /// <summary>열린 모집이 하나도 없을 때: 모집 탭 안에 안내만 (다른 탭으로 보내지 않는다).</summary>
+        private void NoneOpen()
+        {
+            var (header, body, _) = Ui.PageLayout(Root, 0);
+            Ui.NoTitle(header);
+            Ui.EmptyNote(body, T("ui.gacha.noneOpen"));
         }
 
         private void Back()
