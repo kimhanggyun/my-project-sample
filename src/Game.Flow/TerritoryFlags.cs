@@ -165,7 +165,7 @@ namespace Game.Flow
         /// <summary>
         /// 꽂기 검사 (R-96 · R-172). 순서: 위치 → 장수(있음 · 출전 가능 · 다른 깃발에 없음 · 기본 편성에 군단이 있음)
         /// → 같은 칸(내 · 연합 깃발이 이미 있으면 occupied) → 공격(R-172: 그 칸이 **내 깃발 원과 남의 원이 겹친 곳**이면 가장 가까운 남의 깃발과 공성전,
-        /// 보호 중이면 protected — 내 위치는 보지 않는다) → 꽂기 범위(내 위치에서 반지름 안, 아니면 outOfRange) → 남의 깃발이 있는 칸이면 occupied → 꽂기.
+        /// 보호 중이면 protected — 내 위치는 보지 않는다) → 꽂기 범위(내 위치에서 반지름 안, 아니면 outOfRange) → 강 · 호수 위면 water (R-173) → 남의 깃발이 있는 칸이면 occupied → 꽂기.
         /// 내 원과 겹치지 않는 남의 원 안은 공격이 아니라 그냥 꽂힌다 (원은 겹쳐도 됨) — 꽂고 나면 그 원과 겹친 곳을 칠 수 있다.
         /// </summary>
         /// <param name="allianceOf">계정 → 연합 id (없으면 null).</param>
@@ -204,6 +204,7 @@ namespace Game.Flow
                 return new PlantCheck { Reason = nearest.ProtectedUntilUnixSeconds > now ? PlantReasons.Protected : PlantReasons.Siege, AttackKey = nearest.RegionId, RadiusM = radius };
             // 그냥 꽂기: 내 위치에서 반지름 안 · 남의 깃발이 서 있는 칸은 아님
             if (!fd.Within(here, cell, radius)) return new PlantCheck { Reason = PlantReasons.OutOfRange, RadiusM = radius };
+            if (fd.IsWater(cell)) return new PlantCheck { Reason = PlantReasons.Water, RadiusM = radius }; // 강 · 호수 위 (R-173)
             if (owners.ContainsKey(key)) return new PlantCheck { Reason = PlantReasons.Occupied, RadiusM = radius };
             return new PlantCheck { Reason = PlantReasons.Ok, FlagKey = key, RadiusM = radius };
         }

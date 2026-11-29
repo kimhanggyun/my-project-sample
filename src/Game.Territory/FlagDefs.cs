@@ -38,6 +38,25 @@ namespace Game.Territory
         public int DailyLossCap { get; private set; }
         /// <summary>공격자 계급 − 깃발 주인 계급이 이보다 크면 칠 수 없음 (0 = 끝 없음, R-168).</summary>
         public int RankGapMax { get; private set; }
+        /// <summary>강 가운데 선에서 이 거리(m) 안에는 꽂을 수 없음 (R-173, 0 = 강 검사 없음). 호수 고리 안도 못 꽂음.</summary>
+        public long RiverBufferM { get; private set; }
+
+        private IDataSource _geo;
+        private readonly Dictionary<long, GeoTile> _tiles = new Dictionary<long, GeoTile>();
+
+        /// <summary>그 칸이 물(호수 안 · 강 가까이)인가 (R-173). 지도 자료(data/Territory/geo)가 없으면 늘 false. 그 점이 든 10도 칸의 자료만 본다.</summary>
+        public bool IsWater(GeoPoint p)
+        {
+            if (_geo == null) return false;
+            var (a, b) = GeoTiles.IndexOf(p.LatE6, p.LonE6);
+            GeoTile t;
+            lock (_tiles)
+            {
+                long k = a * 1000L + b;
+                if (!_tiles.TryGetValue(k, out t)) _tiles[k] = t = GeoTiles.Load(_geo, a, b);
+            }
+            return GeoTiles.InLake(t, p.LatE6, p.LonE6) || GeoTiles.NearRiver(t, p.LatE6, p.LonE6, RiverBufferM, MetersPerDegreeLat, MetersPerDegreeLon);
+        }
 
         public static FlagDefs Load(IDataSource source)
         {
@@ -56,6 +75,8 @@ namespace Game.Territory
                 BoardTrapsMax = (int)(o.Value<long?>("boardTrapsMax") ?? 4),
                 DailyLossCap = (int)(o.Value<long?>("dailyLossCap") ?? 0),
                 RankGapMax = (int)(o.Value<long?>("rankGapMax") ?? 0),
+                RiverBufferM = o.Value<long?>("riverBufferM") ?? 0,
+                _geo = source,
             };
             if (o["maps"] is JArray maps && maps.Count > 0)
             {

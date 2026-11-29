@@ -553,6 +553,8 @@ namespace Game.Online
         public const string GeneralBusy = "generalBusy";
         public const string NotInFormation = "notInFormation";
         public const string Occupied = "occupied";
+        /// <summary>강 · 호수 위 (R-173): 꽂을 수 없다.</summary>
+        public const string Water = "water";
         /// <summary>남의 원 안: 꽂지 않았다. AttackKey의 깃발과 공성전을 해야 한다.</summary>
         public const string Siege = "siege";
         public const string Protected = "protected";

@@ -1,0 +1,8 @@
+{
+  "_comment": "영토 지도 색 (설정 [지도 색], 2026-11-29 사용자: 설정에서 지도 표시만 바꿈). 첫째가 기본. 색은 #RRGGBB: sea 바다 · land 육지 · lake 호수 · river 강 · urban 도시 지역 · admin1 시도 경계 · road 큰 도로 · road2 작은 도로. 그림만 바뀌고 규칙과는 무관",
+  "styles": [
+    { "id": "hanji", "nameKey": "ui.map.style.hanji", "sea": "#B2C7CB", "land": "#DED2B0", "lake": "#8FB3C0", "river": "#5F8FA3", "urban": "#CFBE9A", "admin1": "#9E7862", "road": "#B5664A", "road2": "#B09676" },
+    { "id": "ink", "nameKey": "ui.map.style.ink", "sea": "#9DA3A3", "land": "#E9E5DA", "lake": "#7E8789", "river": "#5E6668", "urban": "#D2CCBE", "admin1": "#6E6A63", "road": "#3F3B36", "road2": "#8F897F" },
+    { "id": "color", "nameKey": "ui.map.style.color", "sea": "#8EC3E6", "land": "#CFE3B4", "lake": "#5FA9DA", "river": "#3D8FD1", "urban": "#E4D7B6", "admin1": "#9B8A6E", "road": "#D9783F", "road2": "#C9A97C" }
+  ]
+}
