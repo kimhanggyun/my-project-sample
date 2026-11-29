@@ -22,6 +22,8 @@ namespace Game.Unity.Screens
         }
 
         private readonly SortiePlan _plan;
+        /// <summary>깃발전 전장 맵 (녹화에 남김, R-171). 이야기면 null.</summary>
+        public string FlagMap { get; set; }
         private readonly BattleResult _result;
         private readonly BattleReport _report;
         private readonly string _onlineOutcome;
@@ -42,7 +44,7 @@ namespace Game.Unity.Screens
             _animate = animate;
         }
 
-        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false));
+        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false) { FlagMap = FlagMap });
 
         public override void Build()
         {
@@ -110,37 +112,27 @@ namespace Game.Unity.Screens
             BuildPrisoners(body);
 
             // ---- 아래: 녹화 ⋯ · 계속 / 다시 도전 ----
-            var recent = Ctx.RecordRecent(_plan, _result.Commands, _result); // R-101: 최근에 저절로
+            var recent = Ctx.RecordRecent(_plan, _result, FlagMap); // R-101: 최근에 저절로
             Button rec = null;
             rec = Ui.Button(footer, "▶ " + T("ui.result.replay"), () => Ui.PickMenu(Root, (RectTransform)rec.transform, 420,
                 (T("ui.replay.save"), "", Ctx.Replays.Find(recent.Id) != null && !Ctx.Replays.Items.Contains(recent), () => { Ctx.KeepReplay(recent.Id); Reopen(); }),
                 (T("ui.result.replayList"), "", true, () => App.Show(new ReplayListScreen()))), 150, fontSize: 24);
             Ui.Size(rec, width: 260);
-            bool territory = _plan.Step.IsTerritory;
             if (won)
             {
-                bool after = !territory && AfterDialogueScreen.Has(Ctx, _plan.Step.Id);
                 bool prisoners = _report.NewPrisoners.Count > 0;
-                string next = after ? T("ui.result.next.after") : prisoners ? T("ui.result.next.prisoner") : T(territory ? "ui.result.next.territory" : "ui.result.next.story");
+                string next = prisoners ? T("ui.result.next.prisoner") : T("ui.result.next.territory");
                 var go = Ui.Styled(Ui.PrimaryButton(footer, T("ui.result.continue") + "\n" + Ui.Colored(next, new Color(1f, 1f, 1f, 0.75f)), () =>
                 {
-                    if (after) App.Show(new AfterDialogueScreen(_plan.Step.Id));
-                    else if (prisoners) App.ShowMain("prisoner");
-                    else App.ShowMain(territory ? "territory" : "story");
+                    if (prisoners) App.ShowMain("prisoner");
+                    else App.ShowMain("territory");
                 }, 150, 30), "button.primary");
                 Ui.Size(go, flexibleWidth: 1);
             }
             else
             {
-                // 스토리 탭이 숨겨져 있으면(H10, 2026-11-17) 영토로 — 문구도 같이
-                bool toTerritory = territory || !StoryTabShown();
-                Ui.Size(Ui.Button(footer, T(toTerritory ? "ui.result.toTerritory" : "ui.result.toStory"), () => App.ShowMain(toTerritory ? "territory" : "story"), 150, fontSize: 26), width: 260);
-                var retry = Ui.Styled(Ui.PrimaryButton(footer, T("ui.result.retry"), () =>
-                {
-                    if (territory) App.ShowMain("territory");
-                    else App.Show(new StepScreen(_plan.Step.Id));
-                }, 150, 32), "button.primary");
-                Ui.Size(retry, flexibleWidth: 1);
+                var back = Ui.Styled(Ui.PrimaryButton(footer, T("ui.result.toTerritory"), () => App.ShowMain("territory"), 150, 32), "button.primary");
+                Ui.Size(back, flexibleWidth: 1);
             }
         }
 
@@ -158,7 +150,7 @@ namespace Game.Unity.Screens
             switch (id)
             {
                 case "shared": if (Ctx.OnlineEnabled) App.Show(new SharedReplayScreen(_plan.Step.Id)); else App.ShowMain("replay"); break;
-                case "supply": App.Show(new StepScreen(_plan.Step.Id)); break;
+                case "supply": App.ShowMain("territory"); break;
                 default: App.ShowMain(id); break;
             }
         }
@@ -337,6 +329,14 @@ namespace Game.Unity.Screens
         /// <summary>끝난 까닭을 구체적으로: 승패 조건이면 누가 무엇으로 졌는지 (총대장 퇴각 / 모두 물러남 / 그 밖의 조건).</summary>
         private string WhyEnded()
         {
+            // 병사 단위 전투의 끝 (R-170): 무너짐 · 전멸 = 모두 물러남, 총대장 = 총대장, 시간 · 깃발
+            switch (_result.EndReason)
+            {
+                case "wiped": case "routed": return T(_report.Won ? "ui.result.why.allEnemy" : "ui.result.why.allOwn");
+                case "general": case "generalFled": return T(_report.Won ? "ui.result.why.commanderEnemy" : "ui.result.why.commanderOwn");
+                case "time": return T("ui.result.endReason.timeLimit");
+                case "flag": return T("ui.result.endReason.flag");
+            }
             if (_result.EndReason != "defeat" || _plan?.Setup == null) return T("ui.result.endReason." + _result.EndReason);
             string loser = _report.Won ? StoryFlow.EnemyTeam : StoryFlow.PlayerTeam;
             bool anyIn = false;

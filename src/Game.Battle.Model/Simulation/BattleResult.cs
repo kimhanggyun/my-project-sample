@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Game.Battle.Model.Commands;
 using Game.Foundation.Math;
 
 namespace Game.Battle.Model.Simulation
@@ -15,8 +14,8 @@ namespace Game.Battle.Model.Simulation
         public long Ticks { get; internal set; }
         public Fix ElapsedSeconds { get; internal set; }
         public IReadOnlyList<CorpsResult> Corps { get; internal set; }
-        /// <summary>받아들인 명령 기록 (리플레이·서버 검증용).</summary>
-        public IReadOnlyList<BattleCommand> Commands { get; internal set; }
+        /// <summary>병사 단위 전투의 명령 기록 (R-166 · R-171, 녹화 · 제출).</summary>
+        public IReadOnlyList<Crowd.CrowdCommand> CrowdCommands { get; internal set; }
         public ulong StateHash { get; internal set; }
         /// <summary>팀 → 탐색한 칸 (y × 폭 + x). 세이브에 넣어 같은 스텝 재도전의 탐색 기억으로 쓴다 (fogMemory).</summary>
         public IReadOnlyDictionary<string, bool[]> Explored { get; internal set; }
@@ -34,6 +33,33 @@ namespace Game.Battle.Model.Simulation
             foreach (var c in Corps) if (c.Id == corpsId) return c;
             return null;
         }
+    }
+
+    public enum CorpsStatus
+    {
+        /// <summary>싸우는 중.</summary>
+        Active,
+        /// <summary>퇴각 중.</summary>
+        Retreating,
+        /// <summary>전장을 빠져나감 (무너짐).</summary>
+        Retreated,
+        /// <summary>병력 0.</summary>
+        Destroyed,
+        /// <summary>장수가 포로가 됨.</summary>
+        Captured,
+        /// <summary>예비 군단 (전투에 안 나옴).</summary>
+        Reserve,
+    }
+
+    /// <summary>포로 기록 (전투 뒤 등용·구출 처리는 캠페인, captivity.md).</summary>
+    public sealed class CaptureRecord
+    {
+        public string GeneralId { get; internal set; }
+        public string CorpsId { get; internal set; }
+        public string CapturedByTeam { get; internal set; }
+        /// <summary>"encircled"(포위) 또는 "duel"(일기토 패배).</summary>
+        public string Cause { get; internal set; }
+        public bool BrainwashBonus { get; internal set; }
     }
 
     public sealed class CorpsResult

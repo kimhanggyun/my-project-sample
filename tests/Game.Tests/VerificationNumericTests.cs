@@ -1,7 +1,4 @@
 using System.Collections.Generic;
-using Game.Battle.Model.Damage;
-using Game.Battle.Model.Morale;
-using Game.Battle.Model.Skills;
 using Game.Campaign.Troops;
 using Game.Economy;
 using Game.Online;
@@ -16,51 +13,6 @@ namespace Game.Tests
     /// </summary>
     public class VerificationNumericTests
     {
-        private static DamageCalculator Damage() => new DamageCalculator(Example(), Flags(Real()));
-
-        [Fact(DisplayName = "N-1 피해: 100, +20 +15 −10 → 125")]
-        public void N1()
-        {
-            var r = Damage().Calculate(F(100), new[]
-            {
-                new DamageModifier("troopCounter", F(20)), new DamageModifier("flank", F(15)), new DamageModifier("terrain", F(-10)),
-            });
-            Assert.Equal(F(25), r.TotalPp);
-            Assert.Equal(F(125), r.Final);
-        }
-
-        [Fact(DisplayName = "N-2 피해 상한: 합계 +125 → +100으로 잘려 200")]
-        public void N2()
-        {
-            var r = Damage().Calculate(F(100), new[]
-            {
-                new DamageModifier("a", F(40)), new DamageModifier("b", F(35)), new DamageModifier("c", F(30)), new DamageModifier("d", F(20)),
-            });
-            Assert.Equal(F(125), r.TotalPp);
-            Assert.Equal(F(100), r.ClampedPp);
-            Assert.Equal(F(200), r.Final);
-        }
-
-        [Fact(DisplayName = "N-3 피해 하한: 합계 −80 → −60으로 잘려 40")]
-        public void N3()
-        {
-            var r = Damage().Calculate(F(100), new[] { new DamageModifier("a", F(-80)) });
-            Assert.Equal(F(-60), r.ClampedPp);
-            Assert.Equal(F(40), r.Final);
-        }
-
-        [Theory(DisplayName = "N-4 사기 보정")]
-        [InlineData(100, 80, 40, 20, 10)]
-        [InlineData(75, 80, 40, 10, 5)]
-        [InlineData(50, 80, 40, 0, 0)]
-        [InlineData(25, 80, 40, -15, -15)]
-        [InlineData(0, 80, 40, -30, -30)]
-        public void N4(int morale, int might, int intellect, int atk, int def)
-        {
-            var (a, d) = MoraleModifier.Calculate(Example(), F(morale), F(might), F(intellect));
-            Assert.Equal(F(atk), a);
-            Assert.Equal(F(def), d);
-        }
 
         [Theory(DisplayName = "N-5 병력 한도")]
         [InlineData(1, 5000)]
@@ -94,18 +46,6 @@ namespace Game.Tests
             Assert.Equal(400, wounded);
             Assert.Equal(600, dead);
             Assert.Equal(2000, HealCostCalculator.HealCostInSupply(b, 400));
-        }
-
-        [Fact(DisplayName = "N-10 지략 80: 화계(40,1회) 후 40점·0회 → 다시 못 씀, 간파(15) 두 번 → 10점")]
-        public void N10()
-        {
-            var pool = new SkillPointPool(F(80), new Dictionary<string, int> { ["fireAttack"] = 1, ["reveal"] = 2 });
-            Assert.True(pool.TryConsume("fireAttack", F(40), true));
-            Assert.Equal(F(40), pool.Points);
-            Assert.False(pool.CanUse("fireAttack", F(40), true));
-            Assert.True(pool.TryConsume("reveal", F(15), true));
-            Assert.True(pool.TryConsume("reveal", F(15), true));
-            Assert.Equal(F(10), pool.Points);
         }
 
         [Fact(DisplayName = "N-11 고용: 등록 8,000, 군량 84,000(1명 3분 = 21), 한도 남은 5,000 → 4,000명")]

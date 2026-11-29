@@ -1,15 +1,14 @@
 using System.Collections.Generic;
 using Game.Battle.Model.Geometry;
-using Game.Battle.Model.Simulation;
 using UnityEngine;
 
 namespace Game.Unity.Battle3D
 {
     /// <summary>
-    /// 전장 칸 하나 = 픽셀 하나인 지형 텍스처 + 안개 3단계(보임·탐색됨·미탐색) + 불 (battle.md 2.10, FogOfWarView 자리).
+    /// 맵 미리보기 텍스처: 전장 칸 하나 = 픽셀 하나 (지형 색).
     /// 텍스처 아래 줄이 전장 y = 높이-1 (맨 아래), 위 줄이 y = 0.
     /// </summary>
-    public sealed class FieldTexture
+    public static class FieldTexture
     {
         /// <summary>임시 지형 색 (아트 전까지). 모르는 지형은 회색.</summary>
         private static readonly Dictionary<string, Color32> TerrainColors = new Dictionary<string, Color32>
@@ -63,6 +62,8 @@ namespace Game.Unity.Battle3D
             { "gate", new Color32(140, 96, 56, 255) },
         };
         /// <summary>지형 색 (지금 화면 스타일 기준, 맵 미리보기·범례용).</summary>
+        private static readonly Color32 Unknown = new Color32(128, 128, 128, 255);
+
         public static Color32 ColorOf(string terrain) =>
             (Game.Unity.UI.UiStyle.Paper ? InkColors : TerrainColors).TryGetValue(terrain ?? "", out var c) ? c : Unknown;
 
@@ -79,58 +80,5 @@ namespace Game.Unity.Battle3D
             return tex;
         }
 
-        /// <summary>수묵: 안 가 본 곳은 빈 한지, 가 봤지만 지금 안 보이는 곳은 옅은 먹빛 (검은 안개 대신).</summary>
-        private static readonly Color32 PaperFog = new Color32(232, 223, 203, 255);
-        private const float InkExploredMix = 0.5f, InkHiddenMix = 0.9f;
-        private static readonly Color32 Unknown = new Color32(128, 128, 128, 255);
-        private static readonly Color32 FireColor = new Color32(230, 110, 30, 255);
-        private const float ExploredShade = 0.55f;
-        private const float HiddenShade = 0.25f;
-
-        private readonly BattleContext _ctx;
-        private readonly string _team;
-        private readonly Color32[] _pixels;
-
-        public Texture2D Texture { get; }
-
-        public FieldTexture(BattleContext ctx, string team)
-        {
-            _ctx = ctx;
-            _team = team;
-            var f = ctx.Field;
-            Texture = new Texture2D(f.Width, f.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            _pixels = new Color32[f.Width * f.Height];
-        }
-
-        /// <summary>안개 끄고 보기 (녹화 재생): 모든 칸을 밝게.</summary>
-        public bool RevealAll { get; set; }
-
-        public void Refresh()
-        {
-            var field = _ctx.Field;
-            int w = field.Width, h = field.Height;
-            _ctx.Vision.TryGetValue(_team, out var vision);
-            bool fog = !RevealAll && vision?.VisibleCells != null && vision.ExploredCells != null;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    int i = y * w + x;
-                    var colors = Game.Unity.UI.UiStyle.Paper ? InkColors : TerrainColors;
-                    Color32 c = colors.TryGetValue(field.TerrainAt(new Cell(x, y)), out var tc) ? tc : Unknown;
-                    if (_ctx.Environment != null && _ctx.Environment.Burning.ContainsKey(i)) c = FireColor;
-                    if (Game.Unity.UI.UiStyle.Paper)
-                    {
-                        float mix = !fog || vision.VisibleCells[i] ? 0f : vision.ExploredCells[i] ? InkExploredMix : InkHiddenMix;
-                        _pixels[(h - 1 - y) * w + x] = Color32.Lerp(c, PaperFog, mix);
-                        continue;
-                    }
-                    float shade = !fog || vision.VisibleCells[i] ? 1f : vision.ExploredCells[i] ? ExploredShade : HiddenShade;
-                    _pixels[(h - 1 - y) * w + x] = new Color32((byte)(c.r * shade), (byte)(c.g * shade), (byte)(c.b * shade), 255);
-                }
-            Texture.SetPixels32(_pixels);
-            Texture.Apply(false);
-        }
-
-        public void Destroy() => Object.Destroy(Texture);
     }
 }

@@ -1,24 +1,4 @@
 {
-  "_comment": "스텝 순서 (차례 해금). 구출 전투는 수용소 id로 연결.",
-  "order": [
-    "step01",
-    "step02",
-    "step03",
-    "step04",
-    "step05",
-    "step06",
-    "step07",
-    "step08",
-    "step09",
-    "step10",
-    "step11",
-    "step12"
-  ],
-  "rescue": {
-    "camp_north": "rescue_camp_north"
-  },
-  "drills": {
-    "_comment": "훈련 전투 (R-85): 그 병종 태그의 부대가 있으면 열린다. 스토리 순서 밖, 반복 가능",
-    "naval_drill": "naval"
-  }
+  "_comment": "스토리 제거 (2026-11-29 사용자): 스텝 없음",
+  "order": []
 }

@@ -235,13 +235,13 @@ namespace Game.Flow
     internal sealed class WeatherIs : ISecretCondition
     {
         public string Type => "weatherIs";
-        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Setup.Weather == p.String("value");
+        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Step.Weather == p.String("value");
     }
 
     internal sealed class TimeOfDayIs : ISecretCondition
     {
         public string Type => "timeOfDayIs";
-        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Setup.TimeOfDay == p.String("value");
+        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Step.TimeOfDay == p.String("value");
     }
 
     internal sealed class NoPlayerTroopTag : ISecretCondition

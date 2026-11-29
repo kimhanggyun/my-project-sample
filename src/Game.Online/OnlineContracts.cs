@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Game.Battle.Model.Commands;
 using Game.Foundation.Math;
 using Newtonsoft.Json;
 
@@ -324,7 +323,6 @@ namespace Game.Online
         public long? Supply { get; set; }
         /// <summary>대결 id → 내가 고른 행동 기록.</summary>
         public Dictionary<string, List<string>> ContestChoices { get; set; } = new Dictionary<string, List<string>>();
-        public List<BattleCommand> Commands { get; set; } = new List<BattleCommand>();
         /// <summary>기기가 계산한 상태 지문(16진)·틱 수.</summary>
         public string ClaimedHash { get; set; }
         public long ClaimedTicks { get; set; }

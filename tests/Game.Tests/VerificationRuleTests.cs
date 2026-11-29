@@ -1,8 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Game.Battle.Model.Damage;
-using Game.Battle.Model.Display;
-using Game.Battle.Model.Skills;
 using Game.Campaign;
 using Game.Campaign.Roster;
 using Game.Campaign.Troops;
@@ -27,37 +24,6 @@ namespace Game.Tests
     public class VerificationRuleTests
     {
         private static readonly DefinitionSet D = Real();
-
-        [Fact(DisplayName = "R-1 보정은 더한 뒤 상·하한으로 자르고 한 번만 곱한다")]
-        public void R1()
-        {
-            var b = D.Balance;
-            var calc = new DamageCalculator(b, Flags(D));
-            var mods = new[] { new DamageModifier("x", b.DamageModifierMaxPp), new DamageModifier("y", F(30)) };
-            var r = calc.Calculate(F(1000), mods);
-            Assert.Equal(b.DamageModifierMaxPp + F(30), r.TotalPp);
-            Assert.Equal(b.DamageModifierMaxPp, r.ClampedPp);
-            Assert.Equal(F(1000) * (Fix.Hundred + b.DamageModifierMaxPp) / Fix.Hundred, r.Final);
-        }
-
-        [Fact(DisplayName = "R-1 꺼진 스위치의 보정은 0으로 본다")]
-        public void R1_FlagOff()
-        {
-            var calc = new DamageCalculator(D.Balance, Flags(D, "{\"flankBonus\": false}"));
-            var r = calc.Calculate(F(100), new[] { new DamageModifier("flank", F(15), "flankBonus"), new DamageModifier("terrain", F(5), "terrainCombat") });
-            Assert.Equal(F(5), r.TotalPp);
-            Assert.Single(r.Applied);
-        }
-
-        [Fact(DisplayName = "R-2 보정 내역의 합 = 잘리기 전 합계")]
-        public void R2()
-        {
-            var r = new DamageCalculator(D.Balance, Flags(D)).Calculate(F(100),
-                new[] { new DamageModifier("a", F(70)), new DamageModifier("b", F(60)), new DamageModifier("c", F(-5)) });
-            Fix sum = Fix.Zero;
-            foreach (var m in r.Applied) sum += m.Pp;
-            Assert.Equal(r.TotalPp, sum);
-        }
 
         [Fact(DisplayName = "R-4 병력 한도는 통솔 범위 밖이면 양 끝으로 고정된다")]
         public void R4()
@@ -136,39 +102,6 @@ namespace Game.Tests
             Assert.Equal((b.HealCostRatio * HealCostCalculator.RecruitCost(b, 400)).CeilToLong(), HealCostCalculator.HealCostInGold(b, 400));
         }
 
-        [Fact(DisplayName = "R-11 점수·횟수·조건이 모두 맞아야 사용 가능")]
-        public void R11()
-        {
-            var pool = new SkillPointPool(F(30), new Dictionary<string, int> { ["s"] = 1 });
-            Assert.False(pool.CanUse("s", F(31), true));
-            Assert.False(pool.CanUse("s", F(10), false));
-            Assert.False(pool.CanUse("unknown", F(1), true));
-            Assert.True(pool.CanUse("s", F(30), true));
-        }
-
-        [Fact(DisplayName = "R-12 사용하면 소모되고, 못 쓰면 아무것도 바뀌지 않는다")]
-        public void R12()
-        {
-            var pool = new SkillPointPool(F(30), new Dictionary<string, int> { ["s"] = 1 });
-            Assert.False(pool.TryConsume("s", F(40), true));
-            Assert.Equal(F(30), pool.Points);
-            Assert.Equal(1, pool.UsesLeft("s"));
-        }
-
-        [Fact(DisplayName = "R-13 점수 회복은 스위치·사기 기준 충족 시에만, 시작 점수를 넘지 않음")]
-        public void R13()
-        {
-            var b = D.Balance;
-            var pool = new SkillPointPool(F(50), new Dictionary<string, int> { ["s"] = 1 });
-            pool.TryConsume("s", F(20), true);
-            pool.Regenerate(F(5), b.MoraleBase - F(1), b.MoraleBase, true);
-            Assert.Equal(F(30), pool.Points);
-            pool.Regenerate(F(5), b.MoraleBase, b.MoraleBase, false);
-            Assert.Equal(F(30), pool.Points);
-            pool.Regenerate(F(100), b.MoraleBase, b.MoraleBase, true);
-            Assert.Equal(F(50), pool.Points);
-        }
-
         [Fact(DisplayName = "R-14/R-15 실제 진형 상성표는 대칭이고 핵심 6종은 2/2")]
         public void R14_R15() => Assert.DoesNotContain(DataValidator.Validate(D), e => e.Contains("진형"));
 
@@ -179,15 +112,6 @@ namespace Game.Tests
             ((JArray)doc["wins"]["craneWing"]).Add("fishScale"); // 어린 > 학익인데 학익 > 어린도 추가
             var bad = WithReplacedFile("Rules/formations.json", doc.ToString());
             Assert.Contains(DataValidator.Validate(bad), e => e.Contains("대칭 위반"));
-        }
-
-        [Fact(DisplayName = "R-17 숲: 보병 > 창병 > 궁병 > 기병")]
-        public void R17()
-        {
-            Fix Pp(string troop) => TerrainCombat.ModifierPp(D, "forest", D.TroopTypes[troop]);
-            Assert.True(Pp("infantry") > Pp("spearman"));
-            Assert.True(Pp("spearman") > Pp("archer"));
-            Assert.True(Pp("archer") > Pp("cavalry"));
         }
 
         [Fact(DisplayName = "R-18 덮어쓰기: 공통 → 스텝 → 규칙 세트, 나중 것이 이긴다")]
@@ -227,14 +151,6 @@ namespace Game.Tests
             long limit = (b.HirePriceCapMultiplier * 100).FloorToLong();
             Assert.True(HireCalculator.IsPriceAllowed(b, limit, 100));
             Assert.False(HireCalculator.IsPriceAllowed(b, limit + 1, 100));
-        }
-
-        [Fact(DisplayName = "R-28 화면 병사 비율은 예산을 넘지 않게 올림")]
-        public void R28()
-        {
-            Assert.Equal(200, SoldierRatio.TroopsPerSoldier(60000, 300));
-            Assert.Equal(201, SoldierRatio.TroopsPerSoldier(60001, 300));
-            Assert.True(SoldierRatio.VisibleSoldiers(60001, SoldierRatio.TroopsPerSoldier(60001, 300)) <= 300);
         }
 
         [Fact(DisplayName = "R-29 같은 시드면 같은 난수열 (SplitMix64 기준값)")]

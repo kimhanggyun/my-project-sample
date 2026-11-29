@@ -117,36 +117,6 @@ namespace Game.Tests.Campaign
             Assert.Equal(2, put.Current.Revision);
         }
 
-        [Fact(DisplayName = "R-41 편성을 바꾼 행동을 보내야 그 편성으로 한 전투가 서버에서 맞는다 (안 보내면 서버 편성과 달라 거절)")]
-        public void FormationActionBeforeBattle()
-        {
-            SyncResult Play(bool sendAction)
-            {
-                var (sync, _, clock, start) = Online();
-                var state = SaveJson.Read(SaveJson.Write(start.State));
-                var draft = new Game.Campaign.Roster.FormationEditor(Kit.D, state).Draft;
-                draft[0].Formation = draft[0].Formation == "craneWing" ? "column" : "craneWing";
-                var action = PlayerActionRunner.SaveFormation(null, draft);
-                Assert.True(Runner().Apply(state, action));
-                long rev = start.Revision;
-                if (sendAction) rev = Submit(sync, rev, state, action).Revision;
-
-                var flow = new StoryFlow(Kit.D, Kit.Source, clock);
-                var plan = flow.Prepare(state, new SortieRequest { StepId = "step01", Seed = 5, Delegate = true });
-                Assert.True(plan.Ok);
-                var sim = new BattleSimulation(plan.Setup);
-                while (!sim.IsOver) sim.Step();
-                flow.Confirm(state, plan);
-                flow.ApplyResult(state, plan, sim.Result);
-                SyncResult r = null;
-                sync.SubmitBattle(CloudSync.SubmissionOf(plan, sim.CommandLog, sim.Result, rev), state, x => r = x);
-                return r;
-            }
-
-            Assert.Equal(SyncOutcomes.Accepted, Play(true).Outcome);
-            Assert.Equal(SyncOutcomes.Rejected, Play(false).Outcome);
-        }
-
         [Fact(DisplayName = "행동 메시지는 JSON으로 오가도 같다 (기기 보관·HTTP)")]
         public void ActionJsonRoundTrip()
         {

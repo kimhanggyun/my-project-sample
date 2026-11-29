@@ -641,7 +641,7 @@ namespace Game.Unity.Screens
             // 깃발전 전장 · 수비판 (R-167 · R-168): 맵 이름 + 미리보기, [수비판] = 자리 · 자세 · 매복 · 함정
             var mapRow = Ui.Row(parent, "MapRow", 76, 12);
             mapRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            string mapId = FlagBattles.MapOf(ctx.Territory?.Flags, flag);
+            string mapId = CrowdSorties.MapOf(ctx.Territory?.Flags, flag);
             FlagMaps.Thumb(ctx, mapRow, mapId, 44, 72);
             var board = flag.Defense?.Board;
             int traps = board?.Traps?.Count ?? 0, ambush = board?.Places?.FindAll(p => p.Ambush).Count ?? 0;
@@ -891,7 +891,7 @@ namespace Game.Unity.Screens
             Ui.Label(content, ctx.T("ui.terr.flagScout", TerritoryFlags.GeneralsOf(o).Count, Rough(Troops(o)), FormatKm(d)), 24, TextAnchor.MiddleLeft, Palette.TextDim);
             var omap = Ui.Row(content, "Map", 76, 12);
             omap.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            string oMapId = FlagBattles.MapOf(ctx.Territory?.Flags, o);
+            string oMapId = CrowdSorties.MapOf(ctx.Territory?.Flags, o);
             FlagMaps.Thumb(ctx, omap, oMapId, 44, 72);
             Ui.Size(Ui.Label(omap, ctx.T("ui.terr.flagMap", FlagMaps.Name(ctx, oMapId)) + "\n" + ctx.T("ui.terr.flagRules"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 76, -1, -1, 1);
             string loc = Last != null && Last.Ok ? Last.Point.ToString() : null;
@@ -1124,7 +1124,7 @@ namespace Game.Unity.Screens
                 fr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
                 TerritoryOwner fo = null;
                 if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out fo);
-                string mapId = FlagBattles.MapOf(Ctx.Territory?.Flags, fo);
+                string mapId = CrowdSorties.MapOf(Ctx.Territory?.Flags, fo);
                 FlagMaps.Thumb(Ctx, fr, mapId, 72, 118);
                 var ft = Ui.Label(fr, T("ui.sortie.flagField", FlagMaps.Name(Ctx, mapId)) + "\n" + T("ui.terr.flagRules"), 24, TextAnchor.MiddleLeft, Palette.Text);
                 Ui.Size(ft, 120, -1, -1, 1);
@@ -1191,8 +1191,7 @@ namespace Game.Unity.Screens
             Ctx.Flow.Tick(Ctx.State); // 출진 시각 기준 시간 경과 (서버도 같은 시각으로 맞춘다, R-61)
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(delegate_));
             if (!Ctx.Flow.Confirm(Ctx.State, plan)) { App.Show(new TerritorySortieScreen(_regionId, _location, _defense)); return; }
-            if (Game.Territory.FlagDefs.IsFlagKey(_regionId)) { FlagBattle(plan); return; } // 깃발 공성전 = 병사 단위 깃발전 (R-163)
-            App.Show(new DialogueScreen(plan, "dialogue." + step.Id + ".start", !delegate_));
+            FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)
         }
 
         /// <summary>
@@ -1202,23 +1201,7 @@ namespace Game.Unity.Screens
         {
             TerritoryOwner flag = null;
             if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out flag);
-            string map = FlagBattles.MapOf(Ctx.Territory?.Flags, flag);
-            var setup = FlagBattles.Setup(Ctx.Defs, Ctx.Data, plan, map);
-            var names = new Dictionary<string, string>();
-            foreach (var c in plan.Setup.Corps) if (c.General != null) names[c.Id] = Ctx.GeneralName(c.General.Id);
-            var screen = new SampleBattle2Screen(setup, startNow: true, returnTab: "territory", speed: 1)
-            {
-                NameOf = a => a.Key != null && names.TryGetValue(a.Key, out var n) ? n : null,
-            };
-            screen.Finish = (battle, action) =>
-            {
-                var result = FlagBattles.Result(battle, plan);
-                var report = Ctx.Flow.ApplyResult(Ctx.State, plan, result);
-                Ctx.Save();
-                if (!Ctx.OnlineEnabled) { App.Show(new ResultScreen(plan, result, report)); return; }
-                Ctx.SubmitFlagBattle(plan, battle, action, Loading.Wrap<SyncResult>(r => App.Show(new ResultScreen(plan, result, report, r?.Outcome))));
-            };
-            App.Show(screen);
+            App.Show(CrowdSortie.Start(App, plan, CrowdSorties.MapOf(Ctx.Territory?.Flags, flag)));
         }
     }
 

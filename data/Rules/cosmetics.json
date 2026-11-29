@@ -47,9 +47,9 @@
         "armor": "A03"
       },
       "obtain": {
-        "playPaths": [
-          "story:step06"
-        ]
+        "shop": {
+          "gold": 700
+        }
       }
     },
     {
@@ -67,9 +67,9 @@
         "back": "C02"
       },
       "obtain": {
-        "playPaths": [
-          "secret:secret_step04_iron_wall"
-        ]
+        "shop": {
+          "gold": 1000
+        }
       }
     },
     {
@@ -180,7 +180,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gold": 1000 } }
+      "obtain": {
+        "shop": {
+          "gold": 1000
+        }
+      }
     },
     {
       "id": "armor_coin_black",
@@ -199,7 +203,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gold": 1000 } }
+      "obtain": {
+        "shop": {
+          "gold": 1000
+        }
+      }
     },
     {
       "id": "armor_coin_gold",
@@ -218,7 +226,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gold": 1000 } }
+      "obtain": {
+        "shop": {
+          "gold": 1000
+        }
+      }
     },
     {
       "id": "armor_coin_red",
@@ -237,7 +249,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gold": 1000 } }
+      "obtain": {
+        "shop": {
+          "gold": 1000
+        }
+      }
     },
     {
       "id": "armor_gem_white",
@@ -256,7 +272,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gem": 300 } }
+      "obtain": {
+        "shop": {
+          "gem": 300
+        }
+      }
     },
     {
       "id": "armor_gem_black",
@@ -275,7 +295,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gem": 300 } }
+      "obtain": {
+        "shop": {
+          "gem": 300
+        }
+      }
     },
     {
       "id": "armor_gem_gold",
@@ -294,7 +318,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gem": 300 } }
+      "obtain": {
+        "shop": {
+          "gem": 300
+        }
+      }
     },
     {
       "id": "armor_gem_red",
@@ -313,7 +341,11 @@
         "archer.back": "C10",
         "spearman.right": "P20"
       },
-      "obtain": { "shop": { "gem": 300 } }
+      "obtain": {
+        "shop": {
+          "gem": 300
+        }
+      }
     }
   ]
 }

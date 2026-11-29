@@ -59,7 +59,7 @@ namespace Game.Flow
                 if ((defense?.Version ?? 0) != s.DefenseVersion) { hired = null; return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; }
             }
             var clock = new ManualTimeProvider(System.DateTimeOffset.FromUnixTimeSeconds(at));
-            string mapId = s.CrowdCommands != null ? findMap?.Invoke(TerritoryBattles.RegionOf(s.StepId)) : null; // 깃발전 전장은 서버 장부의 깃발 맵 (R-168)
+            string mapId = s.CrowdCommands != null && CrowdSorties.IsFlagStep(s.StepId) ? findMap?.Invoke(TerritoryBattles.RegionOf(s.StepId)) : null; // 깃발전 전장은 서버 장부의 깃발 맵 (R-168)
             var v = new BattleVerifier(defs, source, clock).VerifyAndApply(state, s, hired, defense, mapId, out _);
             if (!v.Valid) hired = null;
             if (v.Valid) json = SaveJson.Write(state);
@@ -104,17 +104,13 @@ namespace Game.Flow
             BattleResult result;
             if (s.CrowdCommands != null)
             {
-                // 깃발전 (R-166): 영지 공성전만, 같은 설정 · 명령 기록으로 병사 단위 전투를 다시 돌린다
-                if (!TerritoryBattles.IsTerritoryStep(s.StepId) || !Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)))
-                    return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };
-                var fd = TerritoryBattles.TryLoad(_source)?.Flags;
-                string map = fd != null && fd.IsMap(mapId) ? mapId : fd?.DefaultMap ?? "crowd_plain";
+                // 병사 단위 전투 (R-166 깃발전 · R-170 이야기): 같은 설정 · 명령 기록으로 다시 돌린다. 깃발전 전장 = 서버의 깃발 맵, 이야기 = 스텝의 맵
                 Game.Battle.Model.Crowd.CrowdBattle crowd;
-                try { crowd = FlagBattles.Replay(_defs, _source, FlagBattles.Setup(_defs, _source, plan, map), s.CrowdCommands, s.ClaimedTicks); }
+                try { crowd = CrowdSorties.Replay(_defs, _source, CrowdSorties.Setup(_defs, _source, plan, mapId), s.CrowdCommands, s.ClaimedTicks); }
                 catch (System.Exception) { return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; }
-                result = FlagBattles.Result(crowd, plan);
+                result = CrowdSorties.Result(crowd, plan);
             }
-            else result = BattleSimulation.Run(plan.Setup, s.Commands);
+            else return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; // 옛 전투 기록은 받지 않음 (병사 단위 전투만)
             var verdict = new BattleVerdict { Hash = result.StateHash.ToString("x16"), Ticks = result.Ticks, Winner = result.Winner };
             if (verdict.Hash != s.ClaimedHash || verdict.Ticks != s.ClaimedTicks)
             {
@@ -132,7 +128,7 @@ namespace Game.Flow
                 hired.StepId = s.StepId;
                 hired.Outcomes.Clear();
                 hired.Outcomes.AddRange(HireBook.Outcomes(plan, result, hired));
-                hired.Replay = hired.Outcomes.Count > 0 ? ReplayService.Capture(plan, s.Commands, result, 0) : null; // 내 용병이 고용된 전투 녹화 (R-120)
+                hired.Replay = hired.Outcomes.Count > 0 ? ReplayService.Capture(plan, result, 0, mapId) : null; // 내 용병이 고용된 전투 녹화 (R-120)
             }
             verdict.Valid = true;
             verdict.Reason = VerdictReasons.Ok;

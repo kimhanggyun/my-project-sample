@@ -21,85 +21,8 @@ namespace Game.Battle.Model.Simulation
         /// <summary>시간 제한 (분). 다 되면 남은 병력 비율로 판정.</summary>
         public Fix MaxMinutes { get; set; } = Fix.FromInt(10);
         /// <summary>패배 조건 id 목록 (<see cref="Victory.VictoryConditionIds"/>). 하나라도 만족하면 그 팀 패배.</summary>
-        public List<string> DefeatConditions { get; set; } = new List<string> { Victory.VictoryConditionIds.Annihilation, Victory.VictoryConditionIds.Commander };
+        public List<string> DefeatConditions { get; set; } = new List<string> { Victory.VictoryConditionIds.Annihilation };
         public List<CorpsSetup> Corps { get; set; } = new List<CorpsSetup>();
-        /// <summary>맵 오브젝트·점령 구역 (R-78).</summary>
-        public List<Victory.MapObjectSetup> Objects { get; set; } = new List<Victory.MapObjectSetup>();
-        /// <summary>버티기 목표 (R-78, 조건 holdOut과 함께). 없으면 null.</summary>
-        public Victory.HoldOutSetup HoldOut { get; set; }
-        /// <summary>
-        /// 팀 → 이미 탐색한 칸 (같은 스텝 재도전 시 탐색 기억, 스위치 fogMemory). 칸 순서는 y × 폭 + x. 없으면 모두 미탐색.
-        /// </summary>
-        public Dictionary<string, bool[]> InitialExplored { get; set; } = new Dictionary<string, bool[]>();
-        /// <summary>전투 시작 직전 대결 (일기토·논쟁). 발생 판정은 바깥에서 <see cref="Contests.ContestTrigger"/>로 한다.</summary>
-        public List<ContestSetup> Contests { get; set; } = new List<ContestSetup>();
-        /// <summary>전투 중 마주치면 일어나는 대결 id (R-89, 대결 정의 trigger.when = encounter). 스텝이 허용한 것만.</summary>
-        public List<string> EncounterContests { get; set; } = new List<string>();
-        /// <summary>바람 (스텝 데이터). 세기 0이면 바람 없음.</summary>
-        public WindSetup Wind { get; set; } = new WindSetup();
-        /// <summary>날씨 id (conditions.json weather). 기본 맑음.</summary>
-        public string Weather { get; set; } = "clear";
-        /// <summary>시간대 id (conditions.json timeOfDay). 기본 낮.</summary>
-        public string TimeOfDay { get; set; } = "day";
-        /// <summary>전장 유형 (field·siege·naval, R-85). 수상전은 진형 효과가 줄어든다 (combat.json battleTypes).</summary>
-        public string BattleType { get; set; } = "field";
-        /// <summary>전투 중 바람·날씨가 바뀌는 이벤트 (틱 순서).</summary>
-        public List<EnvironmentChange> Changes { get; set; } = new List<EnvironmentChange>();
-        /// <summary>스텝 연출: 조건 → 행동 (대사, 증원, AI 성향 바꾸기).</summary>
-        public List<EventSetup> Events { get; set; } = new List<EventSetup>();
-    }
-
-    public sealed class EventSetup
-    {
-        public string Id { get; set; }
-        public TriggerSetup Trigger { get; set; }
-        public List<ActionSetup> Actions { get; set; } = new List<ActionSetup>();
-        /// <summary>한 번만 (기본). false면 조건이 맞는 틱마다.</summary>
-        public bool Once { get; set; } = true;
-    }
-
-    /// <summary>조건: start, atTick(Tick), corpsLeft(CorpsId), corpsTroopsBelow(CorpsId, Ratio), teamTroopsBelow(Team, Ratio).</summary>
-    public sealed class TriggerSetup
-    {
-        public string Type { get; set; }
-        public long Tick { get; set; }
-        public string CorpsId { get; set; }
-        public string Team { get; set; }
-        public Fix Ratio { get; set; }
-    }
-
-    /// <summary>행동: dialogue(Key, CorpsId), reinforce(CorpsId), setAiStance(CorpsId, Stance).</summary>
-    public sealed class ActionSetup
-    {
-        public string Type { get; set; }
-        public string Key { get; set; }
-        public string CorpsId { get; set; }
-        public string Stance { get; set; }
-    }
-
-    public sealed class WindSetup
-    {
-        /// <summary>바람이 불어 가는 방향 ("N", "SE" …). 없으면 바람 없음.</summary>
-        public string Direction { get; set; }
-        public Fix Strength { get; set; }
-    }
-
-    /// <summary>정해진 틱에 바람(방향·세기) 또는 날씨가 바뀐다. 비어 있는 값은 그대로.</summary>
-    public sealed class EnvironmentChange
-    {
-        public long Tick { get; set; }
-        public WindSetup Wind { get; set; }
-        public string Weather { get; set; }
-    }
-
-    /// <summary>대결 하나. 선택 기록이 없거나 모자라면 AI가 고른다 (시간 안에 못 고르면 대신 고름).</summary>
-    public sealed class ContestSetup
-    {
-        public string ContestId { get; set; }
-        public string CorpsA { get; set; }
-        public string CorpsB { get; set; }
-        public List<string> ChoicesA { get; set; }
-        public List<string> ChoicesB { get; set; }
     }
 
     /// <summary>전투에 들어가는 장수 능력치. 부상·고용 등은 바깥(캠페인)에서 반영한 뒤 넘긴다.</summary>

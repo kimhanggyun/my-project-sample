@@ -46,7 +46,7 @@ namespace Game.Unity.Screens
         // ---- 내 녹화 ----
         private void BuildMine(RectTransform header, RectTransform body)
         {
-            var cats = new List<(string, string)> { ("all", T("ui.codex.cat.all")), ("story", T("ui.replay.cat.story")), ("territory", T("ui.replay.cat.territory")), ("merc", T("ui.replay.cat.merc")) };
+            var cats = new List<(string, string)> { ("all", T("ui.codex.cat.all")), ("territory", T("ui.replay.cat.territory")), ("merc", T("ui.replay.cat.merc")) };
             if (Ctx.OnlineEnabled) cats.Add(("hired", T("ui.replay.cat.hired"))); // 내 용병이 고용된 전투 (R-120, 서버에 있는 녹화)
             else if (_cat == "hired") _cat = "all";
             Ui.SegmentTabs(header, cats, _cat, id => { _cat = id; Replace(new ReplayListScreen()); }, 60, 170);
@@ -172,7 +172,7 @@ namespace Game.Unity.Screens
                 try { rec = ReplayService.Read(res.ReplayJson); }
                 catch (Exception) { Replace(new ReplayListScreen(T("ui.replay.broken"))); return; }
                 var playback = Ctx.ReplayService.Check(rec);
-                if (playback.Ok) { App.Show(new BattleScreen(playback)); return; }
+                if (playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
                 Replace(new ReplayListScreen(T(playback.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
             }));
         }
@@ -268,7 +268,7 @@ namespace Game.Unity.Screens
                 ReplayRecord rec;
                 try { rec = ReplayService.Read(res.ReplayJson); } catch (Exception) { rec = null; }
                 var playback = rec == null ? null : Ctx.ReplayService.Check(rec);
-                if (playback != null && playback.Ok) { App.Show(new BattleScreen(playback)); return; }
+                if (playback != null && playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
                 Replace(new ReplayListScreen(T(playback?.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
             }));
         }
@@ -284,7 +284,7 @@ namespace Game.Unity.Screens
         private void Play(ReplayRecord rec)
         {
             var playback = Ctx.ReplayService.Check(rec);
-            if (playback.Ok) { App.Show(new BattleScreen(playback)); return; }
+            if (playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
             Ctx.MarkReplayUnplayable(rec.Id); // 다음부터 목록에서 흐리게 (미리 확인은 다시 돌려야 해 무거워, 한 번 눌러 본 것만)
             Replace(new ReplayListScreen(T(playback.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
         }
@@ -309,7 +309,7 @@ namespace Game.Unity.Screens
         {
             string stepName;
             try { stepName = T(Ctx.Flow.LoadStep(_stepId).NameKey); } catch (Exception) { stepName = _stepId; }
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.shared.title", stepName), () => App.Show(new StepScreen(_stepId)));
+            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.shared.title", stepName), () => App.Show(new ReplayListScreen()));
             InfoButton.Add(Root, T("ui.shared.note"));
             if (_message != null) Ui.Label(header, _message, 26, TextAnchor.MiddleLeft, Palette.Bad);
             var loading = Ui.Label(list, T("ui.shared.loading"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
@@ -341,7 +341,7 @@ namespace Game.Unity.Screens
                 ReplayRecord rec;
                 try { rec = ReplayService.Read(res.ReplayJson); } catch (Exception) { rec = null; }
                 var playback = rec == null ? null : Ctx.ReplayService.Check(rec);
-                if (playback != null && playback.Ok) { App.Show(new BattleScreen(playback)); return; }
+                if (playback != null && playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
                 App.Show(new SharedReplayScreen(_stepId, T(playback?.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
             }));
         }

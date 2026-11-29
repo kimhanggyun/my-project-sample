@@ -1,0 +1,99 @@
+using System.Collections.Generic;
+using System.Linq;
+using Game.Battle.Model.Crowd;
+using Game.Flow;
+using Game.Foundation.Geo;
+using Game.Foundation.Save;
+using Game.Online;
+using Game.Territory;
+using Xunit;
+
+namespace Game.Tests.Campaign
+{
+    /// <summary>녹화 · 이어하기 = 병사 단위 명령 기록 (R-171), 깃발전으로.</summary>
+    public class CrowdReplayResumeTests
+    {
+        private const string Here = "37.5665,126.978";
+
+        private static SortiePlan Plan(StoryFlow flow)
+        {
+            var flags = TerritoryDefs.Load(Kit.Source).Flags;
+            GeoPoint.TryParse("37.568,126.978", out var p);
+            var rival = new TerritoryOwner { RegionId = FlagDefs.KeyOf(flags.CellOf(p)), OwnerAccountId = "rival", GeneralId = "general_b", GeneralIds = new List<string> { "general_b" }, RadiusM = 3000 };
+            rival.Defense = TerritoryDefenses.SnapshotGeneral(Kit.D, Kit.Veteran(), "general_b", out _);
+            rival.Defense.Version = 1;
+            var plan = flow.Prepare(Kit.Veteran(), new SortieRequest { StepId = TerritoryBattles.StepIdOf(rival.RegionId), Seed = 5, Location = Here, Defense = rival.Defense, Delegate = true });
+            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
+            return plan;
+        }
+
+        /// <summary>기기에서 한 판: 우리 첫 부대에 명령 몇 개 (위임 끔 → 진군 → 위임) 뒤 끝까지 (또는 untilTick).</summary>
+        private static CrowdBattle Play(SortiePlan plan, int untilTick = int.MaxValue)
+        {
+            var b = CrowdSorties.New(Kit.D, Kit.Source, CrowdSorties.Setup(Kit.D, Kit.Source, plan, "crowd_plain"));
+            var mine = b.TeamArmies(CrowdBattle.Ally).First();
+            while (!b.IsOver && b.Tick < untilTick)
+            {
+                if (b.Tick == 5) b.SetDelegated(mine.Id, false);
+                if (b.Tick == 6) b.OrderAdvance(mine.Id);
+                if (b.Tick == 80) b.SetDelegated(mine.Id, true);
+                b.Step();
+            }
+            return b;
+        }
+
+        [Fact(DisplayName = "R-171 녹화 (형식 2): 명령 기록 → 다시 보기 = 같은 지문 (깃발 맵 · 수비판 포함), 기록을 바꾸면 versionChanged, 형식 1은 versionChanged")]
+        public void Replay()
+        {
+            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
+            var plan = Plan(flow);
+            var b = Play(plan);
+            var result = CrowdSorties.Result(b, plan);
+            var rec = ReplayService.Read(ReplayService.Write(ReplayService.Capture(plan, result, 1, "crowd_plain")));
+            Assert.Equal(ReplayRecord.CurrentFormat, rec.Format);
+            Assert.Equal("crowd_plain", rec.MapId);
+            Assert.Equal(b.Commands.Count, rec.CrowdCommands.Count);
+            var service = new ReplayService(flow);
+            var p = service.Check(rec);
+            Assert.True(p.Ok, p.Status);
+            // 보기 화면처럼 한 틱씩, 틱이 된 명령을 넣으며 끝까지 → 같은 지문
+            var view = CrowdSorties.New(Kit.D, Kit.Source, p.Crowd);
+            int next = 0;
+            while (!view.IsOver) { next = p.IssueDue(view, next); view.Step(); }
+            Assert.Equal(rec.Hash, CrowdBridge.StateHash(view).ToString("x16"));
+
+            var bad = ReplayService.Copy(rec);
+            bad.CrowdCommands.RemoveAt(0);
+            Assert.Equal(ReplayStatus.VersionChanged, service.Check(bad).Status);
+            var old = ReplayService.Copy(rec);
+            old.Format = ReplayRecord.OldFormat;
+            Assert.Equal(ReplayStatus.VersionChanged, service.Check(old).Status);
+        }
+
+        [Fact(DisplayName = "R-171 이어하기 (형식 2): 중간 기록 → 같은 틱까지 다시 돌려 이어 하면 안 꺼진 전투와 같은 결과 · 같은 명령 기록")]
+        public void Resume()
+        {
+            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
+            var plan = Plan(flow);
+            var whole = Play(plan);
+            var half = Play(plan, 120);
+            var store = new InMemorySaveStore();
+            BattleResume.Write(store, BattleResume.Capture(plan, half, 1, "crowd_plain"));
+            var saved = BattleResume.Read(store);
+            Assert.Equal(SuspendedBattle.CurrentFormat, saved.Format);
+            var r = BattleResume.Restore(flow, saved);
+            Assert.NotNull(r);
+            Assert.Equal(120, r.Crowd.Tick);
+            while (!r.Crowd.IsOver) r.Crowd.Step();
+            Assert.Equal(CrowdBridge.StateHash(whole), CrowdBridge.StateHash(r.Crowd));
+            Assert.Equal(whole.Commands.Count, r.Crowd.Commands.Count);
+
+            var old = BattleResume.Copy(saved);
+            old.Format = 1;
+            Assert.Null(BattleResume.Restore(flow, old));
+            var bad = BattleResume.Copy(saved);
+            bad.CrowdCommands.Add(new CrowdCommand { Tick = 500, Kind = "hold", Army = 0 });
+            Assert.Null(BattleResume.Restore(flow, bad));
+        }
+    }
+}

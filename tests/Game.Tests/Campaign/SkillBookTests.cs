@@ -81,25 +81,5 @@ namespace Game.Tests.Campaign
             Assert.Equal(LearnCheck.Ok, books.Learn(state, g.GeneralId, "ambush"));
         }
 
-        [Fact(DisplayName = "R-32 전투 이벤트는 그 아군 군단 장수의 기록 카운터 battle.<종류>에 쌓인다 (적 군단 이벤트는 무시)")]
-        public void R32()
-        {
-            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
-            var state = StartingKitService.CreateNewGame(Kit.D);
-            var plan = flow.Prepare(state, new SortieRequest { StepId = "step01", Seed = 1, Delegate = true });
-            var result = BattleSimulation.Run(plan.Setup);
-            var expected = new Dictionary<(string general, string kind), long>();
-            foreach (var e in result.Events)
-                if (e.CorpsId != null && plan.PlayerCorps.TryGetValue(e.CorpsId, out var comp))
-                {
-                    expected.TryGetValue((comp.GeneralId, e.Kind), out var n);
-                    expected[(comp.GeneralId, e.Kind)] = n + 1;
-                }
-            Assert.NotEmpty(expected);
-            BattleRecords.Record(state, plan.PlayerCorps, result);
-            foreach (var kv in expected)
-                Assert.Equal(kv.Value, state.FindGeneral(kv.Key.general).Records[BattleRecords.Counter(kv.Key.kind)]);
-            Assert.DoesNotContain(state.Generals.SelectMany(g => g.Records.Keys), k => k.StartsWith(BattleRecords.Prefix) && !expected.Keys.Any(x => BattleRecords.Counter(x.kind) == k));
-        }
     }
 }

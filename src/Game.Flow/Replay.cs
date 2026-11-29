@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Game.Battle.Model.Commands;
+using Game.Battle.Model.Crowd;
 using Game.Battle.Model.Simulation;
 using Game.Data.Json;
 using Game.Data.Defs;
@@ -13,10 +13,12 @@ namespace Game.Flow
     /// <summary>
     /// 전투 녹화 하나 (replay.md 2장): 영상이 아니라 전투 기록. 전투 설정(스텝 규칙을 뺀 것) + 명령 기록 + 결과 지문.
     /// 스텝 규칙(데이터·맵·보정·스위치)은 재생할 때 지금 데이터로 다시 채우고, 결과 지문이 다르면 "규칙이 바뀌어 다시 볼 수 없음" (4장).
+    /// 형식 2 (R-171): 병사 단위 전투 — 명령 기록 = CrowdCommands, 깃발전이면 깃발 맵 · 수비판도. 형식 1 (옛 전투)은 다시 볼 수 없음.
     /// </summary>
     public sealed class ReplayRecord
     {
-        public const int CurrentFormat = 1;
+        public const int CurrentFormat = 2;
+        public const int OldFormat = 1;
         public int Format { get; set; } = CurrentFormat;
         public string Id { get; set; }
         public string StepId { get; set; }
@@ -34,7 +36,12 @@ namespace Game.Flow
         public string Hash { get; set; }
         /// <summary>스텝 규칙(Defs·Map·Balance·Combat·Flags)은 비어 있다.</summary>
         public BattleSetup Setup { get; set; }
-        public List<BattleCommand> Commands { get; set; } = new List<BattleCommand>();
+        /// <summary>병사 단위 전투 명령 기록 (형식 2).</summary>
+        public List<CrowdCommand> CrowdCommands { get; set; } = new List<CrowdCommand>();
+        /// <summary>깃발전 전장 맵 (형식 2, 깃발전만).</summary>
+        public string MapId { get; set; }
+        /// <summary>깃발전 수비판 (형식 2, 깃발전만).</summary>
+        public Game.Online.DefenseBoard Board { get; set; }
         /// <summary>지금 규칙으로 돌려 보니 지문이 달라 다시 볼 수 없었다 (기기 표시용, 14 시안: 흐림 · ▶ 꺼짐). 규칙 판정에는 쓰지 않는다.</summary>
         public bool Unplayable { get; set; }
     }
@@ -78,18 +85,23 @@ namespace Game.Flow
     public sealed class ReplayPlayback
     {
         public string Status { get; internal set; }
+        /// <summary>병사 단위 전투 녹화 (형식 2): 설정 · 명령 기록.</summary>
+        public CrowdSetup Crowd { get; internal set; }
+        public List<CrowdCommand> CrowdCommands { get; internal set; } = new List<CrowdCommand>();
+        /// <summary>장수 이름표 (군단 id → 장수 id).</summary>
+        public Dictionary<string, string> Generals { get; internal set; } = new Dictionary<string, string>();
+
+        /// <summary>틱이 된 명령을 넣는다 (병사 단위, CrowdBattle.Replay와 같은 순서). 다음에 볼 순번.</summary>
+        public int IssueDue(CrowdBattle b, int next)
+        {
+            while (next < CrowdCommands.Count && CrowdCommands[next].Tick <= b.Tick) b.Apply(CrowdCommands[next++]);
+            return next;
+        }
         /// <summary>녹화의 스텝 (전투 화면 위 막대의 전투명, 2026-11-20 녹화 재생 오류).</summary>
         public string StepId { get; internal set; }
         public BattleSetup Setup { get; internal set; }
-        public List<BattleCommand> Commands { get; internal set; } = new List<BattleCommand>();
         public bool Ok => Status == ReplayStatus.Ok;
 
-        /// <summary>틱이 된 명령을 넣는다 (<see cref="BattleSimulation.Run"/>과 같은 순서: 넣고 나서 Step). 다음에 볼 순번을 돌려준다.</summary>
-        public int IssueDue(BattleSimulation sim, int next)
-        {
-            while (next < Commands.Count && Commands[next].Tick <= sim.Tick) sim.Issue(Commands[next++]);
-            return next;
-        }
     }
 
     public sealed class ReplayService
@@ -98,8 +110,8 @@ namespace Game.Flow
 
         public ReplayService(StoryFlow flow) { _flow = flow; }
 
-        /// <summary>끝난 전투를 녹화로 (출진 설정은 사본으로 떠 둔다).</summary>
-        public static ReplayRecord Capture(SortiePlan plan, IReadOnlyList<BattleCommand> commands, BattleResult result, long nowUnixSeconds)
+        /// <summary>끝난 전투를 녹화로 (출진 설정은 사본으로 떠 둔다). 명령 기록 = 결과의 CrowdCommands, mapId = 깃발전 맵.</summary>
+        public static ReplayRecord Capture(SortiePlan plan, BattleResult result, long nowUnixSeconds, string mapId = null)
         {
             var bare = BareSetup(plan.Setup);
             long start = 0, lost = 0;
@@ -118,18 +130,15 @@ namespace Game.Flow
                 Hired = plan.Hired != null && !plan.Hired.IsEmpty,
                 Hash = result.StateHash.ToString("x16"),
                 Setup = bare,
-                Commands = new List<BattleCommand>(commands ?? (IReadOnlyList<BattleCommand>)new List<BattleCommand>()),
+                CrowdCommands = new List<CrowdCommand>(result.CrowdCommands ?? new List<CrowdCommand>()),
             };
+            if (CrowdSorties.IsFlagStep(plan.Step.Id)) { record.MapId = mapId; record.Board = plan.Defense?.Board; }
             return Copy(record); // 출진 설정과 떼어 놓는다
         }
 
         /// <summary>스텝 규칙(Defs·Map·Balance·Combat·Flags)을 뺀 전투 설정 (얕은 사본, 저장할 때 JSON으로 떼어 낸다).</summary>
         /// <summary>분류 (14 칩): territory (영토 전투) · merc (고용을 데리고 나감) · story.</summary>
-        public static string CategoryOf(ReplayRecord r)
-        {
-            if (r?.StepId != null && r.StepId.StartsWith("territory", StringComparison.Ordinal)) return "territory";
-            return r != null && r.Hired ? "merc" : "story";
-        }
+        public static string CategoryOf(ReplayRecord r) => r != null && r.Hired ? "merc" : "territory"; // 이야기는 없음 (2026-11-29)
 
         public static BattleSetup BareSetup(BattleSetup s) => new BattleSetup
         {
@@ -137,17 +146,6 @@ namespace Game.Flow
             MaxMinutes = s.MaxMinutes,
             DefeatConditions = s.DefeatConditions,
             Corps = s.Corps,
-            Objects = s.Objects,
-            HoldOut = s.HoldOut,
-            InitialExplored = s.InitialExplored,
-            Contests = s.Contests,
-            EncounterContests = s.EncounterContests,
-            Wind = s.Wind,
-            Weather = s.Weather,
-            TimeOfDay = s.TimeOfDay,
-            BattleType = s.BattleType,
-            Changes = s.Changes,
-            Events = s.Events,
         };
 
         public static ReplayRecord Copy(ReplayRecord r) => Read(Write(r));
@@ -158,17 +156,22 @@ namespace Game.Flow
         public ReplayPlayback Prepare(ReplayRecord r)
         {
             var p = new ReplayPlayback { Status = ReplayStatus.Broken };
-            if (r?.Setup == null || r.StepId == null || r.Format != ReplayRecord.CurrentFormat) return p;
+            if (r?.Setup == null || r.StepId == null) return p;
+            if (r.Format == ReplayRecord.OldFormat) { p.Status = ReplayStatus.VersionChanged; return p; } // 옛 전투 녹화 (R-171)
+            if (r.Format != ReplayRecord.CurrentFormat) return p;
             try
             {
                 var copy = Copy(r);
-                _flow.ApplyStepRules(copy.Setup, _flow.LoadStep(r.StepId));
+                var step = _flow.LoadStep(r.StepId);
+                _flow.ApplyStepRules(copy.Setup, step);
                 p.Setup = copy.Setup;
                 p.StepId = r.StepId;
-                p.Commands = StableByTick(copy.Commands);
+                p.Crowd = CrowdSorties.SetupOf(_flow.Defs, _flow.Source, step, copy.Setup, copy.Board, copy.MapId);
+                p.CrowdCommands = StableByTick(copy.CrowdCommands ?? new List<CrowdCommand>(), c => c.Tick);
+                foreach (var c in copy.Setup.Corps) if (c.General != null) p.Generals[c.Id] = c.General.Id;
                 p.Status = ReplayStatus.Ok;
             }
-            catch (Exception) { p.Setup = null; p.Status = ReplayStatus.Broken; }
+            catch (Exception) { p.Setup = null; p.Crowd = null; p.Status = ReplayStatus.Broken; }
             return p;
         }
 
@@ -177,19 +180,19 @@ namespace Game.Flow
         {
             var probe = Prepare(r);
             if (!probe.Ok) return probe;
-            BattleResult result;
-            try { result = BattleSimulation.Run(probe.Setup, probe.Commands); }
+            string hash;
+            try { hash = CrowdBridge.StateHash(CrowdSorties.Replay(_flow.Defs, _flow.Source, probe.Crowd, probe.CrowdCommands, r.Ticks)).ToString("x16"); }
             catch (Exception) { return new ReplayPlayback { Status = ReplayStatus.Broken }; }
-            if (result.StateHash.ToString("x16") != r.Hash) return new ReplayPlayback { Status = ReplayStatus.VersionChanged };
+            if (hash != r.Hash) return new ReplayPlayback { Status = ReplayStatus.VersionChanged };
             return Prepare(r);
         }
 
-        private static List<BattleCommand> StableByTick(List<BattleCommand> list)
+        private static List<T> StableByTick<T>(List<T> list, Func<T, long> tickOf)
         {
-            var indexed = new List<(BattleCommand c, int i)>();
+            var indexed = new List<(T c, int i)>();
             for (int i = 0; i < list.Count; i++) indexed.Add((list[i], i));
-            indexed.Sort((a, b) => a.c.Tick != b.c.Tick ? a.c.Tick.CompareTo(b.c.Tick) : a.i.CompareTo(b.i));
-            var sorted = new List<BattleCommand>();
+            indexed.Sort((a, b) => tickOf(a.c) != tickOf(b.c) ? tickOf(a.c).CompareTo(tickOf(b.c)) : a.i.CompareTo(b.i));
+            var sorted = new List<T>();
             foreach (var x in indexed) sorted.Add(x.c);
             return sorted;
         }
@@ -254,10 +257,15 @@ namespace Game.Flow
         public bool Remove(string id) => Items.RemoveAll(x => x.Id == id) + Recent.RemoveAll(x => x.Id == id) > 0;
         public ReplayRecord Find(string id) => Items.Find(x => x.Id == id) ?? Recent.Find(x => x.Id == id);
 
+        /// <summary>읽을 때 옛 전투 녹화(형식 1, 이야기 · 옛 전투)는 버린다 — 다시 볼 수 없음 (R-171).</summary>
         public static ReplayLibrary Read(ISaveStore store)
         {
-            try { return store.Exists(SaveKey) ? ReplayJson.Read<ReplayLibrary>(store.Read(SaveKey)) ?? new ReplayLibrary() : new ReplayLibrary(); }
+            ReplayLibrary lib;
+            try { lib = store.Exists(SaveKey) ? ReplayJson.Read<ReplayLibrary>(store.Read(SaveKey)) ?? new ReplayLibrary() : new ReplayLibrary(); }
             catch (Exception) { return new ReplayLibrary(); }
+            lib.Items.RemoveAll(r => r == null || r.Format != ReplayRecord.CurrentFormat);
+            lib.Recent.RemoveAll(r => r == null || r.Format != ReplayRecord.CurrentFormat);
+            return lib;
         }
 
         public void Write(ISaveStore store) => store.Write(SaveKey, ReplayJson.Write(this));

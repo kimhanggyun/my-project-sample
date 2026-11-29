@@ -31,7 +31,6 @@ namespace Game.Unity.Boot
         private GameContext Ctx => _app.Context;
 
         /// <summary>예전 전투 (16 대결 ~ 20b 결과) 장면도 찍음. 기본 끔 (2026-11-25 사용자 "이전 샘플전투는 캡처할 필요 없음, 시간만 오래 걸림").</summary>
-        public static bool IncludeOldBattle = false;
 
         public IEnumerator Run()
         {
@@ -68,7 +67,6 @@ namespace Game.Unity.Boot
                 ("08c_territory_far", () => { Game.Unity.Screens.TerritoryTabView.Zoom = 6; return new MainScreen("territory"); }, 0f), // 멀리 줌 (서해 · 반도)
                 ("09_main_hiring", () => { Game.Unity.Screens.TerritoryTabView.Zoom = 1; HiringTabView.Tab = "hire"; return new MainScreen("hiring"); }, 2f), // 목록을 받아 온 뒤 찍기
             };
-            if (IncludeOldBattle) shots.Add(("10_step", () => new StepScreen(FirstStep()), 0f)); // 스토리 스텝 (옛 전투 흐름)
             if (Ctx.State.Units.Count > 0) shots.Insert(6, ("06b_troop_promote", () => { TroopGrowthTabView.PreparePromote(Ctx.State.Units[0].UnitId); return new MainScreen("troop"); }, 0f)); // 시안 06 승급 화면
             if (Ctx.State.Units.Count > 0) shots.Add(("07d_disband", () => new DisbandUnitScreen(Ctx.State.Units[0].UnitId), 0f)); // 공통 타이틀 (2026-11-16)
             if (Ctx.State.Generals.Count > 0) shots.Add(("11_general", () => new GeneralScreen(Ctx.State.Generals[0].GeneralId), 0f));
@@ -112,61 +110,6 @@ namespace Game.Unity.Boot
             }
             CodexScreen.Tab = "secrets";
             ReplayListScreen.Tab = "mine";
-
-            // 전투: 세이브는 그대로 두고 출진 준비만 해서 몇 초 돌린 화면
-            var plan = IncludeOldBattle ? Ctx.Flow.Prepare(Ctx.State, new SortieRequest { StepId = FirstStep(), Seed = 5 }) : null;
-            if (plan != null && plan.Ok)
-            {
-                if (plan.Setup.Contests.Count > 0) yield return Shot("16_contest", () => new ContestScreen(plan, 0), 0f);
-                yield return Shot("17_dialogue", () => new DialogueScreen(plan, "dialogue." + plan.Step.Id + ".start"), 0f);
-                // 안내 팝업을 띄우지 않고 (전투가 멈추지 않게) 시작·진행 중을 찍는다. 세이브의 "본 안내"는 그대로
-                Game.Unity.UI.GuideOverlay.Suppressed = true;
-                var battle = new BattleScreen(plan);
-                yield return Shot("18_battle_start", () => battle, 0.5f); // 승패 조건 카드
-                battle.CloseConditionsForTour();
-                yield return Shot("18b_battle_plan", null, 0.3f); // 멈춘 채 작전 시간 (명령 줄)
-                battle.OpenMenuForTour("attack");
-                yield return Shot("18c_battle_attack", null, 0.3f); // 공격 › 하위 명령 (흰 동그라미)
-                battle.OpenMenuForTour("root");
-                battle.BeginBattleForTour();
-                yield return Shot("19_battle_3s", null, 3f); // 같은 전투를 3초 더 (진행 중)
-                // 움직임 확인 (2026-11-21): 0.1초 간격 연속 프레임 — 행군 (고른 군단 가까이) · 맞붙음 (근접이 닿은 곳)
-                float waited = 0f;
-                while (!battle.FocusMovingForTour() && waited < 30f) { battle.RunForTour(2); waited += Time.unscaledDeltaTime; yield return null; }
-                battle.RunForTour(0);
-                for (int i = 0; i < 10; i++) yield return Frame($"19w_walk_{i:00}", battle); // 카메라는 고정 (따라가면 카메라가 흔들림을 만든다)
-                battle.RunForTour(2);
-                waited = 0f;
-                while (!battle.FocusMeleeForTour() && waited < 60f) { battle.RunForTour(2); waited += Time.unscaledDeltaTime; yield return null; }
-                battle.RunForTour(0);
-                yield return Shot("19m_fight_wide", null, 0.5f);
-                battle.FocusMeleeForTour();
-                for (int i = 0; i < 12; i++) yield return Frame($"19m_fight_{i:00}", battle);
-                Game.Unity.UI.GuideOverlay.Suppressed = false;
-                Ctx.ClearSuspendedBattle();
-
-                // 결과: 세이브 사본에 반영한 보고서로
-                var copy = SaveJson.Read(SaveJson.Write(Ctx.State));
-                var plan2 = Ctx.Flow.Prepare(copy, new SortieRequest { StepId = FirstStep(), Seed = 5, Delegate = true });
-                if (plan2.Ok)
-                {
-                    var result = BattleSimulation.Run(plan2.Setup);
-                    var report = Ctx.Flow.ApplyResult(copy, plan2, result);
-                    yield return Shot("20_result", () => new ResultScreen(plan2, result, report), 0f);
-                }
-                // 이긴 결과도 (시드를 바꿔 몇 번, 세이브 사본)
-                for (ulong seed = 1; seed <= 12; seed++)
-                {
-                    var c = SaveJson.Read(SaveJson.Write(Ctx.State));
-                    var p = Ctx.Flow.Prepare(c, new SortieRequest { StepId = FirstStep(), Seed = seed, Delegate = true });
-                    if (!p.Ok) break;
-                    var res = BattleSimulation.Run(p.Setup);
-                    if (res.Winner != StoryFlow.PlayerTeam) continue;
-                    var rep = Ctx.Flow.ApplyResult(c, p, res);
-                    yield return Shot("20b_result_win", () => new ResultScreen(p, res, rep), 0f);
-                    break;
-                }
-            }
 
             // 샘플전투2 (R-125, 2026-11-21): 병사 단위 전투 — 시작 화면, 맞붙는 곳 0.1초(1틱) 간격 연속 프레임, 중간 · 끝, V자 vs 두툼
             var s2 = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup
@@ -984,25 +927,6 @@ namespace Game.Unity.Boot
             _app.ShowMain(); // 첫 사용 탭 (스토리는 숨김)
             Done = true;
             Debug.Log($"화면 캡처 {Saved.Count}장: {_folder}");
-        }
-
-        private string FirstStep()
-        {
-            string last = Ctx.Defs.StepIndex.Order[0];
-            foreach (var id in Ctx.Defs.StepIndex.Order)
-                if (Ctx.Flow.IsUnlocked(Ctx.State, id)) last = id;
-            return last;
-        }
-
-        /// <summary>연속 프레임 한 장: 0.1초 뒤 찍는다 (멈춤이 걸려도 풀고, 카메라는 그대로).</summary>
-        private IEnumerator Frame(string name, Game.Unity.Screens.BattleScreen battle)
-        {
-            float t = 0f;
-            while (t < 0.1f) { battle.RunForTour(0); t += Time.unscaledDeltaTime; yield return null; }
-            yield return new WaitForEndOfFrame();
-            string path = Path.Combine(_folder, name + ".png");
-            UnityEngine.ScreenCapture.CaptureScreenshot(path);
-            Saved.Add(path);
         }
 
         private IEnumerator Shot(string name, Func<GameScreen> make, float waitSeconds)

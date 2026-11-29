@@ -171,8 +171,7 @@ namespace Game.Unity.Boot
             foreach (var t in _screenRoot.GetComponentsInChildren<Transform>(false))
                 if (System.Array.IndexOf(Overlays, t.name) >= 0) top = t; // 깊이 우선 순서라 마지막 = 가장 나중에 연 판
             if (top == null) return false;
-            if (top.name == "CondDim" && _current is Game.Unity.Screens.BattleScreen battle) battle.CloseConditionsForTour(); // 작전 시간으로
-            else Destroy(top.gameObject);
+            Destroy(top.gameObject);
             return true;
         }
 
@@ -242,14 +241,6 @@ namespace Game.Unity.Boot
         public GameScreen CurrentScreen => _current;
         /// <summary>지금 화면의 뿌리 (확인 창 같은 겹침을 올릴 곳).</summary>
         public RectTransform CurrentRoot => _screenRoot;
-
-        /// <summary>개발용: 확인 목록을 버튼을 눌러 가며 해 보고 캡처·기록을 남긴다 (<see cref="PlayTestTour"/>).</summary>
-        public PlayTestTour StartPlayTest(string folder, bool battleOnly = false)
-        {
-            var tour = new PlayTestTour(this, folder, battleOnly);
-            StartCoroutine(tour.Run());
-            return tour;
-        }
 
         /// <summary>개발용: 주요 화면을 차례로 열어 PNG로 저장한다 (<see cref="ScreenTour"/>).</summary>
         public ScreenTour StartScreenTour(string folder)
