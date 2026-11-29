@@ -39,8 +39,10 @@ namespace Game.Unity.Screens
         /// <summary>대분류 세그먼트: map (지도) · flags (내 깃발 카드 목록).</summary>
         internal static string Seg = "map";
         // 줌 단계 (두 손가락 · 휠 · +/−): 보이는 너비와 칸 줄. 표시 방식 = Mode (0 가까이: 깃발 원 · 1 중간: 칸 대표 · 2 멀리: 세력도)
-        private static readonly long[] ViewMeters = { 4000, 8000, 20000, 60000, 200000, 600000, 1500000 };
-        private static readonly long[] GridMeters = { 500, 1000, 2500, 5000, 20000, 50000, 100000 };
+        private static readonly long[] ViewMeters = { 4000, 8000, 20000, 60000, 200000, 600000, 1500000, 4000000, 12000000, 36000000 }; // 끝 = 세계 (2026-11-29 사용자)
+        private static readonly long[] GridMeters = { 500, 1000, 2500, 5000, 20000, 50000, 100000, 500000, 1000000, 3000000 };
+        /// <summary>바탕 그림은 보이는 범위의 이만큼 배로 넓게 그린다: 손가락으로 줄이거나 끌어도 가장자리가 비지 않게 (2026-11-29 사용자).</summary>
+        private const float Over = 2f;
         private static int Mode => Zoom <= 1 ? 0 : Zoom <= 3 ? 1 : 2;
         /// <summary>지도 높이: 탭 화면을 거의 다 쓴다 (2026-11-15 사용자: 지도를 늘리고 아래 칸 없앰). Build마다 화면 비율로 정한다.</summary>
         private static float MapHeight = 600f;
@@ -108,13 +110,13 @@ namespace Game.Unity.Screens
                 (p.LonE6 - center.LonE6) * flags.MetersPerDegreeLon / (float)GeoPoint.Scale * ppm,
                 (p.LatE6 - center.LatE6) * flags.MetersPerDegreeLat / (float)GeoPoint.Scale * ppm);
             // 바탕 지도 (Natural Earth 1:10m: 바다 · 육지 · 호수 · 강, 수묵 색) — 칸 줄 아래
-            var geo = GeoBackdrop.Get(ctx, center, ViewMeters[Zoom], MapHeight / widthPx, flags.MetersPerDegreeLat, flags.MetersPerDegreeLon);
+            var geo = GeoBackdrop.Get(ctx, center, (long)(ViewMeters[Zoom] * Over), MapHeight / widthPx, flags.MetersPerDegreeLat, flags.MetersPerDegreeLon, 1024);
             if (geo != null)
             {
                 var raw = new GameObject("GeoBackdrop", typeof(RectTransform)).AddComponent<RawImage>();
                 raw.transform.SetParent(layer, false);
                 raw.rectTransform.anchorMin = raw.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                raw.rectTransform.sizeDelta = new Vector2(widthPx, MapHeight);
+                raw.rectTransform.sizeDelta = new Vector2(widthPx * Over, MapHeight * Over);
                 raw.texture = geo;
                 raw.raycastTarget = false;
                 // 도시 이름: 멀리 볼수록 큰 도시만, 겹치면 큰 도시 먼저 (Natural Earth 로마자 이름)
@@ -125,7 +127,7 @@ namespace Game.Unity.Screens
                 foreach (var pl in places)
                 {
                     if (pl.rank > maxRank || string.IsNullOrEmpty(pl.name)) continue;
-                    var at = new Vector2((pl.x - 0.5f) * widthPx, (pl.y - 0.5f) * MapHeight);
+                    var at = new Vector2((pl.x - 0.5f) * widthPx * Over, (pl.y - 0.5f) * MapHeight * Over);
                     bool crowded = false;
                     foreach (var o in shownPlaces) if (Mathf.Abs(o.x - at.x) < 150f && Mathf.Abs(o.y - at.y) < 34f) { crowded = true; break; }
                     if (crowded) continue;
@@ -143,8 +145,9 @@ namespace Game.Unity.Screens
             // 칸 줄
             float step = GridMeters[Zoom] * ppm;
             var lineC = new Color(0.44f, 0.38f, 0.27f, Mode == 0 ? 0.16f : 0.28f);
-            for (float x = -((widthPx / 2) - ((widthPx / 2) % step)); x <= widthPx / 2; x += step) Box(layer, new Vector2(x, 0), new Vector2(2, MapHeight), lineC);
-            for (float y = -((MapHeight / 2) - ((MapHeight / 2) % step)); y <= MapHeight / 2; y += step) Box(layer, new Vector2(0, y), new Vector2(widthPx, 2), lineC);
+            float gw = widthPx * Over / 2, gh = MapHeight * Over / 2; // 바탕과 같이 넓게
+            for (float x = -(gw - (gw % step)); x <= gw; x += step) Box(layer, new Vector2(x, 0), new Vector2(2, gh * 2), lineC);
+            for (float y = -(gh - (gh % step)); y <= gh; y += step) Box(layer, new Vector2(0, y), new Vector2(gw * 2, 2), lineC);
 
             string myAlliance = MyAllianceId;
             if (myAlliance == null && Owners != null) foreach (var o in Owners.Values) if (o.OwnerAccountId == ctx.AccountId && o.OwnerAllianceId != null) myAlliance = o.OwnerAllianceId;
@@ -1201,63 +1204,135 @@ namespace Game.Unity.Screens
 
     /// <summary>
     /// 영토 지도 바탕 그림 (Natural Earth 타일, Game.Territory.GeoTiles): 보이는 범위를 텍스처로 그린다 — 바다 · 육지(짝홀 채우기) · 도시 지역 · 호수 · 강 · 도로 · 시도 경계 선 (세부 층은 한국 근처만).
-    /// 가운데 · 축척이 같으면 다시 그리지 않는다. 그림만 (규칙과 무관), 지도 좌표는 영토 탭과 같은 평면 근사(위도 · 경도마다 미터).
+    /// 가운데 · 축척 · 색이 같으면 다시 그리지 않는다. 지도 좌표는 영토 탭과 같은 평면 근사(위도 · 경도마다 미터).
+    /// 색 = data/Ui/mapStyles.json (설정의 [지도 색], 2026-11-29 사용자). 세계를 볼 때는 경도 ±180을 넘는 칸을 이어 붙인다 (360도 옮겨 그림).
     /// </summary>
     internal static class GeoBackdrop
     {
-        private const int TexWidth = 512;
-        // 육지는 예전 빈 지도 바탕(0.89, 0.85, 0.75)과 구분되게 조금 짙게, 바다 · 강은 수묵 청회색
-        private static readonly Color32 Sea = new Color32(178, 199, 203, 255);
-        private static readonly Color32 Land = new Color32(222, 210, 176, 255);
-        private static readonly Color32 River = new Color32(120, 156, 170, 255);
-        // 세부 층 (한국 근처, tools/naturalearth_detail.js): 도시 지역 · 시도 경계 · 도로
-        private static readonly Color32 Urban = new Color32(207, 190, 154, 255);
-        private static readonly Color32 Admin1 = new Color32(158, 120, 98, 255);
-        private static readonly Color32 Road = new Color32(181, 102, 74, 255);
-        private static readonly Color32 Road2 = new Color32(176, 150, 118, 255);
+        public const string StylesFile = "Ui/mapStyles.json";
         private static string _key;
+        private static readonly Dictionary<long, GeoTile> Tiles = new Dictionary<long, GeoTile>();
+
+        /// <summary>지도 색 한 벌 (mapStyles.json).</summary>
+        internal sealed class Style
+        {
+            public string Id, NameKey;
+            public Color32 Sea, Land, Lake, River, Urban, Admin1, Road, Road2;
+        }
+
+        private static List<Style> _styles;
+
+        /// <summary>지도 색 목록 (파일 순서, 첫째가 기본). 파일이 없으면 한지 한 벌.</summary>
+        internal static List<Style> Styles(GameContext ctx)
+        {
+            if (_styles != null) return _styles;
+            var list = new List<Style>();
+            try
+            {
+                if (ctx.Data.Exists(StylesFile))
+                {
+                    var o = Game.Data.Json.JsonUtil.ParseObject(ctx.Data.ReadText(StylesFile));
+                    if (o["styles"] is Newtonsoft.Json.Linq.JArray arr)
+                        foreach (var t in arr)
+                        {
+                            if (!(t is Newtonsoft.Json.Linq.JObject s)) continue;
+                            Color32 C(string k, Color32 fb) => ColorUtility.TryParseHtmlString((string)s[k] ?? "", out var c) ? (Color32)c : fb;
+                            list.Add(new Style
+                            {
+                                Id = (string)s["id"], NameKey = (string)s["nameKey"],
+                                Sea = C("sea", new Color32(178, 199, 203, 255)), Land = C("land", new Color32(222, 210, 176, 255)),
+                                Lake = C("lake", new Color32(150, 180, 190, 255)), River = C("river", new Color32(120, 156, 170, 255)),
+                                Urban = C("urban", new Color32(207, 190, 154, 255)), Admin1 = C("admin1", new Color32(158, 120, 98, 255)),
+                                Road = C("road", new Color32(181, 102, 74, 255)), Road2 = C("road2", new Color32(176, 150, 118, 255)),
+                            });
+                        }
+                }
+            }
+            catch (System.Exception e) { Debug.LogWarning("지도 색: " + e.Message); }
+            if (list.Count == 0)
+                list.Add(new Style
+                {
+                    Id = "hanji", NameKey = "ui.map.style.hanji",
+                    Sea = new Color32(178, 199, 203, 255), Land = new Color32(222, 210, 176, 255), Lake = new Color32(150, 180, 190, 255), River = new Color32(120, 156, 170, 255),
+                    Urban = new Color32(207, 190, 154, 255), Admin1 = new Color32(158, 120, 98, 255), Road = new Color32(181, 102, 74, 255), Road2 = new Color32(176, 150, 118, 255),
+                });
+            return _styles = list;
+        }
+
+        /// <summary>지금 고른 지도 색 (설정, 없거나 모르면 첫째).</summary>
+        internal static Style Current(GameContext ctx)
+        {
+            var list = Styles(ctx);
+            string id = ctx.MapStyle;
+            foreach (var s in list) if (s.Id == id) return s;
+            return list[0];
+        }
 
         /// <summary>마지막으로 그린 범위의 도시 이름: 그림 안 위치(0~1, 왼쪽 아래 기준) · 등급 · 이름.</summary>
         public static readonly List<(float x, float y, int rank, string name)> Places = new List<(float, float, int, string)>();
         private static Texture2D _tex;
 
-        public static Texture2D Get(GameContext ctx, GeoPoint center, long viewMeters, float aspect, long mPerDegLat, long mPerDegLon)
+        private static GeoTile TileAt(GameContext ctx, int a, int b)
         {
-            string key = center.LatE6 + "," + center.LonE6 + "," + viewMeters;
+            long k = a * 100L + b;
+            if (!Tiles.TryGetValue(k, out var t)) Tiles[k] = t = GeoTiles.Load(ctx.Data, a, b);
+            return t;
+        }
+
+        /// <param name="texWidth">그림 가로 칸 수 (보이는 범위가 넓을수록 크게).</param>
+        public static Texture2D Get(GameContext ctx, GeoPoint center, long viewMeters, float aspect, long mPerDegLat, long mPerDegLon, int texWidth)
+        {
+            var style = Current(ctx);
+            string key = center.LatE6 + "," + center.LonE6 + "," + viewMeters + "," + texWidth + "," + style.Id;
             if (_key == key && _tex != null) return _tex;
             try
             {
-                int w = TexWidth, h = Mathf.Max(8, Mathf.RoundToInt(TexWidth * aspect));
+                int w = texWidth, h = Mathf.Max(8, Mathf.RoundToInt(texWidth * aspect));
                 double halfLonDeg = viewMeters / 2.0 / mPerDegLon, halfLatDeg = viewMeters * aspect / 2.0 / mPerDegLat;
                 double cLon = center.LonE6 / 1e6, cLat = center.LatE6 / 1e6;
-                double minLon = cLon - halfLonDeg, maxLon = cLon + halfLonDeg, minLat = cLat - halfLatDeg, maxLat = cLat + halfLatDeg;
-                var tiles = GeoTiles.ForView(ctx.Data, (long)(minLat * 1e6), (long)(minLon * 1e6), (long)(maxLat * 1e6), (long)(maxLon * 1e6));
+                double minLon = cLon - halfLonDeg, maxLon = cLon + halfLonDeg, minLat = System.Math.Max(-90.0, cLat - halfLatDeg), maxLat = System.Math.Min(90.0, cLat + halfLatDeg);
+                double fullMinLat = cLat - halfLatDeg, fullMaxLat = cLat + halfLatDeg;
                 var px = new Color32[w * h];
-                for (int k = 0; k < px.Length; k++) px[k] = Sea;
+                for (int k = 0; k < px.Length; k++) px[k] = style.Sea;
                 // 1e-4도 → 그림 칸 (x 오른쪽, y 위)
-                double sx = w / (maxLon - minLon) / GeoTiles.Scale, sy = h / (maxLat - minLat) / GeoTiles.Scale;
-                double ox = minLon * GeoTiles.Scale, oy = minLat * GeoTiles.Scale;
-                var land = new List<int[]>(); var lakes = new List<int[]>(); var rivers = new List<int[]>();
-                var urban = new List<int[]>(); var admin1 = new List<int[]>(); var roads = new List<int[]>(); var roads2 = new List<int[]>();
+                double sx = w / (maxLon - minLon) / GeoTiles.Scale, sy = h / (fullMaxLat - fullMinLat) / GeoTiles.Scale;
+                double ox = minLon * GeoTiles.Scale, oy = fullMinLat * GeoTiles.Scale;
+                // 층마다 (고리, 경도 옮김) 모으기: 경도 칸 번호가 0 ~ 35를 넘으면 360도 옮긴 같은 칸
+                var land = new List<(int[], double)>(); var lakes = new List<(int[], double)>(); var rivers = new List<(int[], double)>();
+                var urban = new List<(int[], double)>(); var admin1 = new List<(int[], double)>(); var roads = new List<(int[], double)>(); var roads2 = new List<(int[], double)>();
                 Places.Clear();
-                foreach (var t in tiles)
-                {
-                    land.AddRange(t.Land); lakes.AddRange(t.Lake); rivers.AddRange(t.River);
-                    urban.AddRange(t.Urban); admin1.AddRange(t.Admin1); roads.AddRange(t.Road); roads2.AddRange(t.Road2);
-                    foreach (var p in t.Places)
+                int a0 = Mathf.Max(0, (int)System.Math.Floor((minLat + 90) / GeoTiles.TileDegrees)), a1 = Mathf.Min(17, (int)System.Math.Floor((maxLat + 90) / GeoTiles.TileDegrees));
+                int b0 = (int)System.Math.Floor((minLon + 180) / GeoTiles.TileDegrees), b1 = (int)System.Math.Floor((maxLon + 180) / GeoTiles.TileDegrees);
+                if (b1 - b0 > 71) b1 = b0 + 71; // 두 바퀴까지
+                for (int a = a0; a <= a1; a++)
+                    for (int b = b0; b <= b1; b++)
                     {
-                        float fx = (float)((p.Lon - ox) * sx / w), fy = (float)((p.Lat - oy) * sy / h);
-                        if (fx >= 0f && fx <= 1f && fy >= 0f && fy <= 1f) Places.Add((fx, fy, p.Rank, p.Name));
+                        int real = ((b % 36) + 36) % 36;
+                        double shift = (b - real) / 36 * 360.0 * GeoTiles.Scale; // 옮길 경도 (1e-4도)
+                        var t = TileAt(ctx, a, real);
+                        foreach (var r in t.Land) land.Add((r, shift));
+                        foreach (var r in t.Lake) lakes.Add((r, shift));
+                        foreach (var r in t.River) rivers.Add((r, shift));
+                        foreach (var r in t.Urban) urban.Add((r, shift));
+                        foreach (var r in t.Admin1) admin1.Add((r, shift));
+                        foreach (var r in t.Road) roads.Add((r, shift));
+                        foreach (var r in t.Road2) roads2.Add((r, shift));
+                        foreach (var p in t.Places)
+                        {
+                            float fx = (float)((p.Lon + shift - ox) * sx / w), fy = (float)((p.Lat - oy) * sy / h);
+                            if (fx >= 0f && fx <= 1f && fy >= 0f && fy <= 1f) Places.Add((fx, fy, p.Rank, p.Name));
+                        }
                     }
-                }
-                Fill(px, w, h, land, Land, sx, sy, ox, oy);
-                Fill(px, w, h, urban, Urban, sx, sy, ox, oy);
-                Fill(px, w, h, lakes, Sea, sx, sy, ox, oy);
-                foreach (var r in rivers) Line(px, w, h, r, River, sx, sy, ox, oy, 1);
-                // 멀리 볼수록 덜 그린다: 작은 도로는 200km 이하, 큰 도로는 600km 이하
-                if (viewMeters <= 200000) foreach (var r in roads2) Line(px, w, h, r, Road2, sx, sy, ox, oy, 0);
-                foreach (var r in admin1) Line(px, w, h, r, Admin1, sx, sy, ox, oy, 0);
-                if (viewMeters <= 600000) foreach (var r in roads) Line(px, w, h, r, Road, sx, sy, ox, oy, viewMeters <= 60000 ? 1 : 0);
+                Fill(px, w, h, land, style.Land, sx, sy, ox, oy);
+                Fill(px, w, h, urban, style.Urban, sx, sy, ox, oy);
+                Fill(px, w, h, lakes, style.Lake, sx, sy, ox, oy);
+                // 가까이 볼수록 강을 굵게 (2026-11-29 사용자: 호수 · 강이 보이게)
+                int riverR = viewMeters <= 20000 ? 2 : viewMeters <= 200000 ? 1 : 0;
+                foreach (var (r, s) in rivers) Line(px, w, h, r, style.River, sx, sy, ox - s, oy, riverR);
+                // 멀리 볼수록 덜 그린다: 작은 도로는 200km 이하, 큰 도로는 600km 이하, 시도 경계는 1,500km 이하
+                if (viewMeters <= 200000) foreach (var (r, s) in roads2) Line(px, w, h, r, style.Road2, sx, sy, ox - s, oy, 0);
+                if (viewMeters <= 1500000) foreach (var (r, s) in admin1) Line(px, w, h, r, style.Admin1, sx, sy, ox - s, oy, 0);
+                if (viewMeters <= 600000) foreach (var (r, s) in roads) Line(px, w, h, r, style.Road, sx, sy, ox - s, oy, viewMeters <= 60000 ? 1 : 0);
                 if (_tex == null) _tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                 else if (_tex.width != w || _tex.height != h) _tex.Reinitialize(w, h);
                 _tex.SetPixels32(px);
@@ -1272,27 +1347,41 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <summary>고리들을 짝홀 규칙으로 칠한다 (줄마다 교차점).</summary>
-        private static void Fill(Color32[] px, int w, int h, List<int[]> rings, Color32 c, double sx, double sy, double ox, double oy)
+        /// <summary>
+        /// 고리들을 짝홀 규칙으로 칠한다 (줄마다 교차점). 같은 그림 칸에 떨어지는 점은 건너뛰고(멀리 볼 때 빠르게), 줄마다 걸치는 변만 본다.
+        /// </summary>
+        private static void Fill(Color32[] px, int w, int h, List<(int[] ring, double shift)> rings, Color32 c, double sx, double sy, double ox, double oy)
         {
             var edges = new List<(double x0, double y0, double x1, double y1)>();
-            foreach (var r in rings)
+            foreach (var (r, shift) in rings)
             {
                 int n = r.Length / 2;
-                for (int i = 0, j = n - 1; i < n; j = i++)
+                if (n < 3) continue;
+                double ox2 = ox - shift;
+                // 점을 그림 칸으로 옮기며 한 칸도 안 움직인 점은 뺀다 (고리 모양은 그대로 닫힘)
+                double fx = (r[0] - ox2) * sx, fy = (r[1] - oy) * sy, lx = fx, ly = fy;
+                for (int i = 1; i <= n; i++)
                 {
-                    double y0 = (r[2 * j + 1] - oy) * sy, y1 = (r[2 * i + 1] - oy) * sy;
-                    if ((y0 < 0 && y1 < 0) || (y0 >= h && y1 >= h) || y0 == y1) continue;
-                    edges.Add(((r[2 * j] - ox) * sx, y0, (r[2 * i] - ox) * sx, y1));
+                    bool last = i == n;
+                    double x = last ? fx : (r[2 * i] - ox2) * sx, y = last ? fy : (r[2 * i + 1] - oy) * sy;
+                    if (!last && System.Math.Abs(x - lx) < 1 && System.Math.Abs(y - ly) < 1) continue;
+                    if (!((ly < 0 && y < 0) || (ly >= h && y >= h) || ly == y)) edges.Add((lx, ly, x, y));
+                    lx = x; ly = y;
                 }
             }
             if (edges.Count == 0) return;
+            // 변을 위쪽 끝(작은 y) 순으로: 줄마다 지금 걸친 변만 본다
+            edges.Sort((p, q) => System.Math.Min(p.y0, p.y1).CompareTo(System.Math.Min(q.y0, q.y1)));
+            var active = new List<(double x0, double y0, double x1, double y1)>();
             var xs = new List<double>();
+            int next = 0;
             for (int row = 0; row < h; row++)
             {
                 double y = row + 0.5;
+                while (next < edges.Count && System.Math.Min(edges[next].y0, edges[next].y1) <= y) active.Add(edges[next++]);
+                active.RemoveAll(e => System.Math.Max(e.y0, e.y1) < y);
                 xs.Clear();
-                foreach (var e in edges)
+                foreach (var e in active)
                     if ((e.y0 > y) != (e.y1 > y)) xs.Add(e.x0 + (y - e.y0) * (e.x1 - e.x0) / (e.y1 - e.y0));
                 xs.Sort();
                 for (int k = 0; k + 1 < xs.Count; k += 2)
@@ -1303,12 +1392,13 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <param name="radius">선 굵기 반지름 (0 = 한 칸, 1 = 3칸).</param>
+        /// <param name="radius">선 굵기 반지름 (0 = 한 칸, 1 = 3칸, 2 = 5칸).</param>
         private static void Line(Color32[] px, int w, int h, int[] pts, Color32 c, double sx, double sy, double ox, double oy, int radius)
         {
             for (int i = 2; i + 1 < pts.Length; i += 2)
             {
                 double x0 = (pts[i - 2] - ox) * sx, y0 = (pts[i - 1] - oy) * sy, x1 = (pts[i] - ox) * sx, y1 = (pts[i + 1] - oy) * sy;
+                if ((x0 < -radius && x1 < -radius) || (x0 > w + radius && x1 > w + radius) || (y0 < -radius && y1 < -radius) || (y0 > h + radius && y1 > h + radius)) continue; // 화면 밖
                 int steps = Mathf.Max(1, (int)System.Math.Ceiling(System.Math.Max(System.Math.Abs(x1 - x0), System.Math.Abs(y1 - y0))));
                 if (steps > 4 * (w + h)) continue; // 화면 밖 먼 선분
                 for (int k = 0; k <= steps; k++)

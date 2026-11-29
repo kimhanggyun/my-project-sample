@@ -97,6 +97,41 @@ namespace Game.Tests.Campaign
             Assert.Equal(PlantReasons.NotInFormation, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_c", "37.57,126.98"), Now).Reason);
         }
 
+        /// <summary>데이터 위에 파일 몇 개를 덮어쓴 자료 (지도 칸 시험용).</summary>
+        private sealed class Overlay : Game.Data.Json.IDataSource
+        {
+            private readonly Game.Data.Json.IDataSource _base;
+            private readonly Dictionary<string, string> _files;
+            public Overlay(Game.Data.Json.IDataSource b, Dictionary<string, string> files) { _base = b; _files = files; }
+            public bool Exists(string path) => _files.ContainsKey(path) || _base.Exists(path);
+            public string ReadText(string path) => _files.TryGetValue(path, out var t) ? t : _base.ReadText(path);
+        }
+
+        [Fact(DisplayName = "R-173 물: 호수 고리 안 · 강 가운데 선에서 riverBufferM 안에는 꽂을 수 없음 (water), 그 밖은 꽂힘")]
+        public void NoPlantOnWater()
+        {
+            // 서울 근처 칸(ne_12_30)을 작은 시험 칸으로: 호수 = 경도 126.99 ~ 127.01 · 위도 37.59 ~ 37.61 네모, 강 = 위도 37.55 동서 선
+            var tile = "{\"land\":[],\"lake\":[[1269900,375900,200,0,0,200,-200,0]],\"river\":[[1269500,375500,1000,0]]}";
+            var defs = TerritoryDefs.Load(new Overlay(Kit.Source, new Dictionary<string, string> { [GeoTiles.FileOf(12, 30)] = tile }));
+            var fd = defs.Flags;
+            Assert.Equal(150, fd.RiverBufferM);
+            GeoPoint P(string s) { GeoPoint.TryParse(s, out var p); return p; }
+            Assert.True(fd.IsWater(P("37.600,127.000")));   // 호수 안
+            Assert.False(fd.IsWater(P("37.620,127.000")));  // 호수 밖
+            Assert.True(fd.IsWater(P("37.551,127.000")));   // 강에서 약 110m
+            Assert.False(fd.IsWater(P("37.553,127.000")));  // 강에서 약 330m
+            Assert.False(fd.IsWater(P("37.551,127.060")));  // 강 끝을 지나 동쪽 (약 900m)
+
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            PlantRequest At(string g, string p) => new PlantRequest { Location = p, GeneralId = g };
+            Assert.Equal(PlantReasons.Water, TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, At("general_a", "37.600,127.000"), Now).Reason);
+            Assert.Equal(PlantReasons.Water, TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, At("general_a", "37.5505,127.000"), Now).Reason);
+            Assert.Empty(owners);
+            Assert.True(TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, At("general_a", "37.620,127.000"), Now).Ok);
+            Assert.True(Kit.D.Strings.ContainsKey("ui.terr.plant.water"));
+        }
+
         [Fact(DisplayName = "R-96 범위: 꽂는 곳은 내 위치에서 계급 반지름 안 (십부장 1km)")]
         public void Range()
         {

@@ -180,7 +180,7 @@ namespace Game.Unity.Boot
         public void SetStyleOverride(string styleId) => _saveStore.Write(Game.Unity.UI.UiStyle.OverrideKey, styleId);
 
         // ---- 기기 설정 (E26): 세이브가 아니라 이 기기에만 (서버 검증과 무관한 값) ----
-        private const string SoundKey = "prefs.sound", SpeedKey = "prefs.battleSpeed";
+        private const string SoundKey = "prefs.sound", SpeedKey = "prefs.battleSpeed", MapStyleKey = "prefs.mapStyle";
 
         private const string BgmKey = "prefs.bgm", SfxKey = "prefs.sfx", NotifyPrefix = "prefs.notify.";
 
@@ -361,6 +361,11 @@ namespace Game.Unity.Boot
         public int DefaultBattleSpeed => _saveStore.Exists(SpeedKey) && int.TryParse(_saveStore.Read(SpeedKey), out var v) && (v == 1 || v == 2 || v == 4) ? v : 1;
 
         public void SetDefaultBattleSpeed(int speed) => _saveStore.Write(SpeedKey, speed.ToString());
+
+        /// <summary>영토 지도 색 (data/Ui/mapStyles.json id, 이 기기 설정, 2026-11-29 사용자). 없으면 null = 첫째.</summary>
+        public string MapStyle => _saveStore.Exists(MapStyleKey) ? _saveStore.Read(MapStyleKey) : null;
+
+        public void SetMapStyle(string id) => _saveStore.Write(MapStyleKey, id ?? "");
 
         private static Dictionary<string, string> ReadServiceChoices(IDataSource config, string file)
         {

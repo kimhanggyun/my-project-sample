@@ -249,6 +249,11 @@ namespace Game.Unity.Screens
             Ui.MinorTabs(diff, levels, current, id => { Ctx.Do(Game.Flow.PlayerActionRunner.SetDifficulty(id)); Replace(new SettingsScreen()); }, fill: false);
             var speed = Line(card, "速", T("ui.settings.battleSpeed"));
             Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Replace(new SettingsScreen()); }, fill: false);
+            // 영토 지도 색 (2026-11-29 사용자: 설정에서 지도 표시만 바꿈)
+            var map = Line(card, "圖", T("ui.settings.mapStyle"));
+            var styles = new List<(string, string)>();
+            foreach (var s in GeoBackdrop.Styles(Ctx)) styles.Add((s.Id, T(s.NameKey)));
+            Ui.MinorTabs(map, styles, GeoBackdrop.Current(Ctx).Id, id => { Ctx.SetMapStyle(id); Replace(new SettingsScreen()); }, fill: false);
         }
 
         // ---- 소리 ----

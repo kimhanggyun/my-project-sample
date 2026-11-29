@@ -28,7 +28,7 @@ namespace Game.Territory
     }
 
     /// <summary>
-    /// 영토 지도 바탕 (Natural Earth 1:10m, data/Territory/geo, tools/naturalearth_tiles.js가 만든다). 그림만 쓰는 자료라 규칙 계산에는 들어가지 않는다.
+    /// 영토 지도 바탕 (Natural Earth 1:10m, data/Territory/geo, tools/naturalearth_tiles.js가 만든다). 그림에 쓰고, 규칙은 물 판정(R-173 강 · 호수 위 꽂기 금지)에만 쓴다 — 정수만.
     /// 칸 = 위도 · 경도 10도, 파일이 없으면 그 칸은 바다. 좌표는 정수(1e-4도, 약 11m)라 소수 없이 다룬다.
     /// </summary>
     public static class GeoTiles
@@ -88,6 +88,47 @@ namespace Game.Territory
             if (!land) return false;
             foreach (var r in t.Lake) if (Inside(r, x, y)) return false;
             return true;
+        }
+
+        /// <summary>그 점이 호수 고리 안인가 (R-173).</summary>
+        public static bool InLake(GeoTile t, long latE6, long lonE6)
+        {
+            long x = lonE6 / 100, y = latE6 / 100;
+            foreach (var r in t.Lake) if (Inside(r, x, y)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 그 점에서 강 선까지 가장 가까운 거리가 bufferM 안인가 (R-173). 정수만: 점을 원점으로 둔 10m 단위 평면 (1도당 미터 = 깃발 데이터 값).
+        /// 강 선 굵기는 자료에 없어 강 가운데 선에서 bufferM.
+        /// </summary>
+        public static bool NearRiver(GeoTile t, long latE6, long lonE6, long bufferM, long mPerDegLat, long mPerDegLon)
+        {
+            if (bufferM <= 0) return false;
+            long x = lonE6 / 100, y = latE6 / 100;
+            long b = (bufferM + 9) / 10; // 10m 단위
+            long b2 = b * b;
+            // 1e-4도 → 10m 단위: × 1도당 m ÷ 10,000 ÷ 10
+            long Dx(long v) => (v - x) * mPerDegLon / 100_000;
+            long Dy(long v) => (v - y) * mPerDegLat / 100_000;
+            foreach (var r in t.River)
+            {
+                int n = r.Length / 2;
+                for (int i = 0; i + 1 < n; i++)
+                {
+                    long ax = Dx(r[2 * i]), ay = Dy(r[2 * i + 1]), bx = Dx(r[2 * i + 2]), by = Dy(r[2 * i + 3]);
+                    // 선분 상자가 점에서 b보다 멀면 건너뜀
+                    if (System.Math.Min(ax, bx) > b || System.Math.Max(ax, bx) < -b || System.Math.Min(ay, by) > b || System.Math.Max(ay, by) < -b) continue;
+                    long dx = bx - ax, dy = by - ay;
+                    long num = -(ax * dx + ay * dy), den = dx * dx + dy * dy;
+                    long d2;
+                    if (den == 0 || num <= 0) d2 = ax * ax + ay * ay;
+                    else if (num >= den) d2 = bx * bx + by * by;
+                    else d2 = ax * ax + ay * ay - num * num / den;
+                    if (d2 <= b2) return true;
+                }
+            }
+            return false;
         }
 
         private static bool Inside(int[] ring, long x, long y)
