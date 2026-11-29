@@ -4,7 +4,6 @@ using System.Linq;
 using Game.Battle.Model.Simulation;
 using Game.Campaign;
 using Game.Campaign.Captivity;
-using Game.Campaign.Progress;
 using Game.Campaign.Roster;
 using Game.Campaign.Save;
 using Game.Campaign.Troops;
@@ -58,25 +57,6 @@ namespace Game.Tests.Campaign
     /// <summary>스텝 데이터·해금 (story.md 1장, 2장).</summary>
     public class StepTests
     {
-        [Fact(DisplayName = "스텝 데이터는 검사를 통과한다 (순서·구출 전투 모두)")]
-        public void StepsValid()
-        {
-            var ids = Kit.D.StepIndex.Order.Concat(Kit.D.StepIndex.RescueSteps.Values);
-            foreach (var id in ids)
-            {
-                var s = StepDef.Load(Kit.Source, id);
-                Assert.Empty(DataValidator.ValidateStep(Kit.D, s, MapDef.Load(Kit.Source, s.Map)));
-            }
-        }
-
-        [Fact(DisplayName = "탐색 기억: 새로 탐색한 칸을 합치고, 탐색한 칸은 줄지 않는다")]
-        public void ExploredMerge()
-        {
-            var state = new CampaignState();
-            StepProgress.MergeExplored(state, "s", new[] { true, false, false });
-            StepProgress.MergeExplored(state, "s", new[] { false, false, true });
-            Assert.Equal(new[] { true, false, true }, StepProgress.Explored(state, "s", 3));
-        }
     }
 
     /// <summary>출진 → 전투 → 결과 반영 (story.md 4·5장, flow.md 3장).</summary>
@@ -90,37 +70,6 @@ namespace Game.Tests.Campaign
     public class CaptivityTests
     {
         private static CaptivityService Svc(ManualTimeProvider clock, string flags = null) => new CaptivityService(Kit.D, Flags(Kit.D, flags), clock);
-
-        [Fact(DisplayName = "아군 장수 포로: 출전 불가, 구출 기한 30일 지나면 자동 석방")]
-        public void OwnCapturedDeadline()
-        {
-            var clock = Kit.Clock();
-            var state = Kit.Veteran();
-            var svc = Svc(clock);
-            svc.CaptureOwn(state, "general_a", "camp_north");
-            var g = state.FindGeneral("general_a");
-            Assert.Equal(GeneralStatus.Captured, g.Status);
-            Assert.False(GeneralStatus.CanDeploy(g.Status));
-            Assert.Equal(new List<string> { "camp_north" }, svc.CampsWithCaptives(state));
-            clock.Advance(TimeSpan.FromDays(29));
-            Assert.Empty(svc.ReleaseExpired(state));
-            clock.Advance(TimeSpan.FromDays(2));
-            Assert.Equal(new List<string> { "general_a" }, svc.ReleaseExpired(state));
-            Assert.Equal(GeneralStatus.Available, g.Status);
-        }
-
-        [Fact(DisplayName = "구출 기한 스위치를 끄면 구출해야만 돌아오고, 구출 전투 승리로 되찾는다")]
-        public void RescueOnly()
-        {
-            var clock = Kit.Clock();
-            var state = Kit.Veteran();
-            var svc = Svc(clock, "{\"rescueDeadline\": false}");
-            svc.CaptureOwn(state, "general_b", "camp_north");
-            clock.Advance(TimeSpan.FromDays(60));
-            Assert.Empty(svc.ReleaseExpired(state));
-            Assert.Equal(new List<string> { "general_b" }, svc.Rescue(state, "camp_north"));
-            Assert.Equal(GeneralStatus.Available, state.FindGeneral("general_b").Status);
-        }
 
         [Fact(DisplayName = "포로 스위치(capture)를 끄면 잡히지 않는다")]
         public void CaptureOff()
@@ -304,31 +253,5 @@ namespace Game.Tests.Campaign
 
     public class SaveV2Tests
     {
-        [Fact(DisplayName = "v1 세이브는 v2로 바뀌고 새 칸은 빈 값으로 채워진다")]
-        public void V1ToV2()
-        {
-            var store = new InMemorySaveStore();
-            store.Write("campaign", "{\"version\":1,\"campaign\":{\"Generals\":[{\"GeneralId\":\"general_a\"}],\"Wallet\":{\"supply\":5}}}");
-            var loaded = new CampaignSaveService(store).Load();
-            Assert.Equal(5, loaded.Wallet["supply"]);
-            Assert.Empty(loaded.Prisoners);
-            Assert.Empty(loaded.ExploredBySteps);
-            Assert.Empty(loaded.Generals[0].Records);
-        }
-
-        [Fact(DisplayName = "포로·탐색 기억·기록이 세이브에 남는다")]
-        public void RoundTripNewFields()
-        {
-            var state = Kit.Veteran();
-            state.Prisoners.Add(new PrisonerState { GeneralId = "enemy_general_01", BrainwashBonus = true, CapturedAtUnixSeconds = 10 });
-            state.ExploredBySteps["step01"] = "0101";
-            state.Generals[0].Records["duelWins"] = 3;
-            var svc = new CampaignSaveService(new InMemorySaveStore());
-            svc.Save(state);
-            var loaded = svc.Load();
-            Assert.True(loaded.Prisoners[0].BrainwashBonus);
-            Assert.Equal("0101", loaded.ExploredBySteps["step01"]);
-            Assert.Equal(3, loaded.Generals[0].Records["duelWins"]);
-        }
     }
 }

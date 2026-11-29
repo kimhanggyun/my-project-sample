@@ -284,7 +284,6 @@ namespace Game.Unity.Screens
                 Ui.Label(card, ctx.T("troop.desc." + to), 26, TextAnchor.MiddleLeft, Palette.TextDim);
                 long needPct = p.Training.Raw / 100;
                 Condition(card, trainingPct >= needPct, ctx.T("ui.troops.cond.training", needPct, trainingPct));
-                if (p.Step != null) Condition(card, ctx.State.ClearedSteps.Contains(p.Step), ctx.T("ui.troops.stepCleared", ctx.T(ctx.Flow.LoadStep(p.Step).NameKey)));
                 Condition(card, gold >= cost, ctx.T("ui.troops.cond.gold", cost.ToString("N0"), gold.ToString("N0")));
 
                 long step = TroopGrowthTabView.PromoteStep;

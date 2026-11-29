@@ -35,9 +35,6 @@ namespace Game.Tests.Campaign
             public void GetPushSettings(Action<PushSettings> done) { if (Down) done(null); else _inner.GetPushSettings(done); }
             public void SetPushSettings(PushSettings settings, Action<PushSettings> done) { if (Down) done(null); else _inner.SetPushSettings(settings, done); }
             public void RegisterPushToken(PushTokenRequest request, Action<bool?> done) { if (Down) done(null); else _inner.RegisterPushToken(request, done); }
-            public void ShareReplay(ShareReplayRequest r, Action<ShareReplayResponse> done) { if (Down) done(null); else _inner.ShareReplay(r, done); }
-            public void GetSharedReplays(string s, Action<SharedReplayListResponse> done) { if (Down) done(null); else _inner.GetSharedReplays(s, done); }
-            public void GetSharedReplay(string id, Action<SharedReplayResponse> done) { if (Down) done(null); else _inner.GetSharedReplay(id, done); }
             public void GetHireReplay(string id, Action<HireReplayResponse> done) { if (Down) done(null); else _inner.GetHireReplay(id, done); }
             public void GetTerritory(Action<TerritoryResponse> done) { if (Down) done(null); else _inner.GetTerritory(done); }
             public void GetTerritoryAround(string at, long r, Action<TerritoryResponse> done) { if (Down) done(null); else _inner.GetTerritoryAround(at, r, done); }

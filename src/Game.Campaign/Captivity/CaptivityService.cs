@@ -11,7 +11,6 @@ namespace Game.Campaign.Captivity
     public static class CaptivityFlags
     {
         public const string Capture = "capture";
-        public const string RescueBattle = "rescueBattle";
         public const string RescueDeadline = "rescueDeadline";
         public const string Recruitment = "recruitment";
         public const string RecruitRetry = "recruitRetry";
@@ -83,30 +82,6 @@ namespace Game.Campaign.Captivity
                     freed.Add(g.GeneralId);
                 }
             return freed;
-        }
-
-        /// <summary>구출 전투 승리 → 그 수용소의 아군 장수를 되찾는다 (rescueBattle).</summary>
-        public List<string> Rescue(CampaignState state, string campId)
-        {
-            var freed = new List<string>();
-            if (!_flags.IsEnabled(CaptivityFlags.RescueBattle)) return freed;
-            foreach (var g in state.Generals)
-                if (g.Status == GeneralStatus.Captured && g.CampId == campId)
-                {
-                    Free(g);
-                    freed.Add(g.GeneralId);
-                }
-            return freed;
-        }
-
-        /// <summary>아군 장수가 갇힌 수용소 id 목록 (스토리 탭에 구출 전투를 띄운다, 구출 전투 스위치가 켜졌을 때).</summary>
-        public List<string> CampsWithCaptives(CampaignState state)
-        {
-            var camps = new List<string>();
-            if (!_flags.IsEnabled(CaptivityFlags.RescueBattle)) return camps;
-            foreach (var g in state.Generals)
-                if (g.Status == GeneralStatus.Captured && g.CampId != null && !camps.Contains(g.CampId)) camps.Add(g.CampId);
-            return camps;
         }
 
         /// <summary>등용 성공률 = 기본 + 성향 보정 + (세뇌 보너스), 0~1.</summary>

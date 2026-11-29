@@ -56,7 +56,6 @@ namespace Game.Unity.Screens
                 var next = ctx.Defs.Campaign.NextRank(ctx.State.LordLevel);
                 Run(PlayerActionRunner.DevLordLevel(next == null ? 0 : next.MinLevel - ctx.State.LordLevel));
             }, 100);
-            Ui.Button(list, ctx.T("ui.master.unlockAll"), () => Run(PlayerActionRunner.DevUnlockAll()), 100);
             Ui.Button(list, ctx.T("ui.master.allGenerals"), () => Run(PlayerActionRunner.DevGiveGeneral("*")), 100);
         }
     }

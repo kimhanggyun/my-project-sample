@@ -66,7 +66,7 @@ namespace Game.Unity.Screens
             var info = Ui.Rect(top, "Info");
             Ui.Size(info, flexibleWidth: 1);
             Ui.Column(info, 6, 0).childAlignment = TextAnchor.MiddleLeft;
-            Ui.Label(info, T(won ? "ui.result.win" : "ui.result.lose") + (_report.FirstClear ? "  " + Ui.Colored(T("ui.result.firstClear"), Palette.Seal) : ""), Ui.FontTitle - 10, TextAnchor.MiddleLeft, won ? Palette.Seal : Palette.Text);
+            Ui.Label(info, T(won ? "ui.result.win" : "ui.result.lose"), Ui.FontTitle - 10, TextAnchor.MiddleLeft, won ? Palette.Seal : Palette.Text);
             Ui.Label(info, T(_plan.Step.NameKey), 30);
             long sec = _result.ElapsedSeconds.FloorToLong();
             Ui.Label(info, sec / 60 + ":" + (sec % 60).ToString("00") + "  ·  " + WhyEnded(), 24, TextAnchor.MiddleLeft, Palette.TextDim);
@@ -149,7 +149,6 @@ namespace Game.Unity.Screens
         {
             switch (id)
             {
-                case "shared": if (Ctx.OnlineEnabled) App.Show(new SharedReplayScreen(_plan.Step.Id)); else App.ShowMain("replay"); break;
                 case "supply": App.ShowMain("territory"); break;
                 default: App.ShowMain(id); break;
             }
@@ -288,11 +287,6 @@ namespace Game.Unity.Screens
         {
             var lines = new List<string>();
             lines.Add(T("ui.result.supplyBack", _report.SupplyReturned.ToString("N0")) + (_report.SupplyCaptured > 0 ? "  " + T("ui.result.supplyCaught", _report.SupplyCaptured.ToString("N0")) : ""));
-            foreach (var kv in _report.RewardResources) lines.Add(T("resource." + kv.Key) + " +" + kv.Value.ToString("N0"));
-            foreach (var f in _report.UnlockedFormations) lines.Add(T("ui.result.formations") + ": " + (Ctx.Defs.Formations.TryGetValue(f, out var fd) ? T(fd.NameKey) : f));
-            foreach (var s in _report.UnlockedSkills) lines.Add(T("ui.result.skills") + ": " + (Ctx.Defs.Skills.TryGetValue(s, out var sd) ? T(sd.NameKey) : s));
-            foreach (var id in _report.JoinedGenerals) lines.Add(T("ui.result.joined") + ": " + Ctx.GeneralName(id));
-            foreach (var id in _report.JoinedAsShard) lines.Add(T("ui.result.shardLine", Ctx.GeneralName(id)));
             foreach (var c in _report.Cosmetics) lines.Add(T("ui.result.cosmetic", T("cos." + c)));      // 치장 얻음 (R-111)
             if (_report.CosmeticRefundGold > 0) lines.Add(T("ui.result.cosmeticRefund", _report.CosmeticRefundGold.ToString("N0")));
             bool secrets = _report.Secrets.Count > 0;
@@ -318,7 +312,6 @@ namespace Game.Unity.Screens
             foreach (var id in _report.NewPrisoners) lines.Add(T("ui.result.caught", Ctx.GeneralName(id)));
             foreach (var id in _report.CapturedOwn) lines.Add(Ui.Colored(T("ui.result.capturedOwnLine", Ctx.GeneralName(id)), Palette.Bad));
             foreach (var kv in _report.Injuries) lines.Add(Ctx.GeneralName(kv.Key) + " (" + T("ui.generals." + kv.Value) + ")");
-            foreach (var id in _report.Rescued) lines.Add(T("ui.result.rescued") + ": " + Ctx.GeneralName(id));
             if (lines.Count == 0) return;
             var card = Fold(body, "prisoners", "俘", T("ui.result.prisonerSummary", _report.NewPrisoners.Count, _report.CapturedOwn.Count, _report.Injuries.Count), _report.NewPrisoners.Count > 0);
             if (card == null) return;

@@ -167,13 +167,11 @@ namespace Game.Data.Validation
             return errors;
         }
 
-        /// <summary>스텝 검사: 맵·적 장수·진형·병종·칸·AI·날씨가 데이터에 있고, 적 군단 병력이 한도 안이다.</summary>
+        /// <summary>스텝 검사: 맵·적 장수·진형·병종·칸·AI가 데이터에 있고, 적 군단 병력이 한도 안이다.</summary>
         public static List<string> ValidateStep(DefinitionSet d, StepDef s, MapDef map)
         {
             var errors = ValidateMap(d, map);
             string c = $"스텝 '{s.Id}'";
-            if (!d.Weathers.ContainsKey(s.Weather)) errors.Add($"{c}: 없는 날씨 '{s.Weather}'.");
-            if (!d.TimesOfDay.ContainsKey(s.TimeOfDay)) errors.Add($"{c}: 없는 시간대 '{s.TimeOfDay}'.");
             CheckString(d, s.NameKey, errors);
             if (s.Enemy.Count == 0) errors.Add($"{c}: 적 군단이 없습니다.");
             var ids = new HashSet<string>();
@@ -192,15 +190,6 @@ namespace Game.Data.Validation
                     if (u.Troops < 0 || u.Troops > d.Balance.UnitMaxTroops) errors.Add($"{c}: 군단 '{e.Id}' 부대 병력 {u.Troops}가 범위를 벗어남.");
                 }
             }
-            var corpsIds = new HashSet<string>(ids);
-            foreach (var ev in s.Events)
-                foreach (var a in ev.Actions)
-                {
-                    if (a.Corps != null && !corpsIds.Contains(a.Corps)) errors.Add($"{c}: 연출 '{ev.Id}'의 없는 군단 '{a.Corps}'.");
-                    if (a.Key != null) CheckString(d, a.Key, errors);
-                }
-            foreach (var f in s.RewardFormations) if (!d.Formations.ContainsKey(f)) errors.Add($"{c}: 보상 진형 '{f}'가 없습니다.");
-            foreach (var k in s.RewardSkills) if (!d.Skills.ContainsKey(k)) errors.Add($"{c}: 보상 스킬 '{k}'가 없습니다.");
             return errors;
         }
 

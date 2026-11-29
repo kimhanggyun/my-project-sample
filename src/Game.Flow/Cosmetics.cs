@@ -247,25 +247,13 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 얻는 길 맞춤 검사 (R-111): 스텝 보상·숨은 보상·치장 상품의 치장 id가 있는지, 치장의 playPaths(story:스텝 · secret:id)가
+        /// 얻는 길 맞춤 검사 (R-111): 숨은 보상·치장 상품의 치장 id가 있는지, 치장의 playPaths(secret:id)가
         /// 실제 보상과 맞는지, 결제 치장(priceKRW)에 치장 상품이 있는지.
         /// </summary>
-        public List<string> ValidateRewards(System.Func<string, StepDef> loadStep)
+        public List<string> ValidateRewards()
         {
             var errors = new List<string>();
             if (_defs == null) return errors;
-            var fromSteps = new HashSet<string>();
-            foreach (var id in _defs.StepIndex.Order)
-            {
-                StepDef step;
-                try { step = loadStep(id); } catch (System.Exception) { continue; }
-                if (step == null) continue;
-                foreach (var c in step.RewardCosmetics)
-                {
-                    if (Find(c) == null) errors.Add($"스텝 '{id}' 보상: 없는 치장 '{c}'");
-                    fromSteps.Add("story:" + id + "|" + c);
-                }
-            }
             var fromSecrets = new HashSet<string>();
             foreach (var sc in _defs.Secrets)
                 if (sc.RewardCosmetic != null)
@@ -284,7 +272,7 @@ namespace Game.Flow
             {
                 foreach (var path in d.PlayPaths)
                 {
-                    if (path.StartsWith("story:") && !fromSteps.Contains(path + "|" + d.Id)) errors.Add($"치장 '{d.Id}': {path} 보상에 없음");
+                    if (path.StartsWith("story:")) errors.Add($"치장 '{d.Id}': 이야기 보상은 없음 ({path})");
                     if (path.StartsWith("secret:") && !fromSecrets.Contains(path + "|" + d.Id)) errors.Add($"치장 '{d.Id}': {path} 보상에 없음");
                 }
                 if (d.PriceKRW != null && !sold.Contains(d.Id)) errors.Add($"치장 '{d.Id}': 결제 가격이 있는데 치장 상품(products.json kind cosmetic)이 없음");

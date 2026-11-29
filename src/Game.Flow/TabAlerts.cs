@@ -13,9 +13,6 @@ namespace Game.Flow
         public static HashSet<string> Compute(DefinitionSet defs, CampaignState s, StoryFlow flow, long nowUnixSeconds)
         {
             var on = new HashSet<string>();
-            // 스토리: 열렸는데 아직 깨지 않은 스텝
-            foreach (var id in defs.StepIndex.Order)
-                if (!s.ClearedSteps.Contains(id) && flow.IsUnlocked(s, id)) { on.Add("story"); break; }
             // 장수: 가진 스킬북으로 배울 수 있는 스킬, 한계 돌파 가능
             var books = new SkillBookService(defs);
             var lb = new LimitBreakService(defs);

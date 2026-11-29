@@ -105,16 +105,6 @@ namespace Game.Flow
                     {
                         var server = save == null ? null : SaveJson.Read(save.Json);
                         if (server == null) { done(offline); return; }
-                        bool firstLink = localRevision == 0;
-                        if (firstLink && local != null && local.ClearedSteps.Count > server.ClearedSteps.Count)
-                        {
-                            _online.PutSave(new SavePutRequest { BaseRevision = save.Revision, Json = SaveJson.Write(local) }, put =>
-                            {
-                                if (put != null && put.Ok) done(new SyncResult { Outcome = SyncOutcomes.Uploaded, State = local, Revision = put.Current.Revision });
-                                else done(new SyncResult { Outcome = SyncOutcomes.FromServer, State = server, Revision = save.Revision });
-                            });
-                            return;
-                        }
                         done(new SyncResult { Outcome = SyncOutcomes.FromServer, State = server, Revision = save.Revision });
                     });
                 });
@@ -574,37 +564,14 @@ namespace Game.Flow
             done?.Invoke(new DailyEconomy(_defs).CheckIn(_attendance, Now, m => SendMail(AccountId, m)));
 
         // ---- 녹화 공유 (R-81): 기기 안 메모리. 서버와 같은 검사·고르기 ----
-        private readonly List<(SharedReplaySummary summary, string json)> _shared = new List<(SharedReplaySummary, string)>();
-        private ReplayService _replayService;
 
-        public void ShareReplay(ShareReplayRequest request, Action<ShareReplayResponse> done)
-        {
-            if (_replayService == null) _replayService = new ReplayService(new StoryFlow(_defs, _source, _time));
-            var res = SharedReplays.Validate(_replayService, request?.ReplayJson, out _);
-            if (res.Ok)
-            {
-                _shared.RemoveAll(x => x.summary.OwnerAccountId == AccountId && x.summary.Hash == res.Replay.Hash);
-                res.Replay.Id = "r-" + (_shared.Count + 1) + "-" + Now;
-                res.Replay.OwnerAccountId = AccountId;
-                res.Replay.SharedAtUnixSeconds = Now;
-                _shared.Add((res.Replay, request.ReplayJson));
-            }
-            done?.Invoke(res);
-        }
 
-        public void GetSharedReplays(string stepId, Action<SharedReplayListResponse> done) =>
-            done?.Invoke(new SharedReplayListResponse { Items = SharedReplays.Pick(_shared.ConvertAll(x => x.summary), stepId, ReplayRules.Load(_source).SharedListMax) });
 
         /// <summary>고용된 전투 녹화 (가짜: 메모리, R-120).</summary>
         private readonly Dictionary<string, string> _hireReplays = new Dictionary<string, string>();
         public void GetHireReplay(string id, Action<HireReplayResponse> done) =>
             done?.Invoke(id != null && _hireReplays.TryGetValue(id, out var json) ? new HireReplayResponse { Id = id, ReplayJson = json } : null);
 
-        public void GetSharedReplay(string id, Action<SharedReplayResponse> done)
-        {
-            var hit = _shared.Find(x => x.summary.Id == id);
-            done?.Invoke(hit.summary == null ? null : new SharedReplayResponse { Replay = hit.summary, ReplayJson = hit.json });
-        }
 
         private long Now => _time.UtcNow.ToUnixTimeSeconds();
         private static CloudSave Copy(CloudSave s) => new CloudSave { Revision = s.Revision, Json = s.Json, SavedAtUnixSeconds = s.SavedAtUnixSeconds };

@@ -20,12 +20,9 @@ namespace Game.Campaign
         public List<CorpsComposition> CompositionsFor(string situation) =>
             situation != null && CompositionPresets.TryGetValue(situation, out var p) && p != null && p.Count > 0 ? p : Compositions;
         public List<string> LearnedFormations { get; set; } = new List<string>();
-        public List<string> ClearedSteps { get; set; } = new List<string>();
         public Dictionary<string, long> Wallet { get; set; } = new Dictionary<string, long>();
         /// <summary>아군이 가둔 적 장수.</summary>
         public List<PrisonerState> Prisoners { get; set; } = new List<PrisonerState>();
-        /// <summary>스텝 id → 탐색한 칸 ("0"/"1" 문자열, 칸 순서 y × 폭 + x). 같은 스텝 재도전 시 탐색 기억 (battle.md 2.10).</summary>
-        public Dictionary<string, string> ExploredBySteps { get; set; } = new Dictionary<string, string>();
         /// <summary>찾은 숨은 보상 id (도감, secrets.md 3장).</summary>
         public List<string> FoundSecrets { get; set; } = new List<string>();
         /// <summary>숨은 보상을 찾은 기록 (13 도감 자세히): id → 스텝 · 받은 장수 · 시각. 예전 세이브는 빈 것.</summary>

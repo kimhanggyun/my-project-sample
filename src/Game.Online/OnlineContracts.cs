@@ -56,10 +56,6 @@ namespace Game.Online
         public static string HireReplay(string game, string id) => "/v1/games/" + Uri.EscapeDataString(game) + "/hire/replays/" + Uri.EscapeDataString(id);
         /// <summary>등록 하나 (DELETE = 해제).</summary>
         public static string HireListing(string game, string id) => HireListings(game) + "/" + Uri.EscapeDataString(id);
-        /// <summary>받은 우편 (고용 보상 …). 받기는 행동 mail.claim.</summary>
-        /// <summary>공유한 녹화 (공략, replay.md 5장, R-81). GET ?step= 목록, POST 올리기.</summary>
-        public static string SharedReplays(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/replays";
-        public static string SharedReplay(string game, string id) => SharedReplays(game) + "/" + Uri.EscapeDataString(id);
         public static string Mail(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/mail";
         /// <summary>푸시 알림 설정 (GET · POST, R-119).</summary>
         public static string PushSettings(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/push/settings";
@@ -866,46 +862,10 @@ namespace Game.Online
         public const string Off = "off";
     }
 
-    /// <summary>공유한 녹화 하나의 요약 (목록에 보이는 것, R-81).</summary>
-    public sealed class SharedReplaySummary
-    {
-        public string Id { get; set; }
-        public string StepId { get; set; }
-        public bool Won { get; set; }
-        public long Seconds { get; set; }
-        public long PlayerStartTroops { get; set; }
-        public long PlayerLosses { get; set; }
-        /// <summary>결과 지문 (같은 사람이 같은 녹화를 다시 올리면 한 번만).</summary>
-        public string Hash { get; set; }
-        public string OwnerAccountId { get; set; }
-        public string OwnerName { get; set; }
-        public long SharedAtUnixSeconds { get; set; }
-    }
 
-    public sealed class ShareReplayRequest
-    {
-        /// <summary>녹화 기록 JSON (Game.Flow ReplayRecord).</summary>
-        public string ReplayJson { get; set; }
-    }
 
-    public sealed class ShareReplayResponse
-    {
-        public bool Ok { get; set; }
-        /// <summary>거절 까닭: broken(읽을 수 없음) / versionChanged(지금 규칙으로 다시 돌린 결과가 다름).</summary>
-        public string Reason { get; set; }
-        public SharedReplaySummary Replay { get; set; }
-    }
 
-    public sealed class SharedReplayListResponse
-    {
-        public List<SharedReplaySummary> Items { get; set; } = new List<SharedReplaySummary>();
-    }
 
-    public sealed class SharedReplayResponse
-    {
-        public SharedReplaySummary Replay { get; set; }
-        public string ReplayJson { get; set; }
-    }
 
     public sealed class MailListResponse
     {
@@ -982,7 +942,6 @@ namespace Game.Online
         /// <summary>자원 지급 (마스터): PayWith = 자원 id, Count = 양 (1 ~ 10억).</summary>
         public const string DevGrant = "dev.grant";
         /// <summary>모든 스텝 깬 것으로 (마스터, 보상 없음).</summary>
-        public const string DevUnlockAll = "dev.unlockAll";
         /// <summary>장수 주기 (마스터): GeneralId (없는 장수만, "*" = 아직 없는 모든 장수).</summary>
         public const string DevGiveGeneral = "dev.giveGeneral";
         /// <summary>계급(계정 레벨) 바꾸기: Count = 더할 양 (음수면 내림), 1 ~ 최대 안으로 (army-v2.md 2장).</summary>
@@ -1092,10 +1051,7 @@ namespace Game.Online
 
         // ---- 녹화 공유 (R-81) ----
         /// <summary>내 녹화를 공략으로 올린다. 서버가 지금 규칙으로 다시 돌려 같을 때만 받는다.</summary>
-        void ShareReplay(ShareReplayRequest request, Action<ShareReplayResponse> done);
         /// <summary>그 스텝의 공유 녹화 (이긴 것·손실 적은 것 먼저).</summary>
-        void GetSharedReplays(string stepId, Action<SharedReplayListResponse> done);
-        void GetSharedReplay(string id, Action<SharedReplayResponse> done);
         /// <summary>내 용병이 고용된 전투의 녹화 (R-120, 등록 Recent의 ReplayId). 없거나 볼 수 없으면 null.</summary>
         void GetHireReplay(string id, Action<HireReplayResponse> done);
         string AccountId { get; }
@@ -1214,9 +1170,6 @@ namespace Game.Online
         public void JoinAlliance(string allianceId, Action<AllianceResponse> done) => done?.Invoke(null);
         public void LeaveAlliance(Action<AllianceResponse> done) => done?.Invoke(null);
         public void ManageAlliance(AllianceManageRequest request, Action<AllianceResponse> done) => done?.Invoke(null);
-        public void ShareReplay(ShareReplayRequest request, Action<ShareReplayResponse> done) => done?.Invoke(null);
-        public void GetSharedReplays(string stepId, Action<SharedReplayListResponse> done) => done?.Invoke(null);
-        public void GetSharedReplay(string id, Action<SharedReplayResponse> done) => done?.Invoke(null);
         public void GetHireReplay(string id, Action<HireReplayResponse> done) => done?.Invoke(null);
     }
 

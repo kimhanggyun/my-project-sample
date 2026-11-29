@@ -335,7 +335,6 @@
         el("dt", null, "저장 시각"), el("dd", null, time(d.SavedAtUnixSeconds)),
         el("dt", null, "지갑"), el("dd", null, wallet(d.Wallet)),
         el("dt", null, "군주 레벨"), el("dd", null, d.LordLevel || "-"),
-        el("dt", null, "깬 스텝"), el("dd", null, num(d.ClearedSteps)),
         el("dt", null, "장수 · 부대"), el("dd", null, num(d.Generals) + " · " + num(d.Units)),
         el("dt", null, "우편함"), el("dd", null, (d.Mail || []).length + "통")),
       el("ul", null, ...mail),

@@ -119,10 +119,6 @@
       "default": true,
       "parent": "capture"
     },
-    "rescueBattle": {
-      "default": true,
-      "parent": "capture"
-    },
     "rescueDeadline": {
       "default": true,
       "parent": "capture"

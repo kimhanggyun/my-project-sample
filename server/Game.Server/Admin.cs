@@ -156,7 +156,6 @@ namespace Game.Server
                             var s = Game.Flow.SaveJson.Read(save.Json);
                             detail.Wallet = s.Wallet;
                             detail.LordLevel = s.LordLevel;
-                            detail.ClearedSteps = s.ClearedSteps.Count;
                             detail.Generals = s.Generals.Count;
                             detail.Units = s.Units.Count;
                         }
@@ -301,7 +300,6 @@ namespace Game.Server
         public long SavedAtUnixSeconds { get; set; }
         public Dictionary<string, long> Wallet { get; set; }
         public int LordLevel { get; set; }
-        public int ClearedSteps { get; set; }
         public int Generals { get; set; }
         public int Units { get; set; }
         public List<Mail> Mail { get; set; } = new List<Mail>();

@@ -86,8 +86,6 @@ namespace Game.Flow
 
         public static SecretRegistry WithBuiltIns() => new SecretRegistry()
             .Register(new LossRatioAtMost())
-            .Register(new WeatherIs())
-            .Register(new TimeOfDayIs())
             .Register(new NoPlayerTroopTag())
             .Register(new DuelWonByFall())
             .Register(new FireHitEnemyCorpsAtLeast())
@@ -230,18 +228,6 @@ namespace Game.Flow
                 if (cr.Team == StoryFlow.PlayerTeam) { start += cr.StartTroops; lost += cr.Losses; }
             return start > 0 && Fix.FromInt(lost) <= p.Fix("value") * start;
         }
-    }
-
-    internal sealed class WeatherIs : ISecretCondition
-    {
-        public string Type => "weatherIs";
-        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Step.Weather == p.String("value");
-    }
-
-    internal sealed class TimeOfDayIs : ISecretCondition
-    {
-        public string Type => "timeOfDayIs";
-        public bool IsMet(SecretContext c, SkillPart p) => c.Plan.Step.TimeOfDay == p.String("value");
     }
 
     internal sealed class NoPlayerTroopTag : ISecretCondition
