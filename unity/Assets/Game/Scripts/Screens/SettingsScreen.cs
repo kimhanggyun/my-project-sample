@@ -91,57 +91,69 @@ namespace Game.Unity.Screens
             return Ui.Card(body, key, 16, 6);
         }
 
-        /// <summary>설정 줄: 아이콘 원 · 이름 (+ 작은 설명) · 오른쪽 칸.</summary>
-        private RectTransform Line(RectTransform card, string icon, string name, string sub = null, Color? nameColor = null)
+        /// <summary>
+        /// 설정 줄 (2026-11-29 사용자: 아이콘 위주): 아이콘 원(한자 낙관) · 이름 (+ 꼭 필요한 작은 글) · 오른쪽 꼬리표(mark) · ›.
+        /// go가 있으면 줄 전체를 누르고 오른쪽 끝에 ›(빈 버튼 대신). enabled가 아니면 흐리게 · 안 눌림.
+        /// </summary>
+        private RectTransform Line(RectTransform card, string icon, string name, string sub = null, Color? nameColor = null, System.Action go = null, bool enabled = true, string mark = null, Color? markColor = null)
         {
             var row = Ui.Row(card, name, 90, 12);
+            var rh = row.GetComponent<HorizontalLayoutGroup>();
+            rh.childAlignment = TextAnchor.MiddleLeft;
+            // 남는 너비는 이름 칸만 (꼬리표가 줄 가운데 뜨던 것), 스위치 · 버튼은 제 높이 (캡처 2026-11-29)
+            rh.childForceExpandWidth = false;
+            rh.childForceExpandHeight = false;
             var dot = Ui.Rect(row, "Icon");
-            Ui.Size(dot, 56, 56);
+            Ui.Size(dot, 56, 56).flexibleWidth = 0;
             Ui.Background(dot, new Color(0.9f, 0.86f, 0.78f)).sprite = UiShapes.Circle;
-            var glyph = Ui.Label(dot, icon, 26, TextAnchor.MiddleCenter, Palette.Text);
+            var glyph = Ui.Label(dot, icon, 26, TextAnchor.MiddleCenter, enabled ? Palette.Text : Palette.TextDim);
             glyph.font = Ui.TitleFont; // 한자 아이콘은 제목 글꼴(본명조)에 있다
             Ui.Fill(glyph.rectTransform);
             var col = Ui.Rect(row, "Name");
             Ui.Size(col, flexibleWidth: 1);
             Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
-            Ui.Label(col, name, 28, TextAnchor.MiddleLeft, nameColor);
+            Ui.Label(col, name, 28, TextAnchor.MiddleLeft, enabled ? nameColor : Palette.TextDim);
             if (sub != null) Ui.Label(col, sub, 20, TextAnchor.MiddleLeft, Palette.TextDim);
+            // 꼬리표 줄은 안 글자의 늘어남을 물려받아 남는 너비를 나눠 받는다 → 0으로 막아 오른쪽에 붙임 (캡처 2026-11-29)
+            if (mark != null) Ui.Tag(row, mark, markColor ?? Palette.TextDim, 20, 44).GetComponent<LayoutElement>().flexibleWidth = 0;
+            if (go != null) Tappable(row, go, enabled);
             return row;
         }
 
-        private Button Toggle(RectTransform row, bool on, System.Action flip)
+        /// <summary>줄 전체를 누르게 하고 오른쪽 끝에 › (꾸밈 없는 흐린 글자).</summary>
+        private static void Tappable(RectTransform row, System.Action go, bool enabled = true)
         {
-            var b = Ui.Button(row, T(on ? "ui.settings.on" : "ui.settings.off"), flip, 56, on ? Palette.Good : (Color?)null, 24);
-            Ui.Size(b, width: 120);
-            return b;
+            var hit = Ui.Background(row, new Color(0, 0, 0, 0));
+            var b = row.gameObject.AddComponent<Button>();
+            b.targetGraphic = hit;
+            b.interactable = enabled;
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); go(); });
+            Ui.Size(Ui.Label(row, "›", 44, TextAnchor.MiddleRight, Palette.TextDim), 90, 40).flexibleWidth = 0;
         }
 
-        private void Arrow(RectTransform row, string text, System.Action go, bool enabled = true)
-        {
-            var b = Ui.Button(row, text, go, 60, fontSize: 24);
-            Ui.Size(b, width: 210);
-            Ui.SetEnabled(b, enabled);
-        }
+        /// <summary>오른쪽 작은 버튼 (복사처럼 그 자리에서 끝나는 것만).</summary>
+        private static void Small(RectTransform row, string text, System.Action act) =>
+            Ui.Size(Ui.SecondaryButton(row, text, act, 60, 22), width: 130).flexibleWidth = 0;
 
-        // ---- 내 장수 ----
+        // ---- 내 장수: 사진 · 닉네임 · 꼬리표 한 줄, 누르면 내 정보 (닉네임 바꾸기 · 계정 번호는 거기서) ----
         private void BuildMe(RectTransform body)
         {
-            var card = Ui.Card(body, "Me", 18, 6);
-            var row = Ui.Row(card, "Row", 150, 16);
-            var pic = Ui.Rect(row, "Pic");
-            Ui.Size(pic, 140, 140);
-            var me = Ctx.State.FindGeneral(Game.Flow.AvatarGeneral.GeneralId);
-            new Portrait(pic, 140, true).Show(Game.Flow.AvatarGeneral.GeneralId, Ctx.GeneralName(Game.Flow.AvatarGeneral.GeneralId), Palette.Seal);
+            var card = Ui.Card(body, "Me", 16, 6);
+            var row = Ui.Row(card, "Row", 130, 16);
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandHeight = false;
+            h.childAlignment = TextAnchor.MiddleLeft;
+            ProfilePhoto.Make(Ctx, row, 120);
             var col = Ui.Rect(row, "Name");
             Ui.Size(col, flexibleWidth: 1);
             Ui.Column(col, 6, 0).childAlignment = TextAnchor.MiddleLeft;
-            var name = Ui.Label(col, Ctx.Nickname ?? T("ui.settings.noNickname"), 40);
+            var name = Ui.Label(col, Ctx.Nickname ?? T("ui.settings.noNickname"), 36);
             var tags = Ui.Row(col, "Tags", 44, 8);
-            Ui.Size(Ui.Tag(tags, T("ui.settings.rank", Ctx.State.LordLevel), Palette.Ally, 20, 40), width: 150);
-            if (me != null) Ui.Size(Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40), width: 110);
-            var change = Ui.Button(row, T("ui.settings.change"), () => App.Show(new NicknameScreen()), 70, fontSize: 24);
-            Ui.Size(change, width: 210);
-            Ui.SetEnabled(change, Ctx.OnlineEnabled);
+            tags.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            Ui.Tag(tags, T("ui.settings.rank", Ctx.State.LordLevel), Palette.Ally, 20, 40);
+            var me = Ctx.State.FindGeneral(Game.Flow.AvatarGeneral.GeneralId);
+            if (me != null) Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40);
+            Tappable(row, () => Replace(new ProfileScreen()));
             if (Ctx.OnlineEnabled) Ctx.LoadProfile(p => { if (name != null && p != null && p.Nickname != null) name.text = p.Nickname; });
         }
 
@@ -151,23 +163,18 @@ namespace Game.Unity.Screens
             var card = Section(body, "account");
             string method = Ctx.StartupRecord?.SignInMethod ?? "guest";
             bool guest = Ctx.IsGuestAccount;
-            var signIn = Line(card, guest ? "客" : method == "apple" ? "A" : "G", T(guest ? "ui.signIn.method.guest" : "ui.signIn.method." + (method == "guest" ? "google" : method)), guest ? T("ui.settings.guestNote") : null);
-            Ui.Size(Ui.Tag(signIn, guest ? T("ui.settings.guest") : T("ui.settings.linked"), guest ? Palette.TextDim : Palette.Good, 20, 44), width: 160);
+            Line(card, guest ? "客" : method == "apple" ? "A" : "G", T(guest ? "ui.signIn.method.guest" : "ui.signIn.method." + (method == "guest" ? "google" : method)),
+                mark: T(guest ? "ui.settings.guest" : "ui.settings.linked"), markColor: guest ? Palette.TextDim : Palette.Good);
+            // 구글 연동 (R-105): 기기를 바꾸거나 앱을 지워도 이어서 할 수 있게 (추천)
             if (guest && Ctx.OnlineEnabled)
-            {
-                // 구글 연동 (R-105): 기기를 바꾸거나 앱을 지워도 이어서 할 수 있게 (추천)
-                var link = Line(card, "連", T("ui.settings.linkGoogle"), T("ui.settings.linkGoogleSub"), Palette.Good);
-                Arrow(link, T("ui.settings.recommend"), LinkGoogle);
-            }
+                Line(card, "連", T("ui.settings.linkGoogle"), null, Palette.Good, LinkGoogle, mark: T("ui.settings.recommend"), markColor: Palette.Good);
             if (Ctx.OnlineEnabled && Ctx.AccountId != null)
             {
                 var id = Line(card, "番", T("ui.settings.accountId"), Ctx.AccountId);
-                Arrow(id, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Ctx.AccountId; Replace(new SettingsScreen(T("ui.settings.copied"))); });
+                Small(id, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Ctx.AccountId; Replace(new SettingsScreen(T("ui.settings.copied"))); });
             }
-            var logout = Line(card, "出", T("ui.settings.logout"));
-            Arrow(logout, "›", ConfirmLogout);
-            var del = Line(card, "削", T("ui.settings.deleteAccount"), T("ui.settings.irreversible"), Palette.Bad);
-            Arrow(del, "›", DeleteDialog, Ctx.OnlineEnabled);
+            Line(card, "出", T("ui.settings.logout"), go: ConfirmLogout);
+            Line(card, "削", T("ui.settings.deleteAccount"), null, Palette.Bad, DeleteDialog, Ctx.OnlineEnabled);
         }
 
         /// <summary>
@@ -240,7 +247,6 @@ namespace Game.Unity.Screens
             var levels = new List<(string, string)>();
             foreach (var id in Ctx.Defs.Ai.SettingShift.Keys) levels.Add((id, T("ui.difficulty." + id)));
             Ui.MinorTabs(diff, levels, current, id => { Ctx.Do(Game.Flow.PlayerActionRunner.SetDifficulty(id)); Replace(new SettingsScreen()); }, fill: false);
-            Ui.Label(card, T("ui.settings.difficultyNote." + current), 20, TextAnchor.MiddleLeft, Palette.TextDim);
             var speed = Line(card, "速", T("ui.settings.battleSpeed"));
             Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Replace(new SettingsScreen()); }, fill: false);
         }
@@ -253,21 +259,19 @@ namespace Game.Unity.Screens
             Volume(card, "音", T("ui.settings.sfx"), Ctx.SfxVolume, v => { Ctx.SetSfxVolume(v); Sfx.Play("click"); });
         }
 
-        /// <summary>막대 조절: 아이콘 = 음소거, − 막대 + , 값.</summary>
+        /// <summary>소리 줄: 아이콘 원 · 이름 · − 막대(먹색) + · 값. 오른쪽 스위치 = 끄기 · 켜기 (끄면 0, 켜면 100).</summary>
         private void Volume(RectTransform card, string icon, string name, int value, System.Action<int> set)
         {
-            var row = Ui.Row(card, name, 80, 10);
-            var mute = Ui.Button(row, icon, () => { set(value == 0 ? 100 : 0); Replace(new SettingsScreen()); }, 64, value == 0 ? Palette.Card : (Color?)null, 28);
-            Ui.Size(mute, width: 70);
-            var muteText = mute.GetComponentInChildren<Text>();
-            if (muteText != null) { muteText.font = Ui.TitleFont; if (value == 0) muteText.color = Palette.TextDim; }
-            Ui.Size(Ui.Label(row, name, 26), width: 140);
-            Ui.Size(Ui.Button(row, "−", () => { set(value - 10); Replace(new SettingsScreen()); }, 60, fontSize: 30), width: 70);
-            var g = Ui.Gauge(row, Palette.Ally, 22);
+            var row = Line(card, icon, name, enabled: value > 0);
+            var nameCol = row.Find("Name");
+            if (nameCol != null) Ui.Size((RectTransform)nameCol, width: 150).flexibleWidth = 0;
+            Ui.Size(Ui.SecondaryButton(row, "−", () => { set(value - 10); Replace(new SettingsScreen()); }, 56, 28), width: 60).flexibleWidth = 0;
+            var g = Ui.Gauge(row, Palette.Text, 14);
             Ui.Size(g.parent, flexibleWidth: 1);
             Ui.SetGauge(g, value / 100f);
-            Ui.Size(Ui.Button(row, "+", () => { set(value + 10); Replace(new SettingsScreen()); }, 60, fontSize: 30), width: 70);
-            Ui.Size(Ui.Label(row, value.ToString(), 24, TextAnchor.MiddleRight), width: 60);
+            Ui.Size(Ui.SecondaryButton(row, "+", () => { set(value + 10); Replace(new SettingsScreen()); }, 56, 28), width: 60).flexibleWidth = 0;
+            Ui.Size(Ui.Label(row, value.ToString(), 22, TextAnchor.MiddleRight, Palette.TextDim), width: 56).flexibleWidth = 0;
+            Ui.Switch(row, value > 0, () => { set(value > 0 ? 0 : 100); Replace(new SettingsScreen()); });
         }
 
         // ---- 알림 ----
@@ -278,10 +282,9 @@ namespace Game.Unity.Screens
             {
                 string kind = k;
                 bool on = Ctx.NotifyOn(kind);
-                var row = Line(card, "鈴", T("ui.settings.notify." + kind), T("ui.settings.notifySub." + kind));
-                Toggle(row, on, () => { var end = Loading.Begin(); Ctx.SetNotify(kind, !on, () => { end(); Replace(new SettingsScreen()); }); }); // 서버 저장을 기다림 (H5)
+                var row = Line(card, "鈴", T("ui.settings.notify." + kind));
+                Ui.Switch(row, on, () => { var end = Loading.Begin(); Ctx.SetNotify(kind, !on, () => { end(); Replace(new SettingsScreen()); }); }); // 서버 저장을 기다림 (H5)
             }
-            Ui.Label(card, T("ui.settings.notifyNote"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
         }
 
         // ---- 위치 ----
@@ -289,10 +292,9 @@ namespace Game.Unity.Screens
         {
             var card = Section(body, "location");
             bool available = Ctx.Location != null && Ctx.Location.IsAvailable;
-            var row = Line(card, "地", T("ui.settings.locationPerm"), T("ui.settings.locationSub"));
-            Ui.Size(Ui.Tag(row, T(available ? "ui.settings.allowed" : "ui.settings.off"), available ? Palette.Good : Palette.TextDim, 20, 44), width: 130);
-            // 권한은 기기 설정에서만 바꿀 수 있다 (한 번 거절하면 앱이 다시 묻지 못함) → [기기 설정 ›]
-            Arrow(row, T("ui.settings.osSettings"), OpenAppSettings);
+            // 권한은 기기 설정에서만 바꿀 수 있다 (한 번 거절하면 앱이 다시 묻지 못함) → 줄을 누르면 기기 설정
+            Line(card, "地", T("ui.settings.locationPerm"), null, null, OpenAppSettings,
+                mark: T(available ? "ui.settings.allowed" : "ui.settings.off"), markColor: available ? Palette.Good : Palette.TextDim);
         }
 
         /// <summary>이 앱의 기기 설정 화면 (안드로이드: 앱 정보 → 권한, iOS: 설정 앱의 이 앱). 에디터에서는 없음.</summary>
@@ -325,11 +327,9 @@ namespace Game.Unity.Screens
             var card = Section(body, "purchase");
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             bool adFree = Ctx.State.AdFreeForever || Ctx.State.AdFreeUntilUnixSeconds > now;
-            var ad = Line(card, "広", T("ui.settings.adFree"));
-            if (adFree) Ui.Size(Ui.Tag(ad, T("ui.settings.inUse"), Palette.Good, 20, 44), width: 160);
-            else Arrow(ad, T("ui.settings.toShop"), () => App.ShowMain("shop"));
-            var restore = Line(card, "復", T("ui.settings.restore"));
-            Arrow(restore, "›", () =>
+            if (adFree) Line(card, "広", T("ui.settings.adFree"), mark: T("ui.settings.inUse"), markColor: Palette.Good);
+            else Line(card, "広", T("ui.settings.adFree"), go: () => App.ShowMain("shop"));
+            Line(card, "復", T("ui.settings.restore"), null, null, () =>
             {
                 if (Ctx.Store == null) return;
                 var end = Loading.Begin(); // 스토어 확인 → 서버 복원까지 (H5)
@@ -341,8 +341,7 @@ namespace Game.Unity.Screens
         private void BuildHelp(RectTransform body)
         {
             var card = Section(body, "help");
-            var guides = Line(card, "導", T("ui.settings.guidesAgain"));
-            Arrow(guides, "›", () =>
+            Line(card, "導", T("ui.settings.guidesAgain"), go: () =>
             {
                 bool ok = Ctx.Do(Game.Flow.PlayerActionRunner.ResetGuides());
                 Replace(new SettingsScreen(T(ok ? "ui.settings.guidesReset" : "ui.settings.guidesNone")));
@@ -351,12 +350,12 @@ namespace Game.Unity.Screens
             {
                 string key = k;
                 Ctx.Startup.Links.TryGetValue(key, out var url);
-                var row = Line(card, key == "contact" ? "問" : "約", T("ui.settings." + key));
-                Arrow(row, string.IsNullOrEmpty(url) ? T("ui.settings.soon") : "›", () =>
+                bool has = !string.IsNullOrEmpty(url);
+                Line(card, key == "contact" ? "問" : "約", T("ui.settings." + key), null, null, () =>
                 {
                     if (key == "contact" && Ctx.AccountId != null) GUIUtility.systemCopyBuffer = Ctx.AccountId; // 문의에 계정 번호가 같이 가게
                     Application.OpenURL(url);
-                }, !string.IsNullOrEmpty(url));
+                }, has, mark: has ? null : T("ui.settings.soon"));
             }
             var ver = Line(card, "版", T("ui.settings.versionLine"));
             Ui.Size(Ui.Label(ver, Application.version, 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
@@ -390,7 +389,7 @@ namespace Game.Unity.Screens
             }
 
             var save = Line(card, "存", T("ui.settings.savePath"), Application.persistentDataPath);
-            Arrow(save, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Application.persistentDataPath; Replace(new SettingsScreen(T("ui.settings.copied"))); });
+            Small(save, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Application.persistentDataPath; Replace(new SettingsScreen(T("ui.settings.copied"))); });
             foreach (var kv in Ctx.ServiceChoices) Ui.Label(card, kv.Key + ": " + kv.Value, 20, TextAnchor.MiddleLeft, Palette.TextDim);
             Ui.Button(card, T("ui.settings.reset"), OnReset, 80, Palette.Danger, 26);
             _resetNote = Ui.Label(card, "", 22, TextAnchor.MiddleLeft, Palette.TextDim);
