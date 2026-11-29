@@ -199,6 +199,7 @@
   "ui.gacha.freeGet": "받기 ›",
   "ui.gacha.daysLeft": "{0}일 남음",
   "ui.gacha.closed": "기간이 끝난 모집입니다.",
+  "ui.gacha.noneOpen": "지금 열린 모집이 없습니다.",
   "ui.gacha.noFree": "오늘 무료 모집을 다 썼습니다.",
   "ui.gacha.adNotReady": "광고를 준비하는 중입니다. 잠시 뒤 다시.",
   "ui.gacha.adSkipped": "광고를 끝까지 봐야 무료 모집을 받습니다.",
