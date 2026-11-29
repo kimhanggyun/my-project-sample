@@ -122,37 +122,59 @@ namespace Game.Tests.Campaign
             Assert.True(TerritoryFlags.Plant(Defs, Kit.D, state, "me", Al, owners, Req("general_c", "37.578,126.988"), Now).Ok);
         }
 
-        [Fact(DisplayName = "R-97 남의 원 안: 꽂지 않고 가장 가까운 깃발과 공성전, 보호 중이면 protected")]
+        [Fact(DisplayName = "R-97 · R-172 내 깃발 원과 남의 원이 겹친 곳: 꽂지 않고 가장 가까운 남의 깃발과 공성전, 보호 중이면 protected")]
         public void Siege()
         {
             var state = Kit.Veteran();
             var owners = new Dictionary<string, TerritoryOwner>();
             var far = Other("rival", "37.575,126.978", 3000);
             var near = Other("rival2", "37.568,126.978", 3000);
+            var mine = Other("me", "37.5675,126.978", 3000); // 내 깃발 (원이 지금 자리를 덮음)
             owners[far.RegionId] = far;
             owners[near.RegionId] = near;
+            owners[mine.RegionId] = mine;
             var r = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a"), Now);
             Assert.False(r.Ok);
             Assert.Equal(PlantReasons.Siege, r.Reason);
             Assert.Equal(near.RegionId, r.AttackKey);
-            Assert.Equal(2, owners.Count); // 꽂지 않았다
+            Assert.Equal(3, owners.Count); // 꽂지 않았다
             near.ProtectedUntilUnixSeconds = Now + 10;
             Assert.Equal(PlantReasons.Protected, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a"), Now).Reason);
         }
 
-        [Fact(DisplayName = "R-97 공성전 검사: 내 깃발 · 보호 중 · 반지름 밖은 못 치고, 기기(장부 모름)는 위치 · 범위만")]
+        [Fact(DisplayName = "R-97 · R-172 공성전 검사: 내 깃발 · 보호 중 · 내 깃발 원과 안 겹치면 못 치고 (내 위치는 안 봄), 기기(장부 모름)는 깃발 키만")]
         public void SiegeCheck()
         {
             var state = Kit.Veteran();
             var rival = Other("rival", "37.568,126.978", 3000);
             var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival };
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now)); // 내 깃발이 없다
+            var mine = Other("me", "37.62,126.978", 3000); // 약 5.8km 떨어짐: 3km + 3km 원이 겹침
+            owners[mine.RegionId] = mine;
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, "37.9,127.5", Now)); // 내 위치가 멀어도 됨
+            mine.RadiusM = 1000; // 1km + 3km < 5.8km: 안 겹침
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now));
+            mine.RadiusM = 3000;
             Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "rival", owners, rival.RegionId, Here, Now));
             rival.ProtectedUntilUnixSeconds = Now + 1;
             Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now));
-            state.LordLevel = 1;
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, Other("x", "37.60,126.978", 1000).RegionId, Here, Now));
             Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, rival.RegionId, Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, "region:x", Here, Now));
+        }
+
+        [Fact(DisplayName = "R-172 내 깃발 원과 안 겹친 남의 원 안: 공격이 아니라 그냥 꽂힘 (원은 겹쳐도 됨) → 그 다음엔 겹친 곳을 칠 수 있음, 남의 깃발이 선 칸은 occupied")]
+        public void PlantInsideRivalWithoutMyCircle()
+        {
+            var state = Kit.Veteran();
+            var rival = Other("rival", "37.568,126.978", 3000);
+            var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival };
+            Assert.Equal(PlantReasons.Occupied, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a", "37.568,126.978"), Now).Reason);
+            var r = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a"), Now);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Equal(2, owners.Count);
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now)); // 이제 겹침
+            var hit = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_b", "37.5675,126.978"), Now);
+            Assert.Equal((PlantReasons.Siege, rival.RegionId), (hit.Reason, hit.AttackKey));
         }
 
         [Fact(DisplayName = "R-113 공성전 준비 1분: 서버가 시작 시각 기록 + 수비자 알림, 1분 전 · 시간 지난 제출은 거절, 다른 공격자는 busy, 준비 중엔 취소(알림도 거둠), 끝나면 정리")]
@@ -160,7 +182,9 @@ namespace Game.Tests.Campaign
         {
             var me = Kit.Veteran();
             var rival = Other("rival", "37.568,126.978", 3000);
-            var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival };
+            var mine = Other("me", Here, 3000);
+            var theirs = Other("other", "37.570,126.978", 3000);
+            var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival, [mine.RegionId] = mine, [theirs.RegionId] = theirs }; // 공격자마다 겹친 깃발 (R-172)
             var mails = new List<(string who, Mail m)>();
             var taken = new List<(string who, string flag)>();
             var req = new SiegeRequest { FlagKey = rival.RegionId, Location = Here };
@@ -237,7 +261,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(1500 * 24, Flags.Accrued(0, 100 * 3600)["supply"]);
         }
 
-        [Fact(DisplayName = "R-97 공성전 스텝: 깃발 키 → flags.json 틀, 출진 준비는 상대 수비 스냅샷으로 (반지름 안일 때)")]
+        [Fact(DisplayName = "R-97 공성전 스텝: 깃발 키 → flags.json 틀, 출진 준비는 상대 수비 스냅샷으로 (기기는 내 위치를 보지 않음 — 겹침은 서버가, R-172)")]
         public void SiegeStep()
         {
             var rivalState = Kit.Veteran();
@@ -252,8 +276,8 @@ namespace Game.Tests.Campaign
             var low = Kit.Veteran();
             low.LordLevel = 1;
             var far = Other("rival", "37.60,126.978", 1000);
-            var bad = flow.Prepare(low, new SortieRequest { StepId = "territory." + far.RegionId, Seed = 1, Delegate = true, Location = Here, Defense = rival.Defense });
-            Assert.False(bad.Ok);
+            var away = flow.Prepare(low, new SortieRequest { StepId = "territory." + far.RegionId, Seed = 1, Delegate = true, Location = Here, Defense = rival.Defense });
+            Assert.True(away.Ok, string.Join("\n", away.Errors)); // 멀어도 기기 준비는 됨 (R-172)
         }
 
         [Fact(DisplayName = "R-109 장수 여럿: 한 깃발에 2명 (수비 = 두 군단), 그 장수들은 다른 깃발에 못 감, 한 명이라도 안 되면 꽂지 않음")]

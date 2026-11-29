@@ -230,7 +230,7 @@ namespace Game.Server
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = save };
             // 깃발 공성전 (R-97): 깃발 · 보호 · 범위 검사
             string flagKey = TerritoryBattles.IsTerritoryStep(s.StepId) && Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)) ? TerritoryBattles.RegionOf(s.StepId) : null;
-            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey), owners => TerritoryFlags.CheckSiege(_territory, _defs, FromJson(save.Json), accountId, owners, flagKey, s.Location, Now)
+            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.CheckSiege(_territory, _defs, FromJson(save.Json), accountId, owners, flagKey, s.Location, Now)
                     ?? TerritoryFlags.CheckSiegeReady(_territory, owners, flagKey, accountId, Now)) != null) // 준비 1분 (R-113)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
             var verdict = BattleVerifier.VerifySave(_defs, _source, save, s, Now, out var json, out var at, out var hired, id => _store.GetListing(Code, id), accountId,
@@ -551,7 +551,7 @@ namespace Game.Server
         {
             var state = FromJson(LoadOrCreate(accountId).Json);
             var pushes = new List<PushMessage>();
-            var res = _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners => TerritoryFlags.StartSiege(_territory, _defs, state, accountId, owners, req, Now, (who, m) =>
+            var res = _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.StartSiege(_territory, _defs, state, accountId, owners, req, Now, (who, m) =>
             {
                 _store.AddMail(Code, who, m);
                 // 공성전 준비 시작 = 수비자 · 그 연합원에게 푸시 (R-119)

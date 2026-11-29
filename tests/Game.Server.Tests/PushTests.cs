@@ -77,6 +77,7 @@ namespace Game.Server.Tests
             await defender.PostAsync(OnlineRoutes.PushToken(Game), Body(new PushTokenRequest { Token = token, Platform = "android" }));
             await defender.PostAsync(OnlineRoutes.PushToken(Game), Body(new PushTokenRequest { Token = "bad:" + token }));
 
+            await ServerTests.OwnFlagNear(_f.Services, attacker, "37.3162,127.0101"); // 겹친 내 깃발 (R-172)
             var r = await attacker.PostAsync(OnlineRoutes.TerritorySiege(Game), Body(new SiegeRequest { FlagKey = plant.Flag.RegionId, Location = here }));
             Assert.Equal(HttpStatusCode.OK, r.StatusCode);
             var got = Sender.Sent.Where(x => x.token == token).ToList();

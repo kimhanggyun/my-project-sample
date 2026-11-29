@@ -61,6 +61,24 @@ namespace Game.Server.Tests
 
         private static async Task<T> Read<T>(HttpResponseMessage r) => OnlineJson.Read<T>(await r.Content.ReadAsStringAsync());
 
+        /// <summary>
+        /// 그 계정의 깃발 하나를 장부에 바로 둔다 (장수 · 편성 없이). R-172: 공격하려면 상대 원과 겹친 내 깃발이 있어야 해서,
+        /// 공성전을 보는 시험의 공격자에게 근처 깃발을 준다 (꽂기로 두면 유일한 편성 장수가 깃발에 묶임).
+        /// </summary>
+        internal static async Task OwnFlagNear(IServiceProvider services, HttpClient c, string at, long radiusM = 3000)
+        {
+            string me = OnlineJson.Read<ProfileResponse>(await (await c.GetAsync(OnlineRoutes.Me)).Content.ReadAsStringAsync()).AccountId;
+            Game.Foundation.Geo.GeoPoint.TryParse(at, out var p);
+            var fd = Game.Territory.TerritoryDefs.Load(new FileDataSource(DataRoot)).Flags;
+            string key = Game.Territory.FlagDefs.KeyOf(fd.CellOf(p));
+            long now = Clock.ToUnixTimeSeconds();
+            services.GetRequiredService<IGameStore>().WithTerritory(ServerSetup.DefaultGame, TerritoryScope.Keys(key), owners =>
+            {
+                owners[key] = new TerritoryOwner { RegionId = key, OwnerAccountId = me, GeneralId = "x", RadiusM = radiusM, SinceUnixSeconds = now, CollectedUnixSeconds = now };
+                return 0;
+            });
+        }
+
         [Fact(DisplayName = "인증 없으면 401, 시각은 서버 시각")]
         public async Task AuthAndTime()
         {
@@ -208,7 +226,8 @@ namespace Game.Server.Tests
             var notMine = await attacker.PostAsync(OnlineRoutes.TerritoryBoard(game), Body(new FlagBoardRequest { FlagKey = flagKey, Board = board }));
             Assert.Equal((HttpStatusCode)422, notMine.StatusCode);
 
-            // 공격자: 준비 → 기기에서 깃발전 (모두 위임) → 제출 (이기면 없애기)
+            // 공격자: 겹친 내 깃발 (R-172) → 준비 → 기기에서 깃발전 (모두 위임) → 제출 (이기면 없애기)
+            await OwnFlagNear(_factory.Services, attacker, "37.3162,127.3101");
             Assert.Equal(HttpStatusCode.OK, (await attacker.PostAsync(OnlineRoutes.TerritorySiege(game), Body(new SiegeRequest { FlagKey = flagKey, Location = here }))).StatusCode);
             var source = new FileDataSource(DataRoot);
             var defs = DefinitionSet.Load(source, "ancientwar");
@@ -249,6 +268,8 @@ namespace Game.Server.Tests
             var flagKey = (await Read<PlantResponse>(plant)).Flag.RegionId;
 
             var siege = OnlineRoutes.TerritorySiege(ServerSetup.DefaultGame);
+            await OwnFlagNear(_factory.Services, attacker, "37.4162,127.1101"); // 겹친 내 깃발 (R-172)
+            await OwnFlagNear(_factory.Services, third, "37.3862,127.1101");
             var r = await attacker.PostAsync(siege, Body(new SiegeRequest { FlagKey = flagKey, Location = here }));
             Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
             var started = await Read<SiegeResponse>(r);
@@ -275,7 +296,7 @@ namespace Game.Server.Tests
             Assert.Equal((HttpStatusCode)422, again.StatusCode);
         }
 
-[Fact(DisplayName = "영토 범위 (Firestore 1단계): 남의 원 안에 꽂으면 그 깃발과 공성전 (주변 범위로 찾음), 멀리면 꽂힘, 내 깃발에 나간 장수는 generalBusy")]
+[Fact(DisplayName = "영토 범위 (Firestore 1단계): 내 깃발 원과 겹친 남의 원 안을 누르면 그 깃발과 공성전 (주변 범위로 찾음, R-172), 내 원이 없으면 그냥 꽂힘, 내 깃발에 나간 장수는 generalBusy")]
         public async Task PlantUsesNearScope()
         {
             var owner = await SignedIn();
@@ -288,10 +309,11 @@ namespace Game.Server.Tests
 
             var xSave = SaveJson.Read((await Read<CloudSave>(await other.GetAsync(Save))).Json);
             string gid = xSave.CompositionsFor(null)[0].GeneralId;
+            await OwnFlagNear(_factory.Services, other, "37.2250,127.2101"); // 약 2.6km 북쪽, 원 3km → 남의 원과 겹침 (R-172)
             var inside = await Read<PlantResponse>(await other.PostAsync(plantUrl, Body(new PlantRequest { Location = "37.2050,127.2101", GeneralId = gid }))); // 약 420m
             Assert.Equal((PlantReasons.Siege, first.Flag.RegionId), (inside.Reason, inside.AttackKey));
 
-            var far = await Read<PlantResponse>(await other.PostAsync(plantUrl, Body(new PlantRequest { Location = "37.2200,127.2101", GeneralId = gid }))); // 약 2km
+            var far = await Read<PlantResponse>(await other.PostAsync(plantUrl, Body(new PlantRequest { Location = "37.1950,127.2101", GeneralId = gid }))); // 남의 원 안이지만 내 원 밖 → 그냥 꽂힘
             Assert.True(far.Ok, far.Reason);
             var again = await Read<PlantResponse>(await other.PostAsync(plantUrl, Body(new PlantRequest { Location = "37.2400,127.2101", GeneralId = gid })));
             Assert.Equal(PlantReasons.GeneralBusy, again.Reason); // 내 깃발 범위(주인)로 찾음

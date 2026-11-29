@@ -333,73 +333,81 @@ namespace Game.Unity.Screens
         private void OpenSheet(bool ally, CrowdUnitSpec u)
         {
             string title = T(ally ? "ui.test.sheetAlly" : "ui.test.sheetEnemy", CellName(_app.Context, CrowdUnitSpec.RowIds[u.Row], CrowdUnitSpec.ColIds[u.Col]));
-            var (content, close) = Ui.BottomSheet(_root, title, ally ? 840 : 940);
+            // 판은 칸 판(_root) 밖 한 단계 위에 둔다: 칸을 다시 그려도(Redraw) 판이 지워지지 않게
+            var overlay = _root.parent as RectTransform ?? _root;
+            var (content, close) = Ui.BottomSheet(overlay, title, ally ? 840 : 940);
             Ui.Column(content, 12, 0);
-            void Changed() { TestBattleSetup.Save(); close(); Redraw(); OpenSheet(ally, u); }
+            // 고르면 판은 그대로 두고 안만 다시 그린다 (예전엔 닫고 새로 띄워 올라오는 움직임이 또 나왔음, 2026-11-29 사용자)
+            void Changed() { TestBattleSetup.Save(); Redraw(); Fill(); }
 
-            var tr = Ui.Row(content, "Troops", 84, 8);
-            foreach (var id in Troops)
+            void Fill()
             {
-                string t = id;
-                Ui.Size(Ui.Button(tr, T("troop." + id), () => { u.Troop = t; Changed(); }, 84, u.Troop == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
-            }
-            var fr = Ui.Row(content, "Formations", 84, 8);
-            foreach (var id in CrowdFormations.All)
-            {
-                string f = id;
-                var fb = Ui.Button(fr, "", () => { u.Formation = f; Changed(); }, 84, u.Formation == id ? Palette.ButtonActive : Palette.Button, 26);
-                Ui.Size(fb, flexibleWidth: 1);
-                FormationIcon.Add(fb.transform, id, new Color(0.85f, 0.18f, 0.16f), 56f, 5f); // 진형 아이콘 (R-141)
-            }
-            // 장수 성향 (R-138): 맹장 = 선봉에서 직접 싸움 · 장수 = 대열 뒤 · 책사 = 멀리 뒤 (나중에 캠페인 장수 · 병종 적성)
-            var gr = Ui.Row(content, "General", 84, 8);
-            Ui.Size(Ui.Label(gr, T("ui.test.general"), 26), width: 160);
-            foreach (var id in GeneralPresets)
-            {
-                string g = id;
-                Ui.Size(Ui.Button(gr, T("ui.crowd.general." + id), () => { u.General = g; Changed(); }, 84, u.General == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
-            }
-            if (!ally)
-            {
-                // 적 시작 행동 (2026-11-23 사용자): [위임][진군][대기], 기본 대기
-                var br = Ui.Row(content, "Behavior", 84, 8);
-                Ui.Size(Ui.Label(br, T("ui.test.behavior"), 26), width: 160);
-                foreach (var id in new[] { CrowdUnitSpec.Behaviors.Delegate, CrowdUnitSpec.Behaviors.Advance, CrowdUnitSpec.Behaviors.Hold })
+                for (int i = content.childCount - 1; i >= 0; i--) { var old = content.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
+                var tr = Ui.Row(content, "Troops", 84, 8);
+                foreach (var id in Troops)
                 {
-                    string b = id;
-                    Ui.Size(Ui.Button(br, T("ui.test.behavior." + id), () => { u.Behavior = b; Changed(); }, 84, u.Behavior == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                    string t = id;
+                    Ui.Size(Ui.Button(tr, T("troop." + id), () => { u.Troop = t; Changed(); }, 84, u.Troop == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
                 }
+                var fr = Ui.Row(content, "Formations", 84, 8);
+                foreach (var id in CrowdFormations.All)
+                {
+                    string f = id;
+                    var fb = Ui.Button(fr, "", () => { u.Formation = f; Changed(); }, 84, u.Formation == id ? Palette.ButtonActive : Palette.Button, 26);
+                    Ui.Size(fb, flexibleWidth: 1);
+                    FormationIcon.Add(fb.transform, id, new Color(0.85f, 0.18f, 0.16f), 56f, 5f); // 진형 아이콘 (R-141)
+                }
+                // 장수 성향 (R-138): 맹장 = 선봉에서 직접 싸움 · 장수 = 대열 뒤 · 책사 = 멀리 뒤 (나중에 캠페인 장수 · 병종 적성)
+                var gr = Ui.Row(content, "General", 84, 8);
+                Ui.Size(Ui.Label(gr, T("ui.test.general"), 26), width: 160);
+                foreach (var id in GeneralPresets)
+                {
+                    string g = id;
+                    Ui.Size(Ui.Button(gr, T("ui.crowd.general." + id), () => { u.General = g; Changed(); }, 84, u.General == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                }
+                if (!ally)
+                {
+                    // 적 시작 행동 (2026-11-23 사용자): [위임][진군][대기], 기본 대기
+                    var br = Ui.Row(content, "Behavior", 84, 8);
+                    Ui.Size(Ui.Label(br, T("ui.test.behavior"), 26), width: 160);
+                    foreach (var id in new[] { CrowdUnitSpec.Behaviors.Delegate, CrowdUnitSpec.Behaviors.Advance, CrowdUnitSpec.Behaviors.Hold })
+                    {
+                        string b = id;
+                        Ui.Size(Ui.Button(br, T("ui.test.behavior." + id), () => { u.Behavior = b; Changed(); }, 84, u.Behavior == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                    }
+                }
+                // 매복 (R-165): 숲 · 풀에 서면 적이 가까이 올 때까지 안 보이고, 걸어 들어오면 기습
+                var am = Ui.Row(content, "Ambush", 84, 8);
+                Ui.Size(Ui.Label(am, T("ui.test.ambush"), 26), width: 160);
+                Ui.Size(Ui.Button(am, T("ui.test.ambush.off"), () => { u.Ambush = false; Changed(); }, 84, u.Ambush ? Palette.Button : Palette.ButtonActive, 26), flexibleWidth: 1);
+                Ui.Size(Ui.Button(am, T("ui.test.ambush.on"), () => { u.Ambush = true; Changed(); }, 84, u.Ambush ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                int max = CrowdRules.Load(_app.Context.Data).GridMaxCount;
+                var cr = Ui.Row(content, "Count", 84, 8);
+                Ui.Size(Ui.Label(cr, T("ui.test.count"), 26), width: 160);
+                Ui.Size(Ui.Button(cr, "−100", () => { u.Count = Mathf.Max(10, u.Count - 100); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1); // 1000명까지 (R-157)
+                Ui.Size(Ui.Button(cr, "−10", () => { u.Count = Mathf.Max(10, u.Count - 10); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
+                Ui.Size(Ui.Label(cr, u.Count.ToString(), 32, TextAnchor.MiddleCenter), flexibleWidth: 1);
+                Ui.Size(Ui.Button(cr, "+10", () => { u.Count = Mathf.Min(max, u.Count + 10); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
+                Ui.Size(Ui.Button(cr, "+100", () => { u.Count = Mathf.Min(max, u.Count + 100); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
+                var ar = Ui.Row(content, "Actions", 84, 8);
+                var cmd = Ui.Button(ar, u.Commander ? T("ui.test.isCommander") : T("ui.test.makeCommander"), () =>
+                {
+                    foreach (var o in TestBattleSetup.Of(ally)) o.Commander = false;
+                    u.Commander = true;
+                    Changed();
+                }, 84, u.Commander ? Palette.ButtonActive : Palette.Button, 26);
+                Ui.Size(cmd, flexibleWidth: 1);
+                Ui.Size(Ui.Button(ar, T("ui.test.remove"), () =>
+                {
+                    TestBattleSetup.Of(ally).Remove(u);
+                    TestBattleSetup.FixCommander(ally);
+                    TestBattleSetup.Save();
+                    close();
+                    Redraw();
+                }, 84, Palette.Danger, 26), flexibleWidth: 1);
+                Ui.Size(Ui.Button(ar, T("ui.radial.close"), close, 84, Palette.Button, 26), flexibleWidth: 1);
             }
-            // 매복 (R-165): 숲 · 풀에 서면 적이 가까이 올 때까지 안 보이고, 걸어 들어오면 기습
-            var am = Ui.Row(content, "Ambush", 84, 8);
-            Ui.Size(Ui.Label(am, T("ui.test.ambush"), 26), width: 160);
-            Ui.Size(Ui.Button(am, T("ui.test.ambush.off"), () => { u.Ambush = false; Changed(); }, 84, u.Ambush ? Palette.Button : Palette.ButtonActive, 26), flexibleWidth: 1);
-            Ui.Size(Ui.Button(am, T("ui.test.ambush.on"), () => { u.Ambush = true; Changed(); }, 84, u.Ambush ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
-            int max = CrowdRules.Load(_app.Context.Data).GridMaxCount;
-            var cr = Ui.Row(content, "Count", 84, 8);
-            Ui.Size(Ui.Label(cr, T("ui.test.count"), 26), width: 160);
-            Ui.Size(Ui.Button(cr, "−100", () => { u.Count = Mathf.Max(10, u.Count - 100); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1); // 1000명까지 (R-157)
-            Ui.Size(Ui.Button(cr, "−10", () => { u.Count = Mathf.Max(10, u.Count - 10); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
-            Ui.Size(Ui.Label(cr, u.Count.ToString(), 32, TextAnchor.MiddleCenter), flexibleWidth: 1);
-            Ui.Size(Ui.Button(cr, "+10", () => { u.Count = Mathf.Min(max, u.Count + 10); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
-            Ui.Size(Ui.Button(cr, "+100", () => { u.Count = Mathf.Min(max, u.Count + 100); Changed(); }, 84, Palette.Button, 26), flexibleWidth: 1);
-            var ar = Ui.Row(content, "Actions", 84, 8);
-            var cmd = Ui.Button(ar, u.Commander ? T("ui.test.isCommander") : T("ui.test.makeCommander"), () =>
-            {
-                foreach (var o in TestBattleSetup.Of(ally)) o.Commander = false;
-                u.Commander = true;
-                Changed();
-            }, 84, u.Commander ? Palette.ButtonActive : Palette.Button, 26);
-            Ui.Size(cmd, flexibleWidth: 1);
-            Ui.Size(Ui.Button(ar, T("ui.test.remove"), () =>
-            {
-                TestBattleSetup.Of(ally).Remove(u);
-                TestBattleSetup.FixCommander(ally);
-                TestBattleSetup.Save();
-                close();
-                Redraw();
-            }, 84, Palette.Danger, 26), flexibleWidth: 1);
-            Ui.Size(Ui.Button(ar, T("ui.radial.close"), close, 84, Palette.Button, 26), flexibleWidth: 1);
+            Fill();
         }
 
         /// <summary>장수 성향 고르기 (crowd.json generalPresets).</summary>

@@ -163,9 +163,10 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 꽂기 검사 (R-96). 순서: 위치 → 범위(내 위치에서 반지름 안) → 장수(있음 · 출전 가능 · 다른 깃발에 없음 · 기본 편성에 군단이 있음)
-        /// → 같은 칸(내 · 연합 깃발이 이미 있으면 occupied) → 남의 원 안(우리 연합이 아닌 다른 주인 원 안이면 가장 가까운 깃발과 공성전, 보호 중이면 protected).
-        /// 내 · 우리 연합 원과는 겹쳐도 된다.
+        /// 꽂기 검사 (R-96 · R-172). 순서: 위치 → 장수(있음 · 출전 가능 · 다른 깃발에 없음 · 기본 편성에 군단이 있음)
+        /// → 같은 칸(내 · 연합 깃발이 이미 있으면 occupied) → 공격(R-172: 그 칸이 **내 깃발 원과 남의 원이 겹친 곳**이면 가장 가까운 남의 깃발과 공성전,
+        /// 보호 중이면 protected — 내 위치는 보지 않는다) → 꽂기 범위(내 위치에서 반지름 안, 아니면 outOfRange) → 남의 깃발이 있는 칸이면 occupied → 꽂기.
+        /// 내 원과 겹치지 않는 남의 원 안은 공격이 아니라 그냥 꽂힌다 (원은 겹쳐도 됨) — 꽂고 나면 그 원과 겹친 곳을 칠 수 있다.
         /// </summary>
         /// <param name="allianceOf">계정 → 연합 id (없으면 null).</param>
         public static PlantCheck Check(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Func<string, string> allianceOf,
@@ -178,7 +179,6 @@ namespace Game.Flow
             var target = here;
             if (!string.IsNullOrEmpty(req.Target) && !GeoPoint.TryParse(req.Target, out target)) return new PlantCheck { Reason = PlantReasons.BadLocation, RadiusM = radius };
             var cell = fd.CellOf(target);
-            if (!fd.Within(here, cell, radius)) return new PlantCheck { Reason = PlantReasons.OutOfRange, RadiusM = radius };
 
             var gids = RequestGenerals(req);
             string why = CheckGenerals(state, accountId, owners, gids);
@@ -189,7 +189,8 @@ namespace Game.Flow
             bool Friendly(string owner) => owner == accountId || (myAlliance != null && allianceOf?.Invoke(owner) == myAlliance);
             if (owners.TryGetValue(key, out var same) && Friendly(same.OwnerAccountId)) return new PlantCheck { Reason = PlantReasons.Occupied, RadiusM = radius };
 
-            // 남의 원 안 → 가장 가까운 깃발과 공성전 (같은 거리면 키 순서)
+            // 내 깃발 원과 남의 원이 겹친 곳 → 가장 가까운 남의 깃발과 공성전 (같은 거리면 키 순서, R-172)
+            bool inMine = InMyCircle(fd, owners, accountId, cell);
             TerritoryOwner nearest = null;
             long best = long.MaxValue;
             foreach (var o in owners.Values)
@@ -199,9 +200,34 @@ namespace Game.Flow
                 if (d > o.RadiusM * o.RadiusM) continue;
                 if (d < best || (d == best && string.CompareOrdinal(o.RegionId, nearest.RegionId) < 0)) { best = d; nearest = o; }
             }
-            if (nearest != null)
+            if (nearest != null && inMine)
                 return new PlantCheck { Reason = nearest.ProtectedUntilUnixSeconds > now ? PlantReasons.Protected : PlantReasons.Siege, AttackKey = nearest.RegionId, RadiusM = radius };
+            // 그냥 꽂기: 내 위치에서 반지름 안 · 남의 깃발이 서 있는 칸은 아님
+            if (!fd.Within(here, cell, radius)) return new PlantCheck { Reason = PlantReasons.OutOfRange, RadiusM = radius };
+            if (owners.ContainsKey(key)) return new PlantCheck { Reason = PlantReasons.Occupied, RadiusM = radius };
             return new PlantCheck { Reason = PlantReasons.Ok, FlagKey = key, RadiusM = radius };
+        }
+
+        /// <summary>그 칸이 내 깃발 원 하나 안에 있나 (R-172 공격 자리).</summary>
+        public static bool InMyCircle(FlagDefs fd, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, GeoPoint cell)
+        {
+            if (fd == null || owners == null) return false;
+            foreach (var o in owners.Values)
+                if (o.OwnerAccountId == accountId && FlagDefs.TryParseKey(o.RegionId, out var c) && fd.DistanceSquaredM(cell, c) <= o.RadiusM * o.RadiusM) return true;
+            return false;
+        }
+
+        /// <summary>그 깃발의 원이 내 깃발 원 하나와 겹치나 (중심 거리 &lt; 두 반지름의 합, R-172).</summary>
+        public static bool OverlapsMine(FlagDefs fd, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, TerritoryOwner target)
+        {
+            if (fd == null || owners == null || target == null || !FlagDefs.TryParseKey(target.RegionId, out var tc)) return false;
+            foreach (var o in owners.Values)
+            {
+                if (o.OwnerAccountId != accountId || !FlagDefs.TryParseKey(o.RegionId, out var c)) continue;
+                long sum = o.RadiusM + target.RadiusM;
+                if (fd.DistanceSquaredM(tc, c) < sum * sum) return true;
+            }
+            return false;
         }
 
         /// <summary>장수 1명 이상 (R-109): 모두 있고 · 출전 가능 · 다른 내 깃발에 없고 · 기본 편성에 군단이 있어야. 되면 null, 아니면 까닭.</summary>
@@ -314,21 +340,20 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 공성전 출진 검사 (기기 · 서버 같은 코드, R-97): 깃발이 있고, 내 깃발이 아니고, 보호 중이 아니며, 내 위치에서 반지름 안. 되면 null, 아니면 까닭.
-        /// 장부를 모르는 기기(출진 준비)는 owners = null — 위치 · 범위만 본다.
+        /// 공성전 출진 검사 (기기 · 서버 같은 코드, R-97 · R-172): 깃발이 있고, 내 깃발이 아니고, 보호 중이 아니며, **그 깃발 원이 내 깃발 원 하나와 겹친다**
+        /// (내 위치는 보지 않는다, 2026-11-29 사용자). 되면 null, 아니면 까닭. 장부를 모르는 기기(출진 준비)는 owners = null — 깃발 키만 본다 (서버가 다시 본다).
         /// </summary>
         public static string CheckSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, IReadOnlyDictionary<string, TerritoryOwner> owners,
             string flagKey, string location, long now)
         {
             var fd = territory?.Flags;
             if (fd == null || !FlagDefs.TryParseKey(flagKey, out var cell)) return $"없는 깃발 '{flagKey}'.";
-            if (!GeoPoint.TryParse(location, out var here)) return "위치가 없습니다.";
-            if (!fd.Within(here, cell, RadiusOf(defs, state))) return "지금 위치에서는 그 깃발을 칠 수 없습니다 (계급 반지름 밖).";
             if (owners != null)
             {
                 if (!owners.TryGetValue(flagKey, out var o)) return $"없는 깃발 '{flagKey}'.";
                 if (o.OwnerAccountId == accountId) return "내 깃발은 칠 수 없습니다.";
                 if (o.ProtectedUntilUnixSeconds > now) return "공성전 뒤 보호 중인 깃발입니다.";
+                if (!OverlapsMine(fd, owners, accountId, o)) return "내 깃발 원과 겹치지 않는 깃발은 칠 수 없습니다 (가까이 깃발을 먼저 꽂으세요).";
                 // 오프라인 수비 보호 (R-168): 주인이 오늘 깃발을 dailyLossCap개 잃었으면 그날은 그만 · 계급 차가 rankGapMax를 넘으면 못 침
                 if (fd.DailyLossCap > 0 && o.LossDay == DayOf(now) && o.LossCount >= fd.DailyLossCap) return "이 주인은 오늘 깃발을 많이 잃어 내일까지 보호 중입니다.";
                 if (fd.RankGapMax > 0 && o.OwnerRank > 0 && (state?.LordLevel ?? 1) - o.OwnerRank > fd.RankGapMax) return "계급 차이가 너무 커서 칠 수 없습니다.";
