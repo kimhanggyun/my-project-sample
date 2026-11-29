@@ -312,7 +312,7 @@ namespace Game.Battle.Model.Crowd
 
         public readonly List<CrowdTrap> Traps = new List<CrowdTrap>();
 
-        private bool CoverAt(Vec p) => Terrain != null && Rules.CoverTerrains.Contains(Terrain.TerrainAt(p));
+        private bool CoverAt(Vec p) => Rules.CoverTerrains.Contains(Terrain.TerrainAt(p));
 
         private bool InCover(CrowdArmy a) => CoverAt(a.Center) || CoverAt(a.Centroid());
 
@@ -417,24 +417,22 @@ namespace Game.Battle.Model.Crowd
         /// <summary>떨어진 돌 (화면 · 시험): 틱 · 자리.</summary>
         public readonly List<(int tick, Vec at)> RockEvents = new List<(int, Vec)>();
 
-        private bool Flammable(int col, int row) => Terrain != null && Rules.FireTerrains.Contains(Terrain.Map.TerrainAt(col, row));
+        private bool Flammable(int col, int row) => Rules.FireTerrains.Contains(Terrain.Map.TerrainAt(col, row));
 
         private bool CanFire(Vec p)
         {
-            if (Terrain == null) return false;
             Terrain.CellOf(p, out int c, out int r);
             return Flammable(c, r) && !_burnt.Contains(r * Terrain.Map.Width + c);
         }
 
         private bool CanRock(CrowdArmy a, Vec p)
         {
-            if (Terrain == null || !Terrain.Map.HasHeights) return false;
+            if (!Terrain.Map.HasHeights) return false;
             return Terrain.LevelAt(a.Centroid()) - Terrain.LevelAt(p) >= Rules.RockHeightMin;
         }
 
         private void Ignite(Vec p)
         {
-            if (Terrain == null) return;
             Terrain.CellOf(p, out int c0, out int r0);
             int rad = System.Math.Max(0, (int)(Rules.FireStartRadius / Terrain.CellSize).RoundToLong());
             int burnTicks = System.Math.Max(1, (int)(Rules.FireBurnSeconds / Rules.TickSeconds).RoundToLong());
@@ -469,7 +467,7 @@ namespace Game.Battle.Model.Crowd
                 foreach (int ai in hit) LoseMorale(Armies[ai], r.RockMorale);
             }
             if (RockEvents.Count > 0 && RockEvents[0].tick < Tick - 50) RockEvents.RemoveAt(0);
-            if (Burning.Count == 0 || Terrain == null) return;
+            if (Burning.Count == 0) return;
             int w = Terrain.Map.Width, h = Terrain.Map.Height;
             int burnTicks = System.Math.Max(1, (int)(r.FireBurnSeconds / r.TickSeconds).RoundToLong());
             // 번짐: fireSpreadSeconds마다 타는 칸의 이웃 숲 · 풀 칸이 fireSpreadChance로 붙음 (칸 번호 순서 — 같은 결과), 처음 붙은 곳에서 fireSpreadRange 안만
@@ -521,8 +519,8 @@ namespace Game.Battle.Model.Crowd
         }
 
         /// <summary>그 칸이 지금 타는지 (화면).</summary>
-        public bool IsBurning(int col, int row) => Terrain != null && Burning.ContainsKey(row * Terrain.Map.Width + col);
+        public bool IsBurning(int col, int row) => Burning.ContainsKey(row * Terrain.Map.Width + col);
         /// <summary>그 칸이 다 탔는지 (화면).</summary>
-        public bool IsBurnt(int col, int row) => Terrain != null && _burnt.Contains(row * Terrain.Map.Width + col);
+        public bool IsBurnt(int col, int row) => _burnt.Contains(row * Terrain.Map.Width + col);
     }
 }

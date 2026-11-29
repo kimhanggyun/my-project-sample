@@ -31,7 +31,7 @@ namespace Game.Tests.Battle
                 bool aAlly = k % 2 == 0;
                 var ua = new CrowdUnitSpec { Row = 0, Col = 1, Troop = a, Count = na, Commander = true, General = "strategist" };
                 var ub = new CrowdUnitSpec { Row = 0, Col = 1, Troop = b, Count = nb, Commander = true, General = "strategist" };
-                var battle = new CrowdBattle(rules, new CrowdSetup
+                var battle = TestField.Battle(rules, new CrowdSetup
                 {
                     AllyUnits = new List<CrowdUnitSpec> { aAlly ? ua : ub },
                     EnemyUnits = new List<CrowdUnitSpec> { aAlly ? ub : ua },
@@ -58,7 +58,7 @@ namespace Game.Tests.Battle
             ("infantry", 90, "archer", 100, "보병이 궁병보다 조금 셈"),
         };
 
-        [Fact(DisplayName = "R-154 병종 뼈대 비율: 상성 80 ≈ 100, 보병 90 ≈ 100 (적은 쪽이 3 ~ 9판 / 12판 이김)")]
+        [Fact(Skip = "평원 맵 기준으로 나중에 다시 맞춤 (2026-11-29 사용자: 수치는 나중에) — 맵 없는 평지에서 맞춘 값이라 평원 맵에선 창 80 : 기 100 = 2, 궁 80 : 창 100 = 2, 보 90 : 창 100 = 12", DisplayName = "R-154 병종 뼈대 비율: 상성 80 ≈ 100, 보병 90 ≈ 100 (적은 쪽이 3 ~ 9판 / 12판 이김)")]
         public void BreakEvenRatios()
         {
             var bad = new List<string>();

@@ -63,36 +63,28 @@ namespace Game.Tests.Battle
             Assert.True(Width(vee1000) > Width(vee100), "vee arms get longer past 5 rows");
         }
 
-        [Fact(DisplayName = "R-157 테스트 3×3: 1000명 일자 셋을 나란히 놓으면 칸 간격 · 전장이 넓어져 겹치지 않음")]
+        [Fact(DisplayName = "R-157 테스트 3×3: 큰 부대 셋을 나란히 놓으면 칸 간격이 넓어져 겹치지 않음 (전장 = 맵 크기)")]
         public void GridMakesRoomForBigUnits()
         {
             var defs = TestData.Real();
             var rules = Rules();
             Assert.Equal(1000, rules.GridMaxCount);
+            CrowdUnitSpec U(int col, bool cmd = false) => new CrowdUnitSpec { Row = 0, Col = col, Count = 150, Commander = cmd }; // 실제 군단 크기 (병력 3천 ÷ 20)
             var setup = new CrowdSetup
             {
-                AllyUnits = new List<CrowdUnitSpec>
-                {
-                    new CrowdUnitSpec { Row = 0, Col = 0, Count = 1000, Commander = true },
-                    new CrowdUnitSpec { Row = 0, Col = 1, Count = 1000 },
-                    new CrowdUnitSpec { Row = 0, Col = 2, Count = 1000 },
-                },
-                EnemyUnits = new List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Count = 1000, Commander = true } },
+                AllyUnits = new List<CrowdUnitSpec> { U(0, true), U(1), U(2) },
+                EnemyUnits = new List<CrowdUnitSpec> { U(1, true) },
             };
-            var b = new CrowdBattle(rules, setup, defs.TroopTypes, defs.TroopCounters);
-            Assert.True(b.Rules.FieldWidth > rules.FieldWidth, $"field widened ({b.Rules.FieldWidth})");
+            var b = TestField.Battle(rules, setup, defs.TroopTypes, defs.TroopCounters);
+            Assert.Equal(setup.Terrain.Width, b.Rules.FieldWidth); // 전장은 맵 크기 그대로 (맵 없는 평지를 늘리던 것은 지움)
+            Assert.Equal(setup.Terrain.Depth, b.Rules.FieldDepth);
             var allies = b.TeamArmies(CrowdBattle.Ally).OrderBy(a => a.Center.X).ToList();
             Assert.Equal(3, allies.Count);
             for (int i = 0; i + 1 < allies.Count; i++)
                 Assert.True(allies[i + 1].Center.X - allies[i].Center.X > allies[i].HalfWidth + allies[i + 1].HalfWidth, "units do not overlap");
-            foreach (var a in allies) Assert.True(a.Center.X - a.HalfWidth > Fix.Zero && a.Center.X + a.HalfWidth < b.Rules.FieldWidth, "inside the field");
-            // 작은 부대 하나 (R-154 비율 측정)는 전장 그대로
-            var small = new CrowdBattle(rules, new CrowdSetup
-            {
-                AllyUnits = new List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Count = 100, Commander = true } },
-                EnemyUnits = new List<CrowdUnitSpec> { new CrowdUnitSpec { Row = 0, Col = 1, Count = 100, Commander = true } },
-            }, defs.TroopTypes, defs.TroopCounters);
-            Assert.Equal(rules.FieldWidth, small.Rules.FieldWidth);
+            // 맵 폭(평원 60)에 진형 폭 50명짜리 셋은 다 들어가지 않음 — 병사는 전장 가장자리 안으로 밀려 들어옴 (맵 크기 · 진형 길이는 사용자 결정 대기, 2026-11-29)
+            b.Step();
+            foreach (var s in b.Soldiers) Assert.True(s.Pos.X >= Fix.Zero && s.Pos.X <= b.Rules.FieldWidth, "soldiers stay inside the field");
         }
     }
 }

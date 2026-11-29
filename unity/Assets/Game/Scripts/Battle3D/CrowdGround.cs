@@ -56,18 +56,16 @@ namespace Game.Unity.Battle3D
             _vx = Mathf.CeilToInt(_w + Margin * 2) + 1;
             _vz = Mathf.CeilToInt(_d + Margin * 2) + 1;
             _h = new float[_vx * _vz];
-            if (_t != null) BuildHeights();
+            BuildHeights();
 
             var ground = new GameObject("Ground");
             ground.transform.SetParent(_root.transform, false);
             ground.AddComponent<MeshFilter>().sharedMesh = Own(GridMesh("crowd_ground", _h));
             var gm = Own(newMaterial(Color.white));
-            if (_t != null) gm.mainTexture = Own(GroundTexture());
-            else gm.color = PlainColor;
-            if (gm.HasProperty("_BaseColor")) gm.SetColor("_BaseColor", _t != null ? Color.white : PlainColor);
+            gm.mainTexture = Own(GroundTexture());
+            if (gm.HasProperty("_BaseColor")) gm.SetColor("_BaseColor", Color.white);
             if (gm.HasProperty("_Smoothness")) gm.SetFloat("_Smoothness", 0.05f);
             ground.AddComponent<MeshRenderer>().sharedMaterial = gm;
-            if (_t == null) return;
 
             BuildWater(newMaterial);
             BuildBridges(newMaterial);
@@ -172,7 +170,7 @@ namespace Game.Unity.Battle3D
         /// <summary>병사가 서는 높이: 다리 위면 다리 판, 아니면 땅 (여울은 물에 발이 잠김).</summary>
         public float StandHeight(float x, float z)
         {
-            if (_t != null && x >= 0f && z >= 0f && x <= _w && z <= _d)
+            if (x >= 0f && z >= 0f && x <= _w && z <= _d)
             {
                 var f = Field(x, z);
                 string t = _t.TerrainAt(f);

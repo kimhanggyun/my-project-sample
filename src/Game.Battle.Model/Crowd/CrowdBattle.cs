@@ -370,54 +370,40 @@ namespace Game.Battle.Model.Crowd
         /// <param name="counters">병종 상성 (없으면 상성 없음).</param>
         public CrowdBattle(CrowdRules rules, CrowdSetup setup, IReadOnlyDictionary<string, TroopTypeDef> troops = null, IReadOnlyList<TroopCounterRule> counters = null)
         {
-            Terrain = setup.Terrain;
-            Rules = Terrain != null ? rules.WithField(Terrain.Width, Terrain.Depth) : rules;
+            // 전장은 늘 맵 (2026-11-29 사용자: 맵 없는 녹색 평지는 지움) — 전장 크기 = 맵 크기
+            Terrain = setup.Terrain ?? throw new System.ArgumentException("CrowdSetup.Terrain이 없습니다 (전투는 늘 맵 위에서).");
+            Rules = rules.WithField(Terrain.Width, Terrain.Depth);
             rules = Rules;
             if ((setup.AllyUnits != null && setup.AllyUnits.Count > 0) || (setup.EnemyUnits != null && setup.EnemyUnits.Count > 0))
-            {
-                // 3×3 칸 간격 · 평지 전장 크기를 부대 크기에 맞춤 (R-157: 진형 길이 50명 · 테스트 병사 수 1000)
-                var (needW, needD) = GridNeeds(rules, setup, troops);
-                if (Terrain == null && (needW > rules.FieldWidth || needD > rules.FieldDepth))
-                {
-                    Rules = rules.WithField(Fix.Max(needW, rules.FieldWidth), Fix.Max(needD, rules.FieldDepth));
-                    rules = Rules;
-                }
-            }
+                GridNeeds(rules, setup, troops); // 3×3 칸 간격 (R-157)
             _counters = counters ?? new TroopCounterRule[0];
-            if (Terrain != null)
+            Obstacles.AddRange(Terrain.MakeObstacles(rules.Obstacles));
+            for (int k = 0; k < Obstacles.Count; k++)
             {
-                Obstacles.AddRange(Terrain.MakeObstacles(rules.Obstacles));
-                for (int k = 0; k < Obstacles.Count; k++)
-                {
-                    var o = Obstacles[k];
-                    long key = Key(o.Pos.X.FloorToLong(), o.Pos.Y.FloorToLong());
-                    if (!_obstacleGrid.TryGetValue(key, out var l)) _obstacleGrid[key] = l = new List<int>();
-                    l.Add(k);
-                    if (o.Radius > _maxObstacleRadius) _maxObstacleRadius = o.Radius;
-                }
+                var o = Obstacles[k];
+                long key = Key(o.Pos.X.FloorToLong(), o.Pos.Y.FloorToLong());
+                if (!_obstacleGrid.TryGetValue(key, out var l)) _obstacleGrid[key] = l = new List<int>();
+                l.Add(k);
+                if (o.Radius > _maxObstacleRadius) _maxObstacleRadius = o.Radius;
             }
             _rng = new SeededRandom(setup.Seed == 0 ? 1 : setup.Seed);
             _enemyAdvance = setup.EnemyAdvance;
             _maxRadius = Fix.Max(rules.SoldierRadius, rules.MountedRadius);
-            // 편의 앞줄 자리: 평지면 전장 30% · 70%, 지형 맵이면 맵 시작 자리(teamA 아래 · teamB 위)가 가운데 줄 (R-133)
+            // 편의 앞줄 자리: 맵 시작 자리(teamA 아래 · teamB 위)가 가운데 줄 (R-133), 시작 자리가 없으면 전장 30% · 70%
             Vec allyAt = new Vec(rules.FieldWidth / 2, rules.FieldDepth * Fix.FromRatio(3, 10)), enemyAt = new Vec(rules.FieldWidth / 2, rules.FieldDepth * Fix.FromRatio(7, 10));
-            if (Terrain != null)
-            {
-                // 뒤집힌 맵(수비, R-139)이면 맵의 teamB(지키는 쪽) 자리가 우리 쪽
-                string allyKey = Terrain.Flipped ? "teamB" : "teamA", enemyKey = Terrain.Flipped ? "teamA" : "teamB";
-                if (Terrain.Map.Spawns.TryGetValue(allyKey, out var sa)) allyAt = SpawnPoint(sa) + new Vec(Fix.Zero, rules.GridRowPitch);
-                if (Terrain.Map.Spawns.TryGetValue(enemyKey, out var sb)) enemyAt = SpawnPoint(sb) - new Vec(Fix.Zero, rules.GridRowPitch);
-            }
+            // 뒤집힌 맵(수비, R-139)이면 맵의 teamB(지키는 쪽) 자리가 우리 쪽
+            string allyKey = Terrain.Flipped ? "teamB" : "teamA", enemyKey = Terrain.Flipped ? "teamA" : "teamB";
+            if (Terrain.Map.Spawns.TryGetValue(allyKey, out var sa)) allyAt = SpawnPoint(sa) + new Vec(Fix.Zero, rules.GridRowPitch);
+            if (Terrain.Map.Spawns.TryGetValue(enemyKey, out var sb)) enemyAt = SpawnPoint(sb) - new Vec(Fix.Zero, rules.GridRowPitch);
             if (setup.AllyUnits != null && setup.AllyUnits.Count > 0) MakeGrid(Ally, setup.AllyUnits, troops, allyAt, new Vec(Fix.Zero, Fix.OneValue));
             else MakeTeam(Ally, setup.AllyCorps, setup.AllyCount, setup.AllyFormation, setup.AllyTroops, troops, allyAt.Y, new Vec(Fix.Zero, Fix.OneValue));
             if (setup.EnemyUnits != null && setup.EnemyUnits.Count > 0) MakeGrid(Enemy, setup.EnemyUnits, troops, enemyAt, new Vec(Fix.Zero, -Fix.OneValue));
             else MakeTeam(Enemy, setup.EnemyCorps, setup.EnemyCount, setup.EnemyFormation, setup.EnemyTroops, troops, enemyAt.Y, new Vec(Fix.Zero, -Fix.OneValue));
-            if (Terrain != null) MakeGates(allyAt, enemyAt);
+            MakeGates(allyAt, enemyAt);
             // 지키는 쪽은 자기 성문을 지나감 (R-153): 부대를 골라 성 밖을 누르면 나감 · [출격]
             if (SiegeDefender >= 0)
                 foreach (var a in Armies) if (a.Team == SiegeDefender) a.Troop = a.Troop.WithGatePass();
-            if (Terrain != null)
-                foreach (var a in Armies)
+            foreach (var a in Armies)
                 {
                     // 못 가는 땅에 놓였으면 가까운 땅으로 (부대 가운데 기준)
                     var at = Terrain.Snap(a.Troop, a.Center);
@@ -561,7 +547,7 @@ namespace Game.Battle.Model.Crowd
         private Fix _gridColPitch, _gridRowPitch;
 
         /// <summary>
-        /// 3×3 칸 배치에 필요한 칸 간격 · 평지 전장 크기 (R-157): 칸 간격 = 데이터 간격과 (가장 넓은 부대 폭 + 3칸) 중 큰 것,
+        /// 3×3 칸 배치에 필요한 칸 간격 (R-157, 전장 크기는 맵 크기): 칸 간격 = 데이터 간격과 (가장 넓은 부대 폭 + 3칸) 중 큰 것,
         /// 줄 간격 = 데이터 간격과 (가장 깊은 부대 깊이 + 2칸) 중 큰 것. 전장 폭 = 옆 칸을 쓰면 칸 간격 × 2 + 부대 폭 + 8칸,
         /// 깊이 = 앞줄이 전장 30% 자리이므로 (줄 간격 × 맨 뒤 줄 + 부대 깊이 + 4칸) ÷ 0.3.
         /// </summary>
@@ -851,7 +837,6 @@ namespace Game.Battle.Model.Crowd
         /// <summary>높이 차 (단, R-143): a 자리 높이 − b 자리 높이 (맵 heights ÷ 3 — 성벽 위 · 계단 높이도 들어 있음), ±heightMaxLevels. 지형 없으면 0.</summary>
         public Fix HeightDiff(Vec a, Vec b)
         {
-            if (Terrain == null) return Fix.Zero;
             Fix d = Terrain.LevelAt(a) - Terrain.LevelAt(b);
             return Fix.Clamp(d, -Rules.HeightMaxLevels, Rules.HeightMaxLevels);
         }
@@ -879,7 +864,7 @@ namespace Game.Battle.Model.Crowd
         {
             var r = Rules;
             Fix len = dir.Length;
-            if (Terrain == null || !Terrain.Map.HasHeights || len <= Fix.Zero) return Fix.FromInt(100);
+            if (!Terrain.Map.HasHeights || len <= Fix.Zero) return Fix.FromInt(100);
             var ahead = from + dir * (Terrain.CellSize / len);
             Fix rise = Terrain.LevelAt(ahead) - Terrain.LevelAt(from);
             if (rise == Fix.Zero) return Fix.FromInt(100);
@@ -1022,13 +1007,13 @@ namespace Game.Battle.Model.Crowd
         private Vec InField(Vec p) => new Vec(Fix.Clamp(p.X, Fix.Zero, Rules.FieldWidth), Fix.Clamp(p.Y, Fix.Zero, Rules.FieldDepth));
 
         /// <summary>그 부대가 못 가는 땅이면 가장 가까운 갈 수 있는 땅 (R-133).</summary>
-        private Vec Open(CrowdArmy a, Vec p) => Terrain != null ? Terrain.Snap(a.Troop, p) : p;
+        private Vec Open(CrowdArmy a, Vec p) => Terrain.Snap(a.Troop, p);
 
         /// <summary>그 자리 지형의 걸음 배수 (평지 · 지형 없음 = 1).</summary>
-        private Fix TerrainSpeed(CrowdTroop t, Vec p) => Terrain != null ? Terrain.SpeedFactor(t, p) : Fix.OneValue;
+        private Fix TerrainSpeed(CrowdTroop t, Vec p) => Terrain.SpeedFactor(t, p);
 
         /// <summary>치는 병사가 선 지형의 병종 보정 %p (R-133, 기존 전투 R-17과 같음).</summary>
-        private Fix TerrainPp(CrowdTroop t, Vec p) => Terrain != null ? Terrain.CombatPp(t, p) : Fix.Zero;
+        private Fix TerrainPp(CrowdTroop t, Vec p) => Terrain.CombatPp(t, p);
 
         /// <summary>
         /// 부대가 이번 틱 향할 곳 (R-133): 목표까지 곧은 길에 못 가는 땅이 없으면 목표, 있으면 맵 칸 길을 찾아 곧게 보이는 가장 먼 길 점.
@@ -1036,7 +1021,7 @@ namespace Game.Battle.Model.Crowd
         /// </summary>
         private Vec Steer(CrowdArmy a, Vec goal)
         {
-            if (Terrain == null || Terrain.Clear(a.Troop, a.Center, goal)) { a.Route.Clear(); return goal; }
+            if (Terrain.Clear(a.Troop, a.Center, goal)) { a.Route.Clear(); return goal; }
             int gc = Terrain.CellIndex(goal);
             if (a.Route.Count == 0 || a.RouteGoal != gc || Tick - a.RouteTick >= 40)
             {
@@ -1433,7 +1418,7 @@ namespace Game.Battle.Model.Crowd
                 {
                     var ta = Armies[t.Army];
                     // 성벽 위에서 쏜 화살 · 돌은 앞에서 맞은 것으로 (R-145 — 성문 앞 부대가 양옆 성벽에서 맞아 옆 · 포위로 사기가 무너짐, 캡처 47)
-                    int side = Terrain != null && Terrain.IsRaised(ar.From) ? 0 : SideOf(ta, ta.TickCentroid, ar.From);
+                    int side = Terrain.IsRaised(ar.From) ? 0 : SideOf(ta, ta.TickCentroid, ar.From);
                     _damage[t.Id] += side == 0 ? ar.Damage : ar.Damage + System.Math.Max(0, (int)(Fix.FromInt(ar.Damage) * SidePp(side) / 100).RoundToLong());
                     NoteHit(ta, side);
                     if (ar.IsStone) StoneHits++; else ArrowHits++;
@@ -1453,8 +1438,7 @@ namespace Game.Battle.Model.Crowd
                 if (!s.Alive) continue;
                 var p = _next[i];
                 p = new Vec(Fix.Clamp(p.X, Fix.Zero, maxX), Fix.Clamp(p.Y, Fix.Zero, maxY));
-                if (Terrain != null && Terrain.Map.HasHeights) p = Slope(s, p); // 오르막은 느리고 내리막은 조금 빠름 (R-143)
-                if (Terrain != null)
+                if (Terrain.Map.HasHeights) p = Slope(s, p); // 오르막은 느리고 내리막은 조금 빠름 (R-143)
                 {
                     // 못 가는 땅(강 · 절벽 …)에는 들어가지 않는다: 한 축으로만 미끄러지거나 제자리 (이미 그 안이면 나오는 것은 됨)
                     var t = Armies[s.Army].Troop;
@@ -1621,16 +1605,16 @@ namespace Game.Battle.Model.Crowd
 
         private Vec ToSlot(CrowdArmy army, CrowdSoldier s, Fix stepLen)
         {
-            bool spot = s.Spot.HasValue && s.SpotPath != null && Terrain != null;
+            bool spot = s.Spot.HasValue && s.SpotPath != null;
             var target = spot ? SpotTarget(s) : army.Marching ? ColumnPoint(army, s) : army.SlotWorld(s.Slot);
             // 사다리 명령: 아직 안 오른 병사는 사다리 발로 모인다 (R-145)
             if (!spot && !s.IsGeneral && army.SiegeTask == SiegeTasks.Ladder && SiegeActive && LadderOf(army) is CrowdLadder lad) target = lad.Foot;
             // 자리가 바로 못 가는 높이(땅에 선 병사에게 성벽 위)면 가장 가까운 이어진 칸 (R-142 — 진형 맞춘다고 성벽 위로 올라가지 않게)
             // 공격 쪽은 계단에 섰어도 성벽 위 자리로 가지 않고, 이미 올라갔으면 내려옴 (2026-11-23 캡처 45). 지키는 쪽은 성벽 위에 남음
-            if (Terrain != null && !spot)
+            if (!spot)
                 target = SiegeDefender >= 0 && army.Team != SiegeDefender ? Terrain.SnapOffRaised(army.Troop, s.Pos, target) : Terrain.SnapLinked(army.Troop, s.Pos, target);
             bool detour = false;
-            if (Terrain != null && !spot && !Terrain.Clear(army.Troop, s.Pos, target))
+            if (!spot && !Terrain.Clear(army.Troop, s.Pos, target))
             {
                 detour = true;
                 // 자리까지 곧은 길이 막혔으면: 부대 가운데가 걸어온 자취를 따라간다 (협곡에서 길을 잃지 않게, 2026-11-22 사용자 영상),
@@ -1949,7 +1933,7 @@ namespace Game.Battle.Model.Crowd
             if (a.Order != CrowdOrders.Move) a.MarchMove = false;
             bool near = EnemyNear(a, r.ChargeRange + r.MarchReformRange);
             bool want = a.Leading && moving && !near
-                && ((a.MarchMove && a.Order == CrowdOrders.Move) || (a.AutoMarch && Terrain != null && (a.Route.Count > 0 || MarchGround(a.Center))));
+                && ((a.MarchMove && a.Order == CrowdOrders.Move) || (a.AutoMarch && (a.Route.Count > 0 || MarchGround(a.Center))));
             if (want)
             {
                 if (!a.Marching) StartMarch(a);
@@ -1987,7 +1971,6 @@ namespace Game.Battle.Model.Crowd
 
         private bool MarchGround(Vec p)
         {
-            if (Terrain == null) return false;
             string t = Terrain.TerrainAt(p);
             foreach (var id in Rules.MarchTerrains) if (id == t) return true;
             return false;
@@ -2044,7 +2027,7 @@ namespace Game.Battle.Model.Crowd
             var p = TrailPoint(a, sp * (row + 1), out var dir);
             var side = new Vec(dir.Y, -dir.X);
             var q = p + side * (sp * (2 * col - (width - 1)) / 2);
-            return Terrain != null && Terrain.Blocks(a.Troop, q) ? p : q;
+            return Terrain.Blocks(a.Troop, q) ? p : q;
         }
 
 

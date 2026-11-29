@@ -106,13 +106,16 @@ namespace Game.Unity.Screens
             if (_r.UpdateRequired) Ui.PrimaryButton(Root, T("ui.status.toStore"), OpenStore, 110, 34);
             else if (_r.Maintenance)
             {
-                Ui.PrimaryButton(Root, T("ui.status.retry"), () => App.NextStartup(Game.Flow.StartupSteps.Splash), 110, 34); // 다시 버전 · 점검 확인
-                if (Debug.isDebugBuild) Ui.SecondaryButton(Root, T("ui.status.enterAnyway"), () => App.NextStartup(_step), 90, 26);
+                // 두 갈래 = 좌우 두 버튼 (확인 창과 같은 모양, 2026-11-29 사용자)
+                var row = Ui.Row(Root, "Choice", 110, 16);
+                if (Debug.isDebugBuild) Ui.Size(Ui.SecondaryButton(row, T("ui.status.enterAnyway"), () => App.NextStartup(_step), 110, 26), 110, -1, -1, 1);
+                Ui.Size(Ui.PrimaryButton(row, T("ui.status.retry"), () => App.NextStartup(Game.Flow.StartupSteps.Splash), 110, 32), 110, -1, -1, 1); // 다시 버전 · 점검 확인
             }
             else
             {
-                Ui.PrimaryButton(Root, T("ui.status.update"), OpenStore, 110, 34);
-                Ui.SecondaryButton(Root, T("ui.status.later"), () => App.NextStartup(_step), 96, 28);
+                var row = Ui.Row(Root, "Choice", 110, 16);
+                Ui.Size(Ui.SecondaryButton(row, T("ui.status.later"), () => App.NextStartup(_step), 110, 28), 110, -1, -1, 1);
+                Ui.Size(Ui.PrimaryButton(row, T("ui.status.update"), OpenStore, 110, 32), 110, -1, -1, 1);
             }
         }
 

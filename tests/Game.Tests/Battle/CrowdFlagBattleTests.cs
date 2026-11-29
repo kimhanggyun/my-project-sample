@@ -35,7 +35,7 @@ namespace Game.Tests.Battle
 
         private static CrowdBattle Make(CrowdSetup s, bool skills = false)
         {
-            var b = new CrowdBattle(Rules(), s, Defs.TroopTypes, Defs.TroopCounters);
+            var b = TestField.Battle(Rules(), s, Defs.TroopTypes, Defs.TroopCounters);
             if (skills) b.UseSkillData(Defs.Skills);
             return b;
         }

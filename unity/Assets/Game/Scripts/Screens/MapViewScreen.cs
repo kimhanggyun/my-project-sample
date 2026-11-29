@@ -64,9 +64,9 @@ namespace Game.Unity.Screens
             light.type = LightType.Directional;
             light.intensity = 1.1f;
 
-            var width = terrain != null ? terrain.Width : rules.FieldWidth;
-            var depth = terrain != null ? terrain.Depth : rules.FieldDepth;
-            var obstacles = terrain != null ? terrain.MakeObstacles(rules.Obstacles) : null;
+            var width = terrain.Width;
+            var depth = terrain.Depth;
+            var obstacles = terrain.MakeObstacles(rules.Obstacles);
             _ground = new CrowdGround(_root.transform, terrain, width, depth, rules.Obstacles, obstacles, CrowdField3D.NewMaterial);
             float w = (float)width.ToDisplayDouble(), d = (float)depth.ToDisplayDouble();
             _rig = new BattleCameraRig(cam, w, d);
