@@ -71,6 +71,13 @@ namespace Game.Campaign.Save
             }
             var state = root["campaign"].ToObject<CampaignState>(JsonSerializer.Create(Settings));
             if (state != null) Game.Campaign.Roster.Army.Normalize(null, state); // 예전 군대(같은 병종 부대 여러 개·칸 편성) → 병종 묶음 (army-v2.md 7장)
+            if (state != null)
+            {
+                // 예전 상황별 편성(field · siege · naval …)은 번호 군단으로 바뀌며 지움 (R-175, 2026-11-30 사용자)
+                var old = new System.Collections.Generic.List<string>();
+                foreach (var k in state.CompositionPresets.Keys) if (CampaignState.ArmyNumber(k) < 2) old.Add(k);
+                foreach (var k in old) state.CompositionPresets.Remove(k);
+            }
             if (state != null) Game.Campaign.Roster.GeneralUnits.Clamp(state); // 장수 부대 인원 합 ≤ 보유 병력 (R-174, 전투 손실이 부대에 안 빠지던 세이브)
             return state;
         }

@@ -18,7 +18,7 @@ namespace Game.Campaign.Roster
             if (compositions.Count > rank.Corps) errors.Add($"군단 {compositions.Count}개가 계급의 출진 군단 수 {rank.Corps}를 넘음.");
             var asked = new Dictionary<string, long>();
             foreach (var c in compositions)
-                if (c.Formation == null || !state.LearnedFormations.Contains(c.Formation)) errors.Add($"장수 '{c.GeneralId}' 군단: 배우지 않은 진형 '{c.Formation}'.");
+                if (c.Formation == null || !FormationAccess.Knows(defs, state, c.Formation)) errors.Add($"장수 '{c.GeneralId}' 군단: 배우지 않은 진형 '{c.Formation}'.");
             var usedGenerals = new HashSet<string>();
             foreach (var c in compositions)
             {

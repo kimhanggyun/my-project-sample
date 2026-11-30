@@ -40,19 +40,18 @@ namespace Game.Tests.Campaign
             Assert.Equal(state.LearnedFormations.Last(), state.Compositions[0].Formation); // 저장된 편성은 그대로
         }
 
-        [Fact(DisplayName = "R-94 · R-159 계급이 군단 수를 정한다 (십부장 1, 천부장 3), 병종 칸은 늘 1, 장수를 바꾸면 맞바꾼다")]
+        [Fact(DisplayName = "R-175 판은 계급과 상관없이 9칸, 병종 칸은 늘 1, 장수를 바꾸면 맞바꾼다")]
         public void RankLimits()
         {
             var state = Fresh();
             var ed = new FormationEditor(Kit.D, state);
-            Assert.Equal((1, 1), (ed.MaxCorps, ed.MaxPicks));
-            Assert.Null(ed.AddCorps());                       // 십부장: 군단 1개뿐
+            Assert.Equal((9, 1), (ed.MaxCorps, ed.MaxPicks)); // R-175: 십부장도 판 9칸
             Assert.False(ed.SetPick(0, "archer", 500));       // 칸 1개뿐
             Assert.True(ed.SetPick(0, "infantry", 2000));     // 같은 병종은 인원만 바뀜
 
-            state.LordLevel = 6; // 천부장: 군단 3 · 칸 1 (R-159)
+            state.LordLevel = 6; // 천부장
             ed = new FormationEditor(Kit.D, state);
-            Assert.Equal((3, 1), (ed.MaxCorps, ed.MaxPicks));
+            Assert.Equal((9, 1), (ed.MaxCorps, ed.MaxPicks));
             var added = ed.AddCorps();
             Assert.NotNull(added);
             Assert.False(ed.SetPick(0, "archer", 500));      // 군단마다 병종 하나
@@ -67,12 +66,12 @@ namespace Game.Tests.Campaign
             ed.SetGeneral(0, g1);
             Assert.Equal((g1, g0), (ed.Draft[0].GeneralId, ed.Draft[1].GeneralId));
 
-            // 계급이 내려가면 저장 검사는 막고, 출진은 넘치는 군단·칸을 뒤에서부터 뺀다
+            // 계급이 내려가도 판 9칸은 그대로 (R-175: 계급은 군단 개수만 정한다)
             state.LordLevel = 1;
-            Assert.NotEmpty(CorpsValidator.Validate(Kit.D, state, state.Compositions));
+            Assert.Empty(CorpsValidator.Validate(Kit.D, state, state.Compositions));
             var sortie = Army.ForSortie(Kit.D, state, state.Compositions);
-            Assert.Single(sortie);
-            Assert.Single(sortie[0].Picks);
+            Assert.Equal(state.Compositions.Count, sortie.Count);
+            Assert.All(sortie, c => Assert.Single(c.Picks));
         }
 
         [Fact(DisplayName = "R-94 같은 병종을 여러 군단이 나눠 쓰면 합이 보유 병력을 넘을 수 없다, 한 군단에 같은 병종 두 칸 금지")]

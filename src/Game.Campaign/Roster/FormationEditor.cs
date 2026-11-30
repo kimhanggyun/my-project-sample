@@ -78,8 +78,8 @@ namespace Game.Campaign.Roster
         {
             if (Draft.Count >= MaxCorps) return null;
             var free = FreeGenerals();
-            if (free.Count == 0 || _state.LearnedFormations.Count == 0) return null;
-            var c = new CorpsComposition { GeneralId = free[0], Formation = _state.LearnedFormations[0], Role = Roles[Draft.Count % Roles.Count] };
+            if (free.Count == 0 || FormationAccess.Known(_defs, _state).Count == 0) return null;
+            var c = new CorpsComposition { GeneralId = free[0], Formation = FormationAccess.Known(_defs, _state)[0], Role = Roles[Draft.Count % Roles.Count] };
             FromUnit(c);
             Draft.Add(c);
             return c;
@@ -88,8 +88,8 @@ namespace Game.Campaign.Roster
         /// <summary>그 장수로 군단 추가 (군단 편성 판에 장수를 놓을 때). 자리가 없거나 이미 편성된 장수·출전 불가면 null.</summary>
         public CorpsComposition AddCorps(string generalId)
         {
-            if (Draft.Count >= MaxCorps || !FreeGenerals().Contains(generalId) || _state.LearnedFormations.Count == 0) return null;
-            var c = new CorpsComposition { GeneralId = generalId, Formation = _state.LearnedFormations[0], Role = Roles[Draft.Count % Roles.Count] };
+            if (Draft.Count >= MaxCorps || !FreeGenerals().Contains(generalId) || FormationAccess.Known(_defs, _state).Count == 0) return null;
+            var c = new CorpsComposition { GeneralId = generalId, Formation = FormationAccess.Known(_defs, _state)[0], Role = Roles[Draft.Count % Roles.Count] };
             FromUnit(c);
             Draft.Add(c);
             return c;
@@ -100,7 +100,7 @@ namespace Game.Campaign.Roster
         {
             var u = GeneralUnits.Of(_state, c.GeneralId);
             if (u == null) return;
-            if (u.Formation != null && _state.LearnedFormations.Contains(u.Formation)) c.Formation = u.Formation;
+            if (u.Formation != null && FormationAccess.Known(_defs, _state).Contains(u.Formation)) c.Formation = u.Formation;
             if (u.UnitId != null && u.Troops > 0 && _state.FindUnit(u.UnitId) != null) { c.Picks.Clear(); c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops }); }
         }
 
@@ -146,7 +146,7 @@ namespace Game.Campaign.Roster
             {
                 var g = _state.FindGeneral(id);
                 return g == null ? 0 : TroopCapCalculator.Cap(_defs.Balance, CorpsValidator.EffectiveStat(_defs, g, "leadership"));
-            }, gens, _state.LearnedFormations.Count > 0 ? _state.LearnedFormations[0] : null);
+            }, gens, FormationAccess.Known(_defs, _state).Count > 0 ? FormationAccess.Known(_defs, _state)[0] : null);
             RefreshFromUnits(); // 장수 부대가 정해진 장수는 그 부대로 (R-174)
         }
 
@@ -156,7 +156,7 @@ namespace Game.Campaign.Roster
             foreach (var c in Draft)
             {
                 if (_state.GeneralUnits == null || !_state.GeneralUnits.TryGetValue(c.GeneralId, out var u) || u == null) continue;
-                if (c.Picks.Exists(p => p.Hired)) { if (u.Formation != null && _state.LearnedFormations.Contains(u.Formation)) c.Formation = u.Formation; continue; }
+                if (c.Picks.Exists(p => p.Hired)) { if (u.Formation != null && FormationAccess.Known(_defs, _state).Contains(u.Formation)) c.Formation = u.Formation; continue; }
                 FromUnit(c);
             }
         }

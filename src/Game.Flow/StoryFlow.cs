@@ -200,7 +200,7 @@ namespace Game.Flow
             }
 
             // 전장 유형에 맞는 편성 (R-35), 계급의 군단·칸 수까지·병력이 줄었으면 비율대로 (army-v2.md 4장)
-            var comps = Army.ForSortie(_defs, state, request.Compositions ?? state.CompositionsFor(step.BattleType));
+            var comps = Army.ForSortie(_defs, state, request.Compositions ?? state.CompositionsFor(state.ArmyFor(step.BattleType)));
             plan.Compositions = comps;
             int maxCorps = step.MaxCorps ?? _defs.Campaign.DefaultMaxCorps;
             if (comps.Count == 0) plan.Errors.Add("출전할 군단이 없습니다.");
@@ -243,7 +243,7 @@ namespace Game.Flow
                     BetrayToTeam = hired != null && request.Defense?.OwnerAccountId != null && hired.GeneralOwners.TryGetValue(comp.GeneralId, out var hireOwner) && hireOwner == request.Defense.OwnerAccountId ? EnemyTeam : null,
                     General = Snapshot(g),
                     Formation = comp.Formation,
-                    KnownFormations = new List<string>(state.LearnedFormations),
+                    KnownFormations = new List<string>(FormationAccess.Known(_defs, state)),
                     Delegated = request.Delegate || request.DelegateGenerals.Contains(comp.GeneralId),
                 };
                 long d = 0;

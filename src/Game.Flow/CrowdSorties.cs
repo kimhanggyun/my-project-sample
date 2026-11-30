@@ -105,6 +105,7 @@ namespace Game.Flow
                 s.Hires = new List<HireUse>(plan.Hired.Uses);
                 s.Compositions = PlayerActionRunner.ToActionCorps(plan.Compositions);
             }
+            else if (IsFlagStep(plan.Step.Id)) s.Compositions = PlayerActionRunner.ToActionCorps(plan.Compositions); // 고른 군단 (R-175): 서버가 같은 군단으로 출진 준비 · 파견 중 장수 검사
             // 서버가 같은 출진 준비를 하도록 위임 선택도
             bool all = true;
             foreach (var c in plan.Setup.Corps)

@@ -463,11 +463,15 @@ namespace Game.Unity.Screens
         /// <param name="reinforceKey">있으면 새 깃발이 아니라 이 내 깃발에 장수 추가 파견 (R-115, 위치 필요 없음).</param>
         /// <summary>꽂기 판에서 고른 깃발전 맵 (R-168).</summary>
         private static string _plantMap;
+        /// <summary>꽂기 판에서 고른 군단 (R-175, null = 1군단).</summary>
+        private static string _plantArmy;
 
         private static void OpenPlantSheet(GameApp app, RectTransform root, GeoPoint here, GeoPoint target, long radius, string reinforceKey = null)
         {
             var ctx = app.Context;
-            var comps = ctx.State.CompositionsFor(null);
+            var armyKeys = ctx.State.ArmyKeys();
+            if (!armyKeys.Contains(_plantArmy)) _plantArmy = null;
+            var comps = ctx.State.CompositionsFor(_plantArmy);
             var busyIds = new List<string>();
             var hereIds = new List<string>(); // 추가 파견: 이 깃발에 이미 나간 장수 (체크된 채 꺼짐, 회수는 깃발 판에서 — H6)
             if (Owners != null)
@@ -476,8 +480,19 @@ namespace Game.Unity.Screens
                         (reinforceKey != null && (kv.Key == reinforceKey || kv.Value.RegionId == reinforceKey) ? hereIds : busyIds).AddRange(TerritoryFlags.GeneralsOf(kv.Value));
             _plantPick.RemoveAll(id => busyIds.Contains(id) || hereIds.Contains(id) || !comps.Exists(c => c.GeneralId == id));
             bool reinforce = reinforceKey != null;
+            // 고른 군단을 통째로 보냄 (R-175, 2026-11-30 사용자): 처음 열 때 · 군단을 바꿀 때 그 군단의 나갈 수 있는 장수를 모두 고른 채로 (하나씩 뺄 수 있음)
+            void FillArmy()
+            {
+                _plantPick.Clear();
+                foreach (var c in comps)
+                {
+                    var g = ctx.State.FindGeneral(c.GeneralId);
+                    if (!busyIds.Contains(c.GeneralId) && !hereIds.Contains(c.GeneralId) && g != null && Game.Campaign.Roster.GeneralStatus.CanDeploy(g.Status)) _plantPick.Add(c.GeneralId);
+                }
+            }
+            if (_plantPick.Count == 0 && !reinforce) FillArmy();
             // 2026-11-27 새로 꾸밈: 장수 = 군단 미니 카드 가로 줄, 카드마다 + (고르기) · ✓ (고름). 못 나가는 장수는 흐리게 + 까닭
-            var (content, close) = Ui.BottomSheet(root, ctx.T(reinforce ? "ui.terr.reinforceTitle" : "ui.terr.plantHere"), reinforce ? 600 : 920);
+            var (content, close) = Ui.BottomSheet(root, ctx.T(reinforce ? "ui.terr.reinforceTitle" : "ui.terr.plantHere"), (reinforce ? 600 : 920) + (armyKeys.Count > 1 ? 110 : 0));
             Ui.Column(content, 12, 0);
             Ui.Label(content, reinforce ? ctx.T("ui.terr.reinforceNote") : ctx.T("ui.terr.plantHereNote", FormatKm(radius)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
             if (!reinforce)
@@ -487,6 +502,19 @@ namespace Game.Unity.Screens
                 if (_plantMap == null || fdm == null || !fdm.IsMap(_plantMap)) _plantMap = fdm?.DefaultMap ?? "crowd_plain";
                 Ui.Label(content, ctx.T("ui.terr.plantMap", FlagMaps.Name(ctx, _plantMap)), 22, TextAnchor.MiddleLeft, Palette.Text);
                 FlagMaps.Picker(ctx, content, _plantMap, id => { _plantMap = id; close(); OpenPlantSheet(app, root, here, target, radius); });
+            }
+            if (armyKeys.Count > 1)
+            {
+                var tabs = new List<(string, string)>();
+                foreach (var k in armyKeys) tabs.Add((k ?? "", ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k))));
+                Ui.Label(content, ctx.T("ui.army.pick"), 22, TextAnchor.MiddleLeft, Palette.Text);
+                Ui.MinorTabs(content, tabs, _plantArmy ?? "", id =>
+                {
+                    _plantArmy = id == "" ? null : id;
+                    _plantPick.Clear();
+                    close();
+                    OpenPlantSheet(app, root, here, target, radius, reinforceKey);
+                });
             }
             var row = Ui.HScrollRow(content, "Generals", 236, 14, 6);
             Button go = null;
@@ -638,11 +666,10 @@ namespace Game.Unity.Screens
             // 나간 장수: 군단 카드 가로 줄, − 복귀 · + 파견 (2026-11-27 사용자 "회수 대신 + − 로 파견 · 복귀")
             Ui.Label(parent, ctx.T("ui.terr.generalsOut"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
             var row = Ui.HScrollRow(parent, "Generals", 196, 14, 6);
-            var comps = ctx.State.CompositionsFor(null);
             foreach (var gid in ids)
             {
                 string id = gid;
-                var comp = comps.Find(c => c.GeneralId == id);
+                var comp = ctx.State.FindCorps(id); // 모든 군단에서 (R-175)
                 var info = comp != null ? Cards.InfoOf(ctx, comp) : new Cards.CorpsInfo { GeneralId = id, GeneralName = ctx.GeneralName(id) };
                 var card = Cards.Corps(ctx, row, info, Cards.Density.Mini);
                 CornerBadge(card, "−", Palette.Bad, () =>
@@ -1236,6 +1263,15 @@ namespace Game.Unity.Screens
             if (plan.Setup != null) SortiePrep.Power(Ctx, body, SortiePrep.PlayerTroops(plan), SortiePrep.EnemyTroops(plan));
 
             Ui.Label(body, T("ui.step.allies"), Ui.FontSmall);
+            // 보낼 군단 (R-175, 2026-11-30 사용자): 군단이 둘 이상이면 고름, 깃발에 파견 중인 부대는 빠진다
+            var keys = Ctx.State.ArmyKeys();
+            if (keys.Count > 1)
+            {
+                var tabs = new List<(string, string)>();
+                foreach (var k in keys) tabs.Add((k ?? "", T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k))));
+                Ui.MinorTabs(body, tabs, ArmyKey(step) ?? "", id => { _army = id == "" ? null : id; _armyPicked = true; App.Show(new TerritorySortieScreen(_regionId, _location, _defense)); });
+            }
+            if (_onFlagLeft > 0) Ui.Label(body, Ui.Colored(T("ui.army.onFlagHint"), Palette.TextDim), Ui.FontSmall);
             SortiePrep.Army(Ctx, body, plan);
             var armyRow = Ui.Row(body, "ArmyButtons", 72, 10);
             Ui.Button(armyRow, T("ui.sortie.formation"), () => App.ShowMain("formation"), 72, fontSize: 24);
@@ -1264,13 +1300,35 @@ namespace Game.Unity.Screens
 
         private HiredForces _hired;
         private List<Game.Campaign.Roster.CorpsComposition> _comps;
+        /// <summary>고른 군단 (R-175, 앱이 켜져 있는 동안). 고르지 않았으면 그 전투 지형의 전용 군단 · 없으면 1군단.</summary>
+        private static string _army;
+        private static bool _armyPicked;
+        /// <summary>고른 군단에서 깃발에 파견 중이라 빠진 부대 수.</summary>
+        private int _onFlagLeft;
+
+        private string ArmyKey(StepDef step)
+        {
+            var keys = Ctx.State.ArmyKeys();
+            return _armyPicked && keys.Contains(_army) ? _army : Ctx.State.ArmyFor(step.BattleType);
+        }
+
+        /// <summary>보낼 편성: 고른 군단에서 깃발에 파견 중인 장수를 뺀 것 (R-175).</summary>
+        private List<Game.Campaign.Roster.CorpsComposition> ArmyComps(StepDef step)
+        {
+            var on = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, Ctx.AccountId) : new HashSet<string>();
+            var list = new List<Game.Campaign.Roster.CorpsComposition>();
+            _onFlagLeft = 0;
+            foreach (var c in Ctx.State.CompositionsFor(ArmyKey(step)))
+                if (on.Contains(c.GeneralId)) _onFlagLeft++; else list.Add(c);
+            return list;
+        }
 
         private SortieRequest Request(bool delegate_)
         {
-            // 용병 탭에서 담은 고용도 이 공성전에 (09)
+            // 용병 탭에서 담은 고용도 이 공성전에 (09) · 고른 군단에서 파견 중 장수 뺌 (R-175)
             var step = Ctx.Flow.LoadStep(StepId);
-            var (comps, hired) = Ctx.HiresFor(StepId).Build(Ctx.State, step.BattleType, Ctx.AccountId, out _);
-            _hired = hired; _comps = hired == null ? null : comps;
+            var (comps, hired) = Ctx.HiresFor(StepId).Build(Ctx.State, step.BattleType, Ctx.AccountId, out _, ArmyComps(step));
+            _hired = hired; _comps = comps;
             return new SortieRequest { StepId = StepId, Seed = Ctx.NewSeed(), Delegate = delegate_, Location = _location, Defense = _defense, Hired = _hired, Compositions = _comps };
         }
 
