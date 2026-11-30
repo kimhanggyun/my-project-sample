@@ -436,11 +436,11 @@ namespace Game.Unity.Screens
                 {
                     _lastAttendance = r;
                     if (r == null) { end(); Replace(new MailScreen(T("ui.hire.failed"), _backTab, bad: true)); return; }
-                    Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance, sum =>
+                    Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum => // 복귀 선물(R-176)도 같이
                     {
                         end();
                         string got = sum == null ? null : Amounts(Ctx, sum);
-                        Replace(new MailScreen(got != null ? T("ui.attend.claimed", got) : null, _backTab));
+                        Replace(new MailScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null, _backTab));
                     });
                 });
             }, 110);
@@ -584,7 +584,7 @@ namespace Game.Unity.Screens
                     var item = m;
                     // 종류별 (R-112 출석 · R-113 공성전 알림, 영토 수입, 운영 선물, 그 밖 = 고용 보상)
                     if (m.Kind == MailKinds.SiegeAlert) { MailRow(list, m.Id, T("ui.mail.siegeAlert", T("ui.mail.myFlag")), "bell", null, true, null); continue; }
-                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
+                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
                     string title = T("ui.mail.kind." + kind)
                         + (m.Kind == MailKinds.AdminGift && !string.IsNullOrEmpty(m.Note) ? " · " + m.Note : "")
                         + (m.Kind != MailKinds.AdminGift && m.RegionId != null ? " · " + T("region." + m.RegionId) : "");

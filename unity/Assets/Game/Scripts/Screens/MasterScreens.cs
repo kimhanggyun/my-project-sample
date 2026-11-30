@@ -47,7 +47,7 @@ namespace Game.Unity.Screens
             }
             // 계급 (army-v2.md 2장): 경험치 전까지 여기서 올리고 내려 편성을 시험한다
             var rank = ctx.Defs.Campaign.RankFor(ctx.State.LordLevel);
-            Ui.Label(list, ctx.T("ui.master.lordLevel", ctx.T("rank." + rank.Id), ctx.State.LordLevel, rank.Corps, rank.Slots, rank.TroopMax), Ui.FontSmall);
+            Ui.Label(list, ctx.T("ui.master.lordLevel", ctx.T("rank." + rank.Id), ctx.State.LordLevel, rank.Armies, rank.Corps), Ui.FontSmall);
             var lv = Ui.Row(list, "LordLevel", 100, 8);
             Ui.Button(lv, ctx.T("ui.master.lordDown"), () => Run(PlayerActionRunner.DevLordLevel(-1)), 100);
             Ui.Button(lv, ctx.T("ui.master.lordUp"), () => Run(PlayerActionRunner.DevLordLevel(1)), 100, Palette.ButtonActive);

@@ -165,6 +165,7 @@ namespace Game.Flow
         {
             Injuries.Recover(state);
             long now = _time.UtcNow.ToUnixTimeSeconds();
+            Upkeep.Settle(_defs, state, now, start: false); // 유지비 · 이탈 (R-176)
             foreach (var u in state.Units) CasualtyService.RecoverDue(u, now);
             Captivity.ReleaseExpired(state);
         }

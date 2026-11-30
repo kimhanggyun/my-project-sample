@@ -1,6 +1,15 @@
 {
   "_comment": "출석 · 교환 · 금괴 해금 (economy.md 1장 · 1.0장 · 6장, verification R-112). **모든 수치는 임시값** (2026-11-15 원격, 사용자가 정하기 전, open-values.md). dayStartUtcOffsetHours = 하루가 바뀌는 시각의 UTC 차이 (9 = 한국 자정)",
   "dayStartUtcOffsetHours": 9,
+  "comeback": {
+    "_comment": "복귀 선물 (R-176, army-v2.md 16장, 2026-11-30 사용자): 마지막 출석에서 minDays일 이상 비우고 출석하면 우편으로 rewards (kind comeback). 한 번 받으면 cooldownDays일 동안 다시 안 줌, 양은 쉰 날수와 상관없이 고정 (일부러 안 들어오는 이득 없음). 수치는 예시",
+    "minDays": 7,
+    "cooldownDays": 30,
+    "rewards": [
+      { "resource": "supply", "amount": 300000 },
+      { "resource": "gold", "amount": 500 }
+    ]
+  },
   "attendance": {
     "_comment": "하루 한 번, 서버 시각. cycle 차례로 받고 끝나면 처음부터 (30일, 7 · 14 · 21 · 28 · 30일째 금괴, 값은 임시). missedResets = 하루라도 빠지면 처음부터 (false면 이어서). 보상은 우편 (kind attendance)",
     "missedResets": false,

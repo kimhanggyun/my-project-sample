@@ -45,6 +45,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(1, PracticeService.TodayCount(s, Now));
             // 서버도 같은 규칙: 행동으로 적용하면 같은 세이브
             Assert.True(new PlayerActionRunner(Kit.D).Apply(copy, ReplayJsonCopy(action)));
+            Upkeep.Settle(Kit.D, s, action.DoneAtUnixSeconds, start: true); // 기기도 ctx.Do(행동)로 적용하므로 유지비 시작 시각이 같다 (R-176)
             Assert.Equal(Game.Flow.SaveJson.Write(s), Game.Flow.SaveJson.Write(copy));
         }
 

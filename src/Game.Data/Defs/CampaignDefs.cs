@@ -44,6 +44,14 @@ namespace Game.Data.Defs
         public IReadOnlyList<string> FormationSituations { get; private set; }
         /// <summary>진형을 모두 익힌 것으로 (2026-11-30 사용자: 익히는 길이 생길 때까지 다 열어 둠, 나중에 닫음).</summary>
         public bool FormationsAllOpen { get; private set; }
+        /// <summary>병사 유지비 (R-176, campaign.json upkeep): 있으면 켜짐.</summary>
+        public bool UpkeepOn { get; private set; }
+        /// <summary>곡식이 바닥난 뒤 이탈이 시작되기까지 (시간).</summary>
+        public long UpkeepGraceHours { get; private set; } = 24;
+        /// <summary>하루 이탈 비율 (%).</summary>
+        public long UpkeepDesertPctPerDay { get; private set; } = 10;
+        /// <summary>이탈로 이보다 아래로는 안 내려가는 전체 병력.</summary>
+        public long UpkeepFloorTroops { get; private set; } = 3000;
         /// <summary>보유할 수 있는 부대 수 상한 (formation.md 2장).</summary>
         public int UnitCountMax { get; private set; }
         /// <summary>스킬북 가격 (돈): 스킬 단계 → 가격 (generals.md 4장). 단계가 없으면 상점에서 팔지 않는다.</summary>
@@ -107,7 +115,7 @@ namespace Game.Data.Defs
                         Corps = (int)JsonUtil.RequireLong(ro, "corps", c + ".lord.ranks"),
                         Armies = (int)(ro.Value<long?>("armies") ?? 1),
                         Slots = (int)JsonUtil.RequireLong(ro, "slots", c + ".lord.ranks"),
-                        TroopMax = JsonUtil.RequireLong(ro, "troopMax", c + ".lord.ranks"),
+                        TroopMax = ro.Value<long?>("troopMax") ?? long.MaxValue / 4, // R-176: 없으면 무제한 (모집 무제한, 유지비로 막음)
                         FlagRadiusM = ro.Value<long?>("flagRadiusM") ?? 1000,
                     });
                 }
@@ -129,6 +137,10 @@ namespace Game.Data.Defs
                 SkillBookPriceByTier = books,
                 FormationSituations = JsonUtil.StringList(o, "formationSituations"),
                 FormationsAllOpen = o.Value<bool?>("formationsAllOpen") ?? false,
+                UpkeepOn = o["upkeep"] is JObject,
+                UpkeepGraceHours = (o["upkeep"] as JObject)?.Value<long?>("graceHours") ?? 24,
+                UpkeepDesertPctPerDay = (o["upkeep"] as JObject)?.Value<long?>("desertPctPerDay") ?? 10,
+                UpkeepFloorTroops = (o["upkeep"] as JObject)?.Value<long?>("floorTroops") ?? 3000,
                 UnitCountMax = (int)((o["units"] as JObject)?.Value<long?>("maxCount") ?? 20),
                 RescueDeadlineSeconds = checked(JsonUtil.RequireLong(cap, "rescueDeadlineDays", c) * 86400),
                 RecruitRetrySeconds = checked(JsonUtil.RequireLong(cap, "recruitRetryHours", c) * 3600),

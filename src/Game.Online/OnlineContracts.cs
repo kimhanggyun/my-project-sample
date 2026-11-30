@@ -843,6 +843,8 @@ namespace Game.Online
         public const string SiegeAlert = "siegeAlert";
         /// <summary>운영 선물 (관리자 페이지에서 보냄, docs/impl/admin.md): 자원 · 양 · Note. [받기] = mail.claim.</summary>
         public const string AdminGift = "adminGift";
+        /// <summary>복귀 선물 (R-176): 오래 출석하지 않다 출석하면 (economy.json comeback). 자원 · 양.</summary>
+        public const string Comeback = "comeback";
     }
 
     /// <summary>출석 결과 (R-112). 받았으면 Mail이 우편함에 들어가 있다.</summary>
@@ -853,6 +855,8 @@ namespace Game.Online
         /// <summary>받은 날의 차례 (0부터), 보낸 우편 (받기는 우편 목록에서: 서버는 Id를 우편함에 넣을 때 정한다).</summary>
         public int Index { get; set; }
         public Mail Mail { get; set; }
+        /// <summary>이번 출석에 복귀 선물(R-176)도 보냈나.</summary>
+        public bool Comeback { get; set; }
         /// <summary>다음 하루가 시작하는 시각 (unix 초, 화면 남은 시간용).</summary>
         public long NextDayAtUnixSeconds { get; set; }
     }

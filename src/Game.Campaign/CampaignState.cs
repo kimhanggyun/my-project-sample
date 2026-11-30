@@ -87,6 +87,13 @@ namespace Game.Campaign
         /// <summary>배너 광고 제거 (R-64): 영구 여부, 기간제 끝나는 시각 (unix 초, 0 = 없음).</summary>
         public bool AdFreeForever { get; set; }
         public long AdFreeUntilUnixSeconds { get; set; }
+        /// <summary>유지비를 어느 시각(정시)까지 정산했나 (R-176, 0 = 아직 시작 전).</summary>
+        public long UpkeepAtUnixSeconds { get; set; }
+        /// <summary>곡식이 바닥나 굶기 시작한 시각 (0 = 안 굶음).</summary>
+        public long StarveSinceUnixSeconds { get; set; }
+        /// <summary>지금까지 떠난 병사 수 · 마지막으로 떠난 시각 (화면 알림용).</summary>
+        public long DesertedTroops { get; set; }
+        public long DesertedAtUnixSeconds { get; set; }
         /// <summary>치장 (cosmetics.md 4장, R-108): 가진 갑옷 · 말 색 id, 계열 id → 입은 갑옷 · 말 색. 예전 세이브는 빈 것 = 기본 모습.</summary>
         public List<string> OwnedCosmetics { get; set; } = new List<string>();
         public Dictionary<string, string> EquippedArmor { get; set; } = new Dictionary<string, string>();

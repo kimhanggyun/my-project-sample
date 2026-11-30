@@ -239,10 +239,11 @@ namespace Game.Unity.UI
 
         /// <summary>자원 칩: 둥근 칩 안에 아이콘 + 숫자 + 작은 주홍 원 [+].</summary>
         /// <summary>큰 수 줄여 쓰기: 9,999까지 그대로, 그 위 12.3K · 482K · 1.1M · 25M · 3.4B (내림, 소수 한 자리는 100 아래에서만).</summary>
-        public static string Compact(long v)
+        /// <param name="from">이 값부터 K · M (기본 1만: 위 재화 줄. 작은 버튼 비용은 1천부터 — 2026-12-01 사용자 "5,000 → 5K").</param>
+        public static string Compact(long v, long from = 10_000)
         {
-            if (v < 0) return "-" + Compact(-v);
-            if (v < 10_000) return v.ToString("N0");
+            if (v < 0) return "-" + Compact(-v, from);
+            if (v < System.Math.Max(1000, from)) return v.ToString("N0");
             string[] units = { "K", "M", "B", "T" };
             double x = v;
             int u = -1;
@@ -897,7 +898,8 @@ namespace Game.Unity.UI
         /// 게이지 줄: 이름(회색) → 게이지 → 값 (+ 값 아래 작은 글자). extra = 채움 뒤에 이어 붙이는 반투명 칸 (예: 부상병).
         /// 비율은 화면 표시용 (규칙 계산 아님).
         /// </summary>
-        public static RectTransform GaugeRow(Transform parent, string name, float ratio, Color color, string value, string sub = null, float extra = 0f, float barWidth = 270f)
+        /// <param name="extraColor">extra 칸 색 (없으면 color를 옅게 — 반투명).</param>
+        public static RectTransform GaugeRow(Transform parent, string name, float ratio, Color color, string value, string sub = null, float extra = 0f, float barWidth = 270f, Color? extraColor = null)
         {
             var row = Rect(parent, "GaugeRow_" + name);
             float rowH = sub == null ? 38f : 54f; // 값 아래 작은 글자가 있으면 줄을 높여 다음 줄과 겹치지 않게
@@ -917,7 +919,7 @@ namespace Game.Unity.UI
             back.type = Image.Type.Sliced;
             back.raycastTarget = false;
             ratio = Mathf.Clamp01(ratio);
-            if (extra > 0f) Fillbar(bar, Mathf.Clamp01(ratio + extra), new Color(color.r, color.g, color.b, 0.37f));
+            if (extra > 0f) Fillbar(bar, Mathf.Clamp01(ratio + extra), extraColor ?? new Color(color.r, color.g, color.b, 0.37f));
             Fillbar(bar, ratio, color);
 
             var vbox = Rect(row, "Value");

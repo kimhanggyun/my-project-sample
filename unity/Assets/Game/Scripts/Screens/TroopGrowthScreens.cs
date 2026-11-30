@@ -19,7 +19,7 @@ namespace Game.Unity.Screens
         private const long RefillStep = 500;
         /// <summary>승급할 인원 조절 단위 (사용자 결정 2026-11-14: 100명).</summary>
         internal const long PromoteStep = 100;
-        private const float CardHeight = 238f, Indent = 70f, Spacing = 14f;
+        private const float CardHeight = 252f, Indent = 70f, Spacing = 14f;
         private static readonly Color LineColor = new Color(0.47f, 0.43f, 0.37f);
 
         /// <summary>다음에 그릴 때 목록 대신 열 승급 화면 (그 부대 id). 한 번 그리면 지운다.</summary>
@@ -54,6 +54,7 @@ namespace Game.Unity.Screens
             int roots = 0;
             foreach (var u in ctx.State.Units) if (Depth(ctx, u) == 0) roots++;
             var head = Ui.HeaderRow(list, ctx.T("ui.tab.troop"), ctx.T("ui.troops.count", roots));
+            if (Game.Flow.Upkeep.On(ctx.Defs)) UpkeepLines(ctx, list);
             var units = ctx.State.Units;
             for (int i = 0; i < units.Count; i++)
             {
@@ -63,6 +64,43 @@ namespace Game.Unity.Screens
                     if (units[j].ParentUnitId == u.ParentUnitId && Depth(ctx, units[j]) == Depth(ctx, u)) { laterSibling = true; break; }
                 Card(app, root, list, u, Depth(ctx, u), laterSibling);
             }
+        }
+
+        /// <summary>
+        /// 유지비 줄 (R-176): "하루 곡식 −N · N일 버팀" (3일 미만이면 빨강), 굶는 중이면 "곡식이 바닥났습니다 — N시간 뒤 병사가 떠납니다",
+        /// 최근 3일 안에 병사가 떠났으면 그 알림.
+        /// </summary>
+        private static void UpkeepLines(GameContext ctx, RectTransform list)
+        {
+            var s = ctx.State;
+            long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
+            long daily = Game.Flow.Upkeep.DailyOf(ctx.Defs, s), days = Game.Flow.Upkeep.DaysLeft(ctx.Defs, s);
+            // 두 줄 (2026-12-01 사용자): "병력 일일 소비량 : [곡식] 41.5K" / "곡식 바닥까지 : 26일" (3일 미만 빨강, 굶는 중이면 이탈까지 남은 시간)
+            var first = Ui.Row(list, "UpkeepDaily", 40, 10);
+            first.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+            first.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var fl = Ui.Label(first, ctx.T("ui.upkeep.dailyLabel"), 24, TextAnchor.MiddleLeft, Palette.TextDim);
+            fl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(fl, 40, fl.preferredWidth).flexibleWidth = 0;
+            Icons.Value(ctx, first, ResourceIds.Supply, Ui.Compact(daily, 1000), 30, 24, Palette.Text);
+            string text;
+            Color color;
+            if (s.StarveSinceUnixSeconds > 0)
+            {
+                long start = s.StarveSinceUnixSeconds + ctx.Defs.Campaign.UpkeepGraceHours * Game.Flow.Upkeep.Hour;
+                long k = now < start ? 1 : (now - start) / Game.Flow.Upkeep.Day + 1;
+                long next = start + k * Game.Flow.Upkeep.Day;
+                text = ctx.T("ui.upkeep.starving", System.Math.Max(1, (next - now + Game.Flow.Upkeep.Hour - 1) / Game.Flow.Upkeep.Hour));
+                color = Palette.Bad;
+            }
+            else
+            {
+                text = days < 0 ? ctx.T("ui.upkeep.none") : ctx.T("ui.upkeep.daysLeft", days.ToString("N0"));
+                color = days >= 0 && days < 3 ? Palette.Bad : Palette.TextDim;
+            }
+            Ui.Size(Ui.Label(list, text, 24, TextAnchor.MiddleLeft, color), 36);
+            if (s.DesertedAtUnixSeconds > 0 && now - s.DesertedAtUnixSeconds < 3 * Game.Flow.Upkeep.Day)
+                Ui.Size(Ui.Label(list, ctx.T("ui.upkeep.deserted", s.DesertedTroops.ToString("N0")), 22, TextAnchor.MiddleLeft, Palette.Bad), 36);
         }
 
         /// <summary>나무 깊이: 기본 부대 0, 그 아래 승급 부대 1, …</summary>
@@ -84,7 +122,6 @@ namespace Game.Unity.Screens
             var growth = new TroopGrowthService(ctx.Defs);
             var troops = new TroopService(ctx.Defs);
             string id = u.UnitId;
-            long max = Game.Campaign.Roster.Army.TroopMax(ctx.Defs, ctx.State); // 계급의 병종 최대 병력 (army-v2.md 2장)
             float dx = Indent * depth;
 
             var holder = Ui.Rect(list, id);
@@ -111,7 +148,7 @@ namespace Game.Unity.Screens
             string troopName = FormationTabView.TroopName(ctx, u.TroopType);
             var parent = u.ParentUnitId != null ? ctx.State.FindUnit(u.ParentUnitId) : null;
             string title = troopName; // 병종마다 묶음 하나 (army-v2.md 3장)
-            var name = Ui.Label(Ui.Place(Ui.Rect(card, "Name"), tx, 10, width - tx - 300, 56), title, 34);
+            var name = Ui.Label(Ui.Place(Ui.Rect(card, "Name"), tx, 10, 300, 56), title, 34);
             name.fontStyle = FontStyle.Bold;
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Fill(name.rectTransform);
@@ -120,56 +157,110 @@ namespace Game.Unity.Screens
             string troopType = u.TroopType;
             Ui.Fill((RectTransform)Ui.SmallInfo(infoBox, anchor => TroopTip(ctx, root, anchor, troopType)).transform);
 
-            var rows = Ui.Place(Ui.Rect(card, "Gauges"), tx, 58, width - tx - 230, 134);
-            Ui.Column(rows, 2, 0);
-            float bar = 270f - (196f - pic) - dx * 0.5f;
-            float troopRatio = max > 0 ? (float)u.Troops / max : 0f, woundRatio = max > 0 ? (float)u.Wounded / max : 0f;
-            Ui.GaugeRow(rows, ctx.T("ui.troops.row.troops"), troopRatio, new Color(0.247f, 0.435f, 0.69f), u.Troops.ToString("N0"),
-                ctx.T("ui.troops.wounded", u.Wounded.ToString("N0"), max.ToString("N0")), woundRatio, bar);
+            // 이름 옆 (2026-11-30 사용자 그림): (승급 부대면 어디서 왔나) · [승급 ›] — 승급할 수 있을 때만, 몇 가지인지는 안 보임
+            var promos = growth.PromotionsFor(u);
+            bool hasChild = ctx.State.Units.Exists(x => x.ParentUnitId == id);
+            float nx = tx + name.preferredWidth + 24f;
+            if (parent != null)
+            {
+                var from = Ui.Label(Ui.Place(Ui.Rect(card, "From"), nx, 10, 260, 56), ctx.T("ui.troops.promotedFrom", FormationTabView.TroopName(ctx, parent.TroopType)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                from.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Fill(from.rectTransform);
+                nx += from.preferredWidth + 20f;
+            }
+            if (u.Troops == 0 && u.Wounded == 0 && hasChild)
+            {
+                var all = Ui.Label(Ui.Place(Ui.Rect(card, "AllPromoted"), nx, 10, 400, 56), ctx.T("ui.troops.allPromoted", troopName), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                all.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Fill(all.rectTransform);
+            }
+            else if (promos.Count > 0 && u.Troops > 0)
+            {
+                var pl = Ui.Label(Ui.Place(Ui.Rect(card, "Promote"), nx - 10, 12, 120, 52), ctx.T("ui.troops.promote"), 26, TextAnchor.MiddleCenter, Palette.Text);
+                Ui.Fill(pl.rectTransform);
+                pl.raycastTarget = true;
+                var pb = pl.gameObject.AddComponent<UnityEngine.UI.Button>();
+                pb.targetGraphic = pl;
+                pb.onClick.AddListener(() => { Sfx.Play("click", 0.5f); OpenPromote(app, id); });
+            }
+
+            // 막대 네 줄 (오른쪽 버튼 셋이 병력 · 부상 · 훈련도 줄 옆에 오게)
+            var rows = Ui.Place(Ui.Rect(card, "Gauges"), tx, 56, width - tx - 225, 196);
+            Ui.Column(rows, 10, 0);
+            float bar = 240f - (196f - pic) - dx * 0.5f; // 막대를 조금 줄여 "부대 N · 예비 N"이 버튼에 닿지 않게
+            // 병력 = 구성 막대 (R-176, 2026-11-30 사용자 B안: 한도가 없으니 "얼마나 찼나" 대신 진한 = 장수 부대에 든 병력, 옅은 = 예비 병력)
+            long inUnits = System.Math.Min(u.Troops, GeneralUnits.UsedByOthers(ctx.State, null, u.UnitId)), reserve = u.Troops - inUnits;
+            float unitRatio = u.Troops > 0 ? (float)inUnits / u.Troops : 0f, reserveRatio = u.Troops > 0 ? (float)reserve / u.Troops : 0f;
+            // 값 = "9,030 (배치 3,285)" 한 줄 (2026-12-01 사용자), 예비는 막대 하늘색으로
+            string placed = "<size=" + Mathf.RoundToInt(20 * UiStyle.FontScale) + ">(" + ctx.T("ui.troops.placed", inUnits.ToString("N0")) + ")</size>";
+            Ui.GaugeRow(rows, ctx.T("ui.troops.row.troops"), unitRatio, new Color(0.247f, 0.435f, 0.69f), u.Troops.ToString("N0") + " " + Ui.Colored(placed, Palette.TextDim),
+                null, reserveRatio, bar, new Color(0.62f, 0.75f, 0.90f)); // 예비 = 하늘색 (회색이면 빈 막대처럼 보임, 캡처)
+            // 부상 = 병력 + 부상병 중 부상병 몫 (옆에 [치료])
+            long withWounded = u.Troops + u.Wounded;
+            Ui.GaugeRow(rows, ctx.T("ui.troops.row.wounded"), withWounded > 0 ? (float)u.Wounded / withWounded : 0f, Palette.Bad, u.Wounded.ToString("N0"), barWidth: bar);
             long trainingPct = u.Training.Raw / 100;
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.training"), trainingPct / 100f, Palette.Good, trainingPct + "%", barWidth: bar);
             long cohesion = u.Cohesion.FloorToLong(), cohesionMax = System.Math.Max(1, ctx.Defs.Campaign.CohesionMax.FloorToLong());
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.cohesion"), (float)cohesion / cohesionMax, new Color(0.788f, 0.588f, 0.169f), cohesion.ToString(), barWidth: bar);
 
-            // 아래 줄: (승급 부대면 어디서 왔나 ·) 승급 수 › / 다음 승급 없음 / 모두 승급함
-            var promos = growth.PromotionsFor(u);
-            bool hasChild = ctx.State.Units.Exists(x => x.ParentUnitId == id);
-            string bottom;
-            if (parent != null)
-                bottom = ctx.T("ui.troops.promotedFrom", FormationTabView.TroopName(ctx, parent.TroopType)) + " · ";
-            else bottom = "";
-            if (u.Troops == 0 && u.Wounded == 0 && hasChild) bottom += ctx.T("ui.troops.allPromoted", troopName);
-            else bottom += promos.Count > 0 ? ctx.T("ui.troops.promoteCount", promos.Count) : ctx.T("ui.troops.noPromotion");
-            bool canOpen = promos.Count > 0 && u.Troops > 0;
-            var line = Ui.Label(Ui.Place(Ui.Rect(card, "Bottom"), tx, 194, width - tx - 220, 40), bottom, 24, TextAnchor.MiddleLeft, canOpen ? Palette.Text : Palette.TextDim);
-            line.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Fill(line.rectTransform);
-            if (canOpen)
-            {
-                line.raycastTarget = true;
-                var b = line.gameObject.AddComponent<UnityEngine.UI.Button>();
-                b.targetGraphic = line;
-                b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); OpenPromote(app, id); });
-            }
-
-            // 오른쪽 2단 버튼: [훈련 +n% / 돈] · [충원 +500 / 군량]
-            string trainCheck = growth.CheckTrain(ctx.State, id);
-            bool maxed = trainCheck == TroopGrowthService.MaxTraining;
-            var train = Ui.TwoLineButton(card, ctx.T("ui.troops.trainShort", ctx.Defs.TroopGrowth.TrainingStep.Raw / 100),
-                maxed ? ctx.T("ui.troops.trainMax") : ctx.T("ui.troops.cost.gold", growth.TrainCost(u).ToString("N0")),
-                () => Do(app, PlayerActionRunner.TrainUnit(id), growth.CheckTrain(ctx.State, id)),
-                trainCheck == TroopGrowthService.Ok, trainCheck == TroopGrowthService.NotEnough);
-            PlaceRight((RectTransform)train.transform, 20, 18, 190, 100);
-
+            // 병력 줄 옆 = [곡식 비용  +500] (누르면 징병 · 모병 · 치료 메뉴), 훈련도 줄 옆 = [엽전 비용  +10%] (2026-11-30 사용자 그림)
             long room = troops.Room(ctx.State, u);
             long step = System.Math.Min(RefillStep, room);
-            var refillTop = ctx.T("ui.troops.refill", (step > 0 ? step : RefillStep).ToString("N0"));
-            var refill = Ui.TwoLineButton(card, refillTop,
-                room <= 0 ? ctx.T("ui.troops.refill.full") : ctx.T("ui.troops.cost.supply", troops.ConscriptCost(step).ToString("N0")),
-                null, room > 0 || u.Wounded > 0);
+            long refillCost = troops.ConscriptCost(step);
+            var refill = CostButton(ctx, card, room <= 0 ? ctx.T("ui.troops.refill.full") : "+" + step.ToString("N0"), ResourceIds.Supply, room <= 0 ? null : Ui.Compact(refillCost, 1000),
+                room > 0, ctx.Resource(ResourceIds.Supply) < refillCost, null);
             var refillRt = (RectTransform)refill.transform;
-            PlaceRight(refillRt, 20, 126, 190, 100);
+            PlaceRight(refillRt, 20, 53, 205, 44);
             refill.onClick.AddListener(() => RefillMenu(app, root, refillRt, u, step));
+
+            string trainCheck = growth.CheckTrain(ctx.State, id);
+            bool maxed = trainCheck == TroopGrowthService.MaxTraining;
+            var train = CostButton(ctx, card, maxed ? ctx.T("ui.troops.trainMax") : "+" + ctx.Defs.TroopGrowth.TrainingStep.Raw / 100 + "%", ResourceIds.Gold,
+                maxed ? null : Ui.Compact(growth.TrainCost(u), 1000), trainCheck == TroopGrowthService.Ok, trainCheck == TroopGrowthService.NotEnough,
+                () => Do(app, PlayerActionRunner.TrainUnit(id), growth.CheckTrain(ctx.State, id)));
+            PlaceRight((RectTransform)train.transform, 20, 149, 205, 44);
+
+            // 부상 줄 옆 = [곡식 비용  치료] (2026-11-30 사용자: 충원 메뉴 안에 숨어 있던 치료를 부상병 옆으로)
+            long wounded = u.Wounded;
+            long healCost = HealCostCalculator.HealCostInSupply(ctx.Defs.Balance, wounded);
+            var heal = CostButton(ctx, card, ctx.T("ui.troops.heal"), ResourceIds.Supply, wounded > 0 ? Ui.Compact(healCost, 1000) : null,
+                wounded > 0, ctx.Resource(ResourceIds.Supply) < healCost,
+                () => Do(app, PlayerActionRunner.Heal(id, wounded, ResourceIds.Supply), null));
+            PlaceRight((RectTransform)heal.transform, 20, 101, 205, 44);
+        }
+
+        /// <summary>
+        /// 줄 옆 작은 버튼 (2026-11-30 사용자 그림): 왼쪽 = 재화 아이콘 · 비용, 오른쪽 = 얻는 것(+500 · +10%) 굵게.
+        /// 비용이 모자라면 비용이 빨강, 꺼진 일(최대 · 가득)이면 흐린 바탕 · 비용 없음.
+        /// </summary>
+        private static UnityEngine.UI.Button CostButton(GameContext ctx, RectTransform card, string gain, string resource, string cost, bool enabled, bool costShort, System.Action onClick)
+        {
+            var b = Ui.Button(card, "", onClick, 44, enabled ? Palette.Button : Palette.ButtonDisabled, 24);
+            b.interactable = enabled;
+            var cb = b.colors; cb.disabledColor = Color.white; b.colors = cb; // 꺼져도 반투명하게 만들지 않는다 (색으로 구별)
+            var label = b.GetComponentInChildren<UnityEngine.UI.Text>();
+            label.text = gain;
+            label.fontSize = Mathf.RoundToInt(26 * UiStyle.FontScale);
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = cost == null ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight;
+            label.color = enabled ? Palette.Text : Palette.TextDim;
+            label.rectTransform.offsetMax = new Vector2(-14, 0);
+            if (cost != null)
+            {
+                var left = Ui.Rect(b.transform, "Cost");
+                left.anchorMin = new Vector2(0f, 0f);
+                left.anchorMax = new Vector2(0f, 1f);
+                left.pivot = new Vector2(0f, 0.5f);
+                left.anchoredPosition = new Vector2(12f, 0f);
+                left.sizeDelta = new Vector2(130f, 0f);
+                var h = left.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+                h.childAlignment = TextAnchor.MiddleLeft;
+                h.childControlWidth = h.childControlHeight = true;
+                h.childForceExpandWidth = h.childForceExpandHeight = false;
+                Icons.Value(ctx, left, resource, cost, 30, 22, costShort ? Palette.Bad : enabled ? Palette.Text : Palette.TextDim);
+                foreach (var g in left.GetComponentsInChildren<UnityEngine.UI.Graphic>()) g.raycastTarget = false;
+            }
+            return b;
         }
 
         /// <summary>오른쪽 위 기준으로 자리·크기 (들여쓴 카드에서도 오른쪽 버튼이 같은 자리에).</summary>
@@ -204,15 +295,11 @@ namespace Game.Unity.Screens
             string id = u.UnitId;
             long supply = ctx.Resource(ResourceIds.Supply), gold = ctx.Resource(ResourceIds.Gold);
             long conscript = troops.ConscriptCost(step), recruit = troops.RecruitCost(step);
-            long healCost = HealCostCalculator.HealCostInSupply(ctx.Defs.Balance, u.Wounded);
-            long wounded = u.Wounded;
             Ui.PickMenu(root, anchor, 520,
                 (ctx.T("ui.troops.refill.conscript", step.ToString("N0")), ctx.T("ui.troops.cost.supply", conscript.ToString("N0")), step > 0 && supply >= conscript,
                     () => Do(app, PlayerActionRunner.Conscript(id, step), null)),
                 (ctx.T("ui.troops.refill.recruit", step.ToString("N0")), ctx.T("ui.troops.cost.gold", recruit.ToString("N0")), step > 0 && gold >= recruit,
-                    () => Do(app, PlayerActionRunner.Recruit(id, step), null)),
-                (ctx.T("ui.troops.refill.heal", wounded.ToString("N0")), ctx.T("ui.troops.cost.supply", healCost.ToString("N0")), wounded > 0 && supply >= healCost,
-                    () => Do(app, PlayerActionRunner.Heal(id, wounded, ResourceIds.Supply), null)));
+                    () => Do(app, PlayerActionRunner.Recruit(id, step), null)));
         }
 
         /// <summary>병종 설명 말풍선 (병종 이름 + troop.desc).</summary>

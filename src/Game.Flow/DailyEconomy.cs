@@ -34,6 +34,8 @@ namespace Game.Flow
         public long LastDay { get; set; }
         /// <summary>다음에 받을 차례 (cycle 안 번호).</summary>
         public int Next { get; set; }
+        /// <summary>마지막으로 복귀 선물을 받은 날 (R-176, 0 = 아직 없음).</summary>
+        public long ComebackDay { get; set; }
     }
 
     /// <summary>
@@ -50,6 +52,10 @@ namespace Game.Flow
         public IReadOnlyList<AttendanceReward> Cycle { get; }
         public IReadOnlyList<ExchangeRate> Rates { get; }
         public IReadOnlyDictionary<string, long> UnlockGemByTier { get; }
+        /// <summary>복귀 선물 (R-176, economy.json comeback): 이만큼 날을 비우고 출석하면, 한 번 받은 뒤 cooldownDays 동안은 다시 안 줌. 보상은 쉰 날수와 상관없이 고정.</summary>
+        public long ComebackMinDays { get; }
+        public long ComebackCooldownDays { get; }
+        public IReadOnlyList<AttendanceReward> ComebackRewards { get; }
 
         private readonly DefinitionSet _defs;
 
@@ -65,6 +71,14 @@ namespace Game.Flow
                 foreach (var t in ca)
                     if (t is JObject d) cycle.Add(new AttendanceReward { Resource = (string)d["resource"], Amount = d["amount"]?.Type == JTokenType.Integer ? (long)d["amount"] : 0 });
             Cycle = cycle;
+            var cb = o?["comeback"] as JObject;
+            ComebackMinDays = cb != null ? Long(cb, "minDays") : 0;
+            ComebackCooldownDays = cb != null ? Long(cb, "cooldownDays") : 0;
+            var cbr = new List<AttendanceReward>();
+            if (cb?["rewards"] is JArray cba)
+                foreach (var t in cba)
+                    if (t is JObject d) cbr.Add(new AttendanceReward { Resource = (string)d["resource"], Amount = Long(d, "amount") });
+            ComebackRewards = cbr;
             var rates = new List<ExchangeRate>();
             if (o?["exchange"]?["rates"] is JArray ra)
                 foreach (var t in ra)
@@ -105,6 +119,16 @@ namespace Game.Flow
             if (index < 0 || index >= Cycle.Count) index = 0;
             if (MissedResets && rec.LastDay != 0 && today > rec.LastDay + 1) index = 0;
             var reward = Cycle[index];
+            // 복귀 선물 (R-176): 마지막 출석에서 minDays 이상 비었고, 지난 복귀 선물에서 cooldownDays가 지났으면
+            if (ComebackRewards.Count > 0 && ComebackMinDays > 0 && rec.LastDay != 0 && today - rec.LastDay >= ComebackMinDays
+                && (rec.ComebackDay == 0 || today - rec.ComebackDay >= ComebackCooldownDays))
+            {
+                foreach (var cr in ComebackRewards)
+                    if (cr.Resource != null && cr.Amount > 0)
+                        send?.Invoke(new Mail { Kind = MailKinds.Comeback, Resource = cr.Resource, Amount = cr.Amount, CreatedAtUnixSeconds = nowUnixSeconds });
+                rec.ComebackDay = today;
+                r.Comeback = true;
+            }
             rec.LastDay = today;
             rec.Next = (index + 1) % Cycle.Count;
             var mail = new Mail { Kind = MailKinds.Attendance, Resource = reward.Resource, Amount = reward.Amount, CreatedAtUnixSeconds = nowUnixSeconds };

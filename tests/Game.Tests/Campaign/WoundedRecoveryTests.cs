@@ -30,7 +30,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(880, u.Troops);
         }
 
-        [Fact(DisplayName = "R-61/R-94 보충: 편성에 적힌 병종 인원 합까지 (부상병 포함), 계급의 병종 최대 병력을 넘지 않는다")]
+        [Fact(DisplayName = "R-61/R-94 보충: 편성에 적힌 병종 인원 합까지 (부상병 포함, R-176부터 계급 병종 최대 인원 없음)")]
         public void RefillLevelsLowestFirst()
         {
             var s = Kit.Veteran(); // R-159: 군단마다 병종 하나 → 세 군단 모두 보병 4,000 + 3,000 + 3,500 = 10,500
@@ -42,11 +42,11 @@ namespace Game.Tests.Campaign
             var plan = svc.RefillPlan(s).ToDictionary(p => p.Key, p => p.Value);
             Assert.Equal(10_500 - 6000 - 500, plan["infantry"]);
             Assert.DoesNotContain("spearman", plan.Keys); // 편성에 없는 병종은 보충 없음
-            // 계급이 낮으면 병종 최대 병력까지만 (Lv3 백부장 5,000, 군단 2개만 셈 → 보병 7,000 → 5,000)
+            // 계급이 낮아도 한도 없음 (R-175 판 9칸 · R-176 병종 최대 인원 없음)
             s.LordLevel = 3;
             inf.Troops = 3000;
             plan = svc.RefillPlan(s).ToDictionary(p => p.Key, p => p.Value);
-            Assert.Equal(System.Math.Min(4000 + 3000, 5000) - 3500, plan["infantry"]);
+            Assert.Equal(10_500 - 3000 - 500, plan["infantry"]);
         }
 
         [Fact]
