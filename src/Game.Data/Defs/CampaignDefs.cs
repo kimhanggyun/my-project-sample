@@ -10,7 +10,10 @@ namespace Game.Data.Defs
     {
         public string Id { get; internal set; }
         public int MinLevel { get; internal set; }
+        /// <summary>군단(3 × 3 판) 하나에 넣는 부대 수 (R-175부터 데이터 모두 9).</summary>
         public int Corps { get; internal set; }
+        /// <summary>만들 수 있는 군단(판) 개수 (R-175, 2026-11-30 사용자: 1군단 · 2군단 … 계급으로 열림).</summary>
+        public int Armies { get; internal set; } = 1;
         public int Slots { get; internal set; }
         public long TroopMax { get; internal set; }
         /// <summary>영토 깃발 원 반지름 = 깃발을 꽂을 수 있는 거리 (m, territory-v2.md 2.2). 그 계정의 모든 깃발에 같은 값.</summary>
@@ -39,6 +42,8 @@ namespace Game.Data.Defs
         public int DefaultMaxCorps { get; private set; }
         /// <summary>상황별 편성을 둘 수 있는 상황 id (전장 유형, battle.md 3장). 이름은 문자열 "situation.&lt;id&gt;".</summary>
         public IReadOnlyList<string> FormationSituations { get; private set; }
+        /// <summary>진형을 모두 익힌 것으로 (2026-11-30 사용자: 익히는 길이 생길 때까지 다 열어 둠, 나중에 닫음).</summary>
+        public bool FormationsAllOpen { get; private set; }
         /// <summary>보유할 수 있는 부대 수 상한 (formation.md 2장).</summary>
         public int UnitCountMax { get; private set; }
         /// <summary>스킬북 가격 (돈): 스킬 단계 → 가격 (generals.md 4장). 단계가 없으면 상점에서 팔지 않는다.</summary>
@@ -100,6 +105,7 @@ namespace Game.Data.Defs
                         Id = JsonUtil.RequireString(ro, "id", c + ".lord.ranks"),
                         MinLevel = (int)JsonUtil.RequireLong(ro, "minLevel", c + ".lord.ranks"),
                         Corps = (int)JsonUtil.RequireLong(ro, "corps", c + ".lord.ranks"),
+                        Armies = (int)(ro.Value<long?>("armies") ?? 1),
                         Slots = (int)JsonUtil.RequireLong(ro, "slots", c + ".lord.ranks"),
                         TroopMax = JsonUtil.RequireLong(ro, "troopMax", c + ".lord.ranks"),
                         FlagRadiusM = ro.Value<long?>("flagRadiusM") ?? 1000,
@@ -122,6 +128,7 @@ namespace Game.Data.Defs
                 RecruitMax = rm,
                 SkillBookPriceByTier = books,
                 FormationSituations = JsonUtil.StringList(o, "formationSituations"),
+                FormationsAllOpen = o.Value<bool?>("formationsAllOpen") ?? false,
                 UnitCountMax = (int)((o["units"] as JObject)?.Value<long?>("maxCount") ?? 20),
                 RescueDeadlineSeconds = checked(JsonUtil.RequireLong(cap, "rescueDeadlineDays", c) * 86400),
                 RecruitRetrySeconds = checked(JsonUtil.RequireLong(cap, "recruitRetryHours", c) * 3600),

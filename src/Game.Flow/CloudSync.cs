@@ -303,7 +303,8 @@ namespace Game.Flow
             _hireLog.RemoveAll(e => Now - e.AtUnixSeconds >= HireBook.DaySeconds);
             string flagKey = TerritoryBattles.IsTerritoryStep(s.StepId) && Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)) ? TerritoryBattles.RegionOf(s.StepId) : null;
             if (flagKey != null && (TerritoryFlags.CheckSiege(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, _owners, flagKey, s.Location, Now) != null
-                || TerritoryFlags.CheckSiegeReady(TerritoryData, _owners, flagKey, AccountId, Now) != null))
+                || TerritoryFlags.CheckSiegeReady(TerritoryData, _owners, flagKey, AccountId, Now) != null
+                || TerritoryFlags.SortieOnFlag(s, _owners, AccountId) != null)) // 파견 중 장수 출진 금지 (R-175)
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
             var v = BattleVerifier.VerifySave(_defs, _source, _save, s, Now, out var json, out var at, out var hired, FindListing, AccountId, _hireLog,
                 region => TerritoryLedger.DefenseOf(_owners, region), region => CrowdSorties.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));

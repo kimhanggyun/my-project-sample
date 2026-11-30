@@ -38,11 +38,12 @@ namespace Game.Flow
         /// 편성 사본 + 고용 해석. 문제가 있으면 error (그때 나머지는 null).
         /// </summary>
         /// <param name="battleType">스텝의 전장 유형 (상황별 편성, R-35).</param>
-        public (List<CorpsComposition> compositions, HiredForces hired) Build(CampaignState state, string battleType, string hirerAccountId, out string error)
+        /// <param name="from">고른 군단 편성 (R-175: 깃발 공격에서 고른 군단 · 파견 중 장수 뺀 것). 없으면 그 전투 지형의 기본 군단.</param>
+        public (List<CorpsComposition> compositions, HiredForces hired) Build(CampaignState state, string battleType, string hirerAccountId, out string error, IEnumerable<CorpsComposition> from = null)
         {
             error = null;
             var comps = new List<CorpsComposition>();
-            foreach (var c in state.CompositionsFor(battleType))
+            foreach (var c in from ?? state.CompositionsFor(state.ArmyFor(battleType)))
                 comps.Add(FormationEditor.Copy(c));
             if (IsEmpty) return (comps, null);
 

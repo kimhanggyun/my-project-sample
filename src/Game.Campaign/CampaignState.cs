@@ -19,6 +19,44 @@ namespace Game.Campaign
         /// <summary>그 상황(전장 유형)에 나갈 편성 (verification R-35): 상황별 편성이 있으면 그것, 없으면 기본 편성.</summary>
         public List<CorpsComposition> CompositionsFor(string situation) =>
             situation != null && CompositionPresets.TryGetValue(situation, out var p) && p != null && p.Count > 0 ? p : Compositions;
+
+        // ---- 번호 군단 (R-175, 2026-11-30 사용자: 상황별 편성 대신 1군단 · 2군단 …, 군단마다 전용 지형) ----
+        /// <summary>군단 키: 1군단 = null (기본 편성 Compositions), n군단 = "army" + n (CompositionPresets).</summary>
+        public const string ArmyPrefix = "army";
+        public static string ArmyKey(int n) => n <= 1 ? null : ArmyPrefix + n;
+        /// <summary>군단 키 → 번호 (null = 1, 군단 키가 아니면 0).</summary>
+        public static int ArmyNumber(string key)
+        {
+            if (key == null) return 1;
+            return key.StartsWith(ArmyPrefix, System.StringComparison.Ordinal) && int.TryParse(key.Substring(ArmyPrefix.Length), out var n) && n >= 2 ? n : 0;
+        }
+        /// <summary>지금 있는 군단 키 (1군단 먼저, 번호 순).</summary>
+        public List<string> ArmyKeys()
+        {
+            var nums = new List<int>();
+            foreach (var kv in CompositionPresets) { int n = ArmyNumber(kv.Key); if (n >= 2 && kv.Value != null && kv.Value.Count > 0) nums.Add(n); }
+            nums.Sort();
+            var keys = new List<string> { null };
+            foreach (var n in nums) keys.Add(ArmyKey(n));
+            return keys;
+        }
+        /// <summary>군단 전용 지형: "army" + 번호 → 지형 id (field · siege · naval). 없으면 전용 없음.</summary>
+        public Dictionary<string, string> ArmyTerrains { get; set; } = new Dictionary<string, string>();
+        public string TerrainOf(string armyKey) => ArmyTerrains != null && ArmyTerrains.TryGetValue(ArmyPrefix + ArmyNumber(armyKey), out var t) ? t : null;
+        /// <summary>그 지형 전투에 먼저 고를 군단: 그 지형 전용인 첫 군단, 없으면 1군단 (null).</summary>
+        public string ArmyFor(string terrain)
+        {
+            if (terrain == null) return null;
+            foreach (var k in ArmyKeys()) if (TerrainOf(k) == terrain) return k;
+            return null;
+        }
+        /// <summary>그 장수가 든 군단 (1군단부터 찾음, 없으면 null).</summary>
+        public CorpsComposition FindCorps(string generalId)
+        {
+            foreach (var k in ArmyKeys())
+                foreach (var c in CompositionsFor(k)) if (c.GeneralId == generalId) return c;
+            return null;
+        }
         public List<string> LearnedFormations { get; set; } = new List<string>();
         /// <summary>장수별 부대 (R-174): 장수 id → 병종 묶음 · 인원 · 진형. 없으면 기본 편성의 그 장수 군단을 쓴다.</summary>
         public Dictionary<string, GeneralUnit> GeneralUnits { get; set; } = new Dictionary<string, GeneralUnit>();

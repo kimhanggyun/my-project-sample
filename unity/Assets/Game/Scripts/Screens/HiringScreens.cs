@@ -611,7 +611,7 @@ namespace Game.Unity.Screens
         {
             var step = Ctx.Flow.LoadStep(_stepId);
             var draft = Ctx.HiresFor(_stepId);
-            var comps = Ctx.State.CompositionsFor(step.BattleType);
+            var comps = Ctx.State.CompositionsFor(Ctx.State.ArmyFor(step.BattleType));
             var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.pickTitle"), () => App.ShowMain("territory"), infoGap: false);
             if (_kind == HireKinds.Unit)
             {

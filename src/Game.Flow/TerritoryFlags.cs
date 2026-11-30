@@ -283,11 +283,17 @@ namespace Game.Flow
             return comps != null && comps.Count > 0 ? comps[0].GeneralId : null;
         }
 
-        /// <summary>기본 편성에서 그 장수가 이끄는 군단 (없으면 null).</summary>
-        public static Game.Campaign.Roster.CorpsComposition CorpsOf(CampaignState state, string generalId)
+        /// <summary>그 장수가 이끄는 군단 (1군단부터 모든 군단에서, R-175). 없으면 null.</summary>
+        public static Game.Campaign.Roster.CorpsComposition CorpsOf(CampaignState state, string generalId) => state?.FindCorps(generalId);
+
+        /// <summary>
+        /// 출진 편성에 깃발에 나간 장수가 있으면 까닭 (R-175: 파견 중인 부대는 군단 판에 남지만 출진에서는 빠진다). 기기 · 서버 같은 검사.
+        /// </summary>
+        public static string SortieOnFlag(BattleSubmission s, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId)
         {
-            foreach (var c in state?.CompositionsFor(null) ?? new List<Game.Campaign.Roster.CorpsComposition>())
-                if (c.GeneralId == generalId) return c;
+            if (s?.Compositions == null || owners == null) return null;
+            var on = GeneralsOnFlags(owners, accountId);
+            foreach (var c in s.Compositions) if (c != null && on.Contains(c.GeneralId)) return "깃발에 나간 장수는 출진할 수 없습니다.";
             return null;
         }
 

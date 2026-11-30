@@ -37,10 +37,11 @@ namespace Game.Tests.Campaign
         public void AutoFill()
         {
             var s = StartingKitService.CreateNewGame(Kit.D);
-            s.LordLevel = 6; // 천부장: 군단 3 · 칸 1 (R-159)
+            s.LordLevel = 6; // 천부장 (R-175: 판은 늘 9칸)
             var ed = new FormationEditor(Kit.D, s);
             ed.AutoFill();
-            Assert.Equal(3, ed.Draft.Count);
+            Assert.Equal(System.Math.Min(9, s.Generals.Count), ed.Draft.Count);
+            Assert.True(ed.Draft.Count >= 3);
             Assert.All(ed.Draft, c => Assert.Single(c.Picks)); // R-159: 군단마다 병종 하나
             Assert.All(ed.Draft, c => Assert.True(c.BoardRow.HasValue && c.BoardCol.HasValue));
             Assert.Single(ed.Draft, c => c.Commander);

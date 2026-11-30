@@ -22,7 +22,8 @@ namespace Game.Tests.Campaign
             var c = Kit.D.Campaign;
             Assert.Equal(new[] { "squad", "squad", "century", "thousand", "colonel", "general", "grandGeneral", "grandGeneral" },
                 new[] { 1, 2, 3, 6, 10, 15, 21, 30 }.Select(l => c.RankFor(l).Id));
-            Assert.Equal((1, 1, 3000L), (c.RankFor(1).Corps, c.RankFor(1).Slots, c.RankFor(1).TroopMax));
+            Assert.Equal((9, 1, 3000L), (c.RankFor(1).Corps, c.RankFor(1).Slots, c.RankFor(1).TroopMax)); // R-175: 판은 늘 9칸
+            Assert.Equal(new[] { 1, 1, 2, 2, 3, 3, 4, 4 }, new[] { 1, 2, 3, 6, 10, 15, 21, 30 }.Select(l => c.RankFor(l).Armies)); // R-175: 계급 → 군단 개수
             Assert.Equal("century", c.NextRank(1).Id);
             Assert.Null(c.NextRank(21));
         }

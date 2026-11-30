@@ -76,8 +76,8 @@ namespace Game.Campaign.Roster
         {
             if (!CanChange(state, generalId) || state.FindUnit(unitId) == null) return false;
             if (troops < 1 || troops > Cap(defs, state, generalId) || troops > Left(state, generalId, unitId)) return false;
-            formation = formation ?? Of(state, generalId)?.Formation ?? (state.LearnedFormations.Count > 0 ? state.LearnedFormations[0] : null);
-            if (formation == null || !state.LearnedFormations.Contains(formation)) return false;
+            formation = formation ?? Of(state, generalId)?.Formation ?? (FormationAccess.Known(defs, state).Count > 0 ? FormationAccess.Known(defs, state)[0] : null);
+            if (formation == null || !FormationAccess.Known(defs, state).Contains(formation)) return false;
             if (state.GeneralUnits == null) state.GeneralUnits = new Dictionary<string, GeneralUnit>();
             state.GeneralUnits[generalId] = new GeneralUnit { UnitId = unitId, Troops = troops, Formation = formation };
             Sync(state, generalId);
@@ -87,7 +87,7 @@ namespace Game.Campaign.Roster
         /// <summary>진형만 바꾸기 (병종 · 인원은 그대로). 병종이 아직 없으면 진형만 저장.</summary>
         public static bool SetFormation(DefinitionSet defs, CampaignState state, string generalId, string formation)
         {
-            if (!CanChange(state, generalId) || formation == null || !state.LearnedFormations.Contains(formation)) return false;
+            if (!CanChange(state, generalId) || formation == null || !FormationAccess.Known(defs, state).Contains(formation)) return false;
             var now = Of(state, generalId);
             if (now?.UnitId != null) return Set(defs, state, generalId, now.UnitId, now.Troops, formation);
             if (state.GeneralUnits == null) state.GeneralUnits = new Dictionary<string, GeneralUnit>();
@@ -119,10 +119,10 @@ namespace Game.Campaign.Roster
         /// <summary>그 병종에 어울리는 배운 진형 (지금 것이 어울리면 그대로). 없으면 지금 진형, 그것도 없으면 배운 첫 진형.</summary>
         public static string BestFormation(DefinitionSet defs, CampaignState state, string troopType, string current)
         {
-            if (current != null && Suits(defs, troopType, current) && state.LearnedFormations.Contains(current)) return current;
-            foreach (var f in state.LearnedFormations) if (Suits(defs, troopType, f)) return f;
-            if (current != null && state.LearnedFormations.Contains(current)) return current;
-            return state.LearnedFormations.Count > 0 ? state.LearnedFormations[0] : null;
+            if (current != null && Suits(defs, troopType, current) && FormationAccess.Known(defs, state).Contains(current)) return current;
+            foreach (var f in FormationAccess.Known(defs, state)) if (Suits(defs, troopType, f)) return f;
+            if (current != null && FormationAccess.Known(defs, state).Contains(current)) return current;
+            return FormationAccess.Known(defs, state).Count > 0 ? FormationAccess.Known(defs, state)[0] : null;
         }
 
         /// <summary>그 진형이 그 병종에 어울리나 (formations.json suits에 그 병종 또는 그 계열 맨 위 병종이 있음).</summary>
@@ -207,5 +207,23 @@ namespace Game.Campaign.Roster
             Fix(state.Compositions);
             foreach (var kv in state.CompositionPresets) Fix(kv.Value);
         }
+    }
+
+    /// <summary>
+    /// 쓸 수 있는 진형 (R-174): 계정이 익힌 진형. campaign.json formationsAllOpen이면 진형 데이터 전부 (2026-11-30 사용자: 익히는 길이 생길 때까지 다 열어 둠).
+    /// 차례 = 익힌 진형 다음 나머지 (데이터 차례).
+    /// </summary>
+    public static class FormationAccess
+    {
+        public static List<string> Known(DefinitionSet defs, CampaignState state)
+        {
+            if (defs?.Campaign == null || !defs.Campaign.FormationsAllOpen) return state.LearnedFormations;
+            var all = new List<string>(state.LearnedFormations);
+            foreach (var id in defs.Formations.Keys) if (!all.Contains(id)) all.Add(id);
+            return all;
+        }
+
+        public static bool Knows(DefinitionSet defs, CampaignState state, string formation) =>
+            formation != null && (state.LearnedFormations.Contains(formation) || (defs?.Campaign != null && defs.Campaign.FormationsAllOpen && defs.Formations.ContainsKey(formation)));
     }
 }
