@@ -905,6 +905,12 @@ namespace Game.Online
     {
         public const string FormationSave = "formation.save";
         public const string FormationRemovePreset = "formation.removePreset";
+        /// <summary>장수 부대 정하기 (R-174): GeneralId · UnitId · Count(인원) · Formation(없으면 지금 진형).</summary>
+        public const string UnitAssign = "unit.assign";
+        /// <summary>장수 부대 진형만 (R-174): GeneralId · Formation.</summary>
+        public const string UnitFormation = "unit.formation";
+        /// <summary>장수 부대 자동 편성 (R-174): GeneralId.</summary>
+        public const string UnitAuto = "unit.auto";
         public const string SkillBookBuy = "skillBook.buy";
         public const string SkillLearn = "skill.learn";
         public const string UnitConscript = "unit.conscript";
@@ -1021,6 +1027,8 @@ namespace Game.Online
         public string Receipt { get; set; }
         /// <summary>치장 id (R-108).</summary>
         public string CosmeticId { get; set; }
+        /// <summary>진형 id (unit.assign · unit.formation, R-174).</summary>
+        public string Formation { get; set; }
         /// <summary>행동한 시각 (서버 시각 기준 unix 초, 0 = 지금, R-42).</summary>
         public long DoneAtUnixSeconds { get; set; }
     }

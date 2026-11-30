@@ -1,0 +1,108 @@
+using Game.Campaign;
+using Game.Campaign.Roster;
+using Game.Flow;
+using Xunit;
+
+namespace Game.Tests.Campaign
+{
+    /// <summary>R-174 장수별 부대 (army-v2.md 14장): 장수 하나 = 부대 하나 (병종 묶음 · 인원 · 진형), 정하면 그 장수가 든 군단 편성도 같이.</summary>
+    public class GeneralUnitTests
+    {
+        [Fact(DisplayName = "R-174 부대 읽기: 정하지 않은 장수는 기본 편성의 그 장수 군단에서, 편성에 없으면 null")]
+        public void ReadsFromComposition()
+        {
+            var s = Kit.Veteran();
+            var a = GeneralUnits.Of(s, "general_a");
+            Assert.Equal(("spearman", 8500L, "fishScale"), (a.UnitId, a.Troops, a.Formation));
+            Assert.Null(GeneralUnits.Of(s, "nobody"));
+            Assert.Empty(s.GeneralUnits);
+        }
+
+        [Fact(DisplayName = "R-174 부대 정하기: 저장 + 그 장수가 든 기본 · 상황별 군단 편성이 같은 병종 · 인원 · 진형으로")]
+        public void SetSyncsCompositions()
+        {
+            var s = Kit.Veteran();
+            var ed = new FormationEditor(Kit.D, s, "field");
+            Assert.True(ed.Apply()); // 상황별 편성 (기본을 복사)
+            string form = s.LearnedFormations.Find(f => f != "fishScale");
+            Assert.True(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 3000, form));
+            Assert.Equal(("cavalry", 3000L, form), (s.GeneralUnits["general_a"].UnitId, s.GeneralUnits["general_a"].Troops, s.GeneralUnits["general_a"].Formation));
+            foreach (var list in new[] { s.Compositions, s.CompositionPresets["field"] })
+            {
+                var c = list.Find(x => x.GeneralId == "general_a");
+                Assert.Equal(form, c.Formation);
+                var p = Assert.Single(c.Picks);
+                Assert.Equal(("cavalry", 3000L), (p.UnitId, p.Troops));
+            }
+            Assert.Empty(CorpsValidator.Validate(Kit.D, s, s.Compositions));
+        }
+
+        [Fact(DisplayName = "R-174 거절: 인원 0 · 통솔 한도 초과 · 남은 인원(보유 − 다른 장수 부대) 초과 · 없는 묶음 · 안 배운 진형 · 중상 · 포로")]
+        public void Rejects()
+        {
+            var s = Kit.Veteran();
+            long cap = GeneralUnits.Cap(Kit.D, s, "general_a");
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 0, null));
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "infantry", cap + 1, null));
+            // 보병 10,500 중 장수 B가 9,000을 쓰므로 A는 1,500까지
+            Assert.Equal(1500, GeneralUnits.Left(s, "general_a", "infantry"));
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "infantry", 1501, null));
+            Assert.True(GeneralUnits.Set(Kit.D, s, "general_a", "infantry", 1500, null));
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "nothing", 100, null));
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 100, "notLearned"));
+            s.FindGeneral("general_a").Status = GeneralStatus.SeriousInjury;
+            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 100, null));
+            s.FindGeneral("general_a").Status = GeneralStatus.Captured;
+            Assert.False(GeneralUnits.Auto(Kit.D, s, "general_a"));
+        }
+
+        [Fact(DisplayName = "R-174 자동 편성: 남은 인원이 가장 많은 병종을 통솔 한도까지, 진형은 그 병종에 어울리는 배운 진형 (suits)")]
+        public void Auto()
+        {
+            var s = Kit.Veteran();
+            // 장수 C를 비우면 궁병 9,000이 가장 많이 남는다 (보병 1,500 · 창병 0 · 기병 6,000 · 첨병 1,000)
+            s.Compositions.RemoveAll(c => c.GeneralId == "general_c");
+            Assert.True(GeneralUnits.Auto(Kit.D, s, "general_c"));
+            var u = s.GeneralUnits["general_c"];
+            Assert.Equal("archer", u.UnitId);
+            Assert.Equal(System.Math.Min(9000, GeneralUnits.Cap(Kit.D, s, "general_c")), u.Troops);
+            Assert.True(GeneralUnits.Suits(Kit.D, "archer", u.Formation) || !s.LearnedFormations.Exists(f => GeneralUnits.Suits(Kit.D, "archer", f)));
+        }
+
+        [Fact(DisplayName = "R-174 진형만 바꾸기 · 군단 판에 놓으면 그 장수 부대 그대로 · 행동(unit.assign · unit.formation · unit.auto)으로도 같음")]
+        public void FormationAndBoardAndActions()
+        {
+            var s = Kit.Veteran();
+            string form = s.LearnedFormations.Find(f => f != "fishScale");
+            Assert.True(GeneralUnits.SetFormation(Kit.D, s, "general_a", form));
+            Assert.Equal(("spearman", 8500L, form), (s.GeneralUnits["general_a"].UnitId, s.GeneralUnits["general_a"].Troops, s.GeneralUnits["general_a"].Formation));
+
+            // 군단 판: 장수 A를 빼고 다시 놓으면 그 부대로
+            var ed = new FormationEditor(Kit.D, s);
+            ed.RemoveCorps(ed.Draft.FindIndex(c => c.GeneralId == "general_a"));
+            var placed = ed.AddCorps("general_a");
+            Assert.Equal(form, placed.Formation);
+            Assert.Equal(("spearman", 8500L), (placed.Picks[0].UnitId, placed.Picks[0].Troops));
+
+            var runner = new PlayerActionRunner(Kit.D);
+            var t = Kit.Veteran();
+            Assert.True(runner.Apply(t, PlayerActionRunner.AssignUnit("general_a", "cavalry", 2000)));
+            Assert.Equal("cavalry", t.GeneralUnits["general_a"].UnitId);
+            Assert.True(runner.Apply(t, PlayerActionRunner.SetUnitFormation("general_a", form)));
+            Assert.Equal(form, t.GeneralUnits["general_a"].Formation);
+            Assert.False(runner.Apply(t, PlayerActionRunner.AssignUnit("general_a", "cavalry", 999999)));
+            Assert.True(runner.Apply(t, PlayerActionRunner.AutoUnit("general_a")));
+        }
+
+        [Fact(DisplayName = "R-174 데이터: 진형마다 어울리는 병종 (suits)은 아는 병종, 승급 병종은 계열 맨 위로 맞춤")]
+        public void SuitsData()
+        {
+            foreach (var f in Kit.D.Formations.Values)
+                foreach (var t in f.Suits) Assert.True(Kit.D.TroopTypes.ContainsKey(t), f.Id + " suits " + t);
+            Assert.True(GeneralUnits.Suits(Kit.D, "archer", "craneWing"));
+            Assert.False(GeneralUnits.Suits(Kit.D, "cavalry", "craneWing"));
+            foreach (var tt in Kit.D.TroopTypes.Values)
+                if (tt.Parent == "archer") Assert.True(GeneralUnits.Suits(Kit.D, tt.Id, "craneWing"), tt.Id);
+        }
+    }
+}

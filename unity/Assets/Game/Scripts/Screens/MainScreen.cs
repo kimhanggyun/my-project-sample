@@ -34,6 +34,7 @@ namespace Game.Unity.Screens
             { "general", () => new GeneralsTabView() },
             { "prisoner", () => new PrisonerTabView() },
             { "formation", () => new FormationTabView() },
+            { "unit", () => new UnitsTabView() }, // 부대 (2026-11-29 사용자: 장수 하나 = 부대 하나, 시안)
             { "hiring", () => new HiringTabView() },
             { "troop", () => new TroopGrowthTabView() },
             { "territory", () => new TerritoryTabView() },
@@ -52,14 +53,14 @@ namespace Game.Unity.Screens
             { "looks", () => new LooksTabView() }, // 병사꾸미기 탭 (R-149 · R-150, 개발용): 병종 겉모습을 부품으로 입혀 봄 → 샘플전투2 우리 편
             { "generalLooks", () => new LooksTabView(general: true) }, // 장수꾸미기 탭 (R-150, 개발용) → 샘플전투2 우리 장수
             // 묶은 탭 (2026-11-15 사용자 결정): 군대 = 장수 · 병력 · 편성, 모집 = 장수 · 용병
-            { "army", () => new GroupTabView("army", ("general", "ui.seg.general", "fig.general"), ("troop", "ui.seg.troop", "fig.troop5"), ("formation", "ui.seg.formation", "fig.command")) },
+            { "army", () => new GroupTabView("army", ("general", "ui.seg.general", "fig.general"), ("troop", "ui.seg.troop", "fig.troop5"), ("unit", "ui.seg.unit", "fig.merc"), ("formation", "ui.seg.formation", "fig.command")) },
             { "recruit", () => new GroupTabView("recruit", ("gacha", "ui.seg.gacha", "fig.general"), ("hiring", "ui.seg.hiring", "fig.merc")) },
         };
 
         /// <summary>묶은 탭 안의 탭 id → (묶음, 세그먼트). ShowMain("troop") 같은 예전 호출도 묶음 안 그 세그먼트로 연다.</summary>
         internal static readonly Dictionary<string, (string group, string seg)> Grouped = new Dictionary<string, (string, string)>
         {
-            { "general", ("army", "general") }, { "troop", ("army", "troop") }, { "formation", ("army", "formation") },
+            { "general", ("army", "general") }, { "troop", ("army", "troop") }, { "unit", ("army", "unit") }, { "formation", ("army", "formation") },
             { "gacha", ("recruit", "gacha") }, { "hiring", ("recruit", "hiring") },
         };
 
