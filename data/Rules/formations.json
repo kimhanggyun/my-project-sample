@@ -1,8 +1,8 @@
 {
-  "_comment": "crowd = 새 전투(군중 전투) 진형 id (2026-11-28 R-160: 편성 진형 → 새 전투 진형, 편성 판 아이콘 · 출진 연결). 상성표는 docs/design/content/formations.md 4.1과 같다. wins = 공격 진형이 유리한 상대. slots = 장수(중앙) 기준 소부대 자리 (칸, y는 앞쪽).",
+  "_comment": "suits = 어울리는 병종 (R-174 부대 자동 편성 · 진형 줄 ★, 2026-11-30, 값은 예시). crowd = 새 전투(군중 전투) 진형 id (2026-11-28 R-160: 편성 진형 → 새 전투 진형, 편성 판 아이콘 · 출진 연결). 상성표는 docs/design/content/formations.md 4.1과 같다. wins = 공격 진형이 유리한 상대. slots = 장수(중앙) 기준 소부대 자리 (칸, y는 앞쪽).",
   "formations": [
     {
-      "id": "square", "crowd": "thick",
+      "id": "square", "crowd": "thick", "suits": ["infantry", "spearman"],
       "nameKey": "formation.square",
       "group": "situational",
       "tier": "basic",
@@ -37,7 +37,7 @@
       }
     },
     {
-      "id": "column", "crowd": "column",
+      "id": "column", "crowd": "column", "suits": ["cavalry"],
       "nameKey": "formation.column",
       "group": "situational",
       "tier": "basic",
@@ -76,7 +76,7 @@
       }
     },
     {
-      "id": "line", "crowd": "line",
+      "id": "line", "crowd": "line", "suits": ["archer"],
       "nameKey": "formation.line",
       "group": "situational",
       "tier": "beginner",
@@ -114,7 +114,7 @@
       }
     },
     {
-      "id": "loose", "crowd": "loose",
+      "id": "loose", "crowd": "loose", "suits": ["archer", "scout"],
       "nameKey": "formation.loose",
       "group": "situational",
       "tier": "intermediate",
@@ -152,7 +152,7 @@
       }
     },
     {
-      "id": "fishScale", "crowd": "thicker",
+      "id": "fishScale", "crowd": "thicker", "suits": ["spearman", "infantry"],
       "nameKey": "formation.fishScale",
       "group": "core",
       "tier": "beginner",
@@ -191,7 +191,7 @@
       }
     },
     {
-      "id": "craneWing", "crowd": "vee",
+      "id": "craneWing", "crowd": "vee", "suits": ["archer"],
       "nameKey": "formation.craneWing",
       "group": "core",
       "tier": "beginner",
@@ -228,7 +228,7 @@
       }
     },
     {
-      "id": "arrowhead", "crowd": "wedge",
+      "id": "arrowhead", "crowd": "wedge", "suits": ["cavalry"],
       "nameKey": "formation.arrowhead",
       "group": "core",
       "tier": "advanced",
@@ -268,7 +268,7 @@
       }
     },
     {
-      "id": "circle", "crowd": "circle",
+      "id": "circle", "crowd": "circle", "suits": ["infantry"],
       "nameKey": "formation.circle",
       "group": "core",
       "tier": "intermediate",
@@ -308,7 +308,7 @@
       }
     },
     {
-      "id": "echelon", "crowd": "echelonL",
+      "id": "echelon", "crowd": "echelonL", "suits": ["cavalry", "scout"],
       "nameKey": "formation.echelon",
       "group": "core",
       "tier": "intermediate",
@@ -346,7 +346,7 @@
       }
     },
     {
-      "id": "crescent", "crowd": "split",
+      "id": "crescent", "crowd": "split", "suits": ["spearman", "archer"],
       "nameKey": "formation.crescent",
       "group": "core",
       "tier": "advanced",

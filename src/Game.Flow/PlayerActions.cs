@@ -42,6 +42,10 @@ namespace Game.Flow
                 return ed.Apply();
             }));
             Register(new Handler(ActionKinds.FormationRemovePreset, (s, a) => new FormationEditor(defs, s, a.Situation).RemovePreset()));
+            // 장수 부대 (R-174): 장수 하나 = 부대 하나, 정하면 그 장수가 든 군단 편성도 같이
+            Register(new Handler(ActionKinds.UnitAssign, (s, a) => GeneralUnits.Set(defs, s, a.GeneralId, a.UnitId, a.Count, a.Formation)));
+            Register(new Handler(ActionKinds.UnitFormation, (s, a) => GeneralUnits.SetFormation(defs, s, a.GeneralId, a.Formation)));
+            Register(new Handler(ActionKinds.UnitAuto, (s, a) => GeneralUnits.Auto(defs, s, a.GeneralId)));
             Register(new Handler(ActionKinds.SkillBookBuy, (s, a) => books.Buy(s, a.SkillId)));
             Register(new Handler(ActionKinds.SkillLearn, (s, a) => books.Learn(s, a.GeneralId, a.SkillId) == LearnCheck.Ok));
             Register(new Handler(ActionKinds.UnitConscript, (s, a) => troops.Conscript(s, a.UnitId, a.Count) > 0));
@@ -199,6 +203,9 @@ namespace Game.Flow
             new PlayerAction { Kind = ActionKinds.FormationSave, Situation = situation, Corps = ToActionCorps(draft) };
 
         public static PlayerAction TrainUnit(string unitId) => new PlayerAction { Kind = ActionKinds.UnitTrain, UnitId = unitId };
+        public static PlayerAction AssignUnit(string generalId, string unitId, long troops, string formation = null) => new PlayerAction { Kind = ActionKinds.UnitAssign, GeneralId = generalId, UnitId = unitId, Count = troops, Formation = formation };
+        public static PlayerAction SetUnitFormation(string generalId, string formation) => new PlayerAction { Kind = ActionKinds.UnitFormation, GeneralId = generalId, Formation = formation };
+        public static PlayerAction AutoUnit(string generalId) => new PlayerAction { Kind = ActionKinds.UnitAuto, GeneralId = generalId };
         public static PlayerAction LimitBreak(string generalId) => new PlayerAction { Kind = ActionKinds.GeneralLimitBreak, GeneralId = generalId };
         /// <param name="count">승급할 인원 (0 = 지금 병력 전부, 예전 행동과 같음).</param>
         public static PlayerAction PromoteUnit(string unitId, string to, long count = 0) => new PlayerAction { Kind = ActionKinds.UnitPromote, UnitId = unitId, TroopType = to, Count = count };

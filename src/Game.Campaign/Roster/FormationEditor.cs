@@ -45,6 +45,7 @@ namespace Game.Campaign.Roster
         /// <summary>문제가 없으면 저장된 편성을 사본으로 바꾸고 true.</summary>
         public bool Apply()
         {
+            RefreshFromUnits(); // [부대]에서 바꾼 것이 사본에 늦게 남지 않게 (R-174)
             if (Errors().Count > 0 || Draft.Count == 0) return false;
             var saved = new List<CorpsComposition>();
             foreach (var c in Draft) saved.Add(Copy(c));
@@ -79,6 +80,7 @@ namespace Game.Campaign.Roster
             var free = FreeGenerals();
             if (free.Count == 0 || _state.LearnedFormations.Count == 0) return null;
             var c = new CorpsComposition { GeneralId = free[0], Formation = _state.LearnedFormations[0], Role = Roles[Draft.Count % Roles.Count] };
+            FromUnit(c);
             Draft.Add(c);
             return c;
         }
@@ -88,8 +90,18 @@ namespace Game.Campaign.Roster
         {
             if (Draft.Count >= MaxCorps || !FreeGenerals().Contains(generalId) || _state.LearnedFormations.Count == 0) return null;
             var c = new CorpsComposition { GeneralId = generalId, Formation = _state.LearnedFormations[0], Role = Roles[Draft.Count % Roles.Count] };
+            FromUnit(c);
             Draft.Add(c);
             return c;
+        }
+
+        /// <summary>장수 부대(R-174)가 있으면 군단의 병종 · 인원 · 진형을 그대로 (군단 판은 자리 · 총대장만 정한다).</summary>
+        private void FromUnit(CorpsComposition c)
+        {
+            var u = GeneralUnits.Of(_state, c.GeneralId);
+            if (u == null) return;
+            if (u.Formation != null && _state.LearnedFormations.Contains(u.Formation)) c.Formation = u.Formation;
+            if (u.UnitId != null && u.Troops > 0 && _state.FindUnit(u.UnitId) != null) { c.Picks.Clear(); c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops }); }
         }
 
         public void RemoveCorps(int index)
@@ -135,6 +147,18 @@ namespace Game.Campaign.Roster
                 var g = _state.FindGeneral(id);
                 return g == null ? 0 : TroopCapCalculator.Cap(_defs.Balance, CorpsValidator.EffectiveStat(_defs, g, "leadership"));
             }, gens, _state.LearnedFormations.Count > 0 ? _state.LearnedFormations[0] : null);
+            RefreshFromUnits(); // 장수 부대가 정해진 장수는 그 부대로 (R-174)
+        }
+
+        /// <summary>사본의 군단마다 장수 부대(R-174, 정한 장수만)의 병종 · 인원 · 진형을 다시 읽는다. 고용 칸이 있는 군단은 진형만.</summary>
+        public void RefreshFromUnits()
+        {
+            foreach (var c in Draft)
+            {
+                if (_state.GeneralUnits == null || !_state.GeneralUnits.TryGetValue(c.GeneralId, out var u) || u == null) continue;
+                if (c.Picks.Exists(p => p.Hired)) { if (u.Formation != null && _state.LearnedFormations.Contains(u.Formation)) c.Formation = u.Formation; continue; }
+                FromUnit(c);
+            }
         }
 
         /// <summary>

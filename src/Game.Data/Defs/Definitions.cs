@@ -63,6 +63,8 @@ namespace Game.Data.Defs
         public string Tier { get; internal set; }
         /// <summary>새 전투(군중 전투) 진형 id (R-160): 편성 진형을 새 전투에서 쓸 때 · 편성 판 아이콘. 없으면 line.</summary>
         public string Crowd { get; internal set; } = "line";
+        /// <summary>어울리는 병종 (R-174 부대 자동 편성 · 진형 줄 ★). 병종 id 또는 계열 맨 위 병종 id.</summary>
+        public IReadOnlyList<string> Suits { get; internal set; } = new List<string>();
         /// <summary>칸 id → 장수 기준 위치.</summary>
         public IReadOnlyDictionary<string, SlotOffset> Slots { get; internal set; }
         /// <summary>진형 특성치 (formations.md 2장, R-72). 없으면 모두 0.</summary>

@@ -20,6 +20,8 @@ namespace Game.Campaign
         public List<CorpsComposition> CompositionsFor(string situation) =>
             situation != null && CompositionPresets.TryGetValue(situation, out var p) && p != null && p.Count > 0 ? p : Compositions;
         public List<string> LearnedFormations { get; set; } = new List<string>();
+        /// <summary>장수별 부대 (R-174): 장수 id → 병종 묶음 · 인원 · 진형. 없으면 기본 편성의 그 장수 군단을 쓴다.</summary>
+        public Dictionary<string, GeneralUnit> GeneralUnits { get; set; } = new Dictionary<string, GeneralUnit>();
         public Dictionary<string, long> Wallet { get; set; } = new Dictionary<string, long>();
         /// <summary>아군이 가둔 적 장수.</summary>
         public List<PrisonerState> Prisoners { get; set; } = new List<PrisonerState>();

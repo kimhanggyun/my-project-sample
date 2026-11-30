@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using Game.Campaign.Troops;
+using Game.Data.Defs;
+
+namespace Game.Campaign.Roster
+{
+    /// <summary>장수 한 명의 부대 (R-174): 병종 묶음 하나 · 인원 · 진형. 장수 하나 = 부대 하나.</summary>
+    public sealed class GeneralUnit
+    {
+        public string UnitId { get; set; }
+        public long Troops { get; set; }
+        public string Formation { get; set; }
+    }
+
+    /// <summary>
+    /// 장수별 부대 (R-174, army-v2.md 14장, 2026-11-30 사용자: 군대 = [장수][병력][부대][군단]). 부대는 장수마다 한 벌이고 상황(공격 · 수비 …)과 무관하다.
+    /// 정하면 그 장수가 든 모든 군단 편성(기본 · 상황별)의 병종 · 인원 · 진형이 같이 바뀐다 — 군단 편성은 자리 · 총대장만 따로 정한다.
+    /// 아직 정하지 않은 장수는 기본 편성의 그 장수 군단에서 읽는다 (예전 세이브).
+    /// </summary>
+    public static class GeneralUnits
+    {
+        /// <summary>그 장수의 부대 (저장된 것, 없으면 기본 편성의 그 장수 군단, 그것도 없으면 null).</summary>
+        public static GeneralUnit Of(CampaignState state, string generalId)
+        {
+            if (state == null || generalId == null) return null;
+            if (state.GeneralUnits != null && state.GeneralUnits.TryGetValue(generalId, out var u) && u != null) return u;
+            foreach (var c in state.Compositions)
+            {
+                if (c.GeneralId != generalId) continue;
+                foreach (var p in c.Picks)
+                    if (!p.Hired) return new GeneralUnit { UnitId = p.UnitId, Troops = p.Troops, Formation = c.Formation };
+                return c.Formation == null ? null : new GeneralUnit { Formation = c.Formation };
+            }
+            return null;
+        }
+
+        /// <summary>그 장수가 이끌 수 있는 인원 (통솔 한도, R-5와 같은 계산).</summary>
+        public static long Cap(DefinitionSet defs, CampaignState state, string generalId)
+        {
+            var g = state?.FindGeneral(generalId);
+            return g == null ? 0 : TroopCapCalculator.Cap(defs.Balance, CorpsValidator.EffectiveStat(defs, g, "leadership"));
+        }
+
+        /// <summary>다른 장수들의 부대가 그 병종 묶음에서 쓰는 인원 합.</summary>
+        public static long UsedByOthers(CampaignState state, string generalId, string unitId)
+        {
+            long n = 0;
+            foreach (var g in state.Generals)
+            {
+                if (g.GeneralId == generalId) continue;
+                var u = Of(state, g.GeneralId);
+                if (u != null && u.UnitId == unitId) n += u.Troops;
+            }
+            return n;
+        }
+
+        /// <summary>그 병종 묶음에서 그 장수가 더 쓸 수 있는 인원 (보유 − 다른 장수 부대).</summary>
+        public static long Left(CampaignState state, string generalId, string unitId)
+        {
+            var unit = state.FindUnit(unitId);
+            return unit == null ? 0 : System.Math.Max(0, unit.Troops - UsedByOthers(state, generalId, unitId));
+        }
+
+        /// <summary>부대를 바꿀 수 있는 장수인가: 있고, 출전할 수 있는 상태 (중상 · 포로가 아님). 깃발에 나간 장수는 서버 · 화면이 따로 막는다.</summary>
+        public static bool CanChange(CampaignState state, string generalId)
+        {
+            var g = state?.FindGeneral(generalId);
+            return g != null && GeneralStatus.CanDeploy(g.Status);
+        }
+
+        /// <summary>
+        /// 부대 정하기 (행동 unit.assign): 병종 묶음이 있고, 1 ≤ 인원 ≤ 통솔 한도 · 남은 인원(보유 − 다른 장수 부대), 진형은 배운 것 (null이면 지금 진형 · 없으면 배운 첫 진형).
+        /// 되면 저장하고 그 장수가 든 모든 군단 편성의 병종 · 인원 · 진형을 맞춘다 (고용 칸이 있는 군단은 진형만).
+        /// </summary>
+        public static bool Set(DefinitionSet defs, CampaignState state, string generalId, string unitId, long troops, string formation)
+        {
+            if (!CanChange(state, generalId) || state.FindUnit(unitId) == null) return false;
+            if (troops < 1 || troops > Cap(defs, state, generalId) || troops > Left(state, generalId, unitId)) return false;
+            formation = formation ?? Of(state, generalId)?.Formation ?? (state.LearnedFormations.Count > 0 ? state.LearnedFormations[0] : null);
+            if (formation == null || !state.LearnedFormations.Contains(formation)) return false;
+            if (state.GeneralUnits == null) state.GeneralUnits = new Dictionary<string, GeneralUnit>();
+            state.GeneralUnits[generalId] = new GeneralUnit { UnitId = unitId, Troops = troops, Formation = formation };
+            Sync(state, generalId);
+            return true;
+        }
+
+        /// <summary>진형만 바꾸기 (병종 · 인원은 그대로). 병종이 아직 없으면 진형만 저장.</summary>
+        public static bool SetFormation(DefinitionSet defs, CampaignState state, string generalId, string formation)
+        {
+            if (!CanChange(state, generalId) || formation == null || !state.LearnedFormations.Contains(formation)) return false;
+            var now = Of(state, generalId);
+            if (now?.UnitId != null) return Set(defs, state, generalId, now.UnitId, now.Troops, formation);
+            if (state.GeneralUnits == null) state.GeneralUnits = new Dictionary<string, GeneralUnit>();
+            state.GeneralUnits[generalId] = new GeneralUnit { Formation = formation };
+            Sync(state, generalId);
+            return true;
+        }
+
+        /// <summary>
+        /// 자동 편성 (행동 unit.auto): 그 장수가 더 쓸 수 있는 인원이 가장 많은 병종 묶음(같으면 id 순)을 통솔 한도까지, 진형은 그 병종에 어울리는 배운 진형
+        /// (지금 진형이 어울리면 그대로, 아니면 배운 순서로 첫째), 어울리는 것이 없으면 지금 진형 · 배운 첫 진형.
+        /// </summary>
+        public static bool Auto(DefinitionSet defs, CampaignState state, string generalId)
+        {
+            if (!CanChange(state, generalId)) return false;
+            string best = null;
+            long bestLeft = 0;
+            foreach (var u in state.Units)
+            {
+                long left = Left(state, generalId, u.UnitId);
+                if (left > bestLeft || (left == bestLeft && left > 0 && best != null && string.CompareOrdinal(u.UnitId, best) < 0)) { best = u.UnitId; bestLeft = left; }
+            }
+            if (best == null || bestLeft < 1) return false;
+            long troops = System.Math.Min(bestLeft, Cap(defs, state, generalId));
+            if (troops < 1) return false;
+            return Set(defs, state, generalId, best, troops, BestFormation(defs, state, state.FindUnit(best).TroopType, Of(state, generalId)?.Formation));
+        }
+
+        /// <summary>그 병종에 어울리는 배운 진형 (지금 것이 어울리면 그대로). 없으면 지금 진형, 그것도 없으면 배운 첫 진형.</summary>
+        public static string BestFormation(DefinitionSet defs, CampaignState state, string troopType, string current)
+        {
+            if (current != null && Suits(defs, troopType, current) && state.LearnedFormations.Contains(current)) return current;
+            foreach (var f in state.LearnedFormations) if (Suits(defs, troopType, f)) return f;
+            if (current != null && state.LearnedFormations.Contains(current)) return current;
+            return state.LearnedFormations.Count > 0 ? state.LearnedFormations[0] : null;
+        }
+
+        /// <summary>그 진형이 그 병종에 어울리나 (formations.json suits에 그 병종 또는 그 계열 맨 위 병종이 있음).</summary>
+        public static bool Suits(DefinitionSet defs, string troopType, string formation)
+        {
+            if (troopType == null || formation == null || !defs.Formations.TryGetValue(formation, out var f) || f.Suits == null) return false;
+            for (string t = troopType, guard = null; t != null && t != guard; guard = t, t = defs.TroopTypes.TryGetValue(t, out var d) ? d.Parent : null)
+                foreach (var s in f.Suits) if (s == t) return true;
+            return false;
+        }
+
+        /// <summary>그 장수가 든 모든 군단 편성(기본 · 상황별)을 장수 부대에 맞춘다. 고용 칸이 있는 군단은 진형만.</summary>
+        public static void Sync(CampaignState state, string generalId)
+        {
+            var u = Of(state, generalId);
+            if (u == null) return;
+            void Fix(List<CorpsComposition> list)
+            {
+                if (list == null) return;
+                foreach (var c in list)
+                {
+                    if (c.GeneralId != generalId) continue;
+                    if (u.Formation != null) c.Formation = u.Formation;
+                    if (u.UnitId == null || c.Picks.Exists(p => p.Hired)) continue;
+                    c.Picks.Clear();
+                    c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops });
+                }
+            }
+            Fix(state.Compositions);
+            foreach (var kv in state.CompositionPresets) Fix(kv.Value);
+        }
+    }
+}

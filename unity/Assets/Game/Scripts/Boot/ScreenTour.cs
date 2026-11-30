@@ -49,6 +49,10 @@ namespace Game.Unity.Boot
                 ("03c_status_maintenance", () => new AppStatusScreen(new AppStatusResult { Maintenance = true, MessageKey = AppStatus.DefaultMaintenanceKey, MaintenanceEndsAtUnixSeconds = Ctx.Clock.UtcNow.ToUnixTimeSeconds() + 7200 }, StartupSteps.VersionCheck), 0f),
                 ("05_main_general", () => new MainScreen("general"), 0f),
                 ("06_main_troop", () => new MainScreen("troop"), 0f),
+                // [부대] (R-174, 2026-11-30 사용자 그림 · 시안 D): 카드 목록 · 진형 줄 펼침 · 병종 · 인원 판
+                ("06u_army_units", () => new MainScreen("unit"), 0f),
+                ("06v_army_unit_forms", () => { Game.Unity.Screens.UnitsTabView.TourExpand = "general_a"; return new MainScreen("unit"); }, 0f),
+                ("06w_army_unit_sheet", () => { Game.Unity.Screens.UnitsTabView.TourSheet = "general_a"; return new MainScreen("unit"); }, 0.2f),
                 ("06c_cosmetic", () => new Game.Unity.Screens.CosmeticScreen("infantry"), 0.3f), // 치장 1단계: 꾸미기 (기본)
                 ("06d_cosmetic_try", () => Game.Unity.Screens.CosmeticScreen.Trying("cavalry", "armor_brown", "horse_navy"), 0.3f), // 갈색 갑옷 · 진남색 말 입어 보기
                 ("07_main_formation", () => { Game.Unity.Screens.FormationTabView.BoardOpen = false; return new MainScreen("formation"); }, 0f),
