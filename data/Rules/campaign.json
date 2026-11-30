@@ -48,17 +48,23 @@
     "_comment": "보유 부대 상한 (formation.md 2장, open-values). 수치는 예시.",
     "maxCount": 20
   },
+  "upkeep": {
+    "_comment": "병사 유지비 · 이탈 (R-176, army-v2.md 16장, 2026-11-30 사용자). 한 시간마다 하루 소비(병력+부상병 × troopTypes supplyPerDay)의 24분의 1만큼 곡식(supply)을 뺀다. 모자라면 굶기 시작, graceHours 뒤부터 하루마다 병력의 desertPctPerDay%가 떠난다(예비 병력부터), 전체 병력이 floorTroops 아래로는 안 내려감. 지우면 유지비 꺼짐. 수치는 예시",
+    "graceHours": 24,
+    "desertPctPerDay": 10,
+    "floorTroops": 3000
+  },
   "lord": {
-    "_comment": "계급 = 계정(군주) 레벨 (army-v2.md 2장, 2026-11-14 확정). ranks: 그 레벨부터의 계급 — armies = 만들 수 있는 군단(3 × 3 판) 개수 (R-175, 2026-11-30 사용자: 1군단 · 2군단 …, 1 · 2 · 2 · 3 · 3 · 4 임시), corps = 판 하나에 넣는 부대 수 (R-175부터 모두 9), slots = 군단당 병종 칸 수 (R-159부터 모두 1 — 한 군단 = 장수 하나 + 병종 하나), troopMax = 병종마다 최대 병력(병력+부상병), flagRadiusM = 영토 깃발 원 반지름 · 꽂을 수 있는 거리(m, territory-v2.md 2.2, 모든 장수 같음). recruit: 징병·모병으로 들어오는 새 병사의 훈련도·결속(%) = min(max, base + perLevel × (레벨 − 1)), 기존 병력과 인원 가중 평균. 경험치는 아직 없음 (마스터 dev.lordLevel). 수치는 예시",
+    "_comment": "계급 = 계정(군주) 레벨 (army-v2.md 2장, 2026-11-14 확정). ranks: 그 레벨부터의 계급 — armies = 만들 수 있는 군단(3 × 3 판) 개수 (R-175, 2026-11-30 사용자: 1군단 · 2군단 …, 1 · 2 · 2 · 3 · 3 · 4 임시), corps = 판 하나에 넣는 부대 수 (R-175부터 모두 9), slots = 군단당 병종 칸 수 (R-159부터 모두 1 — 한 군단 = 장수 하나 + 병종 하나), (troopMax는 R-176에서 뺌 — 모집 무제한, 유지비 upkeep으로 막음), flagRadiusM = 영토 깃발 원 반지름 · 꽂을 수 있는 거리(m, territory-v2.md 2.2, 모든 장수 같음). recruit: 징병·모병으로 들어오는 새 병사의 훈련도·결속(%) = min(max, base + perLevel × (레벨 − 1)), 기존 병력과 인원 가중 평균. 경험치는 아직 없음 (마스터 dev.lordLevel). 수치는 예시",
     "maxLevel": 30,
     "recruit": { "base": 50, "perLevel": 2, "max": 90 },
     "ranks": [
-      { "id": "squad", "minLevel": 1, "armies": 1, "corps": 9, "slots": 1, "troopMax": 3000, "flagRadiusM": 1000 },
-      { "id": "century", "minLevel": 3, "armies": 2, "corps": 9, "slots": 1, "troopMax": 5000, "flagRadiusM": 2000 },
-      { "id": "thousand", "minLevel": 6, "armies": 2, "corps": 9, "slots": 1, "troopMax": 8000, "flagRadiusM": 3000 },
-      { "id": "colonel", "minLevel": 10, "armies": 3, "corps": 9, "slots": 1, "troopMax": 12000, "flagRadiusM": 5000 },
-      { "id": "general", "minLevel": 15, "armies": 3, "corps": 9, "slots": 1, "troopMax": 16000, "flagRadiusM": 7000 },
-      { "id": "grandGeneral", "minLevel": 21, "armies": 4, "corps": 9, "slots": 1, "troopMax": 20000, "flagRadiusM": 10000 }
+      { "id": "squad", "minLevel": 1, "armies": 1, "corps": 9, "slots": 1, "flagRadiusM": 1000 },
+      { "id": "century", "minLevel": 3, "armies": 2, "corps": 9, "slots": 1, "flagRadiusM": 2000 },
+      { "id": "thousand", "minLevel": 6, "armies": 2, "corps": 9, "slots": 1, "flagRadiusM": 3000 },
+      { "id": "colonel", "minLevel": 10, "armies": 3, "corps": 9, "slots": 1, "flagRadiusM": 5000 },
+      { "id": "general", "minLevel": 15, "armies": 3, "corps": 9, "slots": 1, "flagRadiusM": 7000 },
+      { "id": "grandGeneral", "minLevel": 21, "armies": 4, "corps": 9, "slots": 1, "flagRadiusM": 10000 }
     ]
   }
 }

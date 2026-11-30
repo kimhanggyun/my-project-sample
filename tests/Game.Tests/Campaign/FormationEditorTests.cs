@@ -91,23 +91,20 @@ namespace Game.Tests.Campaign
             Assert.Contains(ed.Errors(), e => e.Contains("두 칸"));
         }
 
-        [Fact(DisplayName = "R-33 징병·모병은 계급의 병종 최대 병력(병력 + 부상병)까지, 비용이 모자라면 아무것도 바뀌지 않는다")]
+        [Fact(DisplayName = "R-33 · R-176 징병·모병은 인원 한도 없이 비용만큼, 비용이 모자라면 아무것도 바뀌지 않는다")]
         public void R33()
         {
             var state = Fresh();
             var troops = new TroopService(Kit.D);
             var u = Army.Pool(state, "infantry");
-            long max = Army.TroopMax(Kit.D, state); // 십부장 3,000
-            Assert.Equal(3000, max);
-            u.Troops = max - 300;
+            u.Troops = 2700;
             u.Wounded = 100;
-            Assert.Equal(200, troops.Room(state, u));
+            Assert.True(troops.Room(state, u) > 1_000_000_000L); // R-176: 계급 병종 최대 인원 없음
 
             long supply = state.Wallet[ResourceIds.Supply];
-            Assert.Equal(200, troops.Conscript(state, u.UnitId, 1000));
-            Assert.Equal(max - 100, u.Troops);
-            Assert.Equal(supply - troops.ConscriptCost(200), state.Wallet[ResourceIds.Supply]);
-            Assert.Equal(0, troops.Recruit(state, u.UnitId, 10)); // 자리가 없다
+            Assert.Equal(1000, troops.Conscript(state, u.UnitId, 1000));
+            Assert.Equal(3700, u.Troops);
+            Assert.Equal(supply - troops.ConscriptCost(1000), state.Wallet[ResourceIds.Supply]);
 
             u.Troops = 0;
             u.Wounded = 0;

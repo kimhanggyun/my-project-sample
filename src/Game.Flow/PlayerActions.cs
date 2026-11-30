@@ -29,8 +29,11 @@ namespace Game.Flow
 
         private readonly Dictionary<string, IPlayerActionHandler> _handlers = new Dictionary<string, IPlayerActionHandler>(StringComparer.Ordinal);
 
+        private readonly DefinitionSet _defs;
+
         public PlayerActionRunner(DefinitionSet defs)
         {
+            _defs = defs;
             var troops = new TroopService(defs);
             var books = new SkillBookService(defs);
             Register(new Handler(ActionKinds.FormationSave, (s, a) =>
@@ -195,6 +198,7 @@ namespace Game.Flow
         public bool Apply(CampaignState state, PlayerAction action)
         {
             if (state == null || action?.Kind == null || !_handlers.TryGetValue(action.Kind, out var h)) return false;
+            if (action.DoneAtUnixSeconds > 0) Upkeep.Settle(_defs, state, action.DoneAtUnixSeconds, start: true); // 유지비 (R-176): 행동 시각까지, 기기 · 서버 같은 시각
             return h.Apply(state, action);
         }
 
