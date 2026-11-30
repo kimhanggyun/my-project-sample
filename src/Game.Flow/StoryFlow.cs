@@ -432,11 +432,13 @@ namespace Game.Flow
             {
                 if (cr.Team == PlayerTeam)
                 {
+                    string corpsGeneral = plan.Setup.Corps.Find(c => c.Id == cr.Id)?.General?.Id;
                     foreach (var ur in cr.Units)
                     {
                         var unit = state.FindUnit(PoolIdOf(ur.UnitId));
                         if (unit == null) continue;
                         var (wounded, dead) = CasualtyService.Apply(b, plan.Setup.Flags, unit, ur.Losses);
+                        GeneralUnits.Lose(state, corpsGeneral, unit.UnitId, ur.Losses); // 그 장수 부대 인원도 (R-174)
                         if (wounded > 0) CasualtyService.ScheduleRecovery(b, unit, _time.UtcNow.ToUnixTimeSeconds());
                         // 같은 병종 묶음의 칸들은 보고 한 줄로 모으고, 결속은 묶음마다 한 번만
                         var rep = report.Units.Find(x => x.UnitId == unit.UnitId);
@@ -460,6 +462,7 @@ namespace Game.Flow
                 }
             }
             wallet.Add(ResourceIds.Supply, report.SupplyReturned + report.SupplyCaptured);
+            GeneralUnits.Clamp(state); // 장수 부대 인원 합 ≤ 보유 병력 (R-174)
 
             var injuries = Injuries;
             // 부상은 내 군단의 장수만 (수비 편성에는 같은 장수가 있을 수 있다)

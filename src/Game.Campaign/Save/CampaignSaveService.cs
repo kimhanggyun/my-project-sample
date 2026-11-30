@@ -71,6 +71,7 @@ namespace Game.Campaign.Save
             }
             var state = root["campaign"].ToObject<CampaignState>(JsonSerializer.Create(Settings));
             if (state != null) Game.Campaign.Roster.Army.Normalize(null, state); // 예전 군대(같은 병종 부대 여러 개·칸 편성) → 병종 묶음 (army-v2.md 7장)
+            if (state != null) Game.Campaign.Roster.GeneralUnits.Clamp(state); // 장수 부대 인원 합 ≤ 보유 병력 (R-174, 전투 손실이 부대에 안 빠지던 세이브)
             return state;
         }
     }

@@ -107,6 +107,7 @@ namespace Game.Flow
             var p = PromotionsFor(u).Find(x => x.To == to);
             new Wallet(s.Wallet).TrySpend(ResourceIds.Gold, PromoteCost(p, count));
             u.Troops -= count;
+            GeneralUnits.Clamp(s); // 승급으로 줄어든 묶음을 쓰던 장수 부대 (R-174)
             var child = PromotedChild(s, unitId, to);
             if (child == null)
             {

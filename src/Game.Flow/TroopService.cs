@@ -72,6 +72,7 @@ namespace Game.Flow
             if (!CanDisband(state, unitId)) return false;
             state.Units.Remove(state.FindUnit(unitId));
             foreach (var u in state.Units) if (u.ParentUnitId == unitId) u.ParentUnitId = null; // 승급 부대는 기본 부대가 없어지면 맨 위 부대로
+            GeneralUnits.Clamp(state); // 없어진 묶음을 쓰던 장수 부대 (R-174)
             return true;
         }
 

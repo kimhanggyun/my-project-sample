@@ -134,7 +134,60 @@ namespace Game.Campaign.Roster
             return false;
         }
 
-        /// <summary>그 장수가 든 모든 군단 편성(기본 · 상황별)을 장수 부대에 맞춘다. 고용 칸이 있는 군단은 진형만.</summary>
+        /// <summary>
+        /// 전투 손실 반영 (R-174): 그 장수 부대가 그 묶음이면 인원에서 뺀다 (0이 되면 병종 없음 — 다시 채운다). 군단 편성도 같이.
+        /// </summary>
+        public static void Lose(CampaignState state, string generalId, string unitId, long losses)
+        {
+            if (losses <= 0 || generalId == null) return;
+            var u = Of(state, generalId);
+            if (u == null || u.UnitId != unitId) return;
+            Store(state, generalId, u.UnitId, u.Troops - losses, u.Formation);
+        }
+
+        /// <summary>
+        /// 장수 부대 인원 합이 보유 병력을 넘지 않게 맞춘다 (R-174: 전투 손실 · 승급 · 해산 · 세이브 읽기 뒤). 넘는 만큼 장수 목록 뒤쪽 장수부터 줄이고,
+        /// 없어진 묶음을 가리키는 부대는 병종 없음으로. 바꾼 것이 있으면 true.
+        /// </summary>
+        public static bool Clamp(CampaignState state)
+        {
+            if (state == null) return false;
+            bool changed = false;
+            foreach (var g in state.Generals)
+            {
+                var u = Of(state, g.GeneralId);
+                if (u?.UnitId != null && state.FindUnit(u.UnitId) == null) { Store(state, g.GeneralId, null, 0, u.Formation); changed = true; }
+            }
+            foreach (var unit in state.Units)
+            {
+                long total = 0;
+                foreach (var g in state.Generals) { var u = Of(state, g.GeneralId); if (u?.UnitId == unit.UnitId) total += u.Troops; }
+                long excess = total - System.Math.Max(0, unit.Troops);
+                for (int i = state.Generals.Count - 1; i >= 0 && excess > 0; i--)
+                {
+                    string gid = state.Generals[i].GeneralId;
+                    var u = Of(state, gid);
+                    if (u?.UnitId != unit.UnitId || u.Troops <= 0) continue;
+                    long cut = System.Math.Min(excess, u.Troops);
+                    Store(state, gid, u.UnitId, u.Troops - cut, u.Formation);
+                    excess -= cut;
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        /// <summary>장수 부대를 저장하고 군단 편성을 맞춘다. 인원 0 이하면 병종 없음 (진형은 그대로).</summary>
+        private static void Store(CampaignState state, string generalId, string unitId, long troops, string formation)
+        {
+            if (state.GeneralUnits == null) state.GeneralUnits = new Dictionary<string, GeneralUnit>();
+            state.GeneralUnits[generalId] = troops > 0 && unitId != null
+                ? new GeneralUnit { UnitId = unitId, Troops = troops, Formation = formation }
+                : new GeneralUnit { Formation = formation };
+            Sync(state, generalId);
+        }
+
+        /// <summary>그 장수가 든 모든 군단 편성(기본 · 상황별)을 장수 부대에 맞춘다. 고용 칸이 있는 군단은 진형만. 병종 없음이면 칸을 비운다.</summary>
         public static void Sync(CampaignState state, string generalId)
         {
             var u = Of(state, generalId);
@@ -146,9 +199,9 @@ namespace Game.Campaign.Roster
                 {
                     if (c.GeneralId != generalId) continue;
                     if (u.Formation != null) c.Formation = u.Formation;
-                    if (u.UnitId == null || c.Picks.Exists(p => p.Hired)) continue;
+                    if (c.Picks.Exists(p => p.Hired)) continue;
                     c.Picks.Clear();
-                    c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops });
+                    if (u.UnitId != null && u.Troops > 0) c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops });
                 }
             }
             Fix(state.Compositions);

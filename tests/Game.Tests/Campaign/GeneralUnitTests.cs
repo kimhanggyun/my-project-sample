@@ -94,6 +94,40 @@ namespace Game.Tests.Campaign
             Assert.True(runner.Apply(t, PlayerActionRunner.AutoUnit("general_a")));
         }
 
+        [Fact(DisplayName = "R-174 전투 손실: 그 장수 부대 인원에서 빼고 군단 편성도 같이, 0이 되면 병종 없음")]
+        public void LossesReduceUnit()
+        {
+            var s = Kit.Veteran();
+            s.FindUnit("spearman").Troops -= 3000; // 전투 손실 (CasualtyService)
+            GeneralUnits.Lose(s, "general_a", "spearman", 3000);
+            Assert.Equal(5500, GeneralUnits.Of(s, "general_a").Troops);
+            Assert.Equal(5500, s.Compositions.Find(c => c.GeneralId == "general_a").Picks[0].Troops);
+            GeneralUnits.Lose(s, "general_a", "infantry", 100); // 다른 묶음 손실은 무관
+            Assert.Equal(5500, GeneralUnits.Of(s, "general_a").Troops);
+            GeneralUnits.Lose(s, "general_a", "spearman", 99999);
+            Assert.Null(GeneralUnits.Of(s, "general_a").UnitId);
+            Assert.Empty(s.Compositions.Find(c => c.GeneralId == "general_a").Picks);
+            Assert.Equal("fishScale", GeneralUnits.Of(s, "general_a").Formation); // 진형은 그대로
+        }
+
+        [Fact(DisplayName = "R-174 맞추기: 부대 인원 합이 보유 병력을 넘으면 장수 목록 뒤쪽부터 줄임 (보유 병력 줄이 음수가 되지 않게), 세이브를 읽을 때도")]
+        public void ClampOverAllocation()
+        {
+            var s = Kit.Veteran();
+            Assert.False(GeneralUnits.Clamp(s));
+            s.FindUnit("spearman").Troops = 2500; // 손실이 부대에 안 빠진 예전 세이브 (8,500 편성)
+            Assert.True(GeneralUnits.Clamp(s));
+            Assert.Equal(2500, GeneralUnits.Of(s, "general_a").Troops);
+            Assert.Equal(0, GeneralUnits.UsedByOthers(s, null, "spearman") - 2500);
+            Assert.Empty(CorpsValidator.Validate(Kit.D, s, s.Compositions));
+
+            var t = Kit.Veteran();
+            t.FindUnit("archer").Troops = 1000;
+            var loaded = SaveJson.Read(SaveJson.Write(t));
+            Assert.Equal(1000, GeneralUnits.Of(loaded, "general_c").Troops);
+            Assert.Equal(1000, loaded.Compositions.Find(c => c.GeneralId == "general_c").Picks[0].Troops);
+        }
+
         [Fact(DisplayName = "R-174 데이터: 진형마다 어울리는 병종 (suits)은 아는 병종, 승급 병종은 계열 맨 위로 맞춤")]
         public void SuitsData()
         {

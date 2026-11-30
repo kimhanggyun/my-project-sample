@@ -476,20 +476,16 @@ namespace Game.Unity.Screens
 
     /// <summary>
     /// [부대] 탭 (R-174, army-v2.md 14장, 2026-11-30 사용자 그림 · 시안 D): 장수 하나 = 부대 하나. 맨 위 보유 병력(남은 / 보유) 줄,
-    /// 장수마다 넓은 카드 = 장수(초상 · 이름 · Lv · 통솔 · 무력 · 지력) / 진형 줄(평소 고른 진형 하나, [바꾸기 ›]로 배운 진형을 펼쳐 고름, 어울리는 진형 ★) /
-    /// 병종 칸(누르면 병종 · 인원 판) · [자동 편성]. 깃발에 나갔거나 중상 · 포로인 장수는 꼬리표를 붙이고 바꾸지 못한다. 바꾸면 행동(unit.*)으로 바로 저장.
+    /// 장수마다 카드 = [장수 (초상 · 이름 · Lv · 능력치) | 병종 칸 (누르면 병종 · 인원 · [자동 편성] 판)] / 진형 줄 (테스트 탭 아이콘, 늘 스크롤, 고른 것 초록 · 어울림 ★, 2026-11-30 사용자). 깃발에 나갔거나 중상 · 포로인 장수는 꼬리표를 붙이고 바꾸지 못한다. 바꾸면 행동(unit.*)으로 바로 저장.
     /// </summary>
     public sealed class UnitsTabView : ITabView
     {
-        /// <summary>진형 줄을 펼친 장수 (앱이 켜져 있는 동안).</summary>
-        private static readonly HashSet<string> Expanded = new HashSet<string>();
-        /// <summary>캡처 투어: 그 장수의 진형 줄을 펼침 · 병종 판을 엶.</summary>
-        internal static string TourExpand, TourSheet;
+        /// <summary>캡처 투어: 그 장수의 병종 판을 엶.</summary>
+        internal static string TourSheet;
 
         public void Build(GameApp app, RectTransform root)
         {
             var ctx = app.Context;
-            if (TourExpand != null) { Expanded.Add(TourExpand); TourExpand = null; }
             var list = Ui.ScrollList(root, "Units", 18, 25);
             Ui.Fill((RectTransform)list.parent.parent);
             ScrollMemory.Keep(list, "units");
@@ -523,6 +519,19 @@ namespace Game.Unity.Screens
 
         private static string Crowd(GameContext ctx, string formation) => formation != null && ctx.Defs.Formations.TryGetValue(formation, out var f) ? f.Crowd : "line";
 
+        /// <summary>진형 칸 차례: 새 전투 진형 순서 (테스트 탭과 같은 차례, 2026-11-30 사용자).</summary>
+        private static List<string> FormOrder(GameContext ctx)
+        {
+            var ids = new List<string>(ctx.Defs.Formations.Keys);
+            int Rank(string id) { int i = System.Array.IndexOf(Game.Battle.Model.Crowd.CrowdFormations.All, Crowd(ctx, id)); return i < 0 ? 999 : i; }
+            ids.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a).CompareTo(Rank(b)) : string.CompareOrdinal(a, b));
+            return ids;
+        }
+
+        /// <summary>
+        /// 장수 카드 (2026-11-30 사용자): 위 = [장수 (작게): 초상 · 이름 · Lv · 능력치] [병종 칸 (그림 · 이름 · 인원 / 한도, 없으면 +)],
+        /// 아래 = 진형 줄 (테스트 탭과 같은 아이콘 버튼, 이름 없음, 늘 가로 스크롤 · 고른 것 초록 · 어울림 ★ · 안 배운 것 자물쇠). 고르면 그 자리에서 색만 바뀜 (스크롤 그대로).
+        /// </summary>
         private static void Card(GameApp app, RectTransform root, RectTransform list, GeneralState g, string busy)
         {
             var ctx = app.Context;
@@ -530,15 +539,19 @@ namespace Game.Unity.Screens
             var d = Cards.InfoOf(ctx, g);
             var unit = GeneralUnits.Of(ctx.State, gid);
             var troopUnit = unit?.UnitId != null ? ctx.State.FindUnit(unit.UnitId) : null;
-            var card = Ui.Card(list, "Unit_" + gid, 16, 14);
+            var card = Ui.Card(list, "Unit_" + gid, 14, 12);
             UiKit.DressCard(card, card.GetComponent<Image>(), "card.general.standard", GradeLabel.ColorOf(d.Grade));
             void Blocked() => Toast.Show(ctx.T("ui.unit.busy", busy), bad: true);
 
-            // 1) 장수: 왼쪽 초상 칸 (등급 꼬리표) · 오른쪽 이름 · Lv · 능력치 세 줄 (+ 못 바꾸는 까닭 꼬리표)
-            var top = Ui.Row(card, "General", 230, 16);
+            // 1) 위 줄: 장수 (작게) | 병종 칸
+            var top = Ui.Row(card, "Top", 190, 14);
             top.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            var well = Ui.Rect(top, "Well");
-            Ui.Size(well, 230, 440).flexibleWidth = 0;
+            var gBox = Ui.Rect(top, "General");
+            Ui.Size(gBox, 190, 430).flexibleWidth = 0;
+            var gh = gBox.gameObject.AddComponent<HorizontalLayoutGroup>();
+            gh.spacing = 12; gh.childControlWidth = gh.childControlHeight = true; gh.childForceExpandWidth = gh.childForceExpandHeight = false; gh.childAlignment = TextAnchor.MiddleLeft;
+            var well = Ui.Rect(gBox, "Well");
+            Ui.Size(well, 190, 160).flexibleWidth = 0;
             var wb = Ui.Background(well, Palette.PictureBack);
             wb.sprite = UiShapes.Rounded(14);
             wb.type = Image.Type.Sliced;
@@ -548,51 +561,20 @@ namespace Game.Unity.Screens
             tapG.onClick.AddListener(() => app.Show(new GeneralScreen(gid)));
             var pic = Ui.Rect(well, "Portrait");
             pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
-            pic.sizeDelta = new Vector2(180, 180);
-            new Portrait(pic, 180, true).Show(gid, d.Name, Palette.Ally);
-            if (d.GradeName != null) Corner(well, Ui.Tag(well, d.GradeName, GradeLabel.ColorOf(d.Grade), 22, 44), new Vector2(0f, 1f), new Vector2(10, -10));
-            var info = Ui.Rect(top, "Info");
-            Ui.Size(info, 230, -1, -1, 1);
-            Ui.Column(info, 6, 0).childAlignment = TextAnchor.UpperLeft;
-            var nameRow = Ui.Row(info, "Name", 54, 8);
-            Ui.Size(Ui.Label(nameRow, d.Name, 34, TextAnchor.MiddleLeft), 54, -1, -1, 1).GetComponent<Text>().fontStyle = FontStyle.Bold;
-            Ui.Size(Ui.Label(nameRow, "Lv." + d.Level, 26, TextAnchor.MiddleRight, Palette.TextDim), 54, 120).flexibleWidth = 0;
-            Icons.Value(ctx, info, "leadership", d.Leadership.ToString(), 44, 30);
-            Icons.Value(ctx, info, "might", d.Might.ToString(), 44, 30);
-            Icons.Value(ctx, info, "intellect", d.Intellect.ToString(), 44, 30);
-            if (busy != null) Corner(info, Ui.Tag(info, busy, Palette.Bad, 22, 44), new Vector2(1f, 0f), new Vector2(0, 4));
+            pic.sizeDelta = new Vector2(120, 120);
+            new Portrait(pic, 120, true).Show(gid, d.Name, Palette.Ally);
+            if (d.GradeName != null) Corner(well, Ui.Tag(well, d.GradeName, GradeLabel.ColorOf(d.Grade), 18, 36), new Vector2(0f, 1f), new Vector2(6, -6));
+            var info = Ui.Rect(gBox, "Info");
+            Ui.Size(info, 190, 258).flexibleWidth = 0;
+            Ui.Column(info, 2, 0).childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(Ui.Label(info, d.Name + "  " + Ui.Colored("Lv." + d.Level, Palette.TextDim), 28, TextAnchor.MiddleLeft), 44).GetComponent<Text>().fontStyle = FontStyle.Bold;
+            Icons.Value(ctx, info, "leadership", d.Leadership.ToString(), 36, 26);
+            Icons.Value(ctx, info, "might", d.Might.ToString(), 36, 26);
+            Icons.Value(ctx, info, "intellect", d.Intellect.ToString(), 36, 26);
+            if (busy != null) Corner(info, Ui.Tag(info, busy, Palette.Bad, 20, 38), new Vector2(0f, 0f), new Vector2(0, -2));
 
-            // 2) 진형: 평소 고른 진형 하나 + [바꾸기 ›], 펼치면 배운 진형 가로 줄 (그 병종에 어울리면 ★)
-            string now = unit?.Formation;
-            bool open = Expanded.Contains(gid);
-            var strip = Ui.HScrollRow(card, "Forms", 150, 10, 4);
-            if (!open)
-            {
-                if (now != null) FormChip(ctx, strip, now, true, GeneralUnits.Suits(ctx.Defs, troopUnit?.TroopType, now), null);
-                var more = Ui.SecondaryButton(strip, ctx.T("ui.unit.formChange"), () => { if (busy != null) { Blocked(); return; } Expanded.Add(gid); app.ShowMain("unit"); }, 150, 26);
-                Ui.Size(more, 150, 200).flexibleWidth = 0;
-            }
-            else
-                foreach (var fid in ctx.State.LearnedFormations)
-                {
-                    string id = fid;
-                    FormChip(ctx, strip, id, id == now, GeneralUnits.Suits(ctx.Defs, troopUnit?.TroopType, id), () =>
-                    {
-                        if (busy != null) { Blocked(); return; }
-                        bool ok = ctx.Do(PlayerActionRunner.SetUnitFormation(gid, id));
-                        if (!ok) Toast.Show(ctx.T("ui.unit.failed"), bad: true);
-                        Expanded.Remove(gid);
-                        app.ShowMain("unit");
-                    });
-                }
-            if (open) Ui.MoreHint((RectTransform)strip.parent.parent, 150, Palette.Card);
-
-            // 3) 병종: 왼쪽 병종 칸 (그림 · 이름 · 인원 / 한도, 없으면 +) · 오른쪽 [자동 편성]
-            var bottom = Ui.Row(card, "Troop", 200, 16);
-            bottom.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            bottom.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var slot = Ui.Rect(bottom, "Slot");
-            Ui.Size(slot, 200, -1, -1, 1);
+            var slot = Ui.Rect(top, "Slot");
+            Ui.Size(slot, 190, -1, -1, 1);
             var sb = Ui.Background(slot, Palette.PictureBack);
             sb.sprite = UiShapes.Rounded(14);
             sb.type = Image.Type.Sliced;
@@ -608,26 +590,54 @@ namespace Game.Unity.Screens
             }
             else
             {
-                var tp = Ui.TroopPicture(ctx, slot, troopUnit.TroopType, 180);
+                var tp = Ui.TroopPicture(ctx, slot, troopUnit.TroopType, 170);
                 tp.anchorMin = tp.anchorMax = tp.pivot = new Vector2(0f, 0.5f);
-                tp.sizeDelta = new Vector2(180, 180);
-                tp.anchoredPosition = new Vector2(14, 0);
+                tp.sizeDelta = new Vector2(150, 170);
+                tp.anchoredPosition = new Vector2(8, 0);
                 long cap = GeneralUnits.Cap(ctx.Defs, ctx.State, gid);
-                var tn = Ui.Label(slot, FormationTabView.TroopName(ctx, troopUnit.TroopType) + "\n" + unit.Troops.ToString("N0") + Ui.Colored(" / " + cap.ToString("N0"), Palette.TextDim), 32, TextAnchor.MiddleLeft);
+                var tn = Ui.Label(slot, FormationTabView.TroopName(ctx, troopUnit.TroopType) + "\n" + unit.Troops.ToString("N0") + Ui.Colored("\n/ " + cap.ToString("N0"), Palette.TextDim), 28, TextAnchor.MiddleLeft);
                 tn.raycastTarget = false;
                 tn.rectTransform.anchorMin = new Vector2(0f, 0f);
                 tn.rectTransform.anchorMax = new Vector2(1f, 1f);
-                tn.rectTransform.offsetMin = new Vector2(210, 0);
-                tn.rectTransform.offsetMax = new Vector2(-14, 0);
+                tn.rectTransform.offsetMin = new Vector2(166, 0);
+                tn.rectTransform.offsetMax = new Vector2(-8, 0);
             }
-            var auto = Ui.SecondaryButton(bottom, ctx.T("ui.formation.autoAll"), () =>
+
+            // 2) 진형 줄: 아이콘 버튼 (테스트 탭과 같은 꼴), 늘 가로 스크롤, 고르면 그 자리에서 색만 (스크롤 그대로)
+            string now = unit?.Formation;
+            var strip = Ui.HScrollRow(card, "Forms", 104, 8, 2);
+            var chips = new List<(string id, Button b)>();
+            foreach (var fid in FormOrder(ctx))
             {
-                if (busy != null) { Blocked(); return; }
-                bool ok = ctx.Do(PlayerActionRunner.AutoUnit(gid));
-                if (!ok) Toast.Show(ctx.T("ui.unit.noTroops"), bad: true);
-                app.ShowMain("unit");
-            }, 110, 28);
-            Ui.Size(auto, 110, 240).flexibleWidth = 0;
+                string id = fid;
+                bool learned = ctx.State.LearnedFormations.Contains(id);
+                var fb = Ui.Button(strip, "", null, 100, id == now ? Palette.ButtonActive : Palette.Button, 24);
+                Ui.Size(fb, 100, 120).flexibleWidth = 0;
+                FormationIcon.Add(fb.transform, Crowd(ctx, id), new Color(0.85f, 0.18f, 0.16f), 56f, 5f);
+                if (learned && GeneralUnits.Suits(ctx.Defs, troopUnit?.TroopType, id))
+                {
+                    var star = Ui.Label(fb.transform, "★", 22, TextAnchor.MiddleCenter, new Color(0.8f, 0.6f, 0.15f));
+                    star.raycastTarget = false;
+                    star.rectTransform.anchorMin = star.rectTransform.anchorMax = star.rectTransform.pivot = new Vector2(1f, 1f);
+                    star.rectTransform.sizeDelta = new Vector2(30, 30);
+                    star.rectTransform.anchoredPosition = new Vector2(-2f, -2f);
+                }
+                if (!learned)
+                {
+                    var g2 = fb.gameObject.AddComponent<CanvasGroup>();
+                    g2.alpha = 0.35f;
+                }
+                chips.Add((id, fb));
+                fb.onClick.AddListener(() =>
+                {
+                    if (busy != null) { Blocked(); return; }
+                    if (!learned) { Toast.Show(ctx.T("ui.unit.formLocked", ctx.Defs.Formations.TryGetValue(id, out var fd) ? ctx.T(fd.NameKey) : id), bad: true); return; }
+                    if (!ctx.Do(PlayerActionRunner.SetUnitFormation(gid, id))) { Toast.Show(ctx.T("ui.unit.failed"), bad: true); return; }
+                    foreach (var (cid, cb) in chips) Ui.Recolor(cb, cid == id ? Palette.ButtonActive : Palette.Button);
+                    Toast.Show(ctx.T("ui.unit.formSet", ctx.Defs.Formations.TryGetValue(id, out var fd2) ? ctx.T(fd2.NameKey) : id));
+                });
+            }
+            Ui.MoreHint((RectTransform)strip.parent.parent, 104, Palette.Card);
         }
 
         /// <summary>꼬리표를 레이아웃 밖 모서리에 붙임.</summary>
@@ -637,48 +647,7 @@ namespace Game.Unity.Screens
             le.ignoreLayout = true;
             tag.anchorMin = tag.anchorMax = tag.pivot = corner;
             tag.anchoredPosition = offset;
-            tag.sizeDelta = new Vector2(Mathf.Max(110, tag.GetComponentInChildren<Text>().preferredWidth + 40), 44);
-        }
-
-        /// <summary>진형 칸: 진형 아이콘 (새 전투 진형) · 이름, 고른 것은 초록, 그 병종에 어울리면 오른쪽 위 ★.</summary>
-        private static void FormChip(GameContext ctx, RectTransform strip, string id, bool on, bool suits, System.Action tap)
-        {
-            var chip = Ui.Rect(strip, "Form_" + id);
-            Ui.Size(chip, 150, 150).flexibleWidth = 0;
-            var cb = Ui.Background(chip, on ? Palette.ButtonActive : Palette.Card);
-            cb.sprite = UiShapes.Rounded(14);
-            cb.type = Image.Type.Sliced;
-            var ring = Ui.Rect(chip, "Ring");
-            Ui.Fill(ring);
-            var ri = ring.gameObject.AddComponent<Image>();
-            ri.sprite = UiKit.Ring(14, 3);
-            ri.type = Image.Type.Sliced;
-            ri.fillCenter = false;
-            ri.color = on ? Color.Lerp(Palette.ButtonActive, Color.black, 0.35f) : Palette.Line;
-            ri.raycastTarget = false;
-            var icon = FormationIcon.Add(chip, Crowd(ctx, id), on ? Ui.OnAccent : Palette.Enemy, 64f, 6f);
-            icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 1f);
-            icon.anchoredPosition = new Vector2(0f, -18f);
-            var fn = Ui.Label(chip, ctx.Defs.Formations.TryGetValue(id, out var fd) ? ctx.T(fd.NameKey) : id, 26, TextAnchor.MiddleCenter, on ? Ui.OnAccent : Palette.Text);
-            fn.font = Ui.TitleFont;
-            fn.raycastTarget = false;
-            fn.rectTransform.anchorMin = new Vector2(0f, 0f);
-            fn.rectTransform.anchorMax = new Vector2(1f, 0f);
-            fn.rectTransform.pivot = new Vector2(0.5f, 0f);
-            fn.rectTransform.sizeDelta = new Vector2(0, 44);
-            fn.rectTransform.anchoredPosition = new Vector2(0, 10);
-            if (suits)
-            {
-                var star = Ui.Label(chip, "★", 26, TextAnchor.MiddleCenter, on ? Ui.OnAccent : new Color(0.8f, 0.6f, 0.15f));
-                star.raycastTarget = false;
-                star.rectTransform.anchorMin = star.rectTransform.anchorMax = star.rectTransform.pivot = new Vector2(1f, 1f);
-                star.rectTransform.sizeDelta = new Vector2(36, 36);
-                star.rectTransform.anchoredPosition = new Vector2(-4f, -4f);
-            }
-            if (tap == null) return;
-            var b = chip.gameObject.AddComponent<Button>();
-            b.targetGraphic = cb;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); tap(); });
+            tag.sizeDelta = new Vector2(Mathf.Max(96, tag.GetComponentInChildren<Text>().preferredWidth + 36), tag.sizeDelta.y > 0 ? tag.sizeDelta.y : 38);
         }
 
         /// <summary>
@@ -715,11 +684,18 @@ namespace Game.Unity.Screens
                         () => { if (Most(uid) <= 0) return; pick = uid; count = now?.UnitId == uid ? System.Math.Min(now.Troops, Most(uid)) : Most(uid); Fill(); });
                     if (uid == pick) { var o = b.gameObject.AddComponent<Outline>(); o.effectColor = Palette.ButtonActive; o.effectDistance = new Vector2(5, -5); } // 고른 병종
                 }
-                if (pick == null) { Ui.Hint(content, ctx.T("ui.unit.noTroops"), 60); return; }
+                if (pick == null) { Ui.Hint(content, ctx.T("ui.unit.noTroops"), 60); Ui.SecondaryButton(content, ctx.T("ui.common.close"), close, 100, 28); return; }
                 long most = Most(pick);
                 Ui.Stepper(content, ctx.T("ui.unit.count"), count, most, ctx.T("ui.formation.max"), v => { count = System.Math.Max(1, System.Math.Min(most, v)); Fill(); },
                     System.Math.Max(1, count - FormationTabView.Step), System.Math.Min(most, count + FormationTabView.Step));
                 var btns = Ui.Row(content, "Buttons", 100, 16);
+                Ui.SecondaryButton(btns, ctx.T("ui.formation.autoAll"), () =>
+                {
+                    bool done = ctx.Do(PlayerActionRunner.AutoUnit(gid)); // 남은 병력 최다 + 어울리는 진형 (R-174)
+                    close();
+                    if (!done) Toast.Show(ctx.T("ui.unit.noTroops"), bad: true);
+                    app.ShowMain("unit");
+                }, 100, 28);
                 Ui.SecondaryButton(btns, ctx.T("ui.common.cancel"), close, 100, 28);
                 Ui.PrimaryButton(btns, ctx.T("ui.unit.ok"), () =>
                 {
