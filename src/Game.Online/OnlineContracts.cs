@@ -924,6 +924,8 @@ namespace Game.Online
         public const string UnitHeal = "unit.heal";
         public const string UnitCreate = "unit.create";
         public const string UnitDisband = "unit.disband";
+        /// <summary>병사 해산 (R-177): UnitId · Count명을 내보낸다 (병력에서, 부상병은 그대로). 장수 부대는 남는 병력이 모자랄 때만 줄어듦.</summary>
+        public const string UnitDismiss = "unit.dismiss";
         /// <summary>우편 받기: MailId, Resource(SkillId 칸 대신 PayWith), Count = 양. 서버는 우편이 있는지 먼저 확인한다.</summary>
         public const string MailClaim = "mail.claim";
         /// <summary>장수 모집: BannerId, Count(1·10), Seed (R-51).</summary>

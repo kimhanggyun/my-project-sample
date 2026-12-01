@@ -27,7 +27,8 @@ namespace Game.Unity.UI
             if (ctx?.Defs == null || ctx.State == null) return null;
             string line = CosmeticService.LineOf(ctx.Defs, troopType);
             if (line == null) return null;
-            return For(ctx, line, CosmeticService.Worn(ctx.State, line, CosmeticKinds.Armor), CosmeticService.Worn(ctx.State, line, CosmeticKinds.Horse));
+            // 승급 병종은 그 병종 모양으로 (방패병 = 긴 방패 …, 2026-12-01 캡처: 계열(보병) 모양으로 찍히던 것 고침)
+            return ForTroop(ctx, troopType, line, CosmeticService.Worn(ctx.State, line, CosmeticKinds.Armor), CosmeticService.Worn(ctx.State, line, CosmeticKinds.Horse));
         }
 
         /// <summary>계열 · 갑옷 · 말 조합의 그림 (꾸미기 미리보기는 안 가진 것도 입혀 본다).</summary>

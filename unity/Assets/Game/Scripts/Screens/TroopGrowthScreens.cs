@@ -64,6 +64,7 @@ namespace Game.Unity.Screens
                     if (units[j].ParentUnitId == u.ParentUnitId && Depth(ctx, units[j]) == Depth(ctx, u)) { laterSibling = true; break; }
                 Card(app, root, list, u, Depth(ctx, u), laterSibling);
             }
+            if (TourDismiss != null) { string tid = TourDismiss; TourDismiss = null; _dismiss = -1; DismissSheet(app, root, tid); }
         }
 
         /// <summary>
@@ -299,11 +300,61 @@ namespace Game.Unity.Screens
                 (ctx.T("ui.troops.refill.conscript", step.ToString("N0")), ctx.T("ui.troops.cost.supply", conscript.ToString("N0")), step > 0 && supply >= conscript,
                     () => Do(app, PlayerActionRunner.Conscript(id, step), null)),
                 (ctx.T("ui.troops.refill.recruit", step.ToString("N0")), ctx.T("ui.troops.cost.gold", recruit.ToString("N0")), step > 0 && gold >= recruit,
-                    () => Do(app, PlayerActionRunner.Recruit(id, step), null)));
+                    () => Do(app, PlayerActionRunner.Recruit(id, step), null)),
+                (ctx.T("ui.troops.dismissMenu"), null, u.Troops > 0, () => { _dismiss = -1; DismissSheet(app, root, id); }));
         }
 
         /// <summary>병종 설명 말풍선 (병종 이름 + troop.desc).</summary>
-        private static void TroopTip(GameContext ctx, RectTransform root, RectTransform anchor, string troopType)
+        /// <summary>해산 판에서 고른 인원 (-1 = 처음: 예비 병력, 없으면 500).</summary>
+        private static long _dismiss = -1;
+        /// <summary>캡처 투어: 다음 그리기에 이 묶음의 해산 판을 연다.</summary>
+        internal static string TourDismiss;
+
+        /// <summary>
+        /// 병사 해산 판 (R-177, 2026-12-01 사용자 "인원 골라 해산"): 아래에서 올라옴 — 병종 그림 · 병력 (배치 · 예비) / 해산할 인원 [−][+][모두] /
+        /// "하루 곡식 N 줄어듭니다" · (예비보다 많으면) "장수 부대 인원도 N명 줄어듭니다" / [취소] [해산].
+        /// </summary>
+        private static void DismissSheet(GameApp app, RectTransform root, string unitId)
+        {
+            var ctx = app.Context;
+            var u = ctx.State.FindUnit(unitId);
+            if (u == null || u.Troops <= 0) return;
+            long inUnits = System.Math.Min(u.Troops, GeneralUnits.UsedByOthers(ctx.State, null, unitId)), reserve = u.Troops - inUnits;
+            const long step = RefillStep;
+            long n = _dismiss > 0 ? _dismiss : reserve > 0 ? reserve : System.Math.Min(step, u.Troops);
+            n = System.Math.Max(1, System.Math.Min(n, u.Troops));
+            string troopName = FormationTabView.TroopName(ctx, u.TroopType);
+            var (card, close) = Ui.BottomSheet(root, ctx.T("ui.troops.dismissTitle", troopName), 560);
+            Ui.Column(card, 12, 0);
+            void Reopen(long v) { _dismiss = v; close(); DismissSheet(app, root, unitId); }
+
+            var top = Ui.Row(card, "Top", 110, 14);
+            top.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+            top.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(Ui.TroopPicture(ctx, top, u.TroopType, 100), 100, 100).flexibleWidth = 0;
+            var info = Ui.Label(top, u.Troops.ToString("N0") + "  " + Ui.Colored(ctx.T("ui.troops.reserveLine", inUnits.ToString("N0"), reserve.ToString("N0")), Palette.TextDim), 30);
+            Ui.Size(info, 110, -1, -1, 1);
+
+            Ui.Stepper(card, ctx.T("ui.troops.dismissAmount"), n, u.Troops, ctx.T("ui.troops.promoteAll"), Reopen,
+                System.Math.Max(1, n - step), System.Math.Min(u.Troops, n + step));
+            long per = ctx.Defs.TroopTypes.TryGetValue(u.TroopType ?? "", out var td) ? td.SupplyPerDay : 1;
+            string note = ctx.T("ui.troops.dismissSaves", Ui.Compact(n * per, 1000));
+            if (n > reserve) note += "\n" + Ui.Colored(ctx.T("ui.troops.dismissUnits", (n - reserve).ToString("N0")), Palette.Bad);
+            Ui.Size(Ui.Label(card, note, 26, TextAnchor.MiddleLeft, Palette.TextDim), n > reserve ? 76 : 40);
+
+            var actions = Ui.Row(card, "Actions", 72, 12);
+            Ui.Size(Ui.SecondaryButton(actions, ctx.T("ui.common.cancel"), () => { _dismiss = -1; close(); }, 72, 26), 72, -1, -1, 1);
+            long count = n;
+            Ui.Size(Ui.Button(actions, ctx.T("ui.troops.dismissGo", count.ToString("N0")), () =>
+            {
+                close();
+                _dismiss = -1;
+                if (ctx.Do(PlayerActionRunner.DismissTroops(unitId, count))) Toast.Show(ctx.T("ui.troops.dismissed", troopName, count.ToString("N0")));
+                app.ShowMain("troop");
+            }, 72, Palette.Danger, 26), 72, -1, -1, 1);
+        }
+
+        internal static void TroopTip(GameContext ctx, RectTransform root, RectTransform anchor, string troopType)
         {
             string desc = ctx.T("troop.desc." + troopType);
             var panel = Ui.Popover(root, anchor, 640, 190, new Color(0.23f, 0.2f, 0.16f, 0.96f));
@@ -362,13 +413,13 @@ namespace Game.Unity.Screens
                 long cost = growth.PromoteCost(p, n);
 
                 var card = Ui.Card(list, to, 28, 10);
-                var name = Ui.Label(card, "→ " + FormationTabView.TroopName(ctx, to), 50);
-                name.font = Ui.TitleFont;
-                Ui.Size(name, 70);
-                Ui.Label(card, ctx.T("troop.desc." + to), 26, TextAnchor.MiddleLeft, Palette.TextDim);
+                // 위 (2026-12-01 사용자): [지금 병종 그림] → [승급 병종 그림 ⓘ], 그림 아래 이름 · 인원 "7,149 → 6,149" / "0 → 1,000" (고른 인원만큼 줄고 늘어 보임)
+                var child = ctx.State.Units.Find(x => x.TroopType == to);
+                long have = child != null ? child.Troops : 0;
+                Pair(ctx, root, card, u.TroopType, to, u.Troops, u.Troops - n, have, have + n);
                 long needPct = p.Training.Raw / 100;
                 Condition(card, trainingPct >= needPct, ctx.T("ui.troops.cond.training", needPct, trainingPct));
-                Condition(card, gold >= cost, ctx.T("ui.troops.cond.gold", cost.ToString("N0"), gold.ToString("N0")));
+                CostLine(ctx, card, gold >= cost, cost, gold);
 
                 long step = TroopGrowthTabView.PromoteStep;
                 Ui.Stepper(card, ctx.T("ui.troops.promoteAmount"), n, u.Troops, ctx.T("ui.troops.promoteAll"),
@@ -383,6 +434,58 @@ namespace Game.Unity.Screens
                     TroopGrowthTabView.Do(app, PlayerActionRunner.PromoteUnit(unitId, to, count), growth.CheckPromote(ctx.State, unitId, to, count)), 90, 32);
                 Ui.SetPrimaryEnabled(b, ok);
             }
+        }
+
+        /// <summary>그림 둘: 왼쪽 지금 병종 · 가운데 화살표 · 오른쪽 승급 병종 (오른쪽 위 ⓘ = 병종 설명, [병력] 카드와 같은 자리).</summary>
+        private static void Pair(GameContext ctx, RectTransform root, RectTransform card, string from, string to, long fromNow, long fromAfter, long toNow, long toAfter)
+        {
+            const float W = 974f, Pic = 220f;
+            var pair = Ui.Rect(card, "Pair");
+            Ui.Size(pair, 330);
+            Side(ctx, pair, 20, Pic, from, fromNow, fromAfter, Palette.Bad);
+            var side = Side(ctx, pair, W - 20 - Pic, Pic, to, toNow, toAfter, Palette.Good);
+            var infoBox = Ui.Place(Ui.Rect(side, "InfoBox"), Pic - 46 - 8, 8, 46, 46);
+            Ui.Fill((RectTransform)Ui.SmallInfo(infoBox, anchor => TroopGrowthTabView.TroopTip(ctx, root, anchor, to)).transform);
+            var arrow = Ui.Label(Ui.Place(Ui.Rect(pair, "Arrow"), W / 2 - 120, 60, 240, 100), "→", 96, TextAnchor.MiddleCenter, Palette.TextDim);
+            Ui.Fill(arrow.rectTransform);
+            arrow.raycastTarget = false;
+        }
+
+        /// <summary>그림 칸 하나: 그림 우물 · 이름 · "지금 → 뒤" (뒤 숫자는 굵게, 줄면 빨강 · 늘면 초록).</summary>
+        private static RectTransform Side(GameContext ctx, RectTransform pair, float x, float pic, string troopType, long now, long after, Color change)
+        {
+            var side = Ui.Place(Ui.Rect(pair, "Side_" + troopType), x, 0, pic, 330);
+            var well = Ui.Place(Ui.Rect(side, "Well"), 0, 0, pic, pic);
+            var wb = Ui.Background(well, Palette.PictureBack);
+            wb.sprite = UiShapes.Rounded(12);
+            wb.type = UnityEngine.UI.Image.Type.Sliced;
+            wb.raycastTarget = false;
+            UiKit.PictureWell(wb);
+            var tp = Ui.TroopPicture(ctx, well, troopType, pic - 20);
+            tp.anchorMin = tp.anchorMax = new Vector2(0.5f, 0.5f);
+            tp.sizeDelta = new Vector2(pic - 20, pic - 20);
+            tp.anchoredPosition = Vector2.zero;
+            var name = Ui.Label(Ui.Place(Ui.Rect(side, "Name"), -40, pic + 6, pic + 80, 44), FormationTabView.TroopName(ctx, troopType), 30, TextAnchor.MiddleCenter);
+            name.fontStyle = FontStyle.Bold;
+            Ui.Fill(name.rectTransform);
+            string line = Ui.Colored(now.ToString("N0"), Palette.TextDim) + " → " + Ui.Colored("<b>" + after.ToString("N0") + "</b>", after == now ? Palette.Text : change);
+            var cnt = Ui.Label(Ui.Place(Ui.Rect(side, "Count"), -60, pic + 52, pic + 120, 44), line, 28, TextAnchor.MiddleCenter);
+            cnt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Fill(cnt.rectTransform);
+            return side;
+        }
+
+        /// <summary>비용 줄: ✓ / ✗ + 엽전 아이콘 · 비용 (보유 N).</summary>
+        private static void CostLine(GameContext ctx, RectTransform card, bool met, long cost, long gold)
+        {
+            var row = Ui.Row(card, "Cost", 52, 12);
+            var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false;
+            h.childAlignment = TextAnchor.MiddleLeft;
+            var mark = Ui.Label(row, met ? "✓" : "✗", 34, TextAnchor.MiddleCenter, met ? Palette.Good : Palette.Bad);
+            mark.fontStyle = FontStyle.Bold;
+            Ui.Size(mark, 52, 44).flexibleWidth = 0;
+            Icons.Value(ctx, row, ResourceIds.Gold, cost.ToString("N0") + "  " + Ui.Colored(ctx.T("ui.troops.have", gold.ToString("N0")), Palette.TextDim), 36, 30, met ? Palette.Text : Palette.Bad);
         }
 
         private static void Condition(RectTransform card, bool met, string text)

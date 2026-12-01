@@ -111,6 +111,29 @@ namespace Game.Tests.Campaign
             Assert.True(a.DesertedTroops > 0);
         }
 
+        [Fact(DisplayName = "R-177 병사 해산: 1 ≤ 인원 ≤ 병력, 부상병은 그대로, 장수 부대는 예비가 모자랄 때만 줄어든다")]
+        public void Dismiss()
+        {
+            var s = Kit.Veteran();
+            var r = new PlayerActionRunner(Kit.D);
+            var pool = s.Units.First(u => s.Generals.Any(g => GeneralUnits.Of(s, g.GeneralId)?.UnitId == u.UnitId));
+            pool.Wounded = 50;
+            var gid = s.Generals.First(g => GeneralUnits.Of(s, g.GeneralId)?.UnitId == pool.UnitId).GeneralId;
+            long assigned = s.Generals.Where(g => GeneralUnits.Of(s, g.GeneralId)?.UnitId == pool.UnitId).Sum(g => GeneralUnits.Of(s, g.GeneralId).Troops);
+            long reserve = pool.Troops - assigned;
+            Assert.True(reserve > 0);
+            long unitBefore = GeneralUnits.Of(s, gid).Troops;
+            Assert.False(r.Apply(s, PlayerActionRunner.DismissTroops(pool.UnitId, 0)));
+            Assert.False(r.Apply(s, PlayerActionRunner.DismissTroops(pool.UnitId, pool.Troops + 1)));
+            Assert.True(r.Apply(s, PlayerActionRunner.DismissTroops(pool.UnitId, reserve)));
+            Assert.Equal(assigned, pool.Troops);
+            Assert.Equal(50, pool.Wounded);
+            Assert.Equal(unitBefore, GeneralUnits.Of(s, gid).Troops); // 예비만 나감
+            Assert.True(r.Apply(s, PlayerActionRunner.DismissTroops(pool.UnitId, pool.Troops)));
+            Assert.Equal(0, pool.Troops);
+            Assert.True(GeneralUnits.Of(s, gid).Troops == 0 || GeneralUnits.Of(s, gid).UnitId != pool.UnitId);
+        }
+
         [Fact(DisplayName = "R-176 복귀 선물: 출석을 7일 이상 비우면 우편(곡식 · 엽전), 30일 안에는 다시 안 줌, 양은 고정")]
         public void Comeback()
         {

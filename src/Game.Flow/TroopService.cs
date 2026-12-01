@@ -76,6 +76,19 @@ namespace Game.Flow
             return true;
         }
 
+        /// <summary>
+        /// 병사 해산 (R-177, 2026-12-01 사용자: 유지비가 생겨 남는 병사를 줄이는 길): 병력에서 count명을 뺀다 (1 ≤ count ≤ 병력, 부상병은 그대로, 비용 · 보상 없음).
+        /// 장수 부대는 그 묶음 병력이 모자랄 때만 줄어든다 (GeneralUnits.Clamp — 예비 병력부터).
+        /// </summary>
+        public bool Dismiss(CampaignState state, string unitId, long count)
+        {
+            var u = state.FindUnit(unitId);
+            if (u == null || count <= 0 || count > u.Troops) return false;
+            u.Troops -= count;
+            GeneralUnits.Clamp(state);
+            return true;
+        }
+
         public static bool InAnyComposition(CampaignState state, string unitId)
         {
             foreach (var c in state.Compositions) if (c.Picks.Exists(x => x.UnitId == unitId)) return true;

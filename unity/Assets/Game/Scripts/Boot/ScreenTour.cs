@@ -78,7 +78,7 @@ namespace Game.Unity.Boot
                 ("09_main_hiring", () => { Game.Unity.Screens.TerritoryTabView.Zoom = 1; HiringTabView.Tab = "hire"; return new MainScreen("hiring"); }, 2f), // 목록을 받아 온 뒤 찍기
             };
             if (Ctx.State.Units.Count > 0) shots.Insert(6, ("06b_troop_promote", () => { TroopGrowthTabView.PreparePromote(Ctx.State.Units[0].UnitId); return new MainScreen("troop"); }, 0f)); // 시안 06 승급 화면
-            if (Ctx.State.Units.Count > 0) shots.Add(("07d_disband", () => new DisbandUnitScreen(Ctx.State.Units[0].UnitId), 0f)); // 공통 타이틀 (2026-11-16)
+            if (Ctx.State.Units.Count > 0) shots.Add(("06g_troop_dismiss", () => { TroopGrowthTabView.TourDismiss = Ctx.State.Units[0].UnitId; return new MainScreen("troop"); }, 0f)); // 병사 해산 판 (R-177, 예전 07d 해산 화면 대신)
             if (Ctx.State.Generals.Count > 0) shots.Add(("11_general", () => new GeneralScreen(Ctx.State.Generals[0].GeneralId), 0f));
             shots.Add(("12_gacha", () => new MainScreen("gacha"), 0f)); // 모집 탭 (따로 열던 모집 화면은 없앰)
             shots.Add(("13_codex", () => new CodexScreen(), 0f));
