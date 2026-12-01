@@ -423,6 +423,7 @@ namespace Game.Unity.Screens
                     Might = Stat(ctx, gen, "might"),
                     Intellect = Stat(ctx, gen, "intellect"),
                     Attention = Game.Flow.GeneralRoster.NeedsAttention(ctx.Defs, ctx.State, id),
+                    Tags = Cards.TagsOf(ctx, gen), // 성향 · 특성 (2026-12-01 사용자)
                 };
                 Ui.GeneralCard(ctx, grid, d, () => app.Show(new GeneralScreen(id)), anchor =>
                     Ui.StatTip(ctx, root, anchor,

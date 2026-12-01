@@ -18,7 +18,17 @@ namespace Game.Campaign
 
         /// <summary>그 상황(전장 유형)에 나갈 편성 (verification R-35): 상황별 편성이 있으면 그것, 없으면 기본 편성.</summary>
         public List<CorpsComposition> CompositionsFor(string situation) =>
-            situation != null && CompositionPresets.TryGetValue(situation, out var p) && p != null && p.Count > 0 ? p : Compositions;
+            situation != null && CompositionPresets.TryGetValue(situation, out var p) && p != null && (p.Count > 0 || ArmyNumber(situation) >= 2) ? p : Compositions;
+
+        /// <summary>그 군단(또는 상황별 편성)이 있나: 1군단은 늘, n군단은 비어 있어도 만들어 두었으면 (R-175 고침, 2026-12-01: [+ 추가]로 만든 군단이 저장 전에 사라지던 것).</summary>
+        public bool HasArmy(string key) =>
+            key == null || (CompositionPresets.TryGetValue(key, out var p) && p != null && (p.Count > 0 || ArmyNumber(key) >= 2));
+
+        /// <summary>[+ 추가]로 만들 다음 군단 키 (비어 있는 가장 작은 번호).</summary>
+        public string NextArmyKey()
+        {
+            for (int n = 2; ; n++) if (!CompositionPresets.ContainsKey(ArmyKey(n))) return ArmyKey(n);
+        }
 
         // ---- 번호 군단 (R-175, 2026-11-30 사용자: 상황별 편성 대신 1군단 · 2군단 …, 군단마다 전용 지형) ----
         /// <summary>군단 키: 1군단 = null (기본 편성 Compositions), n군단 = "army" + n (CompositionPresets).</summary>
@@ -34,7 +44,7 @@ namespace Game.Campaign
         public List<string> ArmyKeys()
         {
             var nums = new List<int>();
-            foreach (var kv in CompositionPresets) { int n = ArmyNumber(kv.Key); if (n >= 2 && kv.Value != null && kv.Value.Count > 0) nums.Add(n); }
+            foreach (var kv in CompositionPresets) { int n = ArmyNumber(kv.Key); if (n >= 2 && kv.Value != null) nums.Add(n); } // 빈 군단도 (만들어 둔 것)
             nums.Sort();
             var keys = new List<string> { null };
             foreach (var n in nums) keys.Add(ArmyKey(n));
@@ -47,7 +57,7 @@ namespace Game.Campaign
         public string ArmyFor(string terrain)
         {
             if (terrain == null) return null;
-            foreach (var k in ArmyKeys()) if (TerrainOf(k) == terrain) return k;
+            foreach (var k in ArmyKeys()) if (TerrainOf(k) == terrain && CompositionsFor(k).Count > 0) return k; // 빈 군단은 건너뜀
             return null;
         }
         /// <summary>그 장수가 든 군단 (1군단부터 찾음, 없으면 null).</summary>

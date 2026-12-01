@@ -79,7 +79,12 @@ namespace Game.Unity.Boot
             };
             if (Ctx.State.Units.Count > 0) shots.Insert(6, ("06b_troop_promote", () => { TroopGrowthTabView.PreparePromote(Ctx.State.Units[0].UnitId); return new MainScreen("troop"); }, 0f)); // 시안 06 승급 화면
             if (Ctx.State.Units.Count > 0) shots.Add(("06g_troop_dismiss", () => { TroopGrowthTabView.TourDismiss = Ctx.State.Units[0].UnitId; return new MainScreen("troop"); }, 0f)); // 병사 해산 판 (R-177, 예전 07d 해산 화면 대신)
-            if (Ctx.State.Generals.Count > 0) shots.Add(("11_general", () => new GeneralScreen(Ctx.State.Generals[0].GeneralId), 0f));
+            if (Ctx.State.Generals.Count > 0)
+            {
+                shots.Add(("11_general", () => { GeneralScreen.Tab = "grow"; return new GeneralScreen(Ctx.State.Generals[0].GeneralId); }, 0f));
+                shots.Add(("11b_general_skill", () => { GeneralScreen.Tab = "skill"; return new GeneralScreen(Ctx.State.Generals[0].GeneralId); }, 0f)); // 스킬 격자 (2026-12-01)
+                shots.Add(("11c_general_record", () => { GeneralScreen.Tab = "record"; return new GeneralScreen(Ctx.State.Generals[0].GeneralId); }, 0f)); // 기록 타일
+            }
             shots.Add(("12_gacha", () => new MainScreen("gacha"), 0f)); // 모집 탭 (따로 열던 모집 화면은 없앰)
             shots.Add(("13_codex", () => new CodexScreen(), 0f));
             if (Ctx.State.FoundSecrets.Count > 0) shots.Add(("13c_codex_detail", () => new CodexScreen(null, Ctx.State.FoundSecrets[0]), 0f)); // [그 전투 보기 ›] (원격 #223)

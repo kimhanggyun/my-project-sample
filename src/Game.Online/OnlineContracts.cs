@@ -917,6 +917,8 @@ namespace Game.Online
         public const string UnitAuto = "unit.auto";
         /// <summary>군단 전용 지형 (R-175): Situation = 군단 키 (null = 1군단) · Terrain (null · 빈 값 = 전용 없음).</summary>
         public const string ArmyTerrain = "army.terrain";
+        /// <summary>군단 만들기 (R-175 고침): 비어 있는 가장 작은 번호로 빈 군단, 계급의 군단 개수까지.</summary>
+        public const string ArmyAdd = "army.add";
         public const string SkillBookBuy = "skillBook.buy";
         public const string SkillLearn = "skill.learn";
         public const string UnitConscript = "unit.conscript";
