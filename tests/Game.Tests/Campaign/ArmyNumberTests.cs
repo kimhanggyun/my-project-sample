@@ -99,5 +99,41 @@ namespace Game.Tests.Campaign
             Assert.Null(TerritoryFlags.SortieOnFlag(ok, owners, "me"));
             Assert.Null(TerritoryFlags.SortieOnFlag(bad, owners, "someone")); // 남의 깃발 장수는 상관없음
         }
+        [Fact(DisplayName = "R-175 군단 만들기(army.add)는 바로 빈 군단으로 남고, 계급 개수까지, 지우면 전용 지형도 지워지고 빈 번호부터 다시 만든다")]
+        public void AddKeepRemove()
+        {
+            var s = Kit.Veteran();
+            s.LordLevel = 10; // 교위: 군단 3
+            var r = Runner();
+            Assert.True(r.Apply(s, PlayerActionRunner.AddArmy()));
+            Assert.Equal(new[] { null, "army2" }, s.ArmyKeys());
+            Assert.Empty(s.CompositionsFor("army2")); // 빈 군단 (1군단으로 떨어지지 않음)
+            Assert.True(new FormationEditor(Kit.D, s, "army2").HasPreset);
+            Assert.True(r.Apply(s, PlayerActionRunner.AddArmy()));
+            Assert.False(r.Apply(s, PlayerActionRunner.AddArmy())); // 3개까지
+            Assert.True(r.Apply(s, PlayerActionRunner.SetArmyTerrain("army2", "siege")));
+            Assert.Null(s.ArmyFor("siege")); // 빈 군단은 그 지형 기본으로 안 고름
+            Assert.True(r.Apply(s, PlayerActionRunner.RemovePreset("army2")));
+            Assert.Null(s.TerrainOf("army2"));
+            Assert.Equal(new[] { null, "army3" }, s.ArmyKeys());
+            Assert.Equal("army2", s.NextArmyKey());
+        }
+
+        [Fact(DisplayName = "R-174 · R-175 군단에서 장수를 바꾸면 병종 · 인원도 그 장수 부대로 (맞바꾼 군단도), 부대 없는 장수는 칸이 빈다")]
+        public void SwapFollowsUnit()
+        {
+            var s = Kit.Veteran();
+            var ed = new FormationEditor(Kit.D, s);
+            string g0 = ed.Draft[0].GeneralId, g1 = ed.Draft[1].GeneralId;
+            var u0 = GeneralUnits.Of(s, g0); var u1 = GeneralUnits.Of(s, g1);
+            ed.SetGeneral(0, g1);
+            Assert.Equal((u1.UnitId, u1.Troops), (ed.Draft[0].Picks[0].UnitId, ed.Draft[0].Picks[0].Troops));
+            Assert.Equal((u0.UnitId, u0.Troops), (ed.Draft[1].Picks[0].UnitId, ed.Draft[1].Picks[0].Troops));
+            string free = s.Generals.Select(g => g.GeneralId).First(id => ed.Draft.All(c => c.GeneralId != id));
+            s.GeneralUnits[free] = new GeneralUnit { UnitId = null, Troops = 0 };
+            Assert.False(ed.HasUnit(free));
+            ed.SetGeneral(0, free);
+            Assert.Empty(ed.Draft[0].Picks);
+        }
     }
 }

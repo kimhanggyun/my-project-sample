@@ -43,6 +43,7 @@ namespace Game.Unity.Screens
         {
             UiStyle.Page = "formation";
             var ctx = app.Context;
+            if (!ctx.State.HasArmy(ctx.FormationSituation)) ctx.SelectFormationSituation(null); // 지운 군단 · 예전 상황별 키
             var ed = ctx.Formation;
             ed.RefreshFromUnits(); // [부대]에서 바꾼 것 (R-174)
             var rank = Army.Rank(ctx.Defs, ctx.State);
@@ -83,23 +84,27 @@ namespace Game.Unity.Screens
                         app.ShowMain("formation");
                     }));
                 }
+                if (ed.Situation != null) // 2군단부터 지울 수 있음
+                    items.Add((ctx.T("ui.army.remove", armyName), null, true, () =>
+                        Ui.Confirm(root, ctx.T("ui.army.removeTitle", armyName), ctx.T("ui.army.removeBody"), ctx.T("ui.army.removeGo"), () =>
+                        {
+                            if (ctx.Do(PlayerActionRunner.RemovePreset(ed.Situation))) { ctx.SelectFormationSituation(null); Toast.Show(ctx.T("ui.army.removed", armyName)); }
+                            app.ShowMain("formation");
+                        }, (ctx.T("ui.common.cancel"), () => { }))));
                 Ui.PickMenu(root, tbRt, 360, items.ToArray());
             });
             Ui.Size(Ui.SecondaryButton(top, ctx.T("ui.formation.autoAll"), () => { ed.AutoFill(); _sel = -1; app.ShowMain("formation"); }, 70, 26), 70, 170).flexibleWidth = 0;
+            // 군단 탭 = 가로로 늘어나며 스크롤되는 알약 줄 (2026-12-01 사용자: 세그먼트처럼 나눠 쓰면 20군단이면 글자가 안 보임) · 끝에 [+ 추가]
             var keys = ctx.State.ArmyKeys();
-            if (!keys.Contains(ed.Situation)) keys.Add(ed.Situation); // 새로 만드는 중 (아직 저장 전)
-            var tabs = new List<(string, string)>();
+            var armyRow = Ui.HScrollRow(header, "Armies", 84, 10, 4);
             foreach (var k in keys)
             {
-                string kt = ctx.State.TerrainOf(k); // 군단 탭에 전용 지형 표기: "2군단 · 성새전"
-                tabs.Add((k ?? "", ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)) + (kt != null ? " · " + ctx.T("situation." + kt) : "")));
+                string key = k;
+                string kt = ctx.State.TerrainOf(k); // 전용 지형 표기: "2군단 · 성새전"
+                string label = ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)) + (kt != null ? " · " + ctx.T("situation." + kt) : "");
+                ArmyPill(armyRow, label, key == ed.Situation, () => Leave(app, () => { ctx.SelectFormationSituation(key); _sel = -1; app.ShowMain("formation"); }));
             }
-            tabs.Add(("+", ctx.T("ui.army.add")));
-            Ui.MidTabs(header, tabs, ed.Situation ?? "", id =>
-            {
-                if (id == "+") { AddArmy(app, keys); return; }
-                Leave(app, () => { ctx.SelectFormationSituation(id == "" ? null : id); _sel = -1; app.ShowMain("formation"); });
-            });
+            ArmyPill(armyRow, ctx.T("ui.army.add"), false, () => AddArmy(app, keys), dashed: true);
 
             // ---- 부대 줄 (R-175, 2026-11-30 사용자: [부대]의 병력 줄처럼 판 위에 장수 부대들) ----
             UnitRow(app, body, onFlags);
@@ -128,7 +133,7 @@ namespace Game.Unity.Screens
             // ---- 고른 군단: 군단 칸을 누르면 아래에서 올라오는 판 (판을 가리지 않게, 2026-11-28 캡처) ----
             if (_openSheet && _sel >= 0 && _sel < ed.Draft.Count) SelectedSheet(app, root, _sel);
             _openSheet = false;
-            if (ed.Situation != null && !ed.HasPreset) Ui.Hint(body, ctx.T("ui.army.newHint"), 50);
+            if (ed.Draft.Count == 0) Ui.Hint(body, ctx.T("ui.army.newHint"), 50);
             if (ed.Draft.Exists(c => onFlags.Contains(c.GeneralId))) Ui.Hint(body, ctx.T("ui.army.onFlagHint"), 50);
             if (errors.Count > 0) Ui.ErrorLine(body, errors[0] + (errors.Count > 1 ? ctx.T("ui.formation.moreErrors", errors.Count - 1) : ""), 60);
 
@@ -147,24 +152,47 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var rank = Army.Rank(ctx.Defs, ctx.State);
-            if (keys.Exists(k => k != null && !ctx.State.CompositionPresets.ContainsKey(k))) { Toast.Show(ctx.T("ui.army.saveNewFirst"), bad: true); return; }
-            int next = 1;
-            foreach (var k in keys) next = Mathf.Max(next, Game.Campaign.CampaignState.ArmyNumber(k));
-            next++;
+            string nextKey = ctx.State.NextArmyKey();
+            int next = Game.Campaign.CampaignState.ArmyNumber(nextKey);
             if (keys.Count >= rank.Armies)
             {
                 var more = NextRankWith(ctx, r => r.Armies > keys.Count);
                 Toast.Show(more == null ? ctx.T("ui.army.max", rank.Armies) : ctx.T("ui.army.locked", ctx.T("ui.army.no", next), ctx.T("rank." + more.Id), more.MinLevel), bad: true);
                 return;
             }
+            // 만들면 바로 저장 (빈 군단) — 다른 군단에 갔다 와도 남는다 (2026-12-01 사용자: 2군단이 사라지던 것)
             Leave(app, () =>
             {
-                ctx.SelectFormationSituation(Game.Campaign.CampaignState.ArmyKey(next));
-                var ed = ctx.Formation;
-                while (ed.Draft.Count > 0) ed.RemoveCorps(0); // 새 군단은 빈 판에서
+                if (!ctx.Do(PlayerActionRunner.AddArmy())) { Toast.Show(ctx.T("ui.army.max", rank.Armies), bad: true); return; }
+                ctx.SelectFormationSituation(nextKey);
                 _sel = -1;
+                Toast.Show(ctx.T("ui.army.added", ctx.T("ui.army.no", next)));
                 app.ShowMain("formation");
             });
+        }
+
+        /// <summary>군단 탭 알약 하나: 고른 것 = 짙은 초록 바탕 · 흰 글자, 나머지 = 카드 바탕, [+ 추가] = 테두리만. 글자 길이만큼 넓어진다.</summary>
+        private static void ArmyPill(RectTransform row, string label, bool on, System.Action click, bool dashed = false)
+        {
+            var pill = Ui.Rect(row, "Army");
+            var bg = Ui.Background(pill, on ? new Color(0.20f, 0.42f, 0.25f) : dashed ? new Color(0, 0, 0, 0) : Palette.Card);
+            bg.sprite = UiShapes.Rounded(30); bg.type = Image.Type.Sliced;
+            if (dashed || !on)
+            {
+                var ring = Ui.Fill(Ui.Rect(pill, "Ring"));
+                var ri = ring.gameObject.AddComponent<Image>();
+                ri.sprite = UiKit.Ring(30, 3); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
+                ri.color = dashed ? Palette.Good : Palette.Track;
+            }
+            var t = Ui.Label(pill, label, 30, TextAnchor.MiddleCenter, on ? Ui.OnAccent : dashed ? Palette.Good : Palette.Text);
+            t.fontStyle = FontStyle.Bold;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Fill(t.rectTransform);
+            t.raycastTarget = false;
+            Ui.Size(pill, 72, Mathf.Max(170f, t.preferredWidth + 60f)).flexibleWidth = 0;
+            var b = pill.gameObject.AddComponent<Button>();
+            b.targetGraphic = bg;
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); click(); });
         }
 
         /// <summary>
@@ -191,6 +219,7 @@ namespace Game.Unity.Screens
                 {
                     if (at >= 0) { _sel = at; _openSheet = true; app.ShowMain("formation"); return; }
                     if (!deploy) { Toast.Show(ctx.T("ui.unit.busy", status), bad: true); return; }
+                    if (!ed.HasUnit(gid)) { Toast.Show(ctx.T("ui.formation.needUnit", ctx.GeneralName(gid)), bad: true); return; }
                     PlaceGeneral(app, gid, flag);
                 }, null, status, band, 156, 170);
             }
@@ -252,7 +281,12 @@ namespace Game.Unity.Screens
             var ed = ctx.Formation;
             var rank = Army.Rank(ctx.Defs, ctx.State);
             if (ed.Draft.Count >= rank.Corps) { Toast.Show(ctx.T("ui.board.fullMax", ed.Draft.Count, rank.Corps), bad: true); return; }
-            var made = ed.AddCorps();
+            // 부대(병력)가 있는 첫 빈 장수로 (장수 = 부대 1:1, 2026-12-01 사용자)
+            string pickGid = null;
+            foreach (var gs in ctx.State.Generals)
+                if (GeneralStatus.CanDeploy(gs.Status) && !ed.Draft.Exists(x => x.GeneralId == gs.GeneralId) && ed.HasUnit(gs.GeneralId)) { pickGid = gs.GeneralId; break; }
+            if (pickGid == null) { Toast.Show(ctx.T("ui.formation.noUnitGeneral"), bad: true); return; }
+            var made = ed.AddCorps(pickGid);
             if (made == null) { Toast.Show(ctx.T("ui.formation.noFreeGeneral"), bad: true); return; }
             int index = ed.Draft.Count - 1;
             ed.SetBoard(index, row, col);
@@ -408,10 +442,16 @@ namespace Game.Unity.Screens
                     string gid = gs.GeneralId;
                     if (gid == c.GeneralId || !GeneralStatus.CanDeploy(gs.Status)) continue;
                     int there = ed.Draft.FindIndex(x => x.GeneralId == gid);
-                    items.Add((ctx.GeneralName(gid), there >= 0 ? ctx.T("ui.formation.swapWith", ctx.T("ui.formation.corpsNo", there + 1)) : null, true, () =>
+                    bool hasUnit = ed.HasUnit(gid);
+                    var gu = GeneralUnits.Of(ctx.State, gid);
+                    var guPool = gu?.UnitId != null ? ctx.State.FindUnit(gu.UnitId) : null;
+                    string sub = !hasUnit ? ctx.T("ui.formation.noUnit") : (guPool != null ? TroopName(ctx, guPool.TroopType) + " " + gu.Troops.ToString("N0") : "")
+                        + (there >= 0 ? "  " + ctx.T("ui.formation.swapWith", ctx.T("ui.formation.corpsNo", there + 1)) : "");
+                    items.Add((ctx.GeneralName(gid), sub, true, () =>
                     {
-                        ed.SetGeneral(index, gid);
-                        ed.RefreshFromUnits(); // 바꾼 장수의 부대로 (R-174)
+                        // 장수 = 부대 1:1 (2026-12-01 사용자): 부대가 없는 장수는 군단에 못 넣음 → [부대]에서 먼저
+                        if (!hasUnit) { Toast.Show(ctx.T("ui.formation.needUnit", ctx.GeneralName(gid)), bad: true); return; }
+                        ed.SetGeneral(index, gid); // 병종 · 인원 · 진형도 그 장수 부대로
                         Reopen();
                     }));
                 }

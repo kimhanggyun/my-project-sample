@@ -65,7 +65,19 @@ namespace Game.Unity.UI
                 Might = Stat("might"),
                 Intellect = Stat("intellect"),
                 Attention = Game.Flow.GeneralRoster.NeedsAttention(ctx.Defs, ctx.State, g.GeneralId),
+                Tags = TagsOf(ctx, g),
             };
+        }
+
+        /// <summary>장수 꼬리표: 나(내 장수) · 성향 · 익힌 특성 (2026-12-01 사용자: 목록 · 장수 카드 같이).</summary>
+        public static List<(string text, Color color)> TagsOf(GameContext ctx, GeneralState g)
+        {
+            var tags = new List<(string, Color)>();
+            if (g.GeneralId == Game.Flow.AvatarGeneral.GeneralId) tags.Add((ctx.T("ui.general.me"), Palette.Seal));
+            if (ctx.Defs.Generals.TryGetValue(g.GeneralId, out var def) && !string.IsNullOrEmpty(def.Temperament)) tags.Add((ctx.T("temperament." + def.Temperament), Palette.TextDim));
+            foreach (var t in g.LearnedTraits)
+                tags.Add((ctx.Defs.Traits.Traits.TryGetValue(t, out var td) ? ctx.T(td.NameKey) : t, Color.Lerp(Palette.Good, Color.black, 0.45f)));
+            return tags;
         }
 
         public static TroopInfo InfoOf(GameContext ctx, UnitState u, long cap = 0)

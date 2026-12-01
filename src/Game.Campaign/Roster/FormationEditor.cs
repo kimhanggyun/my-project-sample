@@ -21,7 +21,7 @@ namespace Game.Campaign.Roster
         /// <summary>고치는 상황 id (null = 기본 편성).</summary>
         public string Situation { get; }
         /// <summary>그 상황의 편성이 저장되어 있는지 (기본 편성은 항상 true).</summary>
-        public bool HasPreset => Situation == null || (_state.CompositionPresets.TryGetValue(Situation, out var p) && p != null && p.Count > 0);
+        public bool HasPreset => _state.HasArmy(Situation);
 
         public FormationEditor(DefinitionSet defs, CampaignState state, string situation = null)
         {
@@ -113,9 +113,30 @@ namespace Game.Campaign.Roster
         public void SetGeneral(int index, string generalId)
         {
             var c = Draft[index];
+            CorpsComposition swapped = null;
             foreach (var other in Draft)
-                if (other != c && other.GeneralId == generalId) other.GeneralId = c.GeneralId;
+                if (other != c && other.GeneralId == generalId) { other.GeneralId = c.GeneralId; swapped = other; }
             c.GeneralId = generalId;
+            // 장수와 부대는 1:1 (R-174, 2026-12-01 사용자 "장수만 바뀌고 병력은 그대로"): 바뀐 군단들은 그 장수 부대로
+            FollowUnit(c);
+            if (swapped != null) FollowUnit(swapped);
+        }
+
+        /// <summary>그 장수 부대가 있나 (병종 · 인원 1 이상).</summary>
+        public bool HasUnit(string generalId)
+        {
+            var u = GeneralUnits.Of(_state, generalId);
+            return u?.UnitId != null && u.Troops > 0 && _state.FindUnit(u.UnitId) != null;
+        }
+
+        /// <summary>군단의 병종 칸을 그 장수 부대로 바꾼다 (부대가 없으면 칸을 비움). 고용 칸이 있으면 진형만.</summary>
+        private void FollowUnit(CorpsComposition c)
+        {
+            var u = GeneralUnits.Of(_state, c.GeneralId);
+            if (u?.Formation != null && FormationAccess.Known(_defs, _state).Contains(u.Formation)) c.Formation = u.Formation;
+            if (c.Picks.Exists(p => p.Hired)) return;
+            c.Picks.Clear();
+            if (HasUnit(c.GeneralId)) c.Picks.Add(new TroopPick { UnitId = u.UnitId, Troops = u.Troops });
         }
 
         public void SetFormation(int index, string formationId) => Draft[index].Formation = formationId;

@@ -46,7 +46,19 @@ namespace Game.Flow
                 ed.Draft.AddRange(FromActionCorps(a.Corps));
                 return ed.Apply();
             }));
-            Register(new Handler(ActionKinds.FormationRemovePreset, (s, a) => new FormationEditor(defs, s, a.Situation).RemovePreset()));
+            Register(new Handler(ActionKinds.FormationRemovePreset, (s, a) =>
+            {
+                bool ok = new FormationEditor(defs, s, a.Situation).RemovePreset();
+                if (ok && CampaignState.ArmyNumber(a.Situation) >= 2) s.ArmyTerrains.Remove(a.Situation); // 군단을 지우면 전용 지형도
+                return ok;
+            }));
+            // 군단 만들기 (R-175 고침, 2026-12-01 사용자: [+ 추가]로 만든 군단이 다른 군단에 갔다 오면 사라지던 것) — 바로 빈 군단으로 저장
+            Register(new Handler(ActionKinds.ArmyAdd, (s, a) =>
+            {
+                if (s.ArmyKeys().Count >= Army.Rank(defs, s).Armies) return false;
+                s.CompositionPresets[s.NextArmyKey()] = new List<CorpsComposition>();
+                return true;
+            }));
             // 장수 부대 (R-174): 장수 하나 = 부대 하나, 정하면 그 장수가 든 군단 편성도 같이
             Register(new Handler(ActionKinds.UnitAssign, (s, a) => GeneralUnits.Set(defs, s, a.GeneralId, a.UnitId, a.Count, a.Formation)));
             Register(new Handler(ActionKinds.UnitFormation, (s, a) => GeneralUnits.SetFormation(defs, s, a.GeneralId, a.Formation)));
@@ -224,6 +236,7 @@ namespace Game.Flow
         public static PlayerAction AssignUnit(string generalId, string unitId, long troops, string formation = null) => new PlayerAction { Kind = ActionKinds.UnitAssign, GeneralId = generalId, UnitId = unitId, Count = troops, Formation = formation };
         public static PlayerAction SetUnitFormation(string generalId, string formation) => new PlayerAction { Kind = ActionKinds.UnitFormation, GeneralId = generalId, Formation = formation };
         public static PlayerAction AutoUnit(string generalId) => new PlayerAction { Kind = ActionKinds.UnitAuto, GeneralId = generalId };
+        public static PlayerAction AddArmy() => new PlayerAction { Kind = ActionKinds.ArmyAdd };
         public static PlayerAction SetArmyTerrain(string armyKey, string terrain) => new PlayerAction { Kind = ActionKinds.ArmyTerrain, Situation = armyKey, Terrain = terrain };
         public static PlayerAction LimitBreak(string generalId) => new PlayerAction { Kind = ActionKinds.GeneralLimitBreak, GeneralId = generalId };
         /// <param name="count">승급할 인원 (0 = 지금 병력 전부, 예전 행동과 같음).</param>

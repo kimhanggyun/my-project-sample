@@ -590,6 +590,8 @@ namespace Game.Unity.UI
             public Color StatusColor;
             public long Leadership, Might, Intellect;
             public bool Attention;
+            /// <summary>꼬리표 (나 · 성향 · 특성 — 2026-12-01 사용자: 목록 카드와 장수 카드에 같이), 초상 칸 왼쪽 아래에 알약으로. 없으면 null.</summary>
+            public List<(string text, Color color)> Tags;
         }
 
         /// <summary>
@@ -656,6 +658,27 @@ namespace Game.Unity.UI
                 var dotImg = Background(dot, Palette.Seal);
                 dotImg.sprite = UiShapes.Circle;
                 dotImg.raycastTarget = false;
+            }
+
+            if (d.Tags != null && d.Tags.Count > 0)
+            {
+                // 꼬리표 (침착 · 군기 …): 초상 칸 왼쪽 아래 (상태 띠가 있으면 그 위)
+                float tx = 24, ty = dim ? 166 : 214;
+                foreach (var (text, color) in d.Tags)
+                {
+                    var pill = Place(Rect(card, "Tag"), tx, ty, 10, 40);
+                    var pi = Background(pill, color);
+                    pi.sprite = UiShapes.Rounded(10);
+                    pi.type = Image.Type.Sliced;
+                    pi.raycastTarget = false;
+                    var pt = Label(pill, text, 22, TextAnchor.MiddleCenter, OnAccent);
+                    pt.fontStyle = FontStyle.Bold;
+                    Fill(pt.rectTransform);
+                    float w = pt.preferredWidth + 26;
+                    pill.sizeDelta = new Vector2(w, 40);
+                    tx += w + 8;
+                    if (tx > W - 60) break;
+                }
             }
 
             var textColor = dim ? Palette.TextDim : Palette.Text;
