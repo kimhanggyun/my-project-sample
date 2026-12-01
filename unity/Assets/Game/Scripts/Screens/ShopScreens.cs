@@ -35,13 +35,78 @@ namespace Game.Unity.Screens
             {
                 string pay = Tab == Gem ? ResourceIds.Gem : ResourceIds.Gold;
                 int before = list.childCount;
+                bool focus = FocusSkill != null && pay == ResourceIds.Gold;
+                if (focus) SkillBookSection(app, list); // 장수 카드 스킬 칸 값에서 왔으면 맨 위
                 CosmeticSection(app, list, pay);
+                if (!focus && pay == ResourceIds.Gold) SkillBookSection(app, list);
                 ExchangeSection(app, list, pay);
                 if (list.childCount == before) Ui.EmptyNote(list, ctx.T("ui.shop.empty"));
             }
         }
 
         public const string Gold = "gold", Gem = "gem", Cash = "cash";
+        /// <summary>스킬북 칸에서 먼저 보일 스킬 (장수 카드 스킬 칸의 값 꼬리표를 누르고 왔을 때, 2026-12-01 사용자). 한 번 그리면 지운다.</summary>
+        public static string FocusSkill;
+
+        /// <summary>
+        /// [스킬북] 묶음 (엽전 탭, 2026-12-01 사용자: 장수 카드 스킬 칸의 [엽전] 값을 누르면 여기로): 두 칸씩 — 스킬 이름 · 가진 책 수 · [엽전 값] 사기.
+        /// 찾아온 스킬은 맨 앞 · 초록 테두리.
+        /// </summary>
+        private static void SkillBookSection(GameApp app, RectTransform list)
+        {
+            var ctx = app.Context;
+            var books = new SkillBookService(ctx.Defs);
+            string focus = FocusSkill;
+            FocusSkill = null;
+            var items = new List<Game.Data.Defs.SkillDef>();
+            foreach (var sk in ctx.Defs.Skills.Values) if (books.Price(sk.Id).HasValue) items.Add(sk);
+            if (items.Count == 0) return;
+            int at = items.FindIndex(x => x.Id == focus);
+            if (at > 0) { var f = items[at]; items.RemoveAt(at); items.Insert(0, f); }
+            Ui.SectionHeader(list, ctx.T("ui.shop.skillBooks"));
+            var grid = Ui.Rect(list, "SkillBooks");
+            var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
+            gl.cellSize = new Vector2(505, 110);
+            gl.spacing = new Vector2(20, 12);
+            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gl.constraintCount = 2;
+            Ui.Size(grid, ((items.Count + 1) / 2) * 122);
+            long gold = ctx.Resource(ResourceIds.Gold);
+            foreach (var sk in items)
+            {
+                string sid = sk.Id;
+                long price = books.Price(sid).Value;
+                var cell = Ui.Rect(grid, "Book_" + sid);
+                var bg = Ui.Background(cell, Palette.Card); bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced;
+                if (sid == focus)
+                {
+                    var ring = Ui.Fill(Ui.Rect(cell, "Ring"));
+                    var ri = ring.gameObject.AddComponent<Image>();
+                    ri.sprite = UiKit.Ring(14, 5); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
+                    ri.color = new Color(0.20f, 0.42f, 0.25f);
+                }
+                var name = Ui.Label(Ui.Place(Ui.Rect(cell, "Name"), 20, 10, 280, 50), ctx.T(sk.NameKey), 28);
+                name.fontStyle = FontStyle.Bold;
+                Ui.Fill(name.rectTransform);
+                var owned = Ui.Label(Ui.Place(Ui.Rect(cell, "Owned"), 20, 58, 280, 40), ctx.T("ui.shop.bookOwned", books.Owned(ctx.State, sid)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                Ui.Fill(owned.rectTransform);
+                var buy = Ui.Button(cell, "", () =>
+                {
+                    bool ok = ctx.Do(PlayerActionRunner.BuySkillBook(sid));
+                    Toast.Show(ok ? ctx.T("ui.general.bought") : ctx.T("ui.general.cannotBuy"), !ok);
+                    if (ok) FocusSkill = sid;
+                    app.ShowMain(TabId);
+                }, 70, Palette.Button, 24);
+                var brt = (RectTransform)buy.transform;
+                brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1f, 0.5f);
+                brt.anchoredPosition = new Vector2(-16f, 0f);
+                brt.sizeDelta = new Vector2(180f, 70f);
+                buy.GetComponentInChildren<Text>().text = "";
+                var pv = Icons.Value(ctx, buy.transform, ResourceIds.Gold, price.ToString("N0"), 32, 26, gold >= price ? Palette.Text : Palette.Bad);
+                pv.anchorMin = new Vector2(0f, 0f); pv.anchorMax = new Vector2(1f, 1f); pv.offsetMin = pv.offsetMax = Vector2.zero;
+                Icons.FitCenter(pv);
+            }
+        }
         /// <summary>지금 고른 위 탭 (다시 그려도 유지).</summary>
         public static string Tab = Gold;
 

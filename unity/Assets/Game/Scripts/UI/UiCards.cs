@@ -301,7 +301,13 @@ namespace Game.Unity.UI
                         {
                             long supply = 0;
                             foreach (var tr in c.Troops) if (ctx.Defs.TroopTypes.TryGetValue(tr.type ?? "", out var td)) supply += td.SupplyPerDay * tr.count;
-                            Text(card, ctx.T("ui.card.supply", supply.ToString("N0")), 24, 24, y + 6, -20, 40, FontStyle.Normal, Palette.TextDim);
+                            var line = Box(card, "Supply", 24, y + 6, -20, 40);
+                            var lh = line.gameObject.AddComponent<HorizontalLayoutGroup>();
+                            lh.spacing = 8; lh.childAlignment = TextAnchor.MiddleLeft; lh.childControlWidth = lh.childControlHeight = true; lh.childForceExpandWidth = lh.childForceExpandHeight = false;
+                            var ll = Ui.Label(line, ctx.T("ui.upkeep.dailyLabel"), 24, TextAnchor.MiddleLeft, Palette.TextDim);
+                            ll.horizontalOverflow = HorizontalWrapMode.Overflow;
+                            Ui.Size(ll, 40, ll.preferredWidth + 4).flexibleWidth = 0;
+                            Icons.Value(ctx, line, Game.Economy.ResourceIds.Supply, Ui.Compact(supply, 1000), 32, 24);
                         }
                         UiKit.DressCard(card, bg, role, null);
                         return card;
