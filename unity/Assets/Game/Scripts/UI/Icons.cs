@@ -43,11 +43,25 @@ namespace Game.Unity.UI
             img.raycastTarget = false;
             if (pic != null) { img.sprite = pic; img.preserveAspect = true; return rt; }
             img.sprite = UiArt.Seal;
-            var glyph = Ui.Label(rt, ctx.T("ui.icon." + id), Mathf.RoundToInt(size * 0.58f), TextAnchor.MiddleCenter, new Color(0.98f, 0.94f, 0.86f));
+            var glyph = Ui.Label(rt, ctx != null ? ctx.T("ui.icon." + id) : id, Mathf.RoundToInt(size * 0.58f), TextAnchor.MiddleCenter, new Color(0.98f, 0.94f, 0.86f));
             glyph.font = Ui.TitleFont; // 한자는 제목 글꼴(본명조)에 있다
             glyph.raycastTarget = false;
             Ui.Fill(glyph.rectTransform);
             return rt;
+        }
+
+        /// <summary>
+        /// 아이콘 + 값 줄을 부모 가운데에 글자 길이만큼만 (버튼 안 값이 왼쪽으로 붙던 것, 2026-12-01 캡처). 세로 자리는 그대로.
+        /// </summary>
+        public static RectTransform FitCenter(RectTransform v)
+        {
+            v.anchorMin = new Vector2(0.5f, v.anchorMin.y);
+            v.anchorMax = new Vector2(0.5f, v.anchorMax.y);
+            v.pivot = new Vector2(0.5f, v.pivot.y);
+            v.anchoredPosition = new Vector2(0f, v.anchoredPosition.y);
+            var fit = v.GetComponent<UnityEngine.UI.ContentSizeFitter>() ?? v.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
+            fit.horizontalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+            return v;
         }
 
         /// <summary>아이콘 + 값 한 쌍 (가로).</summary>

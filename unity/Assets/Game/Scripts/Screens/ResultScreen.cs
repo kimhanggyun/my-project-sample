@@ -286,12 +286,14 @@ namespace Game.Unity.Screens
         private void BuildGained(RectTransform body)
         {
             var lines = new List<string>();
-            lines.Add(T("ui.result.supplyBack", _report.SupplyReturned.ToString("N0")) + (_report.SupplyCaptured > 0 ? "  " + T("ui.result.supplyCaught", _report.SupplyCaptured.ToString("N0")) : ""));
             foreach (var c in _report.Cosmetics) lines.Add(T("ui.result.cosmetic", T("cos." + c)));      // 치장 얻음 (R-111)
-            if (_report.CosmeticRefundGold > 0) lines.Add(T("ui.result.cosmeticRefund", _report.CosmeticRefundGold.ToString("N0")));
+            int iconLines = 1 + (_report.CosmeticRefundGold > 0 ? 1 : 0);
             bool secrets = _report.Secrets.Count > 0;
-            var card = Fold(body, "gained", "得", T("ui.result.gainedSummary", lines.Count + _report.Secrets.Count), secrets);
+            var card = Fold(body, "gained", "得", T("ui.result.gainedSummary", lines.Count + iconLines + _report.Secrets.Count), secrets);
             if (card == null) return;
+            // 재화는 아이콘 + 값 (2026-12-01 사용자)
+            GainLine(card, Game.Economy.ResourceIds.Supply, "+" + _report.SupplyReturned.ToString("N0"), T("ui.result.supplyBackNote") + (_report.SupplyCaptured > 0 ? "  " + T("ui.result.supplyCaught", _report.SupplyCaptured.ToString("N0")) : ""));
+            if (_report.CosmeticRefundGold > 0) GainLine(card, Game.Economy.ResourceIds.Gold, "+" + _report.CosmeticRefundGold.ToString("N0"), T("ui.result.cosmeticRefundNote"));
             foreach (var l in lines) Ui.Label(card, l, 24);
             foreach (var s in _report.Secrets)
             {
@@ -302,8 +304,21 @@ namespace Game.Unity.Screens
                 var row = Ui.Row(sc, "Row", 60, 10);
                 Ui.Size(Ui.Tag(row, T("ui.gacha.newTag"), Palette.Seal, 18, 36), width: 80);
                 Ui.Size(Ui.Label(row, T("ui.result.secretFound") + "  " + SecretText.Found(Ctx, s), 22), flexibleWidth: 1);
+                if (s.CosmeticRefundGold > 0) Icons.Value(Ctx, row, Game.Economy.ResourceIds.Gold, "+" + s.CosmeticRefundGold.ToString("N0"), 32, 22); // 이미 있던 치장 → 엽전 (아이콘)
                 Ui.Size(Ui.Button(row, T("ui.result.toCodex"), () => App.ShowMain("codex"), 56, fontSize: 22), width: 140);
             }
+        }
+
+        /// <summary>얻은 것 한 줄: [재화 아이콘] 값 + 흐린 설명.</summary>
+        private void GainLine(RectTransform card, string resource, string value, string note)
+        {
+            var row = Ui.Row(card, "Gain_" + resource, 44, 10);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            Icons.Value(Ctx, row, resource, value, 36, 26);
+            var n = Ui.Label(row, note, 22, TextAnchor.MiddleLeft, Palette.TextDim);
+            n.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(n, 44, n.preferredWidth + 4).flexibleWidth = 0;
         }
 
         private void BuildPrisoners(RectTransform body)

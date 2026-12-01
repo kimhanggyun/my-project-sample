@@ -113,11 +113,11 @@ namespace Game.Unity.Screens
             var (ch2, _) = Ui.CollapsibleCard(list, "Collapsed", false, null, warn: true);
             Ui.Label(ch2, "접힌 카드 + 경고 테두리", 28);
 
-            H("4. 줄·막대 — row.list / gauge / stepper · band.rank");
+            H("4. 줄·막대 — row.list / gauge / slider.amount · band.rank");
             Ui.ListRow(list, "✓", Palette.Good, "목록 줄", "오른쪽 ›", null);
             Ui.ListRow(list, "@lock", Palette.TextDim, "잠긴 줄", "조건", null, dim: true, height: 84);
             Ui.GaugeRow(list, "병력", 0.6f, new Color(0.247f, 0.435f, 0.69f), "3,000", "+부상 200 / 5,000", 0.04f);
-            Ui.Stepper(list, "인원", 800, 2096, "모두", null, 700, 900);
+            Ui.AmountSlider(list, "인원", 800, 1, 2096, 100, null);
             Ui.RankBar(ctx, list, root, 1, 1);
 
             H("5. 겹침 — info.small · pop.tip · pop.menu · pop.sheet · pop.confirm · diagram.formation · board.drop");

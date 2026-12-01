@@ -547,6 +547,36 @@ namespace Game.Unity.UI
         /// <summary>
         /// 고르는 작은 메뉴: 기준 버튼 아래(또는 위)에 줄 목록. 줄마다 글자 (+ 오른쪽 작은 글자), 못 고르는 줄은 흐림. 고르면 닫고 실행.
         /// </summary>
+        /// <summary>고르기 메뉴 오른쪽 값을 재화 아이콘 + 값으로 (2026-12-01 사용자: 재화는 늘 아이콘): right 자리에 이 글자를 넣는다.</summary>
+        public static string ResTag(string resourceId, string value) => "@" + resourceId + ":" + value;
+
+        /// <summary>
+        /// 비용 버튼 (역할 button.cost): [이름 · 재화 아이콘 값] 한 줄 (재화는 늘 아이콘, 2026-12-01 사용자). 모자라면 값이 빨강.
+        /// </summary>
+        public static Button CostButton(GameContext ctx, Transform parent, string label, string resourceId, long amount, Action onClick, float height = 80, Color? color = null, int fontSize = 26)
+        {
+            var b = Button(parent, "", onClick, height, color ?? Palette.Button, fontSize);
+            b.GetComponentInChildren<Text>().text = "";
+            var row = Rect(b.transform, "Cost");
+            Fill(row);
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8; h.childAlignment = TextAnchor.MiddleCenter;
+            Icons.FitCenter(row);
+            h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+            bool light = color.HasValue && UiArt.Luma(color.Value) < 0.45f;
+            if (!string.IsNullOrEmpty(label))
+            {
+                var l = Label(row, label, fontSize, TextAnchor.MiddleCenter, light ? OnAccent : Palette.Text);
+                l.fontStyle = FontStyle.Bold;
+                l.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Size(l, height, l.preferredWidth + 2).flexibleWidth = 0;
+            }
+            bool enough = ctx == null || ctx.Resource(resourceId) >= amount;
+            Icons.Value(ctx, row, resourceId, amount.ToString("N0"), fontSize + 8, fontSize, enough ? (light ? OnAccent : Palette.Text) : Palette.Bad);
+            foreach (var g in row.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+            return b;
+        }
+
         public static RectTransform PickMenu(RectTransform overlayRoot, RectTransform anchor, float width, params (string label, string right, bool enabled, Action pick)[] items)
         {
             const float lineH = 90f;
@@ -566,7 +596,18 @@ namespace Game.Unity.UI
                 label.alignment = TextAnchor.MiddleLeft;
                 label.text = item.label;
                 label.rectTransform.offsetMin = new Vector2(24, 4);
-                if (!string.IsNullOrEmpty(item.right))
+                if (!string.IsNullOrEmpty(item.right) && item.right.StartsWith("@") && item.right.IndexOf(':') > 1)
+                {
+                    // 재화 아이콘 + 값 (ResTag)
+                    int c = item.right.IndexOf(':');
+                    var iv = Icons.Value(null, b.transform, item.right.Substring(1, c - 1), item.right.Substring(c + 1), 34, 26, item.enabled ? Palette.Text : Palette.TextDim);
+                    iv.anchorMin = iv.anchorMax = iv.pivot = new Vector2(1f, 0.5f);
+                    iv.anchoredPosition = new Vector2(-24f, 0f);
+                    var fit = iv.gameObject.AddComponent<ContentSizeFitter>();
+                    fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+                    foreach (var g in iv.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+                }
+                else if (!string.IsNullOrEmpty(item.right))
                 {
                     var r = Label(b.transform, item.right, 26, TextAnchor.MiddleRight, Palette.TextDim);
                     Fill(r.rectTransform);
@@ -997,36 +1038,80 @@ namespace Game.Unity.UI
         }
 
         /// <summary>
-        /// 수량 조절 줄: 이름 [−] 값 [+] / 최대 [모두]. 누르면 onChange(새 값). minus·plus = 그 버튼이 만들 값 (단위·최소는 화면이 정한다).
-        /// 값이 이미 그 끝이면 그 버튼은 흐리게.
+        /// 인원 슬라이더 (역할 slider.amount, 2026-12-01 사용자: [−] 값 [+] / 최대 [모두] 대신 손으로 끄는 막대 — 모든 인원 고르기에 같이):
+        /// [이름] [━━━●━━━] 값 / 최대. step 단위로 맞추고 끝은 늘 최대. 끄는 동안 onLive(값)로 바뀐 수치를 바로 보여 주고, 손을 떼면 onCommit(값).
+        /// 돌려주는 값 글자는 화면이 따로 바꿀 일이 없으면 쓰지 않아도 된다.
         /// </summary>
-        public static RectTransform Stepper(Transform parent, string label, long value, long max, string allLabel, Action<long> onChange, long minus, long plus)
+        /// <param name="below">값 글자를 막대 아래 가운데에 (2026-12-01 사용자: 승급 · 해산은 막대 오른쪽에 버튼을 두고 값은 아래로).</param>
+        public static (RectTransform row, Slider slider) AmountSlider(Transform parent, string label, long value, long min, long max, long step,
+            Action<long> onLive, Action<long> onCommit = null, float height = 76, bool below = false)
         {
-            var row = Row(parent, "Stepper", 64, 14);
+            var row = Row(parent, "AmountSlider", height, 14);
             var h = row.GetComponent<HorizontalLayoutGroup>();
             h.childForceExpandWidth = false;
             h.childAlignment = TextAnchor.MiddleLeft;
-            var name = Label(row, label, 28, TextAnchor.MiddleLeft, Palette.TextDim);
-            Size(name, 64, 170).flexibleWidth = 0;
-            Small(row, "−", minus, minus != value, onChange, 64);
-            var v = Label(row, value.ToString("N0"), 34, TextAnchor.MiddleCenter);
-            v.fontStyle = FontStyle.Bold;
-            Size(v, 64, 150).flexibleWidth = 0;
-            Small(row, "+", plus, plus != value, onChange, 64);
-            var m = Label(row, "/ " + max.ToString("N0"), 28, TextAnchor.MiddleLeft, Palette.TextDim);
-            Size(m, 64, 150).flexibleWidth = 0;
-            var all = Small(row, allLabel, max, max != value, onChange, 120);
-            all.GetComponentInChildren<Text>().fontSize = Mathf.RoundToInt(28 * UiStyle.FontScale);
-            return row;
-        }
+            if (!string.IsNullOrEmpty(label))
+            {
+                var name = Label(row, label, 26, TextAnchor.MiddleLeft, Palette.TextDim);
+                name.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Size(name, height, name.preferredWidth + 4).flexibleWidth = 0;
+            }
+            RectTransform holder = row;
+            if (below)
+            {
+                // 막대 + 그 아래 가운데 값 (세로 둘)
+                holder = Rect(row, "TrackAndValue");
+                Size(holder, height + 36, -1, -1, 1);
+                Column(holder, 0, 0);
+                Size(row, height + 36);
+            }
+            var area = Rect(holder, "Track");
+            if (below) Size(area, height); else Size(area, height, -1, -1, 1);
+            min = Math.Max(0, min);
+            max = Math.Max(min, max);
+            step = Math.Max(1, step);
+            int steps = (int)Math.Max(1, (max - min + step - 1) / step);
+            long ToValue(float i) => i >= steps ? max : Math.Min(max, min + (long)i * step);
 
-        private static Button Small(Transform row, string text, long target, bool enabled, Action<long> onChange, float width)
-        {
-            var b = Styled(Button(row, text, () => onChange?.Invoke(target), 56, Palette.Button, 34), "button.small");
-            Size(b, 56, width).flexibleWidth = 0;
-            b.interactable = enabled;
-            if (!enabled) b.GetComponentInChildren<Text>().color = Palette.TextDim;
-            return b;
+            var track = Rect(area, "Background");
+            track.anchorMin = new Vector2(0f, 0.5f); track.anchorMax = new Vector2(1f, 0.5f);
+            track.offsetMin = new Vector2(10f, -9f); track.offsetMax = new Vector2(-10f, 9f);
+            var ti = Background(track, Palette.Track); ti.sprite = UiShapes.Rounded(9); ti.type = Image.Type.Sliced; ti.raycastTarget = false;
+            var fillArea = Rect(area, "FillArea");
+            fillArea.anchorMin = new Vector2(0f, 0.5f); fillArea.anchorMax = new Vector2(1f, 0.5f);
+            fillArea.offsetMin = new Vector2(10f, -9f); fillArea.offsetMax = new Vector2(-10f, 9f);
+            var fill = Rect(fillArea, "Fill");
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+            var fi = Background(fill, new Color(0.20f, 0.42f, 0.25f)); fi.sprite = UiShapes.Rounded(9); fi.type = Image.Type.Sliced; fi.raycastTarget = false;
+            var handleArea = Rect(area, "HandleArea");
+            Fill(handleArea);
+            handleArea.offsetMin = new Vector2(24f, 0f); handleArea.offsetMax = new Vector2(-24f, 0f);
+            var handle = Rect(handleArea, "Handle");
+            handle.sizeDelta = new Vector2(48f, -(height - 48f));
+            var hi = Background(handle, Palette.Card); hi.sprite = UiShapes.Circle;
+            var ring = Fill(Rect(handle, "Ring"));
+            var ri = ring.gameObject.AddComponent<Image>(); ri.sprite = UiKit.Ring(24, 5); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
+            ri.color = new Color(0.20f, 0.42f, 0.25f);
+            var hit = Background(area, new Color(0, 0, 0, 0)); // 막대 아무 곳이나 눌러도
+            var slider = area.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = hi;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.wholeNumbers = true;
+            slider.minValue = 0;
+            slider.maxValue = steps;
+            slider.SetValueWithoutNotify(value >= max ? steps : Mathf.Clamp(Mathf.RoundToInt((value - min) / (float)step), 0, steps));
+            slider.transition = Selectable.Transition.None;
+
+            var v = Label(below ? (Transform)holder : row, "", 30, below ? TextAnchor.UpperCenter : TextAnchor.MiddleRight);
+            v.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (below) Size(v, 36); else Size(v, height, 230).flexibleWidth = 0;
+            void Show(long x) => v.text = "<b>" + x.ToString("N0") + "</b>" + Colored(" / " + max.ToString("N0"), Palette.TextDim);
+            Show(ToValue(slider.value));
+            slider.onValueChanged.AddListener(f => { long x = ToValue(f); Show(x); onLive?.Invoke(x); });
+            if (onCommit != null) area.gameObject.AddComponent<PointerUp>().Released += () => onCommit(ToValue(slider.value));
+            return (row, slider);
         }
 
         // ================= 07 부대 편성에서 나온 부품 (공통부품.md 0장: 역할로 부르고 모양은 스타일 데이터) =================
