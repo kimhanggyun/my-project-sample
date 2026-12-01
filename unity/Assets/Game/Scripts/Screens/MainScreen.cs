@@ -394,9 +394,7 @@ namespace Game.Unity.Screens
                 }
                 Ui.PickMenu(root, sortRt, 300, items.ToArray());
             });
-            if (ctx.Defs.Gacha.Banners.Count > 0)
-                Ui.Size(Ui.SecondaryButton(head, ctx.T("ui.generals.recruitShort"), () => app.ShowMain("gacha"), 70, 26), 70, 130).flexibleWidth = 0; // [모집] 탭으로
-            Ui.Size(Ui.SecondaryButton(head, ctx.T("ui.generals.codex"), () => app.ShowMain("codex"), 70, 26), 70, 130).flexibleWidth = 0; // 도감 (장수 탭으로 열림)
+            // [모집] · [도감] 버튼은 뺌 (2026-12-01 사용자: 아래 탭 줄에 모집 · 도감이 있음)
 
             var grid = Ui.Rect(list, "Grid");
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();

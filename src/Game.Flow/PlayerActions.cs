@@ -70,6 +70,7 @@ namespace Game.Flow
                 (a.PayWith == Economy.ResourceIds.Supply || a.PayWith == Economy.ResourceIds.Gold) && troops.Heal(s, a.UnitId, a.Count, a.PayWith) > 0));
             Register(new Handler(ActionKinds.UnitCreate, (s, a) => troops.Create(s, a.TroopType) != null));
             Register(new Handler(ActionKinds.UnitDisband, (s, a) => troops.Disband(s, a.UnitId)));
+            Register(new Handler(ActionKinds.UnitDismiss, (s, a) => troops.Dismiss(s, a.UnitId, a.Count))); // 병사 해산 (R-177)
             var growth = new TroopGrowthService(defs);
             Register(new Handler(ActionKinds.UnitTrain, (s, a) => growth.Train(s, a.UnitId)));
             Register(new Handler(ActionKinds.UnitPromote, (s, a) => growth.Promote(s, a.UnitId, a.TroopType, a.Count)));
@@ -258,6 +259,7 @@ namespace Game.Flow
             new PlayerAction { Kind = ActionKinds.Exchange, PayWith = from, Situation = to, Count = amount, DoneAtUnixSeconds = nowUnixSeconds };
         public static PlayerAction UnlockSkillLearn(string skillId) => new PlayerAction { Kind = ActionKinds.SkillUnlockLearn, SkillId = skillId };
         public static PlayerAction DisbandUnit(string unitId) => new PlayerAction { Kind = ActionKinds.UnitDisband, UnitId = unitId };
+        public static PlayerAction DismissTroops(string unitId, long count) => new PlayerAction { Kind = ActionKinds.UnitDismiss, UnitId = unitId, Count = count };
 
         private sealed class Handler : IPlayerActionHandler
         {

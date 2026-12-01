@@ -61,26 +61,44 @@ namespace Game.Unity.Screens
 
             // ---- 고정 머리: 제목 [자동 편성] · 군단 탭 [1군단][2군단]…[+ 추가] · 전용 지형 (R-175) ----
             var top = Ui.HeaderRow(header, ctx.T("ui.seg.formation"), ctx.T("ui.army.unitsOf", ed.Draft.Count, rank.Corps));
+            // 전용 지형 = 드롭다운 (2026-12-01 사용자: 탭 줄 대신 군단 쪽에 표기 · 고르기) — [전용: 성새전 ▾]
+            string terrain = ctx.State.TerrainOf(ed.Situation);
+            var tb = Ui.SecondaryButton(top, ctx.T("ui.army.terrainPick", terrain == null ? ctx.T("ui.army.terrainNoneShort") : ctx.T("situation." + terrain)) + " ▾", null, 70, 26);
+            Ui.Size(tb, 70, 250).flexibleWidth = 0;
+            var tbRt = (RectTransform)tb.transform;
+            tb.onClick.AddListener(() =>
+            {
+                if (!ed.HasPreset) { Toast.Show(ctx.T("ui.army.saveFirst"), bad: true); return; }
+                string armyName = ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(ed.Situation));
+                var items = new List<(string, string, bool, System.Action)>();
+                var choices = new List<string> { null };
+                choices.AddRange(ctx.Defs.Campaign.FormationSituations);
+                foreach (var t in choices)
+                {
+                    string id = t;
+                    items.Add((id == null ? ctx.T("ui.army.terrainNone") : ctx.T("ui.army.only", ctx.T("situation." + id)), id == terrain ? "✓" : null, true, () =>
+                    {
+                        if (ctx.Do(PlayerActionRunner.SetArmyTerrain(ed.Situation, id)))
+                            Toast.Show(id == null ? ctx.T("ui.army.terrainCleared", armyName) : ctx.T("ui.army.terrainSet", armyName, ctx.T("situation." + id)));
+                        app.ShowMain("formation");
+                    }));
+                }
+                Ui.PickMenu(root, tbRt, 360, items.ToArray());
+            });
             Ui.Size(Ui.SecondaryButton(top, ctx.T("ui.formation.autoAll"), () => { ed.AutoFill(); _sel = -1; app.ShowMain("formation"); }, 70, 26), 70, 170).flexibleWidth = 0;
             var keys = ctx.State.ArmyKeys();
             if (!keys.Contains(ed.Situation)) keys.Add(ed.Situation); // 새로 만드는 중 (아직 저장 전)
             var tabs = new List<(string, string)>();
-            foreach (var k in keys) tabs.Add((k ?? "", ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k))));
+            foreach (var k in keys)
+            {
+                string kt = ctx.State.TerrainOf(k); // 군단 탭에 전용 지형 표기: "2군단 · 성새전"
+                tabs.Add((k ?? "", ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)) + (kt != null ? " · " + ctx.T("situation." + kt) : "")));
+            }
             tabs.Add(("+", ctx.T("ui.army.add")));
             Ui.MidTabs(header, tabs, ed.Situation ?? "", id =>
             {
                 if (id == "+") { AddArmy(app, keys); return; }
                 Leave(app, () => { ctx.SelectFormationSituation(id == "" ? null : id); _sel = -1; app.ShowMain("formation"); });
-            });
-            var terrains = new List<(string, string)> { ("", ctx.T("ui.army.terrainNone")) };
-            foreach (var s in ctx.Defs.Campaign.FormationSituations) terrains.Add((s, ctx.T("ui.army.only", ctx.T("situation." + s))));
-            Ui.MinorTabs(header, terrains, ctx.State.TerrainOf(ed.Situation) ?? "", id =>
-            {
-                if (!ed.HasPreset) { Toast.Show(ctx.T("ui.army.saveFirst"), bad: true); return; }
-                string armyName = ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(ed.Situation));
-                if (ctx.Do(PlayerActionRunner.SetArmyTerrain(ed.Situation, id == "" ? null : id)))
-                    Toast.Show(id == "" ? ctx.T("ui.army.terrainCleared", armyName) : ctx.T("ui.army.terrainSet", armyName, ctx.T("situation." + id)));
-                app.ShowMain("formation");
             });
 
             // ---- 부대 줄 (R-175, 2026-11-30 사용자: [부대]의 병력 줄처럼 판 위에 장수 부대들) ----
@@ -243,7 +261,10 @@ namespace Game.Unity.Screens
             app.ShowMain("formation");
         }
 
-        /// <summary>판의 군단 칸: 장수 초상 · 이름 · Lv / 병종 그림 · 병종 · 인원 / 진형 아이콘 / ★. 누르면 고름, 끌면 옮김 (판 밖 = 빼기).</summary>
+        /// <summary>
+        /// 판의 군단 칸 (2026-12-01 사용자 "카드가 왜이래" → 다시 짬): 위 = 초상 · ★이름 · 자리 역할, 아래 = [병종 그림] · 병종 이름 · 인원(굵게) · 오른쪽 아래 진형 아이콘.
+        /// 고른 칸은 바탕을 바꾸지 않고 초록 테두리만. 통솔 한도("/ 14,030")는 [부대]에서만 보인다. 누르면 고름, 끌면 옮김 (판 밖 = 빼기).
+        /// </summary>
         private static void CorpsCell(GameApp app, RectTransform root, RectTransform cell, int index, bool warn, DropTargets<(int row, int col)> targets, bool onFlag)
         {
             var ctx = app.Context;
@@ -253,8 +274,47 @@ namespace Game.Unity.Screens
             bool commander = c.Commander || (index == 0 && !ed.Draft.Exists(x => x.Commander));
             var card = Ui.Rect(cell, "Corps");
             Ui.Fill(card);
-            var bg = Ui.Background(card, sel ? Palette.CellOn : Palette.Card);
+            var bg = Ui.Background(card, Palette.Card);
             Ui.Round(bg);
+            var btn = card.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _sel = index; _openSheet = true; app.ShowMain("formation"); });
+
+            // 위 줄: 초상 · ★ 이름 · 역할
+            var prBox = Ui.Place(Ui.Rect(card, "PortraitBox"), 8, 6, 48, 48);
+            var pr = new Portrait(prBox, 46);
+            pr.Rect.anchorMin = pr.Rect.anchorMax = new Vector2(0.5f, 0.5f);
+            pr.Rect.sizeDelta = new Vector2(46f, 46f);
+            pr.Show(c.GeneralId, ctx.GeneralName(c.GeneralId), Palette.Ally);
+            var n = Ui.Label(Stretch(card, "Name", 62, 6, 90, -54), (commander ? "★ " : "") + ctx.GeneralName(c.GeneralId), 24);
+            n.fontStyle = FontStyle.Bold;
+            Ui.Fill(n.rectTransform);
+            var role = Ui.Label(Stretch(card, "Role", -100, 6, 10, -54, rightBox: true), ctx.T("role." + Army.RoleOf(c)), 19, TextAnchor.MiddleRight, Palette.TextDim);
+            Ui.Fill(role.rectTransform);
+
+            // 아래 (2026-12-01 캡처: 그림 우물 안에 그림 상자가 또 보여 고침): 왼쪽 = 병종 그림 (그림 자체가 움푹한 칸),
+            // 오른쪽 = 병종 이름 · 인원(굵게), 오른쪽 아래 = 진형 아이콘
+            var pick = c.Picks.Count > 0 ? c.Picks[0] : null;
+            var u = pick != null ? ctx.State.FindUnit(pick.UnitId) : null;
+            string troopType = u?.TroopType ?? pick?.UnitId;
+            RectTransform picBox = null;
+            if (troopType != null)
+            {
+                picBox = Ui.TroopPicture(ctx, card, troopType, 132);
+                Ui.Place(picBox, 8, 60, 132, 132);
+            }
+            var tn = Ui.Label(Ui.Place(Ui.Rect(card, "Troop"), 150, 66, 176, 32), troopType == null ? ctx.T("ui.formation.noTroop") : TroopName(ctx, troopType) + (pick != null && pick.Hired ? " " + ctx.T("ui.formation.hired") : ""), 22, TextAnchor.MiddleLeft, troopType == null ? Palette.Bad : Palette.TextDim);
+            Ui.Fill(tn.rectTransform);
+            long troops = ed.Troops(index), cap = ed.Cap(index);
+            var cnt = Ui.Label(Ui.Place(Ui.Rect(card, "Count"), 150, 98, 176, 48), troops.ToString("N0"), 34, TextAnchor.MiddleLeft, troops > cap ? Palette.Bad : Palette.Text);
+            cnt.fontStyle = FontStyle.Bold;
+            Ui.Fill(cnt.rectTransform);
+            ctx.Defs.Formations.TryGetValue(c.Formation ?? "", out var fdef);
+            var ic = FormationIcon.Add(card, fdef?.Crowd ?? "line", Palette.Enemy, 44f, 3f);
+            ic.anchorMin = ic.anchorMax = new Vector2(1f, 0f);
+            ic.pivot = new Vector2(1f, 0f);
+            ic.anchoredPosition = new Vector2(-10f, 12f);
+
             if (sel || warn)
             {
                 var ring = Ui.Fill(Ui.Rect(card, "SelRing"));
@@ -262,47 +322,11 @@ namespace Game.Unity.Screens
                 ri.sprite = UiKit.Ring(Mathf.Max(4, Mathf.RoundToInt(UiStyle.CornerRadius)), 5); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
                 ri.color = warn ? Palette.Bad : Palette.Good;
             }
-            var btn = card.gameObject.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _sel = index; _openSheet = true; app.ShowMain("formation"); });
-
-            // 위: 초상 · 이름 · Lv (초상은 칸 왼쪽 위 상자에 맞춤 — 이름과 겹치지 않게)
-            var prBox = Ui.Place(Ui.Rect(card, "PortraitBox"), 10, 8, 66, 66);
-            var pr = new Portrait(prBox, 62);
-            pr.Rect.anchorMin = pr.Rect.anchorMax = new Vector2(0.5f, 0.5f);
-            pr.Rect.sizeDelta = new Vector2(62f, 62f);
-            pr.Show(c.GeneralId, ctx.GeneralName(c.GeneralId), Palette.Ally);
-            var g = ctx.State.FindGeneral(c.GeneralId);
-            var n = Ui.Label(Ui.Place(Ui.Rect(card, "Name"), 84, 10, 190, 34), (commander ? "★ " : "") + ctx.GeneralName(c.GeneralId), 24);
-            n.fontStyle = FontStyle.Bold;
-            n.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Fill(n.rectTransform);
-            var lv = Ui.Label(Ui.Place(Ui.Rect(card, "Lv"), 84, 44, 190, 26), "Lv." + (g?.Level ?? 1) + " · " + ctx.T("role." + Army.RoleOf(c)), 18, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Fill(lv.rectTransform);
-            // 오른쪽 위: 진형 아이콘 (새 전투 진형)
-            ctx.Defs.Formations.TryGetValue(c.Formation ?? "", out var fdef);
-            var ic = FormationIcon.Add(card, fdef?.Crowd ?? "line", Palette.Enemy, 46f, 4f);
-            ic.anchorMin = ic.anchorMax = new Vector2(1f, 1f);
-            ic.pivot = new Vector2(1f, 1f);
-            ic.anchoredPosition = new Vector2(-10f, -10f);
-            // 아래: 병종 그림 · 병종 · 인원
-            var pick = c.Picks.Count > 0 ? c.Picks[0] : null;
-            var u = pick != null ? ctx.State.FindUnit(pick.UnitId) : null;
-            string troopType = u?.TroopType ?? pick?.UnitId;
-            if (troopType != null) Ui.Place(Ui.TroopPicture(ctx, card, troopType, 120), 10, 84, 120, 140);
-            var tn = Ui.Label(Ui.Place(Ui.Rect(card, "Troop"), 138, 96, 180, 34), troopType == null ? ctx.T("ui.formation.noTroop") : TroopName(ctx, troopType) + (pick != null && pick.Hired ? " " + ctx.T("ui.formation.hired") : ""), 24, TextAnchor.MiddleLeft, troopType == null ? Palette.Bad : Palette.Text);
-            Ui.Fill(tn.rectTransform);
-            long troops = ed.Troops(index), cap = ed.Cap(index);
-            var cnt = Ui.Label(Ui.Place(Ui.Rect(card, "Count"), 138, 132, 190, 40), troops.ToString("N0"), 34, TextAnchor.MiddleLeft, troops > cap ? Palette.Bad : Palette.Text);
-            cnt.fontStyle = FontStyle.Bold;
-            Ui.Fill(cnt.rectTransform);
-            var capT = Ui.Label(Ui.Place(Ui.Rect(card, "Cap"), 138, 172, 190, 28), "/ " + cap.ToString("N0"), 18, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Fill(capT.rectTransform);
             if (onFlag) // 깃발에 나가 있음 (R-175): 판에는 남고 출진에서 빠진다
             {
                 card.gameObject.AddComponent<CanvasGroup>().alpha = 0.6f;
-                var band = Ui.Place(Ui.Rect(card, "OnFlag"), 0, 200, 336, 34);
-                Ui.Background(band, Palette.Seal);
+                var band = Stretch(card, "OnFlag", 0, -34, 0, 0, bottomRow: true);
+                band.gameObject.AddComponent<Image>().color = Palette.Seal;
                 var bt = Ui.Label(band, ctx.T("ui.army.onFlag"), 20, TextAnchor.MiddleCenter, Ui.OnAccent);
                 bt.fontStyle = FontStyle.Bold;
                 Ui.Fill(bt.rectTransform);
@@ -317,6 +341,37 @@ namespace Game.Unity.Screens
                 else { ed.RemoveCorps(index); _sel = -1; } // 판 밖 = 빼기
                 app.ShowMain("formation");
             };
+        }
+
+        /// <summary>
+        /// 칸 안 자리 (칸 크기를 따라감): 기본은 위쪽 줄 — 왼쪽 left · 위 top에서 높이 -bottom(음수면 높이)만큼, 오른쪽 right 여백.
+        /// bottom=true면 아래쪽 줄 (top = -높이, bottom = 아래 여백). right=true면 오른쪽에 붙은 칸 (left = -너비).
+        /// 둘 다 아니고 bottom ≥ 0이면 위 top · 아래 bottom 여백으로 늘어난다.
+        /// </summary>
+        private static RectTransform Stretch(RectTransform parent, string name, float left, float top, float right, float bottom, bool bottomRow = false, bool rightBox = false)
+        {
+            var rt = Ui.Rect(parent, name);
+            if (bottomRow)
+            {
+                rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0f); rt.pivot = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(left, bottom); rt.offsetMax = new Vector2(-right, bottom - top);
+            }
+            else if (rightBox)
+            {
+                rt.anchorMin = new Vector2(1f, 1f); rt.anchorMax = new Vector2(1f, 1f); rt.pivot = new Vector2(1f, 1f);
+                rt.sizeDelta = new Vector2(-left, -bottom); rt.anchoredPosition = new Vector2(-right, -top);
+            }
+            else if (bottom < 0)
+            {
+                rt.anchorMin = new Vector2(0f, 1f); rt.anchorMax = new Vector2(1f, 1f); rt.pivot = new Vector2(0.5f, 1f);
+                rt.offsetMin = new Vector2(left, -top + bottom); rt.offsetMax = new Vector2(-right, -top);
+            }
+            else
+            {
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = new Vector2(left, bottom); rt.offsetMax = new Vector2(-right, -top);
+            }
+            return rt;
         }
 
         /// <summary>
@@ -533,33 +588,6 @@ namespace Game.Unity.Screens
                     App.ShowMain("formation");
                 }, 110, Palette.Card, 34);
             }
-        }
-    }
-
-    /// <summary>부대 해산 확인. 병력·부상병이 사라진다.</summary>
-    public sealed class DisbandUnitScreen : GameScreen
-    {
-        private readonly string _unitId;
-        public DisbandUnitScreen(string unitId) { _unitId = unitId; }
-
-        public override bool OnBack() { App.ShowMain("formation"); return true; }
-
-        public override void Build()
-        {
-            var u = Ctx.State.FindUnit(_unitId);
-            if (u == null) { App.ShowMain("formation"); return; }
-            // 공통 타이틀 (← 부대 해산) · 몸통 확인 문구 · 아래 [취소] [해산]
-            var (_, body, footer, _) = Ui.TitledPage(Root, T("ui.formation.disbandTitle"), () => App.ShowMain("formation"), 120, infoGap: false);
-            var card = Ui.Card(body, "Confirm");
-            // 병종 묶음은 이름 = 병종이라 한 번만 ("보병 보병 부대" 막기)
-            string label = Ctx.UnitLabel(u.UnitId), troop = FormationTabView.TroopName(Ctx, u.TroopType);
-            Ui.Label(card, T("ui.formation.disbandConfirm", label == troop ? label : label + " " + troop, (u.Troops + u.Wounded).ToString("N0")), Ui.FontBody, TextAnchor.MiddleCenter);
-            Ui.Button(footer, T("ui.common.cancel"), () => App.ShowMain("formation"), 92);
-            Ui.Button(footer, T("ui.formation.disband"), () =>
-            {
-                Ctx.Do(PlayerActionRunner.DisbandUnit(_unitId));
-                App.ShowMain("formation");
-            }, 92, Palette.Danger);
         }
     }
 
