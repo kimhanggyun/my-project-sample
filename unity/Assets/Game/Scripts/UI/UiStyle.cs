@@ -85,7 +85,13 @@ namespace Game.Unity.UI
                     Pages[p.Name] = map;
                 }
             if (!(root["styles"] is JObject styles)) return;
-            foreach (var p in styles.Properties()) Available.Add(new KeyValuePair<string, string>(p.Name, (p.Value as JObject)?.Value<string>("nameKey") ?? p.Name));
+            // 설정 화면 순서 = "order" (타입 1 · 2 · 3, 2026-12-02), 없는 것은 파일 순서대로 뒤에
+            var ordered = new List<(int order, int at, string id, string key)>();
+            int at = 0;
+            foreach (var p in styles.Properties())
+                ordered.Add(((p.Value as JObject)?.Value<int?>("order") ?? 1000, at++, p.Name, (p.Value as JObject)?.Value<string>("nameKey") ?? p.Name));
+            ordered.Sort((a, b) => a.order != b.order ? a.order.CompareTo(b.order) : a.at.CompareTo(b.at));
+            foreach (var o in ordered) Available.Add(new KeyValuePair<string, string>(o.id, o.key));
             string id = choice != null && styles[choice] is JObject ? choice : root.Value<string>("default");
             if (id == null || !(styles[id] is JObject s)) return;
             Current = id;

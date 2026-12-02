@@ -80,6 +80,10 @@ namespace Game.Flow
             return payWith == ResourceIds.Supply ? checked(gold * b.HireSupplyPerGold) : gold;
         }
 
+        /// <summary>용병 세트 추천 가격 (R-179) = 장수 1회 + 부대 1명당 × 인원.</summary>
+        public long RecommendedSetPrice(GeneralState g, UnitState u, long troops, string payWith) =>
+            checked(RecommendedPrice(g, payWith) + RecommendedPrice(u, payWith) * Math.Max(0, troops));
+
         /// <summary>등록자 보상 = 고용 비용 × 비율 (내림, R-25).</summary>
         public long OwnerReward(long cost) => (_defs.Balance.HireOwnerRewardRatio * cost).FloorToLong();
 
@@ -110,30 +114,26 @@ namespace Game.Flow
                 listing.SnapshotJson = OnlineJson.Write(snap);
                 listing.GeneralId = g.GeneralId;
                 listing.Level = g.Level;
-                recommended = RecommendedPrice(g, req.PayWith);
-            }
-            else if (req.Kind == HireKinds.Unit)
-            {
-                var u = owner.FindUnit(req.UnitId);
-                if (u == null) return Fail(HireReasons.NotOwned);
-                if (u.Troops <= 0) return Fail(HireReasons.NotAvailable);
-                // 부대 = 닉네임 장수가 기본 편성에서 직접 이끄는 병종 칸만, 인원은 그 칸 인원까지 (R-110)
-                long led = AvatarLeads(owner, u.UnitId);
-                if (led <= 0) return Fail(HireReasons.NotAvatarCorps);
-                var snap = Copy(u);
-                snap.Wounded = 0;
-                snap.WoundedRecoverAtUnixSeconds = 0;
-                snap.Troops = Math.Min(u.Troops, led);
-                listing.SnapshotJson = OnlineJson.Write(snap);
+                // R-179 (2026-12-02 사용자): 용병 = 닉네임 장수 + 그 장수 부대(장수 = 부대 1:1, R-174) 한 세트. 인원 = min(묶음 병력, 부대 인원)
+                var gu = GeneralUnits.Of(owner, g.GeneralId);
+                var u = gu?.UnitId != null ? owner.FindUnit(gu.UnitId) : null;
+                long troops = u == null ? 0 : Math.Min(u.Troops, gu.Troops);
+                if (troops <= 0) return Fail(HireReasons.NoAvatarUnit);
+                var us = Copy(u);
+                us.Wounded = 0;
+                us.WoundedRecoverAtUnixSeconds = 0;
+                us.Troops = troops;
+                listing.UnitSnapshotJson = OnlineJson.Write(us);
                 listing.TroopType = u.TroopType;
-                listing.Troops = snap.Troops;
+                listing.Troops = troops;
+                listing.TrainingRaw = u.Training.Raw;
                 // 겉모습 (R-111): 주인이 그 계열에 입힌 치장을 같이 보낸다 (빌린 쪽 전투에서 그 모습으로)
                 string line = CosmeticService.LineOf(_defs, u.TroopType);
                 listing.Armor = CosmeticService.Worn(owner, line, CosmeticKinds.Armor);
                 listing.Horse = CosmeticService.Worn(owner, line, CosmeticKinds.Horse);
-                listing.TrainingRaw = u.Training.Raw;
-                recommended = RecommendedPrice(u, req.PayWith);
+                recommended = RecommendedSetPrice(g, u, troops, req.PayWith);
             }
+            else if (req.Kind == HireKinds.Unit) return Fail(HireReasons.SetOnly); // 부대만 등록은 없어짐 (R-179)
             else return Fail(HireReasons.BadRequest);
 
             if (existingOfKind >= _defs.Balance.HireMaxListingsPerKind) return Fail(HireReasons.TooMany, recommended);
@@ -188,22 +188,21 @@ namespace Game.Flow
                         if (other.GeneralId == g.GeneralId) { error = $"같은 장수 '{g.GeneralId}'를 둘 고용했습니다."; return null; }
                     forces.Generals.Add(g);
                     forces.GeneralOwners[g.GeneralId] = l.OwnerAccountId;
+                    // 세트의 부대 (R-179): 등록 인원 그대로, 가격은 세트 한 번
+                    if (l.IsSet)
+                    {
+                        var u = Read<UnitState>(l.UnitSnapshotJson);
+                        if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "") || l.Troops <= 0) { error = "고용 부대 스냅샷을 읽을 수 없습니다."; return null; }
+                        u.UnitId = UnitIdOf(l.Id);
+                        u.Troops = l.Troops;
+                        u.Wounded = 0;
+                        forces.Units.Add(u);
+                        forces.Looks[u.UnitId] = (l.Armor, l.Horse);
+                    }
                     cost = l.Price;
                     forces.Uses.Add(new HireUse { ListingId = l.Id, Version = l.Version });
                 }
-                else if (l.Kind == HireKinds.Unit)
-                {
-                    var u = Read<UnitState>(l.SnapshotJson);
-                    if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "")) { error = "고용 부대 스냅샷을 읽을 수 없습니다."; return null; }
-                    if (use.Count <= 0 || use.Count > l.Troops) { error = $"고용 인원 {use.Count}이 등록 인원 {l.Troops} 밖입니다."; return null; }
-                    u.UnitId = UnitIdOf(l.Id);
-                    u.Troops = use.Count;
-                    u.Wounded = 0;
-                    forces.Units.Add(u);
-                    forces.Looks[u.UnitId] = (l.Armor, l.Horse);
-                    cost = HireCalculator.UnitHireCost(l.Price, use.Count);
-                    forces.Uses.Add(new HireUse { ListingId = l.Id, Version = l.Version, Count = use.Count });
-                }
+                else if (l.Kind == HireKinds.Unit) { error = "부대만 고용은 없어졌습니다 (용병 = 장수 + 부대 한 세트)."; return null; }
                 else { error = "모르는 고용 종류."; return null; }
                 forces.Costs.TryGetValue(l.PayWith, out var sum);
                 forces.Costs[l.PayWith] = checked(sum + cost);

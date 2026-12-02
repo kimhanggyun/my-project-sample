@@ -347,7 +347,8 @@ namespace Game.Server
         public HireListResponse Listings(string kind, string accountId)
         {
             var (used, cooldowns) = HireBook.Status(_defs.Balance, _store.HireLog(Code, accountId, Now), Now);
-            return new HireListResponse { Listings = _store.Listings(Code, kind), DailyUsed = used, DailyMax = _defs.Balance.HireDailyMax, CooldownUntil = cooldowns };
+            // 세트(장수 + 부대)만 보임 (R-179): 예전 부대만 · 장수만 등록은 목록에서 빠짐 (등록자가 다시 등록하면 세트로)
+            return new HireListResponse { Listings = _store.Listings(Code, kind).FindAll(l => l.IsSet), DailyUsed = used, DailyMax = _defs.Balance.HireDailyMax, CooldownUntil = cooldowns };
         }
         public bool Unregister(string accountId, string listingId) => _store.RemoveListing(Code, accountId, listingId);
         public MailListResponse MailOf(string accountId) => new MailListResponse { Mail = _store.MailOf(Code, accountId) };

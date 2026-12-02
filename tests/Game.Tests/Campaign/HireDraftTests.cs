@@ -30,24 +30,25 @@ namespace Game.Tests.Campaign
             Assert.True(v.Valid, v.Reason);
         }
 
-        [Fact(DisplayName = "가짜 시장: 예시 등록(장수 2·부대 2)이 보이고, 내 것을 등록·갱신·해제할 수 있다")]
+        [Fact(DisplayName = "가짜 시장 (R-179): 예시 등록 = 장수 + 부대 세트 둘, 부대만 등록은 setOnly, 내 세트를 등록·갱신·해제할 수 있다")]
         public void FakeMarket()
         {
             var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
             var market = Market(fake);
-            Assert.Equal(2, market.Count(l => l.Kind == HireKinds.General));
-            Assert.Equal(2, market.Count(l => l.Kind == HireKinds.Unit));
+            Assert.Equal(2, market.Count);
+            Assert.All(market, l => Assert.True(l.IsSet));
             Assert.All(market, l => Assert.Equal(LocalOnlineService.NpcAccount, l.OwnerAccountId));
 
             HireListingResponse reg = null;
             fake.RegisterHire(new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 2, PayWith = "gold" }, x => reg = x);
-            Assert.Equal(HireReasons.NotAvatarCorps, reg.Reason); // 닉네임 장수 군단이 없으면 부대 등록 불가 (R-110)
+            Assert.Equal(HireReasons.SetOnly, reg.Reason); // 부대만 등록은 없음 (R-179)
             LeadCavalryWithAvatar(fake);
-            fake.RegisterHire(new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 2, PayWith = "gold" }, x => reg = x);
+            fake.RegisterHire(new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 2, PayWith = "gold" }, x => reg = x);
             Assert.True(reg.Ok, reg.Reason);
-            fake.RegisterHire(new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 1, PayWith = "gold" }, x => reg = x);
-            Assert.Equal(2, reg.Listing.Version); // 같은 부대 → 갱신
-            Assert.Equal(5, Market(fake).Count);
+            Assert.Equal(("cavalry", 1000L), (reg.Listing.TroopType, reg.Listing.Troops));
+            fake.RegisterHire(new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = "gold" }, x => reg = x);
+            Assert.Equal(2, reg.Listing.Version); // 같은 장수 → 갱신
+            Assert.Equal(3, Market(fake).Count);
             bool? gone = null;
             fake.Unregister(reg.Listing.Id, x => gone = x);
             Assert.True(gone);
@@ -55,34 +56,32 @@ namespace Game.Tests.Campaign
             Assert.False(gone); // 남의 것
         }
 
-        [Fact(DisplayName = "고용 고르기: 장수는 고른 군단의 지휘관으로, 부대는 그 군단의 병종을 대신 (R-159). 기본 인원은 등록 인원·장수 한도 중 작은 쪽")]
+        [Fact(DisplayName = "고용 고르기 (R-179): 세트를 고른 군단에 넣으면 그 군단의 장수 · 병종이 통째로 용병 장수 + 그 부대 (등록 인원 그대로), 비용은 세트 한 번")]
         public void DraftBuild()
         {
             var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
             var market = Market(fake);
-            var general = market.First(l => l.Kind == HireKinds.General && l.GeneralId == "enemy_general_04");
-            var unit = market.First(l => l.Kind == HireKinds.Unit && l.TroopType == "cavalry");
+            var set = market.First(l => l.GeneralId == "enemy_general_04");
             var state = Kit.Veteran();
             var draft = new HireDraft(Kit.D);
-
-            long room = draft.DefaultCount(state, "field", unit, 1);
-            Assert.InRange(room, 0, unit.Troops);
-            draft.Picks.Add(new HirePick { Listing = general, CorpsIndex = 2 });
-            draft.Picks.Add(new HirePick { Listing = unit, CorpsIndex = 1, Count = 100 });
+            draft.Picks.Add(new HirePick { Listing = set, CorpsIndex = 2 });
             var (comps, hired) = draft.Build(state, "field", "local", out var error);
             Assert.Null(error);
             Assert.Equal("enemy_general_04", comps[2].GeneralId);
-            Assert.Equal(HireRules.UnitIdOf(unit.Id), Assert.Single(comps[1].Picks).UnitId); // R-159: 내 병종 대신 고용 부대 하나
-            Assert.Equal(state.Compositions[2].Picks.Select(p => (p.UnitId, p.Troops)), comps[2].Picks.Select(p => (p.UnitId, p.Troops))); // 지휘관만 바뀜
-            Assert.Equal(2, hired.Uses.Count);
+            var pick = Assert.Single(comps[2].Picks);
+            Assert.Equal((HireRules.UnitIdOf(set.Id), 3000L, true), (pick.UnitId, pick.Troops, pick.Hired));
+            Assert.Single(hired.Generals);
+            Assert.Equal(("cavalry", 3000L), (Assert.Single(hired.Units).TroopType, hired.Units[0].Troops));
+            Assert.Equal(set.Price, hired.Costs[set.PayWith]);
+            Assert.Single(hired.Uses);
             Assert.Equal("general_c", state.Compositions[2].GeneralId); // 세이브 편성은 그대로
 
-            // R-159: 한 군단에 고용 부대는 하나만
-            var full = new HireDraft(Kit.D);
-            full.Picks.Add(new HirePick { Listing = unit, CorpsIndex = 0, Count = 10 });
-            full.Picks.Add(new HirePick { Listing = market.First(l => l.Kind == HireKinds.Unit && l.TroopType == "archer"), CorpsIndex = 0, Count = 10 });
-            Assert.Null(full.Build(state, "field", "local", out var e2).compositions);
-            Assert.Contains("하나만", e2);
+            // 예전 부대만 등록은 고용 해석에서 거절
+            var old = new HireListing { Id = "old", Version = 1, Kind = HireKinds.Unit, OwnerAccountId = "x", PayWith = "gold", Troops = 10 };
+            var bad = new HireDraft(Kit.D);
+            bad.Picks.Add(new HirePick { Listing = old, CorpsIndex = 0, Count = 10 });
+            Assert.Null(bad.Build(state, "field", "local", out var e2).compositions);
+            Assert.Contains("세트", e2);
         }
 
     }

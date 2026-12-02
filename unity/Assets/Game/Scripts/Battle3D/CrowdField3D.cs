@@ -795,8 +795,26 @@ namespace Game.Unity.Battle3D
             return GeneralShown(a, alpha);
         }
 
-        /// <summary>이름표 자리: 화면에 그린 장수 (틱 사이를 이은 곳 — 틱 위치를 따르면 1초 10번 툭툭 끊겨 덜렁거림, 2026-11-22 사용자 영상), 장수가 없으면 병사 가운데.</summary>
-        public Vector3 TagAnchor(CrowdArmy a) => a.General.Alive ? GeneralShown(a, _lastAlpha) : ShownCenter(a, _lastAlpha);
+        /// <summary>
+        /// 이름표 자리: 화면에 그린 장수 (틱 사이를 이은 곳 — 틱 위치를 따르면 1초 10번 툭툭 끊겨 덜렁거림, 2026-11-22 사용자 영상),
+        /// 장수가 없으면 병사 가운데에 가장 가까운 살아 있는 병사 — 병사가 좌우로 갈라지면 평균 자리는 빈 땅 · 적 무리 한가운데라
+        /// 장수 없는 이름표가 적 속에 떠 "장수가 땅속에서 싸우는" 것처럼 보였음 (2026-12-02 사용자 영상).
+        /// </summary>
+        public Vector3 TagAnchor(CrowdArmy a)
+        {
+            if (a.General.Alive) return GeneralShown(a, _lastAlpha);
+            var c = ShownCenter(a, _lastAlpha);
+            Vector3 best = c;
+            float bd = float.MaxValue;
+            foreach (var s in a.Soldiers)
+            {
+                if (!s.Alive || s.IsGeneral || s.Id >= _cur.Length) continue;
+                var p = Vector3.Lerp(_prev[s.Id], _cur[s.Id], _lastAlpha);
+                float d = (p - c).sqrMagnitude;
+                if (d < bd) { bd = d; best = p; }
+            }
+            return best;
+        }
         private float _lastAlpha = 1f;
 
         private Vector3 GeneralShown(CrowdArmy a, float alpha) =>

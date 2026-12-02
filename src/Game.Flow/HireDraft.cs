@@ -57,7 +57,13 @@ namespace Game.Flow
                 var comp = comps[p.CorpsIndex];
                 if (l.Kind == HireKinds.General)
                 {
+                    // 세트 (R-179): 그 군단의 장수와 병종을 통째로 용병 장수 + 그 부대로
                     comp.GeneralId = l.GeneralId;
+                    if (l.IsSet)
+                    {
+                        comp.Picks.Clear();
+                        comp.Picks.Add(new TroopPick { UnitId = HireRules.UnitIdOf(l.Id), Troops = l.Troops, Hired = true });
+                    }
                     uses.Add(new HireUse { ListingId = l.Id, Version = l.Version });
                 }
                 else

@@ -708,6 +708,14 @@ namespace Game.Online
         /// <summary>부대 등록: 주인이 그 병종 계열에 입힌 갑옷 · 말 색 (겉모습만, R-111). 없으면 기본 모습.</summary>
         public string Armor { get; set; }
         public string Horse { get; set; }
+        /// <summary>
+        /// 용병 세트의 부대 스냅샷 (R-179, 2026-12-02 사용자: 용병 = 닉네임 장수 + 그 부대 한 세트). 장수 등록에만, TroopType · Troops · TrainingRaw · Armor · Horse가 그 부대.
+        /// 없으면 예전 장수만 등록 (목록에서 빠짐).
+        /// </summary>
+        public string UnitSnapshotJson { get; set; }
+        /// <summary>용병 세트인가 (장수 + 부대, R-179).</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsSet => Kind == HireKinds.General && !string.IsNullOrEmpty(UnitSnapshotJson);
         public long CreatedAtUnixSeconds { get; set; }
         /// <summary>이력 (hiring.md 4장): 서버가 재현해 확정한 전투로만 쌓인다. 다시 등록해도 이어진다.</summary>
         public HireStats Stats { get; set; } = new HireStats();
@@ -783,6 +791,10 @@ namespace Game.Online
         public const string OnFlag = "onFlag";
         /// <summary>부대는 닉네임 장수가 기본 편성에서 직접 이끄는 병종만 (hiring-v2.md 1장, R-110).</summary>
         public const string NotAvatarCorps = "notAvatarCorps";
+        /// <summary>부대만 등록은 없음 — 용병은 닉네임 장수 + 그 부대 한 세트 (R-179).</summary>
+        public const string SetOnly = "setOnly";
+        /// <summary>닉네임 장수에게 부대가 없음 (병종 없음 · 0명, R-179).</summary>
+        public const string NoAvatarUnit = "noAvatarUnit";
     }
 
     public sealed class HireListingResponse

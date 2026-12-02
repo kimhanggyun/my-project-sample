@@ -367,6 +367,11 @@ namespace Game.Flow
                         if (!_defs.Generals.ContainsKey(g.GeneralId ?? "")) continue;
                         l.GeneralId = g.GeneralId; l.Level = g.Level; l.SourceId = g.GeneralId;
                         l.SnapshotJson = OnlineJson.Write(g);
+                        // 세트의 부대 (R-179)
+                        var su = new Game.Campaign.Roster.UnitState { UnitId = "npc" + n, TroopType = o.Value<string>("troopType"), Troops = o.Value<long?>("troops") ?? 0, Training = JsonUtil.FixOr(o, "training", Game.Foundation.Math.Fix.Zero, FakeMarketFile) };
+                        if (!_defs.TroopTypes.ContainsKey(su.TroopType ?? "") || su.Troops <= 0) continue;
+                        l.UnitSnapshotJson = OnlineJson.Write(su);
+                        l.TroopType = su.TroopType; l.Troops = su.Troops; l.TrainingRaw = su.Training.Raw;
                     }
                     else
                     {
@@ -387,7 +392,7 @@ namespace Game.Flow
         {
             var (used, cooldowns) = HireBook.Status(_defs.Balance, _hireLog, Now);
             var r = new HireListResponse { DailyUsed = used, DailyMax = _defs.Balance.HireDailyMax, CooldownUntil = cooldowns };
-            foreach (var l in _market) if (kind == null || l.Kind == kind) r.Listings.Add(OnlineJson.Read<HireListing>(OnlineJson.Write(l)));
+            foreach (var l in _market) if ((kind == null || l.Kind == kind) && l.IsSet) r.Listings.Add(OnlineJson.Read<HireListing>(OnlineJson.Write(l))); // 세트만 (R-179)
             done?.Invoke(r);
         }
 

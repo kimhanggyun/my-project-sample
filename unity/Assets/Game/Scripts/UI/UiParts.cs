@@ -1435,8 +1435,22 @@ namespace Game.Unity.UI
         /// <summary>
         /// 아래에서 올라오는 판 (역할 pop.sheet): 뒤를 어둡게(누르면 닫힘) + 아래 둥근 판 + 제목. 돌려주는 내용 묶음에 넣고, close로 닫는다.
         /// </summary>
+        /// <summary>마지막으로 판을 닫은(또는 다시 그리려고 내린) 때 — 화면 시간.</summary>
+        private static float _sheetGoneAt = -10f;
+
+        /// <summary>
+        /// 판 내용을 바꾸려고 판을 다시 그릴 때 부름 (화면을 통째로 다시 그려 판이 같이 지워지는 경우): 곧 열리는 판은 올라오는 움직임 없이 그 자리에.
+        /// close()로 닫고 바로 다시 여는 경우는 따로 부르지 않아도 된다 (2026-12-02 사용자 "해당 내용 바꾸면 왜 자꾸 다시 뜨냐").
+        /// </summary>
+        public static void KeepSheet() => _sheetGoneAt = Time.unscaledTime;
+
+        /// <summary>
+        /// 아래에서 올라오는 판. 판이 닫힌 바로 뒤(0.4초 안)에 여는 판 = 내용만 바뀐 같은 판 · 이어지는 판이라 올라오는 움직임 없이 바로 그 자리에
+        /// (맵 고르기 · 군단 바꾸기 · [더 꽂기] · 장수 바꾸기마다 판이 다시 튀어 오르던 것 — 모든 판 공통).
+        /// </summary>
         public static (RectTransform content, Action close) BottomSheet(RectTransform overlayRoot, string title, float height)
         {
+            bool quiet = Time.unscaledTime - _sheetGoneAt < 0.4f;
             var dim = Rect(overlayRoot, "SheetDim");
             dim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Fill(dim);
@@ -1444,7 +1458,7 @@ namespace Game.Unity.UI
             var db = dim.gameObject.AddComponent<Button>();
             db.targetGraphic = di;
             db.transition = Selectable.Transition.None;
-            Action close = () => { if (dim != null) UnityEngine.Object.Destroy(dim.gameObject); };
+            Action close = () => { if (dim != null) { _sheetGoneAt = Time.unscaledTime; UnityEngine.Object.Destroy(dim.gameObject); } };
             db.onClick.AddListener(() => close());
             dim.SetAsLastSibling();
             var panel = Rect(dim, "Sheet");
@@ -1457,6 +1471,7 @@ namespace Game.Unity.UI
             pi.type = Image.Type.Sliced;
             panel.gameObject.AddComponent<Button>().transition = Selectable.Transition.None; // 판 누름이 뒤로 새지 않게
             UiKit.DressPanel(panel, pi, di, "pop.sheet"); // 창 꾸밈 (ui-kit.md 4.7)
+            if (quiet) { var ap = panel.GetComponent<KitAppear>(); if (ap != null) UnityEngine.Object.DestroyImmediate(ap); }
             Column(panel, 12, 28);
             var t = Label(panel, title, 30, TextAnchor.MiddleLeft);
             t.fontStyle = FontStyle.Bold;
