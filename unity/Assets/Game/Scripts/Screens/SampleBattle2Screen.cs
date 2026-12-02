@@ -317,6 +317,7 @@ namespace Game.Unity.Screens
             string s = (a.Team == CrowdBattle.Enemy ? T("ui.sample2.enemyTag") + " " : "") + (a.IsCommander ? "★" : "") + GeneralLabel(a) + " " + T("troop." + a.Troop.Id);
             if (a.GeneralEscaping && a.General.Alive) s += " · " + T("ui.crowd.generalEscaping");
             else if (a.GeneralPulledBack && a.General.Alive && !a.Routed) s += " · " + T("ui.crowd.generalCommanding");
+            if (!a.General.Alive) s += " · " + T("ui.sample2.noGeneral"); // 장수 없는 부대 이름표 (2026-12-02 사용자: 장수가 땅속에서 싸우는 줄)
             if (a.SiegeTask != null) s += " · " + SiegeLabel(a, a.SiegeTask); // 공성 명령 (R-145)
             if (a.Team == CrowdBattle.Ally && a.Delegated) s += " · " + T("ui.sample2.auto");
             if (a.Marching) s += " · " + T("ui.sample2.marching");

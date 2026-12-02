@@ -283,8 +283,20 @@ namespace Game.Flow
             return comps != null && comps.Count > 0 ? comps[0].GeneralId : null;
         }
 
-        /// <summary>그 장수가 이끄는 군단 (1군단부터 모든 군단에서, R-175). 없으면 null.</summary>
-        public static Game.Campaign.Roster.CorpsComposition CorpsOf(CampaignState state, string generalId) => state?.FindCorps(generalId);
+        /// <summary>
+        /// 그 장수가 이끄는 군단 (1군단부터 모든 군단에서, R-175). 어느 군단에도 없으면 그 장수 부대로 만든 군단 (R-178, 2026-12-02 사용자:
+        /// 미편성 장수도 깃발에 보냄 — 장수 = 부대 1:1), 부대도 없으면(병종 없음 · 0명) null.
+        /// </summary>
+        public static Game.Campaign.Roster.CorpsComposition CorpsOf(CampaignState state, string generalId)
+        {
+            var c = state?.FindCorps(generalId);
+            if (c != null) return c;
+            var u = Game.Campaign.Roster.GeneralUnits.Of(state, generalId);
+            if (u?.UnitId == null || u.Troops <= 0) return null;
+            var own = new Game.Campaign.Roster.CorpsComposition { GeneralId = generalId, Formation = u.Formation };
+            own.Picks.Add(new Game.Campaign.Roster.TroopPick { UnitId = u.UnitId, Troops = u.Troops });
+            return own;
+        }
 
         /// <summary>
         /// 출진 편성에 깃발에 나간 장수가 있으면 까닭 (R-175: 파견 중인 부대는 군단 판에 남지만 출진에서는 빠진다). 기기 · 서버 같은 검사.

@@ -35,7 +35,7 @@ namespace Game.Tests.Campaign
             return r.Listing;
         }
 
-        [Fact(DisplayName = "R-27 등록: 추천 가격(장수 기본 + 레벨당, 부대 1명당) × 상한 배수까지, 내 것·출전 가능한 것만, 장수는 닉네임 장수만(R-98), 종류별 수 상한")]
+        [Fact(DisplayName = "R-27 · R-179 등록: 세트 추천 가격(장수 기본 + 레벨당 + 부대 1명당 × 인원) × 상한 배수까지, 내 것·출전 가능한 것만, 닉네임 장수만(R-98), 수 상한, 부대만 등록은 setOnly")]
         public void Register()
         {
             var owner = Owner();
@@ -48,38 +48,43 @@ namespace Game.Tests.Campaign
             var ok = rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = 600, PayWith = ResourceIds.Gold }, 0);
             Assert.True(ok.Ok);
             Assert.Equal((AvatarGeneral.GeneralId, 3, g.GeneralId), (ok.Listing.GeneralId, ok.Listing.Level, ok.Listing.SourceId));
+            // R-179: 세트 = 닉네임 장수 + 그 부대 (기병 6000 전부)
+            Assert.True(ok.Listing.IsSet);
+            Assert.Equal(("cavalry", 6000L), (ok.Listing.TroopType, ok.Listing.Troops));
+            long setPrice = rules.RecommendedSetPrice(g, owner.FindUnit("cavalry"), 6000, ResourceIds.Gold);
+            Assert.Equal(rules.RecommendedPrice(g, ResourceIds.Gold) + rules.RecommendedPrice(owner.FindUnit("cavalry"), ResourceIds.Gold) * 6000, setPrice);
+            Assert.Equal(setPrice, ok.RecommendedPrice);
             Assert.Equal(HireReasons.NotAvatar, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = "general_a", Price = 100, PayWith = ResourceIds.Gold }, 0).Reason); // 정의 장수는 등록 못 함 (R-98)
-            Assert.Equal(HireReasons.BadPrice, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = 601, PayWith = ResourceIds.Gold }, 0).Reason);
+            Assert.True(rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = setPrice * 2, PayWith = ResourceIds.Gold }, 0).Ok);
+            Assert.Equal(HireReasons.BadPrice, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = setPrice * 2 + 1, PayWith = ResourceIds.Gold }, 0).Reason);
             Assert.Equal(HireReasons.TooMany, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = 100, PayWith = ResourceIds.Gold }, 3).Reason);
             Assert.Equal(HireReasons.NotOwned, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = "enemy_general_01", Price = 1, PayWith = ResourceIds.Gold }, 0).Reason);
             Assert.Equal(HireReasons.BadRequest, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = 1, PayWith = "gem" }, 0).Reason);
             g.Status = GeneralStatus.SeriousInjury;
             Assert.Equal(HireReasons.NotAvailable, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = g.GeneralId, Price = 1, PayWith = ResourceIds.Gold }, 0).Reason);
 
-            var unit = rules.Register(owner, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 2, PayWith = ResourceIds.Supply }, 0);
-            Assert.True(unit.Ok);
-            Assert.Equal(("cavalry", 6000L), (unit.Listing.TroopType, unit.Listing.Troops)); // 닉네임 장수가 이끄는 칸 인원 전부
+            // 부대만 등록은 없음 (R-179)
+            Assert.Equal(HireReasons.SetOnly, rules.Register(owner, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 2, PayWith = ResourceIds.Supply }, 0).Reason);
         }
 
-        [Fact(DisplayName = "R-110 부대 등록: 닉네임 장수가 기본 편성에서 직접 이끄는 병종만, 인원은 그 칸 인원까지. 닉네임 장수가 영토 깃발에 나가 있으면 장수·부대 모두 거절")]
+        [Fact(DisplayName = "R-110 · R-179 세트 등록: 부대 = 닉네임 장수 부대, 인원은 그 부대 인원까지 (묶음 병력보다 많지 않게), 부대가 없으면 noAvatarUnit. 닉네임 장수가 영토 깃발에 나가 있으면 거절")]
         public void RegisterLimits()
         {
             var owner = Owner();
             var rules = Rules();
             var avatar = owner.Compositions.Single(c => c.GeneralId == AvatarGeneral.GeneralId);
-            Assert.Equal(HireReasons.NotAvatarCorps, rules.Register(owner, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "infantry", Price = 1, PayWith = ResourceIds.Gold }, 0).Reason); // 다른 장수의 병종
             avatar.Picks[0].Troops = 2500; // 묶음 6000 중 2500만 이끈다
-            var part = rules.Register(owner, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 1, PayWith = ResourceIds.Gold }, 0);
+            var part = rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = ResourceIds.Gold }, 0);
             Assert.True(part.Ok, part.Reason);
             Assert.Equal(2500L, part.Listing.Troops);
-            Assert.Equal(2500L, OnlineJson.Read<Game.Campaign.Roster.UnitState>(part.Listing.SnapshotJson).Troops);
-            owner.Compositions.Remove(avatar); // 군단이 없으면 부대 등록 불가
-            Assert.Equal(HireReasons.NotAvatarCorps, rules.Register(owner, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 1, PayWith = ResourceIds.Gold }, 0).Reason);
+            Assert.Equal(2500L, OnlineJson.Read<Game.Campaign.Roster.UnitState>(part.Listing.UnitSnapshotJson).Troops);
+            Assert.Equal(AvatarGeneral.GeneralId, OnlineJson.Read<GeneralState>(part.Listing.SnapshotJson).GeneralId);
+            avatar.Picks.Clear(); // 부대가 없으면 세트 등록 불가
+            Assert.Equal(HireReasons.NoAvatarUnit, rules.Register(owner, new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = ResourceIds.Gold }, 0).Reason);
 
             var flags = new HashSet<string> { AvatarGeneral.GeneralId };
             var owner2 = Owner();
             Assert.Equal(HireReasons.OnFlag, rules.Register(owner2, new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = ResourceIds.Gold }, 0, flags).Reason);
-            Assert.Equal(HireReasons.OnFlag, rules.Register(owner2, new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 1, PayWith = ResourceIds.Gold }, 0, flags).Reason);
             Assert.True(rules.Register(owner2, new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = ResourceIds.Gold }, 0, new HashSet<string> { "general_a" }).Ok); // 다른 장수의 깃발은 상관없음
         }
 

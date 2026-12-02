@@ -62,9 +62,7 @@ namespace Game.Tests.Campaign
             Assert.Empty(TerritoryFlags.GeneralsOnFlags(owners, "someoneElse"));
             var rules = new HireRules(Kit.D);
             var gen = new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = "gold" };
-            var unit = new HireListingRequest { Kind = HireKinds.Unit, UnitId = "cavalry", Price = 1, PayWith = "gold" };
             Assert.Equal(HireReasons.OnFlag, rules.Register(state, gen, 0, busy).Reason);
-            Assert.Equal(HireReasons.OnFlag, rules.Register(state, unit, 0, busy).Reason);
             owners.Remove(plant.Flag.RegionId); // 회수 (깃발이 거두어짐)
             Assert.True(rules.Register(state, gen, 0, TerritoryFlags.GeneralsOnFlags(owners, "me")).Ok);
         }
@@ -83,7 +81,7 @@ namespace Game.Tests.Campaign
             Assert.True(owners.ContainsKey(r.Flag.RegionId));
         }
 
-        [Fact(DisplayName = "R-96 장수: 없으면 noGeneral, 다른 깃발에 있거나 출전 못 하면(중상 · 포로) generalBusy, 기본 편성에 군단이 없으면 notInFormation")]
+        [Fact(DisplayName = "R-96 장수: 없으면 noGeneral, 다른 깃발에 있거나 출전 못 하면(중상 · 포로) generalBusy, 군단에도 없고 부대도 없으면 notInFormation, R-178 미편성이라도 부대가 있으면 꽂힘")]
         public void GeneralChecks()
         {
             var state = Kit.Veteran();
@@ -93,8 +91,14 @@ namespace Game.Tests.Campaign
             Assert.Equal(PlantReasons.GeneralBusy, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a", "37.57,126.98"), Now).Reason);
             state.FindGeneral("general_b").Status = GeneralStatus.SeriousInjury;
             Assert.Equal(PlantReasons.GeneralBusy, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_b", "37.57,126.98"), Now).Reason);
+            var unitC = GeneralUnits.Of(state, "general_c");
             state.Compositions.RemoveAll(c => c.GeneralId == "general_c");
             Assert.Equal(PlantReasons.NotInFormation, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_c", "37.57,126.98"), Now).Reason);
+            // R-178: 어느 군단에도 없어도 자기 부대가 있으면 그 부대로 꽂힘
+            state.GeneralUnits["general_c"] = new GeneralUnit { UnitId = unitC.UnitId, Troops = unitC.Troops, Formation = unitC.Formation };
+            var r = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_c", "37.57,126.98"), Now);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Single(r.Flag.Defense.Corps);
         }
 
         /// <summary>데이터 위에 파일 몇 개를 덮어쓴 자료 (지도 칸 시험용).</summary>

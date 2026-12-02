@@ -75,10 +75,11 @@ namespace Game.Unity.Screens
             Ui.Fill((RectTransform)cardHolder.GetChild(0));
             if (gs.Count > 1)
             {
-                Ui.PagerArrow(who, -1, () => App.Show(new GeneralScreen(gs[(at - 1 + gs.Count) % gs.Count].GeneralId)));
-                Ui.PagerArrow(who, 1, () => App.Show(new GeneralScreen(gs[(at + 1) % gs.Count].GeneralId)));
-                ((RectTransform)who.Find("Prev")).anchoredPosition = new Vector2(20, 0);
-                ((RectTransform)who.Find("Next")).anchoredPosition = new Vector2(-20, 0);
+                // 1.5배 (2026-12-02 사용자 "< > 크기가 너무 작어")
+                Ui.PagerArrow(who, -1, () => App.Show(new GeneralScreen(gs[(at - 1 + gs.Count) % gs.Count].GeneralId)), 102f);
+                Ui.PagerArrow(who, 1, () => App.Show(new GeneralScreen(gs[(at + 1) % gs.Count].GeneralId)), 102f);
+                ((RectTransform)who.Find("Prev")).anchoredPosition = new Vector2(34, 0);
+                ((RectTransform)who.Find("Next")).anchoredPosition = new Vector2(-34, 0);
             }
             AddSwipe(cardHolder, gs, at);
             Ui.PageDots(header, at, gs.Count);
@@ -327,9 +328,24 @@ namespace Game.Unity.Screens
             Ui.Size(Ui.Label(card, state, 28, TextAnchor.MiddleLeft, knows || check == LearnCheck.Ok ? Palette.Good : Palette.Bad), 44);
             if (s.Requires != null && s.Requires.Count > 0)
             {
-                var req = new List<string>();
-                foreach (var r in s.Requires) req.Add(T("stat." + r.Stat) + " " + r.Min.FloorToLong());
-                Ui.Size(Ui.Label(card, T("ui.general.skill.requires", string.Join(s.RequiresAny ? " / " : " · ", req)), 24, TextAnchor.MiddleLeft, Palette.TextDim), 40);
+                // 요구 = 능력치 아이콘 + 값 (2026-12-02 사용자 "아이콘 사용하라니깐") — 이 장수가 채웠으면 초록, 모자라면 빨강
+                var reqRow = Ui.Row(card, "Requires", 44, 10);
+                var rh = reqRow.GetComponent<HorizontalLayoutGroup>();
+                rh.childForceExpandWidth = false; rh.childAlignment = TextAnchor.MiddleLeft;
+                var rl = Ui.Label(reqRow, T("ui.general.skill.requiresLabel"), 24, TextAnchor.MiddleLeft, Palette.TextDim);
+                rl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Size(rl, 44, rl.preferredWidth + 4).flexibleWidth = 0;
+                for (int i = 0; i < s.Requires.Count; i++)
+                {
+                    var r = s.Requires[i];
+                    if (i > 0)
+                    {
+                        var sep = Ui.Label(reqRow, s.RequiresAny ? "/" : "·", 24, TextAnchor.MiddleCenter, Palette.TextDim);
+                        Ui.Size(sep, 44, 16).flexibleWidth = 0;
+                    }
+                    bool met = CorpsValidator.EffectiveStat(Ctx.Defs, g, r.Stat) >= r.Min;
+                    Icons.Value(Ctx, reqRow, r.Stat, r.Min.FloorToLong().ToString(), 36, 26, met ? Palette.Good : Palette.Bad);
+                }
             }
             var prog = new List<string>();
             foreach (var p in books.Progress(g, s))

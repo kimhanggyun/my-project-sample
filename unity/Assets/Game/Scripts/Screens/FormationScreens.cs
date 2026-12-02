@@ -435,7 +435,7 @@ namespace Game.Unity.Screens
             bool commander = c.Commander || (index == 0 && !ed.Draft.Exists(x => x.Commander));
             var (card, close) = Ui.BottomSheet(root, ctx.T("ui.formation.selected", ctx.T("ui.board.spot." + c.BoardRow + c.BoardCol)), 520);
             Ui.Column(card, 12, 0);
-            void Reopen() { _openSheet = true; app.ShowMain("formation"); }
+            void Reopen() { _openSheet = true; Ui.KeepSheet(); app.ShowMain("formation"); } // 판은 그 자리에 (다시 튀어 오르지 않게)
 
             // 장수
             var gRow = Ui.Row(card, "General", 90, 12);
@@ -716,28 +716,44 @@ namespace Game.Unity.Screens
             void Blocked() => Toast.Show(ctx.T("ui.unit.busy", busy), bad: true);
 
             // 1) 위 줄 (2026-11-30 사용자 그림): 장수 (작게) | 병종 칸 = [그림] [병종 · 인원 / 한도 · [충원] / 훈련도 · 결속 막대]
-            var top = Ui.Row(card, "Top", 256, 12);
-            top.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            // 자리는 앵커로 못 박음 (2026-12-02 사용자 "좌우가 범위 벗어난거 같아" — 가로 묶음이 최소 너비 합을 넘으면 칸 밖으로 밀림)
+            var top = Ui.Rect(card, "Top");
+            Ui.Size(top, 256);
+            const float GW = 292f, Gap = 12f;
             var gBox = Ui.Rect(top, "General");
-            Ui.Size(gBox, 256, 300).flexibleWidth = 0;
-            var gh = gBox.gameObject.AddComponent<HorizontalLayoutGroup>();
-            gh.spacing = 8; gh.childControlWidth = gh.childControlHeight = true; gh.childForceExpandWidth = gh.childForceExpandHeight = false; gh.childAlignment = TextAnchor.MiddleLeft;
+            gBox.anchorMin = new Vector2(0f, 0f); gBox.anchorMax = new Vector2(0f, 1f); gBox.pivot = new Vector2(0f, 0.5f);
+            gBox.sizeDelta = new Vector2(GW, 0f); gBox.anchoredPosition = Vector2.zero;
+            // 장수는 보기만 (2026-12-02 사용자: 눌러도 장수 화면으로 가지 않게) — 초상 + 등급(초상 아래, 가리지 않게) | 이름 · Lv · 능력치, 맨 아래 = 파견 띠
+            float blockTop = busy != null ? 6f : 40f;
             var well = Ui.Rect(gBox, "Well");
-            Ui.Size(well, 150, 130).flexibleWidth = 0;
+            well.anchorMin = well.anchorMax = well.pivot = new Vector2(0f, 1f);
+            well.sizeDelta = new Vector2(120f, 168f); well.anchoredPosition = new Vector2(0f, -blockTop);
             var wb = Ui.Background(well, Palette.PictureBack);
             wb.sprite = UiShapes.Rounded(14);
             wb.type = Image.Type.Sliced;
+            wb.raycastTarget = false;
             UiKit.PictureWell(wb);
-            var tapG = well.gameObject.AddComponent<Button>();
-            tapG.targetGraphic = wb;
-            tapG.onClick.AddListener(() => app.Show(new GeneralScreen(gid)));
             var pic = Ui.Rect(well, "Portrait");
-            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
-            pic.sizeDelta = new Vector2(100, 100);
-            new Portrait(pic, 100, true).Show(gid, d.Name, Palette.Ally);
-            if (d.GradeName != null) Corner(well, Ui.Tag(well, d.GradeName, GradeLabel.ColorOf(d.Grade), 16, 32), new Vector2(0f, 1f), new Vector2(4, -4));
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
+            pic.sizeDelta = new Vector2(96, 96); pic.anchoredPosition = new Vector2(0f, -10f);
+            new Portrait(pic, 96, true).Show(gid, d.Name, Palette.Ally);
+            if (d.GradeName != null)
+            {
+                // 등급 = 초상 아래 작은 알약 (초상과 겹치지 않게 — 2026-12-02 캡처: 공통 꼬리표는 줄 높이보다 커서 위로 삐져 초상을 가림)
+                var chip = Ui.Rect(well, "Grade");
+                chip.anchorMin = chip.anchorMax = chip.pivot = new Vector2(0.5f, 0f);
+                var cl = Ui.Label(chip, d.GradeName, 17, TextAnchor.MiddleCenter, Ui.OnAccent);
+                cl.fontStyle = FontStyle.Bold; cl.raycastTarget = false; cl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                chip.sizeDelta = new Vector2(Mathf.Max(64f, cl.preferredWidth + 26f), 30f);
+                chip.anchoredPosition = new Vector2(0f, 12f);
+                var cb = Ui.Background(chip, GradeLabel.ColorOf(d.Grade));
+                cb.sprite = UiShapes.Rounded(15); cb.type = Image.Type.Sliced; cb.raycastTarget = false;
+                cl.transform.SetAsLastSibling();
+                Ui.Fill(cl.rectTransform);
+            }
             var info = Ui.Rect(gBox, "Info");
-            Ui.Size(info, 180, 162).flexibleWidth = 0;
+            info.anchorMin = new Vector2(0f, 1f); info.anchorMax = new Vector2(1f, 1f); info.pivot = new Vector2(0f, 1f);
+            info.offsetMin = new Vector2(132f, -blockTop - 168f); info.offsetMax = new Vector2(0f, -blockTop);
             Ui.Column(info, 0, 0).childAlignment = TextAnchor.MiddleLeft;
             var nm = Ui.Label(info, d.Name + "  " + Ui.Colored("Lv." + d.Level, Palette.TextDim), 24, TextAnchor.MiddleLeft);
             nm.fontStyle = FontStyle.Bold;
@@ -746,10 +762,22 @@ namespace Game.Unity.Screens
             Icons.Value(ctx, info, "leadership", d.Leadership.ToString(), 32, 24);
             Icons.Value(ctx, info, "might", d.Might.ToString(), 32, 24);
             Icons.Value(ctx, info, "intellect", d.Intellect.ToString(), 32, 24);
-            if (busy != null) Corner(info, Ui.Tag(info, busy, Palette.Bad, 18, 34), new Vector2(0f, 0f), new Vector2(0, -2));
+            if (busy != null)
+            {
+                // 파견 중 = 장수 칸 맨 아래 띠 (2026-12-02 사용자: 위치가 이상해 → 장수 카드 아래쪽)
+                var band = Ui.Rect(gBox, "Busy");
+                band.anchorMin = new Vector2(0f, 0f); band.anchorMax = new Vector2(1f, 0f); band.pivot = new Vector2(0.5f, 0f);
+                band.sizeDelta = new Vector2(0f, 52f); band.anchoredPosition = Vector2.zero;
+                var bb = Ui.Background(band, Palette.Bad);
+                bb.sprite = UiShapes.Rounded(12); bb.type = Image.Type.Sliced; bb.raycastTarget = false;
+                var bt = Ui.Label(band, busy, 22, TextAnchor.MiddleCenter, Ui.OnAccent);
+                bt.fontStyle = FontStyle.Bold; bt.raycastTarget = false;
+                Ui.Fill(bt.rectTransform);
+            }
 
             var slot = Ui.Rect(top, "Slot");
-            Ui.Size(slot, 256, -1, -1, 1);
+            slot.anchorMin = new Vector2(0f, 0f); slot.anchorMax = new Vector2(1f, 1f);
+            slot.offsetMin = new Vector2(GW + Gap, 0f); slot.offsetMax = Vector2.zero;
             var sb = Ui.Background(slot, Palette.PictureBack);
             sb.sprite = UiShapes.Rounded(14);
             sb.type = Image.Type.Sliced;
@@ -765,20 +793,19 @@ namespace Game.Unity.Screens
             }
             else
             {
-                var sh = slot.gameObject.AddComponent<HorizontalLayoutGroup>();
-                sh.padding = new RectOffset(8, 12, 8, 8); sh.spacing = 10;
-                sh.childControlWidth = sh.childControlHeight = true; sh.childForceExpandWidth = sh.childForceExpandHeight = false; sh.childAlignment = TextAnchor.MiddleLeft;
                 var tpBox = Ui.Rect(slot, "Picture");
-                Ui.Size(tpBox, 164, 130).flexibleWidth = 0;
+                tpBox.anchorMin = new Vector2(0f, 0.5f); tpBox.anchorMax = new Vector2(0f, 0.5f); tpBox.pivot = new Vector2(0f, 0.5f);
+                tpBox.sizeDelta = new Vector2(130f, 170f); tpBox.anchoredPosition = new Vector2(10f, 0f);
                 var tpb = Ui.Background(tpBox, Palette.Card);
                 tpb.sprite = UiShapes.Rounded(12);
                 tpb.type = Image.Type.Sliced;
                 tpb.raycastTarget = false;
-                var tp = Ui.TroopPicture(ctx, tpBox, troopUnit.TroopType, 150);
+                var tp = Ui.TroopPicture(ctx, tpBox, troopUnit.TroopType, 130);
                 tp.anchorMin = tp.anchorMax = tp.pivot = new Vector2(0.5f, 0.5f);
-                tp.sizeDelta = new Vector2(150, 150);
+                tp.sizeDelta = new Vector2(130, 150);
                 var col = Ui.Rect(slot, "Info");
-                Ui.Size(col, 164, -1, -1, 1);
+                col.anchorMin = Vector2.zero; col.anchorMax = Vector2.one;
+                col.offsetMin = new Vector2(152f, 8f); col.offsetMax = new Vector2(-14f, -8f);
                 var cv = Ui.Column(col, 6, 0);
                 cv.childAlignment = TextAnchor.MiddleLeft;
                 long cap = GeneralUnits.Cap(ctx.Defs, ctx.State, gid);
