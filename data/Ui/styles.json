@@ -287,9 +287,9 @@
       "cornerRadius": 10,
       "fontScale": 0.95,
       "colors": {
-        "background": "#100E0C",
-        "bar": "#17140F",
-        "card": "#1D1913",
+        "background": "#1F1B17",
+        "bar": "#262119",
+        "card": "#2C261D",
         "button": "#28221A",
         "buttonActive": "#8C6A2F",
         "buttonDisabled": "#221D17",
@@ -306,7 +306,7 @@
         "promptText": "#F1E7D3",
         "accentLight": "#D9C08A",
         "line": "#4A3E2A",
-        "pictureBack": "#241F18",
+        "pictureBack": "#2E2E2E",
         "track": "#2E2820",
         "board": "#221D16",
         "cellOn": "#3A3020"
