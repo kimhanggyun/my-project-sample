@@ -26,7 +26,9 @@ namespace Game.Tests.Campaign
             var rates = new GachaService(Kit.D).Rates("standard");
             long sum = rates.Aggregate(Fix.Zero, (a, r) => a + r.Rate).Raw;
             Assert.InRange(sum, Fix.One - rates.Count, Fix.One); // 장수별로 나누면 끝자리가 버려진다 (표시용)
-            Assert.Equal(Fix.FromRaw(50), rates.Single(r => r.GeneralId == "general_h").Rate); // 전설 0.5% (한 명)
+            int legends = rates.Count(r => r.Grade == "legend"); // 장수 1000명 (2026-12-03): 전설이 여럿 → 한 명 = 전설 0.5% ÷ 전설 수
+            Assert.True(legends > 1);
+            Assert.Equal(Kit.D.Gacha.Grade("legend").Rate / legends, rates.Single(r => r.GeneralId == "general_h").Rate);
             Assert.Equal(Kit.D.Gacha.Banners["standard"].Pool.Count, rates.Count);
         }
 

@@ -67,6 +67,8 @@ namespace Game.Unity.Battle3D
         public bool SelectAll;
         /// <summary>고리는 부대마다 하나씩 (고른 표시 · 목표 표시), 모자라면 더 만든다.</summary>
         private readonly List<LineRenderer> _selRings = new List<LineRenderer>(), _goalRings = new List<LineRenderer>(), _fxRings = new List<LineRenderer>();
+        /// <summary>전체 보기 고리 (우리 · 적).</summary>
+        private readonly List<LineRenderer> _viewAlly = new List<LineRenderer>(), _viewEnemy = new List<LineRenderer>();
         private const int RingSegments = 48;
         /// <summary>그리는 중인 길 (월드, 화면이 채움 — R-132 경로 그리기).</summary>
         public readonly List<Vector3> Trail = new List<Vector3>();
@@ -248,6 +250,37 @@ namespace Game.Unity.Battle3D
 
         /// <summary>깃발 고리: 점령 게이지만큼 공격 편 색으로 채운 원 (반지름 flagRadius).</summary>
         private LineRenderer _flagRing, _flagFill;
+
+        /// <summary>지금 선 굵기 배율 (전체 보기 = 멀리서도 보이게 4배).</summary>
+        private float _lineScale = 1f;
+        private const float OverviewLineScale = 4f;
+        /// <summary>전체 보기 전장 테두리 (당구대 테처럼).</summary>
+        private LineRenderer _border;
+
+        /// <summary>전체 보기 켜고 끔에 맞춰: 모든 선 굵기 배율 · 전장 테두리.</summary>
+        private void SyncOverviewLines()
+        {
+            float want = Rig.Overview ? OverviewLineScale : 1f;
+            if (!Mathf.Approximately(want, _lineScale))
+            {
+                foreach (var line in _root.GetComponentsInChildren<LineRenderer>(true)) line.widthMultiplier *= want / _lineScale;
+                _lineScale = want;
+            }
+            if (Rig.Overview && _border == null)
+            {
+                _border = Ring("FieldBorder", new Color(0.28f, 0.18f, 0.10f), 0.5f); // Ring이 지금 배율을 곱함
+                const int seg = 24;
+                var pts = new List<Vector3>();
+                void Edge(Vector3 a, Vector3 b) { for (int i = 0; i < seg; i++) { var p = Vector3.Lerp(a, b, i / (float)seg); pts.Add(new Vector3(p.x, Ground.GroundHeight(p.x, p.z) + 0.2f, p.z)); } }
+                Edge(new Vector3(0f, 0f, 0f), new Vector3(_width, 0f, 0f));
+                Edge(new Vector3(_width, 0f, 0f), new Vector3(_width, 0f, _depth));
+                Edge(new Vector3(_width, 0f, _depth), new Vector3(0f, 0f, _depth));
+                Edge(new Vector3(0f, 0f, _depth), new Vector3(0f, 0f, 0f));
+                _border.positionCount = pts.Count;
+                for (int i = 0; i < pts.Count; i++) _border.SetPosition(i, pts[i]);
+            }
+            if (_border != null && _border.gameObject.activeSelf != Rig.Overview) _border.gameObject.SetActive(Rig.Overview);
+        }
 
         private void DrawFlagRing()
         {
@@ -517,6 +550,7 @@ namespace Game.Unity.Battle3D
             DrawField(now);
             DrawDust(now, tickSec);
             DrawRings(alpha);
+            SyncOverviewLines();
             DrawFlagRing();
             // 흔들림: 카메라를 제자리로 맞춘 뒤 조금 흔든다 (금방 잦아듦)
             Rig.Refresh();
@@ -874,6 +908,18 @@ namespace Game.Unity.Battle3D
                 var army = _battle.Armies[ev.Army];
                 Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(1f, 0.92f, 0.4f), 0.14f * (1f - age / 0.8f) + 0.02f), ShownCenter(army, alpha), RadiusOf(army) * (0.6f + age * 1.2f));
             }
+            // 전체 보기 (2026-12-03): 부대마다 진영 색 굵은 고리 (매복 중인 적은 빼고)
+            int va = 0, ve = 0;
+            if (Rig.Overview)
+                foreach (var a in _battle.Armies)
+                {
+                    if (!_battle.Standing(a) || (a.Team != CrowdBattle.Ally && a.Hidden)) continue;
+                    bool mine = a.Team == CrowdBattle.Ally;
+                    var line = mine ? Pooled(_viewAlly, va++, "ViewAlly", new Color(0.35f, 0.62f, 1f, 0.95f), 0.7f) : Pooled(_viewEnemy, ve++, "ViewEnemy", new Color(1f, 0.35f, 0.3f, 0.95f), 0.7f);
+                    Circle(line, ShownCenter(a, alpha), RadiusOf(a) + 0.6f);
+                }
+            for (int i = va; i < _viewAlly.Count; i++) _viewAlly[i].gameObject.SetActive(false);
+            for (int i = ve; i < _viewEnemy.Count; i++) _viewEnemy[i].gameObject.SetActive(false);
             for (int i = fx; i < _fxRings.Count; i++) _fxRings[i].gameObject.SetActive(false);
             for (int i = sel; i < _selRings.Count; i++) _selRings[i].gameObject.SetActive(false);
             for (int i = goal; i < _goalRings.Count; i++) _goalRings[i].gameObject.SetActive(false);
@@ -922,7 +968,7 @@ namespace Game.Unity.Battle3D
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (color.a < 0.99f) Transparent(mat);
             line.sharedMaterial = mat;
-            line.widthMultiplier = width;
+            line.widthMultiplier = width * _lineScale; // 전체 보기 중에 새로 생긴 선도 굵게
             line.loop = true;
             line.useWorldSpace = true;
             line.positionCount = RingSegments;

@@ -34,8 +34,43 @@ namespace Game.Unity.Battle3D
             Apply();
         }
 
+        /// <summary>전체 보기 중 (2026-12-03 사용자: 당구대처럼 전장 전체를 한 화면에) — 위에서 수직으로, 전장 + 여유가 화면에 꼭 맞는 거리.</summary>
+        public bool Overview { get; private set; }
+        private Vector3 _savedFocus;
+        private float _savedDistance;
+        /// <summary>전체 보기에서 전장 둘레 여유 (칸).</summary>
+        public const float OverviewMargin = 3f;
+
+        /// <summary>전체 보기 켜고 끄기. 끄면 켜기 전 자리 · 거리로 돌아간다.</summary>
+        public void SetOverview(bool on)
+        {
+            if (on == Overview) return;
+            if (on)
+            {
+                _savedFocus = Focus; _savedDistance = Distance;
+                Overview = true;
+                Camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // 위가 적 쪽(+z) 그대로
+                Focus = new Vector3(_width / 2f, 0f, _depth / 2f);
+                var r = Camera.pixelRect;
+                float aspect = r.height > 1f ? r.width / r.height : Camera.aspect;
+                float tan = Mathf.Tan(Camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                Distance = Mathf.Max((_depth / 2f + OverviewMargin) / tan, (_width / 2f + OverviewMargin) / (tan * Mathf.Max(0.1f, aspect)));
+                Camera.farClipPlane = Mathf.Max(Camera.farClipPlane, Distance + 60f);
+                Place();
+                return;
+            }
+            Overview = false;
+            Camera.transform.rotation = Quaternion.Euler(Pitch, 0f, 0f);
+            Focus = _savedFocus; Distance = _savedDistance;
+            Apply();
+        }
+
+        /// <summary>다른 카메라 조작(장수로 이동 · 확대 등)이 오면 전체 보기를 먼저 끈다.</summary>
+        private void LeaveOverview() { if (Overview) SetOverview(false); }
+
         public void LookAt(Vector3 point)
         {
+            LeaveOverview();
             Focus = point;
             Apply();
         }
@@ -43,6 +78,7 @@ namespace Game.Unity.Battle3D
         /// <summary>손가락 아래 땅이 손가락을 따라오도록 옮긴다.</summary>
         public void Pan(Vector2 fromScreen, Vector2 toScreen)
         {
+            if (Overview) return; // 전체 보기는 그 자리 그대로
             if (!Ground(fromScreen, 0f, out var a) || !Ground(toScreen, 0f, out var b)) return;
             Focus += a - b;
             Apply();
@@ -51,6 +87,7 @@ namespace Game.Unity.Battle3D
         /// <summary>거리를 정해서 (최소~최대 안으로).</summary>
         public void SetDistance(float distance)
         {
+            LeaveOverview();
             Distance = Mathf.Clamp(distance, MinDistance, MaxZoomOut);
             Apply();
         }
@@ -59,6 +96,7 @@ namespace Game.Unity.Battle3D
         public void Zoom(float factor)
         {
             if (factor <= 0f) return;
+            if (Overview) { if (factor > 1f) SetOverview(false); return; } // 전체 보기에서 확대하면 원래 시점으로
             Distance = Mathf.Clamp(Distance / factor, MinDistance, MaxZoomOut);
             Apply();
         }
@@ -76,7 +114,7 @@ namespace Game.Unity.Battle3D
         }
 
         /// <summary>화면 영역·확대가 바뀐 뒤 다시 맞춘다.</summary>
-        public void Refresh() => Apply();
+        public void Refresh() { if (Overview) { Overview = false; SetOverview(true); return; } Apply(); }
 
         private void Apply()
         {

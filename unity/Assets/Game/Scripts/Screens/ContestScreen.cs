@@ -7,6 +7,7 @@ using Game.Foundation.Math;
 using Game.Unity.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using Random = UnityEngine.Random;
 
 namespace Game.Unity.Screens
 {
@@ -43,6 +44,12 @@ namespace Game.Unity.Screens
         // 무대
         private RectTransform _stage;
         private Puppet _a, _b;
+        // 가운데 큰 카운트 (2026-12-03 사용자: 박진감 있게) · 번쩍임 · 흔들림 · 불티
+        private Text _bigCount;
+        private int _shownCount = -1;
+        private Image _flash;
+        private float _shake;
+        private readonly List<(RectTransform rt, float speed, float phase)> _embers = new List<(RectTransform, float, float)>();
         private Text _banner;
         private Text _detail, _effect;
         // 아래
@@ -93,37 +100,66 @@ namespace Game.Unity.Screens
 
         // ---------------- 위: 게이지 ----------------
 
+        private static readonly Color HudInk = new Color(0.11f, 0.10f, 0.12f, 0.94f);
+        private static readonly Color HudText = new Color(0.96f, 0.92f, 0.84f);
+        private static readonly Color Gold = new Color(0.95f, 0.76f, 0.28f);
+
+        /// <summary>위 정보판 (2026-12-03 새로 꾸밈): 어두운 판 좌우 = 초상 · 이름 · 체력 · 기운, 가운데 = 라운드 · VS.</summary>
         private void BuildHud()
         {
-            var hud = Ui.Row(Root, "Hud", 170, 10);
-            var left = Ui.Card(hud, "A", 12, 4);
-            Ui.Size(left, flexibleWidth: 1);
-            _nameA = Ui.Label(left, Ui.Colored(Ctx.GeneralName(_play.GeneralA), Palette.Ally), 30);
-            _hpA = Gauge(left, Palette.Good, 30, false);
-            _chA = Gauge(left, new Color(0.98f, 0.8f, 0.25f), 16, false);
-            _valuesA = Ui.Label(left, "", 22, TextAnchor.MiddleLeft, Palette.TextDim);
-
+            var hud = Ui.Row(Root, "Hud", 176, 8);
+            hud.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            (_nameA, _hpA, _chA, _valuesA) = HudSide(hud, "A", _play.GeneralA, Palette.Ally, false);
             var mid = Ui.Rect(hud, "Mid");
-            Ui.Size(mid, width: 200);
-            Ui.Column(mid, 0);
-            _round = Ui.Label(mid, "", 24, TextAnchor.MiddleCenter, Palette.TextDim);
-            Ui.Size(_round, 40);
-            _count = Ui.Label(mid, "", 84, TextAnchor.MiddleCenter);
-            Ui.Size(_count, 120);
+            Ui.Size(mid, 176, 150).flexibleWidth = 0;
+            _round = Ui.Label(mid, "", 22, TextAnchor.UpperCenter, Palette.TextDim);
+            _round.rectTransform.anchorMin = new Vector2(0f, 1f); _round.rectTransform.anchorMax = Vector2.one; _round.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _round.rectTransform.sizeDelta = new Vector2(0f, 40f); _round.rectTransform.anchoredPosition = new Vector2(0f, -4f);
+            var vs = Ui.Label(mid, "VS", 64, TextAnchor.MiddleCenter, Gold);
+            vs.font = Ui.TitleFont; vs.fontStyle = FontStyle.Bold;
+            Ui.Fill(vs.rectTransform);
+            vs.rectTransform.offsetMin = new Vector2(0f, 0f); vs.rectTransform.offsetMax = new Vector2(0f, -30f);
+            var vo = vs.gameObject.AddComponent<Outline>(); vo.effectColor = new Color(0.25f, 0.12f, 0.05f); vo.effectDistance = new Vector2(3f, -3f);
+            _count = Ui.Label(mid, "", 1, TextAnchor.MiddleCenter); // 큰 카운트는 무대 가운데로 (예전 자리는 비움)
+            _count.gameObject.SetActive(false);
+            (_nameB, _hpB, _chB, _valuesB) = HudSide(hud, "B", _play.GeneralB, Palette.Enemy, true);
+        }
 
-            var right = Ui.Card(hud, "B", 12, 4);
-            Ui.Size(right, flexibleWidth: 1);
-            _nameB = Ui.Label(right, Ui.Colored(Ctx.GeneralName(_play.GeneralB), Palette.Enemy), 30, TextAnchor.MiddleRight);
-            _hpB = Gauge(right, Palette.Good, 30, true);
-            _chB = Gauge(right, new Color(0.98f, 0.8f, 0.25f), 16, true);
-            _valuesB = Ui.Label(right, "", 22, TextAnchor.MiddleRight, Palette.TextDim);
+        private (Text name, RectTransform hp, RectTransform charge, Text values) HudSide(RectTransform hud, string id, string generalId, Color team, bool right)
+        {
+            var panel = Ui.Rect(hud, id);
+            Ui.Size(panel, 176, -1, -1, 1);
+            var bg = Ui.Background(panel, HudInk);
+            bg.sprite = UiShapes.Rounded(18); bg.type = Image.Type.Sliced;
+            var edge = Ui.Rect(panel, "Edge"); // 진영 색 띠
+            edge.anchorMin = new Vector2(right ? 1f : 0f, 0f); edge.anchorMax = new Vector2(right ? 1f : 0f, 1f); edge.pivot = new Vector2(right ? 1f : 0f, 0.5f);
+            edge.sizeDelta = new Vector2(8f, -20f);
+            Ui.Background(edge, team).raycastTarget = false;
+            var pic = Ui.Rect(panel, "Portrait");
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(right ? 1f : 0f, 0.5f);
+            pic.sizeDelta = new Vector2(120f, 120f); pic.anchoredPosition = new Vector2(right ? -18f : 18f, 0f);
+            new Portrait(pic, 120, true).Show(generalId, Ctx.GeneralName(generalId), team);
+            var col = Ui.Rect(panel, "Info");
+            col.anchorMin = Vector2.zero; col.anchorMax = Vector2.one;
+            col.offsetMin = new Vector2(right ? 16f : 150f, 14f); col.offsetMax = new Vector2(right ? -150f : -16f, -14f);
+            Ui.Column(col, 6, 0);
+            var anchor = right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            var name = Ui.Label(col, Ui.Colored(Ctx.GeneralName(generalId), Color.Lerp(team, Color.white, 0.45f)), 30, anchor);
+            name.fontStyle = FontStyle.Bold;
+            Ui.Size(name, 40);
+            var hp = Gauge(col, Palette.Good, 28, right);
+            var ch = Gauge(col, Gold, 14, right);
+            var values = Ui.Label(col, "", 20, anchor, new Color(HudText.r, HudText.g, HudText.b, 0.75f));
+            Ui.Size(values, 30);
+            return (name, hp, ch, values);
         }
 
         /// <summary>게이지 (오른쪽 장수는 오른쪽에서 채운다).</summary>
         private static RectTransform Gauge(Transform parent, Color color, float height, bool fromRight)
         {
             var back = Ui.Rect(parent, "Gauge");
-            Ui.Background(back, new Color(0f, 0f, 0f, 0.55f));
+            var bi = Ui.Background(back, new Color(0f, 0f, 0f, 0.55f));
+            bi.sprite = UiShapes.Rounded(6); bi.type = Image.Type.Sliced;
             Ui.Size(back, height);
             var fill = Ui.Rect(back, "Fill");
             fill.anchorMin = new Vector2(fromRight ? 0f : 0f, 0f);
@@ -164,6 +200,9 @@ namespace Game.Unity.Screens
 
         private sealed class Puppet
         {
+            /// <summary>휘두름 배율 (그림 장수 = 몸 전체를 조금 기울임, 음수 = 앞으로).</summary>
+            public float SwingScale = 1f;
+            public RectTransform Cape, Torso;
             public RectTransform Root, Weapon, Aura;
             public Image Body, AuraImage;
             public Text Bubble;
@@ -174,17 +213,67 @@ namespace Game.Unity.Screens
 
         private void BuildStage()
         {
-            _stage = Ui.Rect(Root, "Stage");
-            Ui.Background(_stage, new Color(0f, 0f, 0f, 0.25f));
-            Ui.Size(_stage, flexibleHeight: 1);
+            // 바깥 틀(Frame) = 세로 묶음이 자리를 정하고 가림, 안쪽(_stage) = 흔들리는 무대 (바깥을 흔들면 묶음 자리가 깨져 무대가 왼쪽 위로 튀었음 — 2026-12-03 캡처)
+            var frame = Ui.Rect(Root, "Stage");
+            Ui.Size(frame, flexibleHeight: 1);
+            frame.gameObject.AddComponent<RectMask2D>();
+            _stage = Ui.Fill(Ui.Rect(frame, "Inner"));
+            _stage.offsetMin = new Vector2(-40f, -40f); _stage.offsetMax = new Vector2(40f, 40f); // 흔들려도 가장자리가 비지 않게
+            // 하늘: 위 먹빛 남색 → 아래 노을 (일기토) / 위 먹 → 아래 옅은 금빛 (논쟁)
+            var sky = Ui.Background(_stage, Color.white);
+            sky.sprite = _debate ? Gradient(new Color(0.12f, 0.11f, 0.10f), new Color(0.55f, 0.45f, 0.30f)) : Gradient(new Color(0.07f, 0.07f, 0.16f), new Color(0.78f, 0.36f, 0.18f));
+            var moon = Ui.Rect(_stage, "Moon");
+            moon.anchorMin = moon.anchorMax = new Vector2(0.5f, 0.66f);
+            moon.sizeDelta = new Vector2(520f, 520f);
+            var mi = Ui.Background(moon, new Color(1f, 0.82f, 0.5f, 0.45f)); mi.sprite = Soft; mi.raycastTarget = false;
+            var disc = Ui.Rect(_stage, "Disc");
+            disc.anchorMin = disc.anchorMax = new Vector2(0.5f, 0.66f);
+            disc.sizeDelta = new Vector2(190f, 190f);
+            var di = Ui.Background(disc, new Color(1f, 0.92f, 0.72f, 0.9f)); di.sprite = UiShapes.Circle; di.raycastTarget = false;
+            // 먼 산 그림자
+            foreach (var (x, w, h, k) in new[] { (0.12f, 520f, 210f, 0.55f), (0.55f, 640f, 260f, 0.45f), (0.92f, 480f, 190f, 0.6f) })
+            {
+                var hill = Ui.Rect(_stage, "Hill");
+                hill.anchorMin = hill.anchorMax = new Vector2(x, 0.2f); hill.pivot = new Vector2(0.5f, 0.5f);
+                hill.sizeDelta = new Vector2(w, h * 2f);
+                var hi = Ui.Background(hill, new Color(0.10f * k, 0.08f * k, 0.12f * k, 0.95f)); hi.sprite = UiShapes.Circle; hi.raycastTarget = false;
+            }
             var ground = Ui.Rect(_stage, "Ground");
             ground.anchorMin = new Vector2(0f, 0f);
             ground.anchorMax = new Vector2(1f, 0.2f);
             ground.offsetMin = ground.offsetMax = Vector2.zero;
-            Ui.Background(ground, new Color(0.35f, 0.3f, 0.22f, 0.5f));
-            _a = MakePuppet(0.27f, Palette.Ally, +1f, MountOf(_play.GeneralA));
-            _b = MakePuppet(0.73f, Palette.Enemy, -1f, MountOf(_play.GeneralB));
+            var gi = Ui.Background(ground, Color.white);
+            gi.sprite = Gradient(new Color(0.20f, 0.15f, 0.10f), new Color(0.36f, 0.27f, 0.17f));
+            gi.raycastTarget = false;
+            var horizon = Ui.Rect(_stage, "Horizon");
+            horizon.anchorMin = new Vector2(0f, 0.2f); horizon.anchorMax = new Vector2(1f, 0.2f);
+            horizon.sizeDelta = new Vector2(0f, 4f);
+            Ui.Background(horizon, new Color(1f, 0.75f, 0.4f, 0.55f)).raycastTarget = false;
+            // 불티 (천천히 떠오름)
+            for (int i = 0; i < 14; i++)
+            {
+                var e = Ui.Rect(_stage, "Ember");
+                e.anchorMin = e.anchorMax = new Vector2(Random.value, 0f);
+                float sz = 8f + Random.value * 14f;
+                e.sizeDelta = new Vector2(sz, sz);
+                var ei = Ui.Background(e, _debate ? new Color(1f, 0.95f, 0.7f, 0.7f) : new Color(1f, 0.6f, 0.25f, 0.8f)); ei.sprite = Soft; ei.raycastTarget = false;
+                _embers.Add((e, 40f + Random.value * 60f, Random.value * 10f));
+            }
+            _a = MakeFigure(0.27f, Palette.Ally, +1f, _play.GeneralA, true);
+            _b = MakeFigure(0.73f, Palette.Enemy, -1f, _play.GeneralB, false);
+            // 가운데 큰 카운트 (3 · 2 · 1 → 대결!)
+            _bigCount = Ui.Label(_stage, "", 220, TextAnchor.MiddleCenter, Color.white);
+            _bigCount.font = Ui.TitleFont; _bigCount.fontStyle = FontStyle.Bold; _bigCount.raycastTarget = false;
+            _bigCount.horizontalOverflow = HorizontalWrapMode.Overflow; _bigCount.verticalOverflow = VerticalWrapMode.Overflow;
+            var bcr = _bigCount.rectTransform;
+            bcr.anchorMin = bcr.anchorMax = new Vector2(0.5f, 0.6f); bcr.sizeDelta = new Vector2(900f, 300f);
+            var bo = _bigCount.gameObject.AddComponent<Outline>(); bo.effectColor = new Color(0.15f, 0.05f, 0.02f, 0.9f); bo.effectDistance = new Vector2(5f, -5f);
+            var bs = _bigCount.gameObject.AddComponent<Shadow>(); bs.effectColor = new Color(0f, 0f, 0f, 0.6f); bs.effectDistance = new Vector2(8f, -10f);
+            _flash = Ui.Background(Ui.Fill(Ui.Rect(_stage, "Flash")), new Color(1f, 1f, 1f, 0f));
+            _flash.raycastTarget = false;
             _banner = Ui.Label(_stage, "", 64, TextAnchor.MiddleCenter);
+            _banner.fontStyle = FontStyle.Bold;
+            var bno = _banner.gameObject.AddComponent<Outline>(); bno.effectColor = new Color(0f, 0f, 0f, 0.8f); bno.effectDistance = new Vector2(3f, -3f);
             var br = _banner.rectTransform;
             br.anchorMin = new Vector2(0f, 0.62f);
             br.anchorMax = new Vector2(1f, 0.95f);
@@ -251,6 +340,71 @@ namespace Game.Unity.Screens
             return 72f;
         }
 
+        /// <summary>
+        /// 대결 장수 (2026-12-03 사용자 "장난감 병정이냐 — 현실감 있게, 적성대로 무기"): 전투와 같은 3D 장수 모형을 옆에서 찍은 그림.
+        /// 차림 = 장수 성향(무력 · 지력)의 장수 차림, 무기 = 그 장수 부대 병종(창병 창 · 보병 검과 방패 · 궁병 활 · 기병 창), 일기토는 말 위, 논쟁은 맨손으로 서서.
+        /// 그림을 못 찍으면 예전 도형 인형.
+        /// </summary>
+        private Puppet MakeFigure(float anchorX, Color team, float dir, string generalId, bool ally)
+        {
+            var sprite = FigureSprite(generalId, ally);
+            if (sprite == null) return MakePuppet(anchorX, team, dir, MountOf(generalId));
+            var root = Ui.Rect(_stage, "Fighter");
+            root.anchorMin = root.anchorMax = new Vector2(anchorX, 0.14f);
+            root.pivot = new Vector2(0.5f, 0f);
+            float size = _debate ? 560f : 680f; // 무대에 꽉 차게 (2026-12-03 캡처: 그림 여백 때문에 작게 보였음)
+            root.sizeDelta = new Vector2(size, size);
+            root.localScale = new Vector3(dir, 1f, 1f);
+            var p = new Puppet { Root = root, Dir = dir, Team = Color.white, SwingScale = -0.12f };
+            Part(root, "Shadow", new Vector2(0f, 10f), new Vector2(size * 0.62f, 40f), new Color(0f, 0f, 0f, 0.45f), UiShapes.Circle);
+            Part(root, "TeamRing", new Vector2(0f, 12f), new Vector2(size * 0.74f, 54f), new Color(team.r, team.g, team.b, 0.5f), Soft);
+            p.Aura = Part(root, "Aura", new Vector2(0f, size * 0.48f), new Vector2(size * 0.95f, size * 0.95f), new Color(1f, 1f, 1f, 0f), UiShapes.Circle);
+            p.AuraImage = p.Aura.GetComponent<Image>();
+            // 몸 전체가 발밑을 축으로 기울도록 (휘두름 = 앞으로 숙임)
+            var pivot = Ui.Rect(root, "Lean");
+            pivot.anchorMin = pivot.anchorMax = new Vector2(0.5f, 0f); pivot.pivot = new Vector2(0.5f, 0f);
+            pivot.sizeDelta = new Vector2(size, size); pivot.anchoredPosition = Vector2.zero;
+            p.Weapon = pivot;
+            p.WeaponRest = 0f;
+            var img = Ui.Background(Ui.Fill(Ui.Rect(pivot, "Figure")), Color.white);
+            img.sprite = sprite; img.preserveAspect = true; img.raycastTarget = false;
+            img.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // 모형 앞(+z)이 그림 왼쪽 → 뒤집어 오른쪽을 봄 (상대 쪽은 root가 다시 뒤집음)
+            p.Body = img;
+            p.Bubble = Ui.Label(_stage, "", 32, TextAnchor.MiddleCenter);
+            var bub = p.Bubble.rectTransform;
+            bub.anchorMin = bub.anchorMax = new Vector2(anchorX, 0.14f);
+            bub.pivot = new Vector2(0.5f, 0f);
+            bub.sizeDelta = new Vector2(300f, 60f);
+            bub.anchoredPosition = new Vector2(0f, size * 0.92f);
+            var bo = p.Bubble.gameObject.AddComponent<Outline>(); bo.effectColor = new Color(0f, 0f, 0f, 0.85f); bo.effectDistance = new Vector2(2f, -2f);
+            return p;
+        }
+
+        /// <summary>그 장수의 대결 그림: 차림 = 성향 장수 차림, 무기 = 부대 병종의 손 · 등 무기, 편 색.</summary>
+        private Sprite FigureSprite(string generalId, bool ally)
+        {
+            try
+            {
+                var g = generalId != null ? Ctx.State.FindGeneral(generalId) : null;
+                Fix Stat(string id) => g != null ? Game.Campaign.Roster.CorpsValidator.EffectiveStat(Ctx.Defs, g, id)
+                    : generalId != null && Ctx.Defs.Generals.TryGetValue(generalId, out var d) ? d.Stats.Get(id) : Fix.FromInt(50);
+                long might = Stat("might").FloorToLong(), intel = Stat("intellect").FloorToLong();
+                string preset = might >= intel + 10 ? "warrior" : intel >= might + 10 ? "strategist" : "standard";
+                var look = Game.Unity.Battle3D.SoldierLook.ForGeneral(Ctx, preset, false);
+                // 무기 = 그 장수 부대 병종 (장수 = 부대 1:1, R-174). 부대가 없으면 보병 (검)
+                var gu = generalId != null ? Game.Campaign.Roster.GeneralUnits.Of(Ctx.State, generalId) : null;
+                var pool = gu?.UnitId != null ? Ctx.State.FindUnit(gu.UnitId) : null;
+                string troop = pool?.TroopType ?? "infantry";
+                var weapons = Game.Unity.Battle3D.SoldierLook.Resolve(Ctx, troop, null, null);
+                foreach (var slot in new[] { Game.Unity.Battle3D.LookPartLibrary.SlotRight, Game.Unity.Battle3D.LookPartLibrary.SlotLeft, Game.Unity.Battle3D.LookPartLibrary.SlotBack })
+                    look.Set(slot, _debate ? null : weapons.Of(slot));
+                if (_debate) look.Mounted = false; // 논쟁은 서서
+                look.WithTeamColors(ally ? "ally" : "enemy");
+                return TroopPictureRenderer.ForLookLarge(look, 512);
+            }
+            catch (System.Exception e) { Debug.LogWarning("대결 장수 그림: " + e.Message); return null; }
+        }
+
         private Puppet MakePuppet(float anchorX, Color team, float dir, string mount = null)
         {
             var root = Ui.Rect(_stage, "Fighter");
@@ -261,6 +415,7 @@ namespace Game.Unity.Screens
             var circle = UiShapes.Circle;
             var p = new Puppet { Root = root, Dir = dir, Team = team };
             Part(root, "Shadow", new Vector2(0f, 6f), new Vector2(170f, 34f), new Color(0f, 0f, 0f, 0.35f), circle);
+            Part(root, "TeamRing", new Vector2(0f, 8f), new Vector2(230f, 46f), new Color(team.r, team.g, team.b, 0.45f), Soft);
             p.Aura = Part(root, "Aura", new Vector2(0f, 160f + (mount == null ? 0f : 60f)), new Vector2(300f, 300f), new Color(1f, 1f, 1f, 0f), circle);
             p.AuraImage = p.Aura.GetComponent<Image>();
             var leg = new Color(0.22f, 0.2f, 0.18f);
@@ -272,15 +427,34 @@ namespace Game.Unity.Screens
                 Part(root, "LegR", new Vector2(24f, 48f), new Vector2(26f, 92f), leg);
             }
             else Part(root, "LegSide", new Vector2(10f, up + 60f), new Vector2(26f, 56f), leg);
+            // 망토 (몸 뒤, 흔들림)
+            p.Cape = Part(root, "Cape", new Vector2(-30f, up + 208f), new Vector2(118f, 170f), Darker(team, 0.55f), null, new Vector2(0.5f, 1f));
             p.Body = Part(root, "Body", new Vector2(0f, up + 150f), new Vector2(100f, 120f), team).GetComponent<Image>();
+            p.Torso = p.Body.rectTransform;
+            p.Body.sprite = UiShapes.Rounded(18); p.Body.type = Image.Type.Sliced;
+            Part(root, "Plate", new Vector2(0f, up + 160f), new Vector2(76f, 66f), new Color(0.78f, 0.62f, 0.26f)).GetComponent<Image>().sprite = UiShapes.Rounded(14);
+            Part(root, "PlateInner", new Vector2(0f, up + 160f), new Vector2(58f, 48f), Darker(team, 0.85f)).GetComponent<Image>().sprite = UiShapes.Rounded(10);
+            foreach (float sx in new[] { -54f, 54f })
+                Part(root, "Shoulder", new Vector2(sx, up + 196f), new Vector2(46f, 34f), Gold, circle);
             Part(root, "Belt", new Vector2(0f, up + 102f), new Vector2(104f, 14f), new Color(0.3f, 0.22f, 0.12f));
+            Part(root, "Buckle", new Vector2(0f, up + 102f), new Vector2(20f, 18f), Gold);
             // 무기: 일기토는 칼(긴 막대), 논쟁은 부채(짧은 판). 손 위치에서 돈다.
             p.WeaponRest = _debate ? -20f : -35f;
             p.Weapon = Part(root, "Weapon", new Vector2(56f, up + 150f), _debate ? new Vector2(46f, 70f) : new Vector2(14f, 170f),
                 _debate ? new Color(0.92f, 0.86f, 0.7f) : new Color(0.75f, 0.77f, 0.8f), null, new Vector2(0.5f, 0f));
             p.Weapon.localRotation = Quaternion.Euler(0f, 0f, p.WeaponRest);
+            if (!_debate)
+            {
+                // 칼: 날 빛 · 금 코등이
+                var edgeGlow = Part(p.Weapon, "Edge", new Vector2(0f, 0f), new Vector2(30f, 170f), new Color(0.85f, 0.95f, 1f, 0.35f), Soft, new Vector2(0.5f, 0f));
+                edgeGlow.anchorMin = edgeGlow.anchorMax = new Vector2(0.5f, 0f);
+                var guard = Part(p.Weapon, "Guard", new Vector2(0f, 6f), new Vector2(44f, 10f), Gold);
+                guard.anchorMin = guard.anchorMax = new Vector2(0.5f, 0f);
+            }
             Part(root, "Head", new Vector2(0f, up + 250f), new Vector2(76f, 76f), new Color(0.93f, 0.8f, 0.66f), circle);
-            Part(root, "Helmet", new Vector2(0f, up + 284f), new Vector2(84f, 26f), Darker(team, 0.75f));
+            Part(root, "Helmet", new Vector2(0f, up + 284f), new Vector2(88f, 34f), Darker(team, 0.75f)).GetComponent<Image>().sprite = UiShapes.Rounded(14);
+            Part(root, "HelmetBand", new Vector2(0f, up + 272f), new Vector2(90f, 8f), Gold);
+            Part(root, "Plume", new Vector2(0f, up + 300f), new Vector2(16f, 58f), new Color(0.85f, 0.16f, 0.12f), null, new Vector2(0.5f, 0f)).localRotation = Quaternion.Euler(0f, 0f, 12f);
             if (mount == Game.Data.Defs.MountRules.Palanquin) // 가마 지붕은 탄 사람 위
                 Part(root, "Roof", new Vector2(0f, up + 330f), new Vector2(200f, 26f), Darker(team, 0.7f));
             // 말풍선 (뒤집히지 않게 무대에 따로)
@@ -294,6 +468,41 @@ namespace Game.Unity.Screens
         }
 
         private static Color Darker(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
+
+        private static readonly Dictionary<string, Sprite> GradientCache = new Dictionary<string, Sprite>();
+        /// <summary>위 → 아래 세로 그라데이션 (2 × 64).</summary>
+        private static Sprite Gradient(Color top, Color bottom)
+        {
+            string key = ColorUtility.ToHtmlStringRGBA(top) + ColorUtility.ToHtmlStringRGBA(bottom);
+            if (GradientCache.TryGetValue(key, out var sp) && sp != null) return sp;
+            var tex = new Texture2D(2, 64, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++) { var c = Color.Lerp(bottom, top, y / 63f); tex.SetPixel(0, y, c); tex.SetPixel(1, y, c); }
+            tex.Apply();
+            return GradientCache[key] = Sprite.Create(tex, new Rect(0, 0, 2, 64), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private static Sprite _soft;
+        /// <summary>가운데가 진하고 가장자리로 사라지는 흰 점 (빛 · 불티 · 베기 · 불꽃).</summary>
+        private static Sprite Soft
+        {
+            get
+            {
+                if (_soft != null) return _soft;
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float d = Mathf.Sqrt((x - n / 2f + 0.5f) * (x - n / 2f + 0.5f) + (y - n / 2f + 0.5f) * (y - n / 2f + 0.5f)) / (n / 2f);
+                        float a = Mathf.Clamp01(1f - d);
+                        px[y * n + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                return _soft = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            }
+        }
 
         private void ResetPuppet(Puppet p)
         {
@@ -327,7 +536,7 @@ namespace Game.Unity.Screens
             Animate(delay, duration, t => p.Root.anchoredPosition = new Vector2(p.Dir * Mathf.Lerp(fromX, toX, t), hop * Mathf.Sin(Mathf.PI * t)));
 
         private void Swing(Puppet p, float delay, float duration, float to) =>
-            Animate(delay, duration, t => p.Weapon.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(p.WeaponRest, to, Mathf.Sin(Mathf.PI * t))));
+            Animate(delay, duration, t => p.Weapon.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(p.WeaponRest, to, Mathf.Sin(Mathf.PI * t)) * p.SwingScale));
 
         private void Glow(Puppet p, float delay, float duration, Color color) =>
             Animate(delay, duration, t =>
@@ -364,6 +573,8 @@ namespace Game.Unity.Screens
                     break;
                 case "special":
                     Glow(p, 0f, 0.5f, new Color(1f, 0.25f, 0.2f));
+                    Flash(0.35f, 0.4f, 0.55f);
+                    Animate(0.4f, 0.01f, _ => _shake = 0.5f);
                     Move(p, 0.35f, 0.2f, 0f, Dash * 1.6f);
                     Swing(p, 0.4f, 0.35f, _debate ? 60f : 120f);
                     Move(p, 0.9f, 0.3f, Dash * 1.6f, 0f);
@@ -393,10 +604,46 @@ namespace Game.Unity.Screens
             Animate(delay, 0.35f, t =>
             {
                 p.Root.anchoredPosition = new Vector2(p.Dir * -12f * Mathf.Sin(t * 30f) * (1f - t), 0f);
-                p.Body.color = Color.Lerp(Color.white, p.Team, t);
+                p.Body.color = Color.Lerp(new Color(1f, 0.45f, 0.4f), p.Team, t);
             });
+            Slash(p, delay, crit);
+            if (crit) { Flash(delay, 0.35f, 0.75f); Animate(delay, 0.01f, _ => _shake = 0.45f); }
             Popup(p, delay, (crit ? T("ui.contest.crit") + " " : "") + "−" + damage, crit ? new Color(1f, 0.85f, 0.2f) : Palette.Bad, crit ? 60 : 44);
         }
+
+        /// <summary>베기 궤적 (흰 빛 띠가 비스듬히 지나감) + 불꽃 여섯 개가 튐.</summary>
+        private void Slash(Puppet p, float delay, bool crit)
+        {
+            var rt = Ui.Rect(_stage, "Slash");
+            rt.anchorMin = rt.anchorMax = p.Root.anchorMin;
+            rt.sizeDelta = new Vector2(crit ? 420f : 300f, crit ? 34f : 22f);
+            rt.anchoredPosition = new Vector2(0f, 200f);
+            rt.localRotation = Quaternion.Euler(0f, 0f, p.Dir > 0 ? -35f : 35f);
+            var img = Ui.Background(rt, crit ? new Color(1f, 0.85f, 0.4f, 0f) : new Color(1f, 1f, 1f, 0f));
+            img.sprite = Soft; img.raycastTarget = false;
+            Animate(delay, 0.28f, t =>
+            {
+                var c = img.color; c.a = Mathf.Sin(Mathf.PI * t); img.color = c;
+                rt.localScale = new Vector3(0.3f + 0.9f * t, 1f, 1f);
+            }, () => UnityEngine.Object.Destroy(rt.gameObject));
+            for (int i = 0; i < 6; i++)
+            {
+                var sp = Ui.Rect(_stage, "Spark");
+                sp.anchorMin = sp.anchorMax = p.Root.anchorMin;
+                sp.sizeDelta = new Vector2(18f, 18f);
+                var si = Ui.Background(sp, new Color(1f, 0.8f, 0.3f, 0f)); si.sprite = Soft; si.raycastTarget = false;
+                float ang = (i * 60f + Random.value * 30f) * Mathf.Deg2Rad, dist = 110f + Random.value * 90f;
+                Animate(delay + 0.05f, 0.45f, t =>
+                {
+                    sp.anchoredPosition = new Vector2(Mathf.Cos(ang) * dist * t, 200f + Mathf.Sin(ang) * dist * t - 80f * t * t);
+                    var c = si.color; c.a = 1f - t; si.color = c;
+                }, () => UnityEngine.Object.Destroy(sp.gameObject));
+            }
+        }
+
+        /// <summary>무대 전체 번쩍임.</summary>
+        private void Flash(float delay, float duration, float strength) =>
+            Animate(delay, duration, t => { var c = _flash.color; c.a = strength * (1f - t); _flash.color = c; });
 
         private void Popup(Puppet p, float delay, string text, Color color, int size)
         {
@@ -422,16 +669,64 @@ namespace Game.Unity.Screens
         {
             if (_play == null) return;
             RunTweens(deltaTime);
+            Ambient(deltaTime);
             if (_phase == Phase.Over) return;
             _left -= deltaTime;
             if (_phase == Phase.Choosing)
             {
                 if (_left <= 0f) { Reveal(); return; }
-                _count.text = Mathf.CeilToInt(_left).ToString();
+                ShowCount(Mathf.CeilToInt(_left));
             }
             else if (_left <= 0f)
             {
                 if (_play.IsOver) ShowOver(); else BeginChoosing();
+            }
+        }
+
+        /// <summary>가운데 큰 숫자: 바뀔 때마다 크게 튀어나와 줄어들며 색이 바뀐다 (3 흰 · 2 금 · 1 붉음).</summary>
+        private void ShowCount(int n)
+        {
+            if (n == _shownCount) return;
+            _shownCount = n;
+            Punch(n.ToString(), n >= 3 ? Color.white : n == 2 ? Gold : new Color(1f, 0.32f, 0.22f), 0.9f);
+            Sfx.Play("click", 0.6f);
+        }
+
+        private void Punch(string text, Color color, float hold)
+        {
+            _bigCount.text = text;
+            var rt = _bigCount.rectTransform;
+            Animate(0f, hold, t =>
+            {
+                float k = t < 0.18f ? Mathf.Lerp(2.2f, 0.92f, t / 0.18f) : t < 0.3f ? Mathf.Lerp(0.92f, 1f, (t - 0.18f) / 0.12f) : 1f;
+                rt.localScale = Vector3.one * k;
+                var c = color; c.a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f; _bigCount.color = c;
+            });
+        }
+
+        /// <summary>늘 도는 것: 화면 흔들림이 잦아듦 · 불티가 떠오름 · 망토 펄럭 · 숨쉬기.</summary>
+        private void Ambient(float dt)
+        {
+            if (_stage == null) return;
+            if (_shake > 0f)
+            {
+                _shake = Mathf.Max(0f, _shake - dt);
+                float m = 26f * _shake;
+                _stage.anchoredPosition = new Vector2(Random.Range(-m, m), Random.Range(-m, m));
+            }
+            else _stage.anchoredPosition = Vector2.zero;
+            float h = _stage.rect.height;
+            foreach (var (rt, speed, phase) in _embers)
+            {
+                if (rt == null) continue;
+                float y = Mathf.Repeat(_clock * speed + phase * 100f, h + 40f) - 20f;
+                rt.anchoredPosition = new Vector2(Mathf.Sin(_clock * 0.8f + phase) * 30f, y);
+            }
+            foreach (var p in new[] { _a, _b })
+            {
+                if (p?.Cape == null) continue;
+                p.Cape.localRotation = Quaternion.Euler(0f, 0f, -8f + 6f * Mathf.Sin(_clock * 2.4f + p.Dir));
+                p.Torso.localScale = new Vector3(1f, 1f + 0.025f * Mathf.Sin(_clock * 3f + p.Dir), 1f);
             }
         }
 
@@ -444,7 +739,7 @@ namespace Game.Unity.Screens
             ResetPuppet(_b);
             int number = _play.Rounds().Count + 1;
             _round.text = T("ui.contest.roundOf", number, _play.Def.MaxRounds);
-            _count.text = Mathf.CeilToInt(_left).ToString();
+            _shownCount = -1;
             _banner.text = "";
             _effect.text = "";
             _detail.text = T(number == 1 ? "ui.contest.start" : "ui.contest.pick");
@@ -485,6 +780,8 @@ namespace Game.Unity.Screens
             _phase = Phase.Reveal;
             _left = RevealSeconds;
             _count.text = "";
+            Punch(T("ui.contest.go"), new Color(1f, 0.85f, 0.35f), 0.75f); // 공개 = "대결!"
+            Flash(0f, 0.25f, 0.35f);
             foreach (var b in _actionButtons.Values) Ui.SetEnabled(b, false);
             if (rounds.Count == before.Count) { _left = 0f; return; }
             var r = rounds[rounds.Count - 1];
@@ -519,6 +816,7 @@ namespace Game.Unity.Screens
             RefreshGauges();
             _round.text = "";
             _count.text = "";
+            _bigCount.text = "";
             var r = _play.Result;
             _banner.text = ResultText(r);
             _effect.text = _showBattleEffect ? EffectText(r) : "";

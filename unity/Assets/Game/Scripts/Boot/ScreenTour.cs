@@ -96,8 +96,20 @@ namespace Game.Unity.Boot
             shots.Add(("13b_codex_generals", () => { CodexScreen.Tab = "generals"; return new CodexScreen(); }, 0f));
             shots.Add(("15b_profile", () => new ProfileScreen(), 0.5f));
             shots.Add(("22_main_practice", () => new MainScreen("practice"), 0f));
+            // 대결 화면 (2026-12-03 사용자: 화려하게 · 가운데 카운트): 연습 일기토를 열고 카운트 중 · 공개 뒤를 찍는다 (결과는 반영하지 않음)
+            if (Ctx.State.Generals.Count > 0 && Ctx.Defs.Practice.Enabled && Ctx.Defs.Contests.ContainsKey("duel"))
+            {
+                Game.Unity.Screens.ContestScreen Duel()
+                {
+                    var match = new PracticeService(Ctx.Defs).Start(Ctx.State, Ctx.State.Generals[0].GeneralId, "duel", Ctx.Defs.Practice.Opponents[0].Id, 7, Ctx.Clock.UtcNow.ToUnixTimeSeconds());
+                    return match == null ? null : new Game.Unity.Screens.ContestScreen(new PracticeContestPlay(Ctx.Defs, match), () => { }, "ui.practice.finish", false);
+                }
+                shots.Add(("22b_practice_duel_count", () => (GameScreen)Duel() ?? new MainScreen("practice"), 0.6f));
+                shots.Add(("22c_practice_duel_clash", () => (GameScreen)Duel() ?? new MainScreen("practice"), 3.8f));
+            }
             shots.Add(("24_main_prisoner", () => new MainScreen("prisoner"), 0f));
             shots.Add(("25_mail", () => new MailScreen(null, null), 1f));
+            shots.Add(("25b_attendance", () => new AttendanceScreen(), 1f)); // 출석 = 영토 지도 달력 아이콘 (2026-12-03)
             shots.Add(("26_main_alliance", () => new MainScreen("alliance"), 1f));
             shots.Add(("27_main_shop", () => { ShopTabView.Tab = ShopTabView.Gold; return new MainScreen("shop"); }, 0f));
             shots.Add(("27b_shop_gem", () => { ShopTabView.Tab = ShopTabView.Gem; return new MainScreen("shop"); }, 0f)); // 상점 위 탭 (2026-11-16)
@@ -142,6 +154,9 @@ namespace Game.Unity.Boot
             s2.StepForTour(60);
             s2.FocusFightForTour(22f);
             yield return Shot("30c_sample2_mid", null, 0.2f);
+            s2.OverviewForTour(true); // 전체 보기 (2026-12-03)
+            yield return Shot("30o_sample2_overview", null, 0.2f);
+            s2.OverviewForTour(false);
             s2.StepForTour(2000);
             yield return Shot("30d_sample2_end", null, 0.2f);
             var s3 = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup

@@ -27,7 +27,7 @@ namespace Game.Unity.Screens
 
     public sealed class SampleBattle2Screen : GameScreen
     {
-        private const float TopHeight = 76f;
+        private const float TopHeight = 104f;
         private const int AllCorps = -2;
         private static readonly int[] Speeds = { 1, 2, 4 };
         private const float RowHeight = 80f;
@@ -38,7 +38,9 @@ namespace Game.Unity.Screens
         private CrowdField3D _field;
         private RectTransform _fieldArea;
         private readonly Vector3[] _corners = new Vector3[4];
-        private Text _status;
+        private Text _status, _timer, _timerSub;
+        private Text _pauseGlyph;
+        private RectTransform _pauseBars;
         private RectTransform _panel;
         private float _accumulator, _tickSeconds;
         private bool _running;
@@ -51,7 +53,8 @@ namespace Game.Unity.Screens
         private readonly Dictionary<string, Button> _formationButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _commandButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _skillButtons = new Dictionary<string, Button>();
-        private Button _speedButton, _pauseButton;
+        private Button _speedButton, _pauseButton, _viewButton;
+        private Image[] _viewIcon;
         private CrowdHud _hud;
         /// <summary>② 명령 줄에서 펼친 명령 (③ 세부 줄): null · attack · move · skill · formation.</summary>
         private string _cmd;
@@ -81,6 +84,8 @@ namespace Game.Unity.Screens
         public CrowdBattle Existing;
         /// <summary>[자동으로 끝내기] (이어하기): 우리 부대를 모두 위임하고 끝까지 돌려 바로 결과.</summary>
         public bool AutoFinish;
+        /// <summary>전장 전체 보기로 시작 (관찰자 시점, 2026-12-03).</summary>
+        public bool StartOverview;
         /// <summary>이어하기 기록을 남긴다 (시작 · 몇 초마다 · 앱이 뒤로 갈 때). null이면 남기지 않음.</summary>
         public System.Action<CrowdBattle> Suspend;
         private float _suspendTimer;
@@ -116,15 +121,56 @@ namespace Game.Unity.Screens
             if (Existing == null && Suspend != null) { Suspend(_battle); _suspendedTick = _battle.Tick; } // 가져간 군량을 쓴 뒤 바로 남김 (전투 중 꺼져도 이어서)
 
             Ui.Column(Root, 6, 8);
-            var top = Ui.Row(Root, "Top", TopHeight, 8);
+            // 위 줄 (2026-12-03 사용자 두 번째): 왼쪽 위 = ✕ (진홍 동그라미), 가운데 = 큰 남은 시간(세로 가운데) + 바로 옆 [일시정지], 오른쪽 = [전체 보기] [배속].
+            // 우리 병사 · 아장 글은 뺌 (아래 군단 판에 있음), 적 정보도 없음 (몰라야 긴장감)
+            var top = Ui.Rect(Root, "Top");
+            Ui.Size(top, TopHeight);
             Ui.Background(top, Palette.Bar);
-            _status = Ui.Label(top, "", 26, TextAnchor.MiddleLeft);
-            Ui.Size(_status, flexibleWidth: 3);
-            _pauseButton = Ui.Button(top, "", TogglePause, TopHeight, fontSize: 24);
-            Ui.Size(_pauseButton, width: 130);
-            _speedButton = Ui.Button(top, "", NextSpeed, TopHeight, fontSize: 26);
-            Ui.Size(_speedButton, width: 100);
-            Ui.Size(Ui.Button(top, T(Territory && !IsReplay ? "ui.flagBattle.withdraw" : "ui.sample2.close"), CloseOrWithdraw, TopHeight, fontSize: 26), width: 120);
+            _status = Ui.Label(top, "", 1);
+            _status.gameObject.SetActive(false);
+            var close = RoundButton(top, new Color(0.62f, 0.16f, 0.13f), CloseOrWithdraw);
+            Pin((RectTransform)close.transform, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
+            var x2 = Ui.Label(close.transform, "✕", 34, TextAnchor.MiddleCenter, Color.white);
+            x2.fontStyle = FontStyle.Bold; x2.raycastTarget = false; Ui.Fill(x2.rectTransform);
+            _timer = Ui.Label(top, "", 54, TextAnchor.MiddleCenter);
+            _timer.fontStyle = FontStyle.Bold; _timer.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _timer.rectTransform.anchorMin = _timer.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _timer.rectTransform.sizeDelta = new Vector2(200f, 66f); _timer.rectTransform.anchoredPosition = new Vector2(0f, 8f);
+            _timerSub = Ui.Label(top, "", 20, TextAnchor.MiddleCenter, Palette.TextDim);
+            _timerSub.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _timerSub.rectTransform.anchorMin = _timerSub.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            _timerSub.rectTransform.sizeDelta = new Vector2(520f, 28f); _timerSub.rectTransform.anchoredPosition = new Vector2(0f, -34f);
+            _pauseButton = RoundButton(top, Palette.Card, TogglePause);
+            Pin((RectTransform)_pauseButton.transform, new Vector2(0.5f, 0.5f), new Vector2(150f, 4f));
+            _pauseBars = Ui.Rect(_pauseButton.transform, "Bars");
+            _pauseBars.anchorMin = _pauseBars.anchorMax = new Vector2(0.5f, 0.5f); _pauseBars.sizeDelta = new Vector2(26f, 28f);
+            foreach (float x in new[] { -7f, 7f })
+            {
+                var bar = Ui.Rect(_pauseBars, "Bar");
+                bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 0.5f); bar.sizeDelta = new Vector2(7f, 28f); bar.anchoredPosition = new Vector2(x, 0f);
+                Ui.Background(bar, Palette.Text).raycastTarget = false;
+            }
+            _pauseGlyph = Ui.Label(_pauseButton.transform, "▶", 30, TextAnchor.MiddleCenter, Ui.OnAccent);
+            _pauseGlyph.raycastTarget = false; Ui.Fill(_pauseGlyph.rectTransform);
+            _pauseGlyph.rectTransform.offsetMin = new Vector2(4f, 0f);
+            var right = Ui.Rect(top, "Buttons");
+            right.anchorMin = new Vector2(1f, 0f); right.anchorMax = new Vector2(1f, 1f); right.pivot = new Vector2(1f, 0.5f);
+            right.sizeDelta = new Vector2(170f, 0f); right.anchoredPosition = new Vector2(-14f, 0f);
+            var rh = right.gameObject.AddComponent<HorizontalLayoutGroup>();
+            rh.spacing = 12; rh.childAlignment = TextAnchor.MiddleRight; rh.childControlWidth = rh.childControlHeight = true; rh.childForceExpandWidth = rh.childForceExpandHeight = false;
+            // 전체 보기 (2026-12-03 사용자: 전장을 한 화면에) — 전장 네모 그림, 켜지면 초록
+            _viewButton = RoundButton(right, Palette.Card, ToggleOverview);
+            var fieldIcon = Ui.Rect(_viewButton.transform, "Field");
+            fieldIcon.anchorMin = fieldIcon.anchorMax = new Vector2(0.5f, 0.5f); fieldIcon.sizeDelta = new Vector2(26f, 38f);
+            var fi = fieldIcon.gameObject.AddComponent<Image>();
+            fi.sprite = UiKit.Ring(6, 3); fi.type = Image.Type.Sliced; fi.fillCenter = false; fi.color = Palette.Text; fi.raycastTarget = false;
+            var mid = Ui.Rect(fieldIcon, "Mid");
+            mid.anchorMin = new Vector2(0f, 0.5f); mid.anchorMax = new Vector2(1f, 0.5f); mid.sizeDelta = new Vector2(-6f, 2f);
+            var mi = Ui.Background(mid, Palette.Text); mi.raycastTarget = false;
+            _viewIcon = new[] { fi, mi };
+            _speedButton = RoundButton(right, Palette.Card, NextSpeed);
+            var st = Ui.Label(_speedButton.transform, "", 24, TextAnchor.MiddleCenter);
+            st.fontStyle = FontStyle.Bold; st.raycastTarget = false; Ui.Fill(st.rectTransform);
 
             App.SetBackdrop(false);
             _field = new CrowdField3D(_battle) {
@@ -925,26 +971,66 @@ namespace Game.Unity.Screens
 
         private void NextSpeed() { _speed = (_speed + 1) % Speeds.Length; UpdateTexts(); }
 
+        /// <summary>전체 보기 켜고 끄기 (카메라는 BattleCameraRig.SetOverview).</summary>
+        private void ToggleOverview()
+        {
+            if (_field == null) return;
+            _field.Rig.SetOverview(!_field.Rig.Overview);
+            UpdateTexts();
+        }
+
+        /// <summary>레이아웃 없는 자리에 70 동그라미 단추를 앵커로 고정.</summary>
+        private static void Pin(RectTransform rt, Vector2 anchor, Vector2 pos)
+        {
+            rt.anchorMin = rt.anchorMax = anchor;
+            rt.pivot = new Vector2(anchor.x == 0f ? 0f : 0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(70f, 70f);
+            rt.anchoredPosition = pos;
+        }
+
+        /// <summary>위 줄 동그란 아이콘 단추 (테 + 누름 효과).</summary>
+        private static Button RoundButton(RectTransform parent, Color color, System.Action onClick)
+        {
+            var rt = Ui.Rect(parent, "Round");
+            Ui.Size(rt, 70, 70).flexibleWidth = 0;
+            var img = Ui.Background(rt, color);
+            img.sprite = UiShapes.Circle;
+            var ring = Ui.Rect(rt, "Ring");
+            Ui.Fill(ring);
+            var ri = ring.gameObject.AddComponent<Image>();
+            ri.sprite = UiKit.Ring(35, 3); ri.type = Image.Type.Sliced; ri.fillCenter = false;
+            ri.color = Palette.Line; ri.raycastTarget = false;
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); onClick(); });
+            UiKit.AddPress(rt.gameObject);
+            return b;
+        }
+
         /// <summary>일시정지: 멈춘 채로 명령을 줄 수 있다 (R-132).</summary>
         private void TogglePause() { _paused = !_paused; UpdateTexts(); }
 
         private void UpdateTexts()
         {
             if (_commandRow != null && _siegeShown != _battle.SiegeActive) BuildCommands(); // 성문이 부서지면 야전 명령 줄로 (R-145)
-            var eg = _battle.Commander(CrowdBattle.Enemy).General;
+            // 왼쪽: 우리 것만 (적 정보는 모른다 — 2026-12-03 사용자 "몰라야 긴장감")
             var ag = _battle.Commander(CrowdBattle.Ally).General;
-            string head = T("ui.sample2.count", _battle.AliveCount(CrowdBattle.Ally), _battle.AliveCount(CrowdBattle.Enemy), eg.Hp, eg.MaxHp, ag.Hp, ag.MaxHp);
+            _status.text = T("ui.sample2.allyCount", _battle.AliveCount(CrowdBattle.Ally)) + "\n" + Ui.Colored(T("ui.sample2.allyGeneral", ag.Hp, ag.MaxHp), Palette.TextDim);
+            // 가운데: 남은 시간 (깃발전 = 깃발 시간, 그 밖 = 전투 시간), 아래 한 줄 = 결과 · 일시정지 · 깃발 점령 %
+            double limit = (_battle.FlagPos.HasValue ? _battle.Rules.FlagMaxSeconds : _battle.Rules.MaxSeconds).ToDisplayDouble();
+            int left = Mathf.Max(0, Mathf.CeilToInt((float)(limit - _battle.Tick * _battle.Rules.TickSeconds.ToDisplayDouble())));
+            _timer.text = (left / 60) + ":" + (left % 60).ToString("00");
+            _timer.color = left <= 30 && !_battle.IsOver ? Palette.Bad : Palette.Text;
+            string sub = "";
             if (_battle.IsOver)
-                head = T(_battle.Winner == CrowdBattle.Ally ? "ui.sample2.win" : _battle.Winner == CrowdBattle.Enemy ? "ui.sample2.lose" : "ui.sample2.draw")
-                    + " · " + T("ui.sample2.end." + _battle.EndReason) + "  " + head;
-            else if (_paused) head = Ui.Colored(T("ui.sample2.paused"), Palette.Bad) + "  " + head;
-            _status.text = head + "  " + T("ui.sample2.enemyMorale", System.Math.Max(0, (int)_battle.Commander(CrowdBattle.Enemy).Morale.FloorToLong()));
-            if (_battle.FlagPos.HasValue && !_battle.IsOver) // 깃발전 (R-163): 점령 % · 원 안 공격 / 수비 · 남은 시간 (끝나면 결과 창이 말함)
+                sub = T(_battle.Winner == CrowdBattle.Ally ? "ui.sample2.win" : _battle.Winner == CrowdBattle.Enemy ? "ui.sample2.lose" : "ui.sample2.draw") + " · " + T("ui.sample2.end." + _battle.EndReason);
+            else if (_paused) sub = Ui.Colored(T("ui.sample2.paused"), Palette.Bad);
+            else if (_battle.FlagPos.HasValue)
             {
-                int left = Mathf.Max(0, Mathf.CeilToInt((float)(_battle.Rules.FlagMaxSeconds.ToDisplayDouble() - _battle.Tick * _battle.Rules.TickSeconds.ToDisplayDouble())));
-                string flag = T("ui.sample2.flag", Mathf.FloorToInt((float)_battle.FlagProgress.ToDisplayDouble()), _battle.FlagAttackersIn, _battle.FlagDefendersIn, left / 60, (left % 60).ToString("00"));
-                _status.text += "\n" + (_battle.FlagDefender == CrowdBattle.Ally ? Ui.Colored(flag, Palette.Bad) : flag);
+                string flag = T("ui.sample2.flagShort", Mathf.FloorToInt((float)_battle.FlagProgress.ToDisplayDouble()));
+                sub = _battle.FlagDefender == CrowdBattle.Ally ? Ui.Colored(flag, Palette.Bad) : flag;
             }
+            _timerSub.text = sub;
             foreach (var kv in _corpsButtons)
             {
                 if (kv.Key < 0) continue;
@@ -954,8 +1040,13 @@ namespace Game.Unity.Screens
                 if (_moraleFills.TryGetValue(kv.Key, out var fill)) Ui.SetGauge(fill, (float)(a.Morale / _battle.Rules.MoraleStart).ToDisplayDouble());
             }
             _speedButton.GetComponentInChildren<Text>().text = "×" + Speeds[_speed];
-            _pauseButton.GetComponentInChildren<Text>().text = T(_paused ? "ui.sample2.resume" : "ui.sample2.pause");
-            Ui.Recolor(_pauseButton, _paused ? Palette.ButtonActive : Palette.Button);
+            // 일시정지 = ❚❚, 멈춘 동안 = 초록 ▶
+            _pauseBars.gameObject.SetActive(!_paused);
+            _pauseGlyph.gameObject.SetActive(_paused);
+            ((Image)_pauseButton.targetGraphic).color = _paused ? Palette.ButtonActive : Palette.Card;
+            bool view = _field != null && _field.Rig.Overview;
+            if (_viewButton != null) ((Image)_viewButton.targetGraphic).color = view ? Palette.ButtonActive : Palette.Card;
+            if (_viewIcon != null) foreach (var vi in _viewIcon) vi.color = view ? Ui.OnAccent : Palette.Text; // 켜진(진한) 바탕 위에서도 보이게
             RefreshInfo();
             if (_cmd == "skill") RefreshSkills();
             if (_commandButtons.Count > 0) RecolorCommands();
@@ -964,6 +1055,7 @@ namespace Game.Unity.Screens
         public override void Tick(float deltaTime)
         {
             if (_battle == null) return;
+            if (StartOverview && _field != null) { StartOverview = false; _field.Rig.SetOverview(true); UpdateTexts(); } // 관찰자 시점
             if (AutoFinish && !_finished)
             {
                 // [자동으로 끝내기]: 모두 위임하고 끝까지 → 바로 결과
@@ -1097,6 +1189,9 @@ namespace Game.Unity.Screens
         // ---- 캡처 투어 ----
 
         /// <summary>캡처 투어: 틱을 직접 돌린다 (화면 시간과 무관하게 같은 장면).</summary>
+        /// <summary>캡처 투어: 전체 보기 켜고 끄기.</summary>
+        public void OverviewForTour(bool on) { if (_field == null) return; _field.Rig.SetOverview(on); UpdateTexts(); }
+
         public void StepForTour(int ticks)
         {
             bool first = _battle.Tick == 0;

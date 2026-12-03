@@ -62,6 +62,19 @@ namespace Game.Data.Defs
             return null;
         }
 
+        private static List<string> AllPool(IReadOnlyDictionary<string, GeneralDef> generals, List<GachaGradeDef> grades)
+        {
+            var list = new List<string>();
+            foreach (var g in generals.Values)
+            {
+                if (g.Id == "avatar" || g.Id == "avatar_hired") continue;
+                var gr = grades.Find(x => x.Id == g.Grade);
+                if (gr != null && gr.Rate > Fix.Zero) list.Add(g.Id);
+            }
+            list.Sort(string.CompareOrdinal);
+            return list;
+        }
+
         public static GachaRules From(JObject o, IReadOnlyDictionary<string, GeneralDef> generals)
         {
             var grades = new List<GachaGradeDef>();
@@ -91,7 +104,8 @@ namespace Game.Data.Defs
                     TenGuarantee = b.Value<string>("tenGuarantee"),
                     PityGrade = pity?.Value<string>("grade"),
                     PityCount = pity?.Value<int?>("count") ?? 0,
-                    Pool = JsonUtil.StringList(b, "pool"),
+                    // poolAll = 확률이 있는 등급의 모든 장수 (닉네임 장수 틀 빼고, id 차례) — 장수 1000명을 목록으로 적지 않게 (2026-12-03)
+                    Pool = b.Value<bool?>("poolAll") == true ? AllPool(generals, grades) : JsonUtil.StringList(b, "pool"),
                     FreeDaily = b.Value<int?>("freeDaily") ?? 0,
                     StartsAtUnixSeconds = b.Value<long?>("startsAt") ?? 0,
                     EndsAtUnixSeconds = b.Value<long?>("endsAt") ?? 0,

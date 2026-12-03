@@ -326,6 +326,7 @@ namespace Game.Unity.Screens
                 JoinPrompt();
             });
             if (TourJoinPrompt) { TourJoinPrompt = false; if (!hasAlliance) JoinPrompt(); }
+            MapButton(left, "ico.attend", null, () => app.Show(new AttendanceScreen())); // 출석 (2026-12-03 사용자: 우편함에서 떼어 냄)
             var right = MapBar(map, new Vector2(1f, 1f), new Vector2(-12, -12));
             var plus = MapButton(right, null, "+", () => { Zoom = Mathf.Max(0, Zoom - 1); app.ShowMain("territory"); });
             if (Zoom <= 0) Dim(plus);
@@ -1652,14 +1653,21 @@ namespace Game.Unity.Screens
             {
                 // 깃발전 전장 (R-163 · R-168): 맵 미리보기 · 이름 · 이기는 법
                 var field = Ui.Card(body, "Field");
-                var fr = Ui.Row(field, "FieldRow", 120, 14);
+                // 전장 띠 (2026-12-03 새로 꾸밈): 큰 맵 그림 | 전장 이름(굵게) · 이기는 법
+                var fr = Ui.Row(field, "FieldRow", 170, 18);
                 fr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                fr.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
                 TerritoryOwner fo = null;
                 if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out fo);
                 string mapId = CrowdSorties.MapOf(Ctx.Territory?.Flags, fo);
-                FlagMaps.Thumb(Ctx, fr, mapId, 72, 118);
-                var ft = Ui.Label(fr, T("ui.sortie.flagField", FlagMaps.Name(Ctx, mapId)) + "\n" + T("ui.terr.flagRules"), 24, TextAnchor.MiddleLeft, Palette.Text);
-                Ui.Size(ft, 120, -1, -1, 1);
+                FlagMaps.Thumb(Ctx, fr, mapId, 110, 166);
+                var fcol = Ui.Rect(fr, "Text");
+                Ui.Size(fcol, 170, -1, -1, 1);
+                Ui.Column(fcol, 6, 0).childAlignment = TextAnchor.MiddleLeft;
+                var ftt = Ui.Label(fcol, T("ui.sortie.flagField", FlagMaps.Name(Ctx, mapId)), 32, TextAnchor.MiddleLeft);
+                ftt.fontStyle = FontStyle.Bold;
+                Ui.Size(ftt, 48);
+                Ui.Size(Ui.Label(fcol, T("ui.terr.flagRules"), 22, TextAnchor.UpperLeft, Palette.TextDim), 80);
             }
             var defense = Ui.Card(body, "Defense");
             SortiePrep.Info(Ctx, defense, "ui.sortie.info.defense");
@@ -1734,12 +1742,21 @@ namespace Game.Unity.Screens
             }
             Ui.Tag(result, T("ui.sortie.lose", Ctx.Territory.Flags.ProtectSeconds / 60), Palette.Bad, 22, 56);
 
+            // 관찰자 시점 (2026-12-03 사용자): 위임처럼 맡기고 전장 전체 보기로 시작
+            var observe = Ui.Button(footer, T("ui.sortie.observe"), () => Sortie(step, true, true), 100, fontSize: 26);
+            Ui.Size(observe, width: 240);
             var delegated = Ui.Button(footer, T("ui.sortie.delegate"), () => Sortie(step, true), 100);
             Ui.Size(delegated, width: 240);
             var direct = Ui.PrimaryButton(footer, T("ui.sortie.attack"), () => Sortie(step, false), 100);
             Ui.Size(direct, flexibleWidth: 1);
-            Ui.SetEnabled(direct, plan.Ok && Ctx.OnlineEnabled);
-            Ui.SetEnabled(delegated, plan.Ok && Ctx.OnlineEnabled);
+            // 2026-12-03 사용자 "위임도 공격 개시도 안 되던데": 주요 단추에 SetEnabled를 쓰면 켜져 있어도 회색이 되어 꺼진 것처럼 보였음 → 주요 단추 전용으로.
+            // 못 누르는 까닭은 단추 위에 빨간 줄로 (서버 연결 없음 · 편성 문제)
+            bool can = plan.Ok && Ctx.OnlineEnabled;
+            Ui.SetPrimaryEnabled(direct, can);
+            Ui.SetEnabled(delegated, can);
+            Ui.SetEnabled(observe, can);
+            if (!Ctx.OnlineEnabled) Ui.Label(body, Ui.Colored(T("ui.sortie.needOnline"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
+            else if (!plan.Ok && plan.Errors.Count == 0) Ui.Label(body, Ui.Colored(T("ui.sortie.cannotStart"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
         }
 
         private HiredForces _hired;
@@ -1776,22 +1793,35 @@ namespace Game.Unity.Screens
             return new SortieRequest { StepId = StepId, Seed = Ctx.NewSeed(), Delegate = delegate_, Location = _location, Defense = _defense, Hired = _hired, Compositions = _comps };
         }
 
-        private void Sortie(StepDef step, bool delegate_)
+        /// <param name="observe">관찰자 시점: 위임 + 전체 보기로 시작.</param>
+        private void Sortie(StepDef step, bool delegate_, bool observe = false)
         {
+            _observe = observe;
             Ctx.Flow.Tick(Ctx.State); // 출진 시각 기준 시간 경과 (서버도 같은 시각으로 맞춘다, R-61)
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(delegate_));
-            if (!Ctx.Flow.Confirm(Ctx.State, plan)) { App.Show(new TerritorySortieScreen(_regionId, _location, _defense)); return; }
+            if (!Ctx.Flow.Confirm(Ctx.State, plan))
+            {
+                // 예전엔 아무 말 없이 같은 화면을 다시 그려 "눌러도 안 된다"로 보였음 → 까닭을 토스트로
+                string why = plan.Errors.Count > 0 ? plan.Errors[0] : T("ui.sortie.notEnough");
+                Toast.Show(why, true);
+                App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
+                return;
+            }
             FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)
         }
 
         /// <summary>
         /// 깃발전 (R-163 · R-166): 전장 = 깃발의 맵, 수비 = 주인의 수비판. 끝나면 결과 반영 (병력 손실 · 경험) + 명령 기록을 올려 서버가 확인.
         /// </summary>
+        private bool _observe;
+
         private void FlagBattle(SortiePlan plan)
         {
             TerritoryOwner flag = null;
             if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out flag);
-            App.Show(CrowdSortie.Start(App, plan, CrowdSorties.MapOf(Ctx.Territory?.Flags, flag)));
+            var screen = CrowdSortie.Start(App, plan, CrowdSorties.MapOf(Ctx.Territory?.Flags, flag));
+            screen.StartOverview = _observe;
+            App.Show(screen);
         }
     }
 

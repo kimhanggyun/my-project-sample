@@ -67,6 +67,25 @@ namespace Game.Unity.UI
             return s;
         }
 
+        /// <summary>겉모습 한 벌을 큰 그림으로 (대결 무대 장수, 2026-12-03 — 전투와 같은 3D 모형). 옆모습.</summary>
+        public static Sprite ForLookLarge(Game.Unity.Battle3D.SoldierLook look, int size)
+        {
+            if (look == null || !look.UsesParts) return null;
+            string key = "look|" + look.Key + "|side|" + size;
+            if (Cache.TryGetValue(key, out var s) && s != null) return s;
+            try
+            {
+                var mesh = LookMeshes.Body(look, true);
+                var slots = LookMeshes.ColorsOf(mesh);
+                var mats = new Material[slots.Length];
+                for (int i = 0; i < slots.Length; i++) mats[i] = NewMaterial(look.ColorFor(slots[i], AllyColor, AllyDark));
+                s = Shoot(mesh, mats, true, look.Mounted, size);
+            }
+            catch (System.Exception e) { Debug.LogWarning("장수 그림을 찍지 못했습니다: " + e.Message); s = null; }
+            if (s != null) Cache[key] = s;
+            return s;
+        }
+
         private static Material NewMaterial(Color c)
         {
             if (_template == null) _template = Resources.Load<Material>("Materials/GameLit");
@@ -99,7 +118,7 @@ namespace Game.Unity.UI
         }
 
         /// <param name="mounted">말 탄 모습의 앞 그림은 비스듬히 (정면이면 말이 가늘게 보여 장수 카드가 좁음 — 2026-11-24 캡처 51).</param>
-        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false)
+        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size)
         {
             var made = new List<Object>(mats);
             // 다른 화면과 겹치지 않게 아주 먼 곳에 인형 · 빛 · 카메라를 잠깐 둔다
@@ -134,7 +153,7 @@ namespace Game.Unity.UI
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             cam.enabled = false;
-            var rt = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32);
+            var rt = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32);
             rt.antiAliasing = 1;
             cam.targetTexture = rt;
             var req = new RenderPipeline.StandardRequest { destination = rt };
@@ -142,15 +161,15 @@ namespace Game.Unity.UI
             else cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
-            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { name = "troop_" + mesh.name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            tex.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "troop_" + mesh.name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.ReadPixels(new Rect(0, 0, size, size), 0, 0);
             tex.Apply(false);
             RenderTexture.active = prev;
             cam.targetTexture = null;
             RenderTexture.ReleaseTemporary(rt);
             // 바로 지운다: 한 프레임에 여러 장을 찍으면 Destroy(프레임 끝)로는 앞 인형이 남아 겹쳐 찍힌다
             foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
-            return Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
     }
 }

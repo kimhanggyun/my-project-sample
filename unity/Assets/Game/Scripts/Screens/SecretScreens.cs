@@ -240,11 +240,15 @@ namespace Game.Unity.Screens
         }
 
         // ---- 장수 도감 ----
+        /// <summary>장수 도감에 지금 보이는 수 (장수 1000명 — 한 번에 다 만들지 않고 [더 보기]로 늘림, 2026-12-03).</summary>
+        private static int _shownGenerals = PageSize;
+        private const int PageSize = 48;
+
         private void BuildGenerals(RectTransform header, RectTransform body, List<GeneralCodexEntry> gens)
         {
             var chips = new List<(string, string)> { ("all", T("ui.codex.cat.all")) };
             foreach (var gr in Ctx.Defs.Gacha.Grades) if (gr.Rate > Game.Foundation.Math.Fix.Zero) chips.Add((gr.Id, T("grade." + gr.Id))); // 신화(확률 0, 나만)는 도감에 없음
-            Ui.MinorTabs(header, chips, _grade, id => { _grade = id; Replace(new CodexScreen()); });
+            Ui.MinorTabs(header, chips, _grade, id => { _grade = id; _shownGenerals = PageSize; Replace(new CodexScreen()); });
             gens.Sort((a, b) =>
             {
                 int ra = Ctx.Defs.Gacha.Grade(a.Grade)?.Rank ?? -1, rb = Ctx.Defs.Gacha.Grade(b.Grade)?.Rank ?? -1;
@@ -253,10 +257,12 @@ namespace Game.Unity.Screens
                 return string.CompareOrdinal(a.GeneralId, b.GeneralId);
             });
             RectTransform row = null;
-            int col = 0;
+            int col = 0, total = 0;
+            foreach (var g in gens) if (_grade == "all" || g.Grade == _grade) total++;
             foreach (var g in gens)
             {
                 if (_grade != "all" && g.Grade != _grade) continue;
+                if (col >= _shownGenerals) break;
                 if (col % 4 == 0) row = Ui.Row(body, "Row" + col, 330, 10);
                 col++;
                 var color = GradeLabel.ColorOf(g.Grade);
@@ -284,7 +290,9 @@ namespace Game.Unity.Screens
                     card.gameObject.AddComponent<Button>().onClick.AddListener(() => App.Show(new GeneralScreen(gid)));
                 }
             }
-            if (row != null) for (; col % 4 != 0; col++) Ui.Size(Ui.Rect(row, "Pad"), 330, 220, -1, 1);
+            if (row != null) for (int k = col; k % 4 != 0; k++) Ui.Size(Ui.Rect(row, "Pad"), 330, 220, -1, 1);
+            if (col < total)
+                Ui.SecondaryButton(body, T("ui.codex.more", col.ToString("N0"), total.ToString("N0")), () => { _shownGenerals += PageSize; Replace(new CodexScreen()); }, 80, 26);
             var more = Ui.Card(body, "More", 16, 6);
             Ui.Label(more, T("ui.codex.missing"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
             Ui.Button(more, T("ui.codex.toGacha"), () => App.ShowMain("gacha"), 76, fontSize: 26);
