@@ -219,7 +219,7 @@ namespace Game.Unity.Screens
             var ctx = app.Context;
             var ed = ctx.Formation;
             var row = Ui.HScrollRow(body, "Units", 176, 10, 6);
-            foreach (var g in ctx.State.Generals)
+            foreach (var g in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals)) // 나 먼저 (R-182)
             {
                 string gid = g.GeneralId;
                 var unit = GeneralUnits.Of(ctx.State, gid);
@@ -298,7 +298,7 @@ namespace Game.Unity.Screens
             if (ed.Draft.Count >= rank.Corps) { Toast.Show(ctx.T("ui.board.fullMax", ed.Draft.Count, rank.Corps), bad: true); return; }
             // 부대(병력)가 있는 첫 빈 장수로 (장수 = 부대 1:1, 2026-12-01 사용자)
             string pickGid = null;
-            foreach (var gs in ctx.State.Generals)
+            foreach (var gs in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals))
                 if (GeneralStatus.CanDeploy(gs.Status) && !ed.Draft.Exists(x => x.GeneralId == gs.GeneralId) && ed.HasUnit(gs.GeneralId)) { pickGid = gs.GeneralId; break; }
             if (pickGid == null) { Toast.Show(ctx.T("ui.formation.noUnitGeneral"), bad: true); return; }
             var made = ed.AddCorps(pickGid);
@@ -452,7 +452,7 @@ namespace Game.Unity.Screens
             change.onClick.AddListener(() =>
             {
                 var items = new List<(string, string, bool, System.Action)>();
-                foreach (var gs in ctx.State.Generals)
+                foreach (var gs in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals))
                 {
                     string gid = gs.GeneralId;
                     if (gid == c.GeneralId || !GeneralStatus.CanDeploy(gs.Status)) continue;
@@ -677,7 +677,7 @@ namespace Game.Unity.Screens
             Ui.MoreHint((RectTransform)pool.parent.parent, 170, Palette.Background);
 
             var onFlags = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, ctx.AccountId) : new HashSet<string>();
-            foreach (var g in ctx.State.Generals) Card(app, root, list, g, Busy(ctx, g, onFlags));
+            foreach (var g in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals)) Card(app, root, list, g, Busy(ctx, g, onFlags)); // 나 먼저 (R-182)
             if (TourSheet != null) { string gid = TourSheet; TourSheet = null; TroopSheet(app, root, gid); }
         }
 
@@ -755,10 +755,12 @@ namespace Game.Unity.Screens
             info.anchorMin = new Vector2(0f, 1f); info.anchorMax = new Vector2(1f, 1f); info.pivot = new Vector2(0f, 1f);
             info.offsetMin = new Vector2(132f, -blockTop - 168f); info.offsetMax = new Vector2(0f, -blockTop);
             Ui.Column(info, 0, 0).childAlignment = TextAnchor.MiddleLeft;
-            var nm = Ui.Label(info, d.Name + "  " + Ui.Colored("Lv." + d.Level, Palette.TextDim), 24, TextAnchor.MiddleLeft);
+            // 이름 · 그 아래 Lv (2026-12-03 사용자: 이름 옆 레벨을 아래로 — 이름 자리 확보)
+            var nm = Ui.Label(info, d.Name, 24, TextAnchor.MiddleLeft);
             nm.fontStyle = FontStyle.Bold;
             nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(nm, 40);
+            Ui.Size(nm, 36);
+            Ui.Size(Ui.Label(info, "Lv." + d.Level, 20, TextAnchor.MiddleLeft, Palette.TextDim), 28);
             Icons.Value(ctx, info, "leadership", d.Leadership.ToString(), 32, 24);
             Icons.Value(ctx, info, "might", d.Might.ToString(), 32, 24);
             Icons.Value(ctx, info, "intellect", d.Intellect.ToString(), 32, 24);

@@ -425,6 +425,7 @@ namespace Game.Unity.Screens
         private static Color GradeColor(string grade) => grade switch
         {
             "legend" => new Color(0.78f, 0.59f, 0.18f),
+            "myth" => new Color(0.72f, 0.18f, 0.16f),
             "hero" => new Color(0.47f, 0.31f, 0.63f),
             "rare" => new Color(0.25f, 0.44f, 0.69f),
             "advanced" => new Color(0.24f, 0.48f, 0.25f),

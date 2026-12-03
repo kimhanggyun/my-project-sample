@@ -570,8 +570,8 @@ namespace Game.Unity.Screens
             {
                 // 모든 장수 (보낼 수 있는 장수 먼저, 그 안은 장수 목록 차례)
                 var gids = new List<string>();
-                foreach (var g in ctx.State.Generals) if (Why(g.GeneralId) == null) gids.Add(g.GeneralId);
-                foreach (var g in ctx.State.Generals) if (Why(g.GeneralId) != null) gids.Add(g.GeneralId);
+                foreach (var g in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals)) if (Why(g.GeneralId) == null) gids.Add(g.GeneralId); // 나 먼저 (R-182)
+                foreach (var g in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals)) if (Why(g.GeneralId) != null) gids.Add(g.GeneralId);
                 RectTransform row = null;
                 for (int i = 0; i < gids.Count; i++)
                 {

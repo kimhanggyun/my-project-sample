@@ -127,6 +127,7 @@ namespace Game.Unity.Boot
             c.RewardedAd = reg.Create<IRewardedAdService>(ServiceIds.RewardedAd, cfg);
             c.BannerAd = reg.Create<IBannerAdService>(ServiceIds.BannerAd, cfg);
             c.Location = reg.Create<ILocationService>(ServiceIds.Location, cfg);
+            Game.Unity.UI.Portrait.GradeOf = id => id != null && c.Defs.Generals.TryGetValue(id, out var gd) ? gd.Grade : null; // 초상 등급 테두리
             if (c.Location is FakeLocationService fakeLoc && Game.Foundation.Geo.GeoPoint.TryParse(cfg.Value(ServiceIds.FakeLocationKey), out var fakePoint)) fakeLoc.Point = fakePoint;
             // 실제 GPS(device)인데 에디터면 GPS가 없으니 fakeLocation 좌표로 (폰에서는 기기 위치)
             if (c.Location is Game.Unity.Online.UnityLocationService devLoc && Game.Foundation.Geo.GeoPoint.TryParse(cfg.Value(ServiceIds.FakeLocationKey), out var editorPoint)) devLoc.EditorPoint = editorPoint;

@@ -237,3 +237,5 @@
 - 2026-12-02 데스크탑: 타입 3(najeon) 색 (사용자 꾸미기 값) — background #1F1B17 · bar #262119 · card #2C261D · pictureBack #2E2E2E (조금 밝게)
 - 2026-12-03 데스크탑: 실제 위치 · 마스터 꽂기 범위 (사용자) — 개발 빌드 location fake(서울시청 고정) → device(기기 GPS, 에디터는 fakeLocation 좌표), 위치는 10분 지나면 꽂을 때 다시 받음 · [내 위치]는 늘 새로, R-180 마스터 계정은 깃발 꽂기 범위 검사 없음 (서버 Masters.Contains · 화면 ctx.IsMaster)
 - 2026-12-03 데스크탑: R-181 마스터 가짜 계정 (사용자 "다른 계정인 척 공격") — 서버 GET/POST /v1/master/alts · /switch (마스터만, 그 마스터가 만든 계정만 새 토큰), 저장소 AltOwners(메모리) · altOwner(Firestore), 기기 마스터 탭 [가짜 계정] 카드 · 바꿔 타기(마스터 토큰 prefs.masterReturn, 그 계정 세이브로 다시 시작) · 위 빨간 띠 [마스터로 돌아가기] · 가짜 계정 중 구글 자동 로그인이 서버 계정을 안 바꿈, 서버 테스트 MasterAlts · Firestore AltAccounts
+- 2026-12-03 데스크탑: 장수 초상 그림 준비 · R-182 나 = 신화 (사용자) — Resources/Art/portraits/{id}.png (가져오기 규칙 PortraitImport: 256 · ASTC 6x6, 1000명 약 30MB), 그림이 없으면 기본 실루엣 _default.png (글자 대신), 초상은 동그랗게 잘라 보임, 등급 테두리(일반~신화) · 빛 · 빛살 · 반짝임(영웅 이상 · 큰 초상만 움직임), 신화 등급(뽑기 확률 0) = 나 · 고용한 남의 나, 장수 정렬 · 부대 · 군단 · 깃발 꽂기 목록 나 먼저
+- 2026-12-03 데스크탑: [부대] 장수 칸 이름 옆 Lv를 이름 아래 줄로 (사용자: 이름 자리 확보)

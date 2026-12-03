@@ -1,5 +1,5 @@
 {
-  "_comment": "임시 익명 장수. 이름은 strings에서. avatar = 닉네임 장수 틀 (hiring-v2.md 2장, 모든 유저 같은 틀 · 이름은 닉네임), avatar_hired = 고용한 남의 닉네임 장수 (내 avatar와 겹치지 않게).",
+  "_comment": "임시 익명 장수. 이름은 strings에서. avatar = 닉네임 장수 틀 (hiring-v2.md 2장, 모든 유저 같은 틀 · 이름은 닉네임), avatar_hired = 고용한 남의 닉네임 장수 (내 avatar와 겹치지 않게). 둘 다 등급 myth(신화, R-182, 2026-12-03 사용자: 내 아이디니 신화).",
   "generals": [
     {
       "id": "general_a",
@@ -272,7 +272,7 @@
     {
       "id": "avatar",
       "nameKey": "general.avatar",
-      "grade": "advanced",
+      "grade": "myth",
       "temperament": "calm",
       "traits": [],
       "innateSkills": [
@@ -293,7 +293,7 @@
     {
       "id": "avatar_hired",
       "nameKey": "general.avatar_hired",
-      "grade": "advanced",
+      "grade": "myth",
       "temperament": "calm",
       "traits": [],
       "innateSkills": [
