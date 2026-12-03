@@ -533,16 +533,32 @@ namespace Game.Unity.Screens
     /// </summary>
     public sealed class AttendanceScreen : GameScreen
     {
-        public AttendanceScreen(string notice = null, bool bad = false)
+        private readonly bool _fetched;
+
+        /// <param name="fetched">이미 서버에서 상태를 받아 왔다 (다시 묻지 않음).</param>
+        public AttendanceScreen(string notice = null, bool bad = false, bool fetched = false)
         {
+            _fetched = fetched;
             if (notice != null) Toast.Show(notice, bad);
         }
 
         public override void Build()
         {
             var (_, list, _, _) = Ui.TitledPage(Root, T("ui.attend.title"), () => App.ShowMain("territory"), 0, infoGap: false);
-            AttendanceCard(list);
-            if (!new DailyEconomy(Ctx.Defs).AttendanceOn || !Ctx.OnlineEnabled) Ui.EmptyNote(list, T("ui.attend.off"));
+            // 열 때 서버에 상태를 묻는다 (R-185, 2026-12-03 사용자 "오늘 출석하는데 이전까지 완료가 되지? 버그 아닌가?":
+            // 예전엔 [출석 받기]를 누르기 전까지 상태를 몰라 0 / 30으로 보이다가, 누르는 순간 예전 누적 출석 칸이 한꺼번에 찍혀 오늘 것이 앞날까지 채운 것처럼 보였음)
+            // 답이 바로 오면(내장 서버) 그리기 전에 상태가 들어오고, 늦게 오면 판을 다시 그린다 (Build 안에서 화면 바꾸기는 먹지 않음 — 2026-12-03 캡처)
+            bool drawn = false;
+            void Draw()
+            {
+                Ui.Clear(list);
+                AttendanceCard(list);
+                if (!new DailyEconomy(Ctx.Defs).AttendanceOn || !Ctx.OnlineEnabled) Ui.EmptyNote(list, T("ui.attend.off"));
+            }
+            if (!_fetched && Ctx.OnlineEnabled && new DailyEconomy(Ctx.Defs).AttendanceOn)
+                Ctx.AttendanceStatus(r => { if (r != null) _lastAttendance = r; if (drawn && list != null) Draw(); });
+            drawn = true;
+            Draw();
         }
 
         public override bool OnBack() { App.ShowMain("territory"); return true; }
@@ -563,13 +579,16 @@ namespace Game.Unity.Screens
             var head = Ui.Row(card, "Head", 48, 8);
             Ui.Size(Ui.Label(head, T("ui.attend.title"), 28), flexibleWidth: 1).GetComponent<UnityEngine.UI.Text>().fontStyle = FontStyle.Bold;
             bool known = _lastAttendance != null && (_lastAttendance.Result == AttendanceResults.Ok || _lastAttendance.Result == AttendanceResults.Already);
-            int doneUpTo = known ? _lastAttendance.Index : -1;
-            Ui.Size(Ui.Label(head, T("ui.attend.count", doneUpTo + 1, econ.Cycle.Count), 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
+            bool ready = _lastAttendance != null && _lastAttendance.Result == AttendanceResults.Ready;
+            // 누적 출석 (missedResets false = 날짜가 아니라 출석한 횟수대로): 받은 칸 = 오늘 받은 차례까지, 아직이면 오늘 받을 차례 앞까지
+            int doneUpTo = known ? _lastAttendance.Index : ready ? _lastAttendance.Index - 1 : -1;
+            int todayAt = known || ready ? _lastAttendance.Index : -1;
+            Ui.Size(Ui.Label(head, T("ui.attend.count", doneUpTo + 1, econ.Cycle.Count), 24, TextAnchor.MiddleRight, Palette.TextDim), width: 320);
             RectTransform row = null;
             for (int i = 0; i < econ.Cycle.Count; i++)
             {
                 if (i % AttendCols == 0) row = Ui.Row(card, "Days", 150, 8);
-                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == doneUpTo);
+                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == todayAt, ready && i == todayAt);
             }
             for (int i = econ.Cycle.Count % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 150, flexibleWidth: 1);
             string status = _lastAttendance == null ? T("ui.attend.hint")
@@ -585,12 +604,12 @@ namespace Game.Unity.Screens
                 Ctx.CheckIn(r =>
                 {
                     _lastAttendance = r;
-                    if (r == null) { end(); Replace(new AttendanceScreen(T("ui.hire.failed"), true)); return; }
+                    if (r == null) { end(); Replace(new AttendanceScreen(T("ui.hire.failed"), true, true)); return; }
                     Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum => // 복귀 선물(R-176)도 같이
                     {
                         end();
                         string got = sum == null ? null : MailScreen.Amounts(Ctx, sum);
-                        Replace(new AttendanceScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null));
+                        Replace(new AttendanceScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null, false, true));
                     });
                 });
             }, 110);
@@ -598,17 +617,27 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>출석 칸 하나: 위 "n일" · 가운데 재화 아이콘 · 아래 양. 받은 날 = 흐린 바탕 + 도장, 오늘 받은 날 = 초록.</summary>
-        private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today)
+        /// <param name="next">오늘 받을 칸 (아직 안 받음): 초록 테두리 + "오늘".</param>
+        private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today, bool next = false)
         {
             var cell = Ui.Rect(row, "Day" + (i + 1));
             Ui.Size(cell, 150, flexibleWidth: 1);
             var bg = Ui.Background(cell, today ? Palette.ButtonActive : done ? Palette.Track : Palette.PictureBack); // 고른 색(초록 기운)은 오늘만
             bg.sprite = UiShapes.Rounded(12);
             bg.type = UnityEngine.UI.Image.Type.Sliced;
+            if (next)
+            {
+                var ring = Ui.Fill(Ui.Rect(cell, "Next"));
+                ring.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+                var ri = ring.gameObject.AddComponent<UnityEngine.UI.Image>();
+                ri.sprite = UiKit.Ring(12, 4); ri.type = UnityEngine.UI.Image.Type.Sliced; ri.fillCenter = false; ri.color = Palette.Good; ri.raycastTarget = false;
+            }
             var col = Ui.Column(cell, 2, 6);
             col.childAlignment = TextAnchor.MiddleCenter;
             Color ink = today ? Ui.OnAccent : Palette.Text;
-            Ui.Size(Ui.Label(cell, T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : Palette.TextDim), 26);
+            var dl = Ui.Label(cell, next || today ? T("ui.attend.today") : T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : next ? Palette.Good : Palette.TextDim);
+            if (next || today) dl.fontStyle = FontStyle.Bold;
+            Ui.Size(dl, 26);
             var iconRow = Ui.Row(cell, "Icon", 60, 0);
             iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;

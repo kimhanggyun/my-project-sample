@@ -86,6 +86,21 @@ namespace Game.Unity.UI
             return s;
         }
 
+        /// <summary>
+        /// <see cref="ForLookLarge"/> 그림에서 모형 좌표 한 점이 찍히는 자리 (0~1, 왼쪽 아래 = 0, 뒤집기 전). 일기토 무기를 손 · 등에 붙일 때 (2026-12-03).
+        /// 찍을 때와 같은 사진기 (옆 정사영, <see cref="Shoot"/>)로 계산만 한다.
+        /// </summary>
+        public static Vector2 LookPoint(SoldierLook look, Vector3 model)
+        {
+            var b = LookMeshes.Body(look, true).bounds;
+            float half = Mathf.Max(b.extents.y, b.extents.x * 1.1f, b.extents.z * 0.9f) * 1.18f;
+            var fwd = -new Vector3(-1f, 0.25f, 0.35f).normalized;
+            var right = Vector3.Cross(Vector3.up, fwd).normalized;
+            var up = Vector3.Cross(fwd, right);
+            var d = model - b.center;
+            return new Vector2(0.5f + Vector3.Dot(d, right) / (2f * half), 0.5f + Vector3.Dot(d, up) / (2f * half));
+        }
+
         private static Material NewMaterial(Color c)
         {
             if (_template == null) _template = Resources.Load<Material>("Materials/GameLit");

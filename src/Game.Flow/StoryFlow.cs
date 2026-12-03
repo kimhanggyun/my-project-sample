@@ -203,7 +203,8 @@ namespace Game.Flow
             // 전장 유형에 맞는 편성 (R-35), 계급의 군단·칸 수까지·병력이 줄었으면 비율대로 (army-v2.md 4장)
             var comps = Army.ForSortie(_defs, state, request.Compositions ?? state.CompositionsFor(state.ArmyFor(step.BattleType)));
             plan.Compositions = comps;
-            int maxCorps = step.MaxCorps ?? _defs.Campaign.DefaultMaxCorps;
+            // 스텝에 정한 한도가 없으면 계급의 군단 판 한도 (R-184, 2026-12-03 사용자 "공격이 안 돼": 예전 기본 3개가 R-175 판 9칸보다 작아 5군단 출진이 막혔음)
+            int maxCorps = step.MaxCorps ?? Army.Rank(_defs, state).Corps;
             if (comps.Count == 0) plan.Errors.Add("출전할 군단이 없습니다.");
             if (comps.Count > maxCorps) plan.Errors.Add($"출전 군단 {comps.Count}개가 이 스텝의 한도 {maxCorps}개를 넘습니다.");
             plan.Errors.AddRange(CorpsValidator.Validate(_defs, state, comps));

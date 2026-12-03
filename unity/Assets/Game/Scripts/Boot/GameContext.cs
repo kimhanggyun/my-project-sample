@@ -736,6 +736,8 @@ namespace Game.Unity.Boot
 
         /// <summary>출석 (R-112): 서버가 오늘 보상을 우편으로. 닿지 않으면 null.</summary>
         public void CheckIn(Action<AttendanceResponse> done) => Online.CheckIn(done);
+        /// <summary>출석 상태 보기 (R-185, 받지 않음). 닿지 않으면 null.</summary>
+        public void AttendanceStatus(Action<AttendanceResponse> done) => Online.AttendanceStatus(done);
         /// <summary>공성전 준비 시작 (R-113): 준비 시간 뒤 출진. 닿지 않으면 null.</summary>
         public void StartSiege(SiegeRequest request, Action<SiegeResponse> done) => Online.StartSiege(request, done);
         public void CancelSiege(string flagKey, Action<bool?> done) => Online.CancelSiege(flagKey, done);

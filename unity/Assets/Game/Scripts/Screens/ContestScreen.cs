@@ -14,7 +14,9 @@ namespace Game.Unity.Screens
     /// <summary>
     /// 전투 직전 대결 (일기토·논쟁, battle.md 2.7, 2.7.8). 대전 게임처럼:
     /// 위: 좌우 장수 이름·체력 게이지·기운 게이지, 가운데 라운드·3·2·1 카운트.
-    /// 무대: 두 장수가 좌우에 마주 서고, 공개되면 고른 행동을 한다 (공격 돌진·회피 뒷걸음·기운 모으기 기운·활쏘기 화살·퇴각 물러남·필살 붉은 돌진).
+    /// 무대: 두 장수가 말을 달려 들어와 마주 서고, 공개되면 고른 행동을 한다 (2026-12-03 새로 짬: 창 = 휙휙 돌려 두 번 찌르기 · 검 = 크게 들어 슥 긋기 ·
+    /// 활 = 등에서 꺼내 시위를 당겨 쏨 · 회피 = 잔상 남기며 뒤로 · 기운 = 무기를 세우고 금빛이 모여듦 · 퇴각 = 말이 휙 뒤돌아 달아남 · 필살 = 어두운 무대에 이름 띠, 잔상 돌진 연타).
+    /// 둘 다 치면 가운데서 무기가 부딪혀 불꽃, 회심은 히트 스톱 · 확대.
     /// 맞으면 흔들리고 피해 숫자(회심은 크게), 기운이 오르면 +%. 끝나면 쓰러지거나 물러나고, 결과와 전투 영향을 보여준다.
     /// 논쟁은 같은 무대에서 말(말풍선)로 겨룬다. 계산은 규칙 쪽(<see cref="ContestPlay"/>), 고른 기록이 전투에 그대로 들어간다.
     /// 장수 모습은 코드로 만든 임시 인형 (그림은 아트 단계에서 바꾼다).
@@ -49,6 +51,9 @@ namespace Game.Unity.Screens
         private int _shownCount = -1;
         private Image _flash;
         private float _shake;
+        /// <summary>맞는 순간 잠깐 느리게 (회심 히트 스톱) · 필살 때 무대 어둡게.</summary>
+        private float _hitStop;
+        private Image _dim;
         private readonly List<(RectTransform rt, float speed, float phase)> _embers = new List<(RectTransform, float, float)>();
         private Text _banner;
         private Text _detail, _effect;
@@ -209,6 +214,16 @@ namespace Game.Unity.Screens
             public float Dir; // 앞으로 = +1 (왼쪽 장수) / -1 (오른쪽 장수)
             public Color Team;
             public float WeaponRest;
+            // 대결 무기 (2026-12-03 사용자 "말만 간다고 공격이냐 — 창은 휙휙 휘두르며 찌르고, 검은 슥 긋고, 활은 등에서 꺼내 쏘고, 후퇴는 말이 휙 뒤돈다")
+            public RectTransform Lean, Arm, Bow, StringA, StringB, NockArrow;
+            public CanvasGroup ArmGroup;
+            public string Kind;            // spear · sword · null (논쟁 · 도형 인형)
+            public float ArmRest, ArmAngle, ArmPush, WeaponLen, BowScale;
+            public Vector2 HandPos, BackPos;
+            public float Size;
+            public Color TeamTint;
+            /// <summary>보는 쪽 (1 = 상대 쪽, -1 = 뒤돌아섬).</summary>
+            public float Facing = 1f;
         }
 
         private void BuildStage()
@@ -259,8 +274,15 @@ namespace Game.Unity.Screens
                 var ei = Ui.Background(e, _debate ? new Color(1f, 0.95f, 0.7f, 0.7f) : new Color(1f, 0.6f, 0.25f, 0.8f)); ei.sprite = Soft; ei.raycastTarget = false;
                 _embers.Add((e, 40f + Random.value * 60f, Random.value * 10f));
             }
+            // 필살 때 배경만 어둡게 (장수는 밝게 남음)
+            _dim = Ui.Background(Ui.Fill(Ui.Rect(_stage, "Dim")), new Color(0f, 0f, 0f, 0f));
+            _dim.raycastTarget = false;
             _a = MakeFigure(0.27f, Palette.Ally, +1f, _play.GeneralA, true);
             _b = MakeFigure(0.73f, Palette.Enemy, -1f, _play.GeneralB, false);
+            // 들어오기: 두 장수가 양옆에서 말을 달려 마주 선다
+            Ride(_a, 0.05f, 0.9f, -560f, 0f);
+            Ride(_b, 0.05f, 0.9f, -560f, 0f);
+            Sound(0.05f, "drum", 0.7f);
             // 가운데 큰 카운트 (3 · 2 · 1 → 대결!)
             _bigCount = Ui.Label(_stage, "", 220, TextAnchor.MiddleCenter, Color.white);
             _bigCount.font = Ui.TitleFont; _bigCount.fontStyle = FontStyle.Bold; _bigCount.raycastTarget = false;
@@ -341,35 +363,41 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>
-        /// 대결 장수 (2026-12-03 사용자 "장난감 병정이냐 — 현실감 있게, 적성대로 무기"): 전투와 같은 3D 장수 모형을 옆에서 찍은 그림.
-        /// 차림 = 장수 성향(무력 · 지력)의 장수 차림, 무기 = 그 장수 부대 병종(창병 창 · 보병 검과 방패 · 궁병 활 · 기병 창), 일기토는 말 위, 논쟁은 맨손으로 서서.
+        /// 대결 장수 (2026-12-03 사용자 "장난감 병정이냐 — 현실감 있게, 적성대로 무기" · "말만 간다고 공격이냐 — 창은 휙휙 휘두르며 찌르고, 검은 슥 긋고, 활은 등에서 꺼내 쏘고, 후퇴는 말이 휙 뒤돈다"):
+        /// 전투와 같은 3D 장수 모형을 옆에서 찍은 그림 + 손 무기는 따로 그려 손 자리(모형 손을 그림에 비춘 자리)에 붙여 휘두른다.
+        /// 무기 = 그 장수 부대 병종의 손 무기 (창 계열 P = 창, 그 밖 = 검 · 궁병은 허리 검), 방패는 그림에 남기고, 활은 등에 멘다. 논쟁은 맨손으로 서서.
         /// 그림을 못 찍으면 예전 도형 인형.
         /// </summary>
         private Puppet MakeFigure(float anchorX, Color team, float dir, string generalId, bool ally)
         {
-            var sprite = FigureSprite(generalId, ally);
-            if (sprite == null) return MakePuppet(anchorX, team, dir, MountOf(generalId));
+            var art = FigureLook(generalId, ally);
+            if (art == null) return MakePuppet(anchorX, team, dir, MountOf(generalId));
             var root = Ui.Rect(_stage, "Fighter");
             root.anchorMin = root.anchorMax = new Vector2(anchorX, 0.14f);
             root.pivot = new Vector2(0.5f, 0f);
             float size = _debate ? 560f : 680f; // 무대에 꽉 차게 (2026-12-03 캡처: 그림 여백 때문에 작게 보였음)
             root.sizeDelta = new Vector2(size, size);
             root.localScale = new Vector3(dir, 1f, 1f);
-            var p = new Puppet { Root = root, Dir = dir, Team = Color.white, SwingScale = -0.12f };
+            var p = new Puppet { Root = root, Dir = dir, Team = Color.white, TeamTint = team, SwingScale = -0.12f, Size = size };
             Part(root, "Shadow", new Vector2(0f, 10f), new Vector2(size * 0.62f, 40f), new Color(0f, 0f, 0f, 0.45f), UiShapes.Circle);
             Part(root, "TeamRing", new Vector2(0f, 12f), new Vector2(size * 0.74f, 54f), new Color(team.r, team.g, team.b, 0.5f), Soft);
             p.Aura = Part(root, "Aura", new Vector2(0f, size * 0.48f), new Vector2(size * 0.95f, size * 0.95f), new Color(1f, 1f, 1f, 0f), UiShapes.Circle);
             p.AuraImage = p.Aura.GetComponent<Image>();
-            // 몸 전체가 발밑을 축으로 기울도록 (휘두름 = 앞으로 숙임)
-            var pivot = Ui.Rect(root, "Lean");
-            pivot.anchorMin = pivot.anchorMax = new Vector2(0.5f, 0f); pivot.pivot = new Vector2(0.5f, 0f);
-            pivot.sizeDelta = new Vector2(size, size); pivot.anchoredPosition = Vector2.zero;
-            p.Weapon = pivot;
+            // 몸 전체가 발밑을 축으로 기울도록 (맞으면 뒤로 젖힘 · 달리면 흔들림)
+            var lean = Ui.Rect(root, "Lean");
+            lean.anchorMin = lean.anchorMax = new Vector2(0.5f, 0f); lean.pivot = new Vector2(0.5f, 0f);
+            lean.sizeDelta = new Vector2(size, size); lean.anchoredPosition = Vector2.zero;
+            p.Weapon = lean; p.Lean = lean;
             p.WeaponRest = 0f;
-            var img = Ui.Background(Ui.Fill(Ui.Rect(pivot, "Figure")), Color.white);
-            img.sprite = sprite; img.preserveAspect = true; img.raycastTarget = false;
+            Vector2 L(Vector2 uv) => new Vector2((1f - uv.x - 0.5f) * size, uv.y * size); // 그림(뒤집힘) 자리 → Lean 자리
+            p.HandPos = L(art.Hand); p.BackPos = L(art.Back);
+            // 등의 활 (몸 뒤 = 그림보다 먼저)
+            if (art.Kind != null) BuildBow(p);
+            var img = Ui.Background(Ui.Fill(Ui.Rect(lean, "Figure")), Color.white);
+            img.sprite = art.Sprite; img.preserveAspect = true; img.raycastTarget = false;
             img.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // 모형 앞(+z)이 그림 왼쪽 → 뒤집어 오른쪽을 봄 (상대 쪽은 root가 다시 뒤집음)
             p.Body = img;
+            if (art.Kind != null) BuildArm(p, art.Kind);
             p.Bubble = Ui.Label(_stage, "", 32, TextAnchor.MiddleCenter);
             var bub = p.Bubble.rectTransform;
             bub.anchorMin = bub.anchorMax = new Vector2(anchorX, 0.14f);
@@ -380,8 +408,10 @@ namespace Game.Unity.Screens
             return p;
         }
 
-        /// <summary>그 장수의 대결 그림: 차림 = 성향 장수 차림, 무기 = 부대 병종의 손 · 등 무기, 편 색.</summary>
-        private Sprite FigureSprite(string generalId, bool ally)
+        private sealed class FigureArt { public Sprite Sprite; public string Kind; public Vector2 Hand, Back; }
+
+        /// <summary>그 장수의 대결 그림 (손 무기 없이) + 무기 종류 + 손 · 등 자리 (그림 안 0~1).</summary>
+        private FigureArt FigureLook(string generalId, bool ally)
         {
             try
             {
@@ -394,16 +424,255 @@ namespace Game.Unity.Screens
                 // 무기 = 그 장수 부대 병종 (장수 = 부대 1:1, R-174). 부대가 없으면 보병 (검)
                 var gu = generalId != null ? Game.Campaign.Roster.GeneralUnits.Of(Ctx.State, generalId) : null;
                 var pool = gu?.UnitId != null ? Ctx.State.FindUnit(gu.UnitId) : null;
-                string troop = pool?.TroopType ?? "infantry";
-                var weapons = Game.Unity.Battle3D.SoldierLook.Resolve(Ctx, troop, null, null);
-                foreach (var slot in new[] { Game.Unity.Battle3D.LookPartLibrary.SlotRight, Game.Unity.Battle3D.LookPartLibrary.SlotLeft, Game.Unity.Battle3D.LookPartLibrary.SlotBack })
-                    look.Set(slot, _debate ? null : weapons.Of(slot));
+                var weapons = Game.Unity.Battle3D.SoldierLook.Resolve(Ctx, pool?.TroopType ?? "infantry", null, null);
+                string right = weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotRight), left = weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotLeft);
+                string kind = _debate ? null : right != null && right.StartsWith("P") ? "spear" : "sword";
+                look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotRight, null); // 손 무기는 따로 그려 휘두른다
+                look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotLeft, _debate || left == null || left.StartsWith("B") ? null : left); // 방패만 남김 (활은 등에서 꺼냄)
+                look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotBack, _debate ? null : weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotBack));
                 if (_debate) look.Mounted = false; // 논쟁은 서서
                 look.WithTeamColors(ally ? "ally" : "enemy");
-                return TroopPictureRenderer.ForLookLarge(look, 512);
+                var sprite = TroopPictureRenderer.ForLookLarge(look, 512);
+                if (sprite == null) return null;
+                float lift = look.Mounted ? Game.Unity.Battle3D.LookMeshes.RiderLift : 0f;
+                float k = look.General ? Game.Unity.Battle3D.SoldierMeshes.GeneralScale : 1f;
+                var hand = Game.Unity.Battle3D.LookMeshes.Anchors["rightHand"]; hand.y += lift;
+                var back = Game.Unity.Battle3D.LookMeshes.Anchors["back"]; back.y += lift;
+                return new FigureArt
+                {
+                    Sprite = sprite, Kind = kind,
+                    Hand = TroopPictureRenderer.LookPoint(look, hand * k),
+                    Back = TroopPictureRenderer.LookPoint(look, back * k),
+                };
             }
             catch (System.Exception e) { Debug.LogWarning("대결 장수 그림: " + e.Message); return null; }
         }
+
+        // ---------------- 대결 무기 (코드로 그린 그림, 2026-12-03) ----------------
+
+        private const float SpearLen = 0.66f, SwordLen = 0.30f, BowLen = 0.40f; // 그림 크기에 대한 길이
+        private const float BowBackScale = 0.6f; // 등에 멘 활 (2026-12-03 캡처: 너무 커서 장수를 가렸음)
+        private const float SpearGrip = 0.30f, SwordGrip = 0.085f;               // 쥐는 자리 (아래에서)
+
+        /// <summary>손 무기: 손 자리를 축으로 도는 팔(Arm) 아래 무기 그림 (세로 그림, 위 = 날 끝).</summary>
+        private void BuildArm(Puppet p, string kind)
+        {
+            p.Kind = kind;
+            var arm = Ui.Rect(p.Lean, "Arm");
+            arm.anchorMin = arm.anchorMax = new Vector2(0.5f, 0f); arm.pivot = new Vector2(0.5f, 0.5f);
+            arm.sizeDelta = Vector2.zero;
+            p.Arm = arm;
+            p.ArmGroup = arm.gameObject.AddComponent<CanvasGroup>();
+            p.ArmGroup.blocksRaycasts = false;
+            bool spear = kind == "spear";
+            var sprite = spear ? SpearArt : SwordArt;
+            float len = p.Size * (spear ? SpearLen : SwordLen);
+            float w = len * sprite.rect.width / sprite.rect.height;
+            var wpn = Ui.Rect(arm, "Weapon");
+            wpn.anchorMin = wpn.anchorMax = new Vector2(0.5f, 0.5f);
+            wpn.pivot = new Vector2(0.5f, spear ? SpearGrip : SwordGrip);
+            wpn.sizeDelta = new Vector2(w, len); wpn.anchoredPosition = Vector2.zero;
+            var wi = Ui.Background(wpn, Color.white); wi.sprite = sprite; wi.raycastTarget = false;
+            p.WeaponLen = len * (1f - (spear ? SpearGrip : SwordGrip));
+            p.ArmRest = spear ? 72f : 78f;
+            p.ArmAngle = p.ArmRest; p.ArmPush = 0f;
+            ApplyArm(p);
+        }
+
+        /// <summary>등에 멘 활 (몸 뒤): 시위 두 줄 · 메긴 화살 (당길 때만).</summary>
+        private void BuildBow(Puppet p)
+        {
+            var bow = Ui.Rect(p.Lean, "Bow");
+            bow.anchorMin = bow.anchorMax = new Vector2(0.5f, 0f);
+            float h = p.Size * BowLen, sc = h / BowArt.rect.height;
+            bow.pivot = new Vector2(BowGripX / BowArt.rect.width, 0.5f);
+            bow.sizeDelta = new Vector2(BowArt.rect.width * sc, h);
+            var bi = Ui.Background(bow, Color.white); bi.sprite = BowArt; bi.raycastTarget = false;
+            p.Bow = bow; p.BowScale = sc;
+            p.StringA = Line(bow, new Color(0.95f, 0.92f, 0.85f));
+            p.StringB = Line(bow, new Color(0.95f, 0.92f, 0.85f));
+            var arrow = Ui.Rect(bow, "Nocked");
+            arrow.anchorMin = arrow.anchorMax = bow.pivot; arrow.pivot = new Vector2(0f, 0.5f);
+            float al = p.Size * 0.26f;
+            arrow.sizeDelta = new Vector2(al, al * ArrowArt.rect.height / ArrowArt.rect.width);
+            var ai = Ui.Background(arrow, Color.white); ai.sprite = ArrowArt; ai.raycastTarget = false;
+            arrow.gameObject.SetActive(false);
+            p.NockArrow = arrow;
+            BowRest(p);
+        }
+
+        private static RectTransform Line(RectTransform parent, Color c)
+        {
+            var l = Ui.Rect(parent, "String");
+            l.anchorMin = l.anchorMax = new Vector2(BowGripX / BowArt.rect.width, 0.5f); l.pivot = new Vector2(0.5f, 0.5f);
+            var li = Ui.Background(l, c); li.raycastTarget = false;
+            return l;
+        }
+
+        /// <summary>시위: 위 끝 → 오늬(nock, 쥔 자리에서 뒤로 n) → 아래 끝.</summary>
+        private static void SetString(Puppet p, float pull)
+        {
+            float sc = p.BowScale;
+            var top = new Vector2(BowTipX * sc, BowTipY * sc);
+            var bot = new Vector2(BowTipX * sc, -BowTipY * sc);
+            var nock = new Vector2(BowTipX * sc - pull, 0f);
+            Seg(p.StringA, top, nock); Seg(p.StringB, nock, bot);
+            if (p.NockArrow != null) p.NockArrow.anchoredPosition = nock;
+        }
+
+        private static void Seg(RectTransform l, Vector2 a, Vector2 b)
+        {
+            var d = b - a;
+            l.anchoredPosition = (a + b) * 0.5f;
+            l.sizeDelta = new Vector2(d.magnitude, 3f);
+            l.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+        }
+
+        /// <summary>활을 등에 (몸 뒤, 비스듬히).</summary>
+        private static void BowRest(Puppet p)
+        {
+            if (p.Bow == null) return;
+            p.Bow.SetAsFirstSibling();
+            p.Bow.anchoredPosition = p.BackPos + new Vector2(-p.Size * 0.05f, p.Size * 0.03f);
+            p.Bow.localRotation = Quaternion.Euler(0f, 0f, 32f);
+            p.Bow.localScale = Vector3.one * BowBackScale;
+            p.NockArrow.gameObject.SetActive(false);
+            SetString(p, 0f);
+        }
+
+        /// <summary>팔(무기) 자세: 각도(오른쪽 = 0, 반시계) · 밀기(무기 방향으로).</summary>
+        private static void ApplyArm(Puppet p)
+        {
+            if (p.Arm == null) return;
+            p.Arm.localRotation = Quaternion.Euler(0f, 0f, p.ArmAngle - 90f);
+            float r = p.ArmAngle * Mathf.Deg2Rad;
+            p.Arm.anchoredPosition = p.HandPos + new Vector2(Mathf.Cos(r), Mathf.Sin(r)) * p.ArmPush;
+        }
+
+        private static readonly Dictionary<string, Sprite> ArtCache = new Dictionary<string, Sprite>();
+
+        /// <summary>코드로 그린 그림 (한 번 그려 둠): f(x, y) = 그 화소 색.</summary>
+        private static Sprite Paint(string key, int w, int h, Vector2 pivot, Func<float, float, Color> f)
+        {
+            if (ArtCache.TryGetValue(key, out var s) && s != null) return s;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "duel_" + key, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = f(x + 0.5f, y + 0.5f);
+            tex.SetPixels(px); tex.Apply(false);
+            s = Sprite.Create(tex, new Rect(0, 0, w, h), pivot, 100f);
+            ArtCache[key] = s;
+            return s;
+        }
+
+        /// <summary>거리(안 = 음수, 화소) → 덮임 (가장자리 부드럽게).</summary>
+        private static float Cov(float d) => Mathf.Clamp01(0.5f - d);
+
+        /// <summary>위에 덧칠 (덮임 a).</summary>
+        private static Color Over(Color dst, Color src, float a)
+        {
+            a *= src.a;
+            if (a <= 0f) return dst;
+            float oa = a + dst.a * (1f - a);
+            var c = (src * a + dst * dst.a * (1f - a)) / Mathf.Max(0.0001f, oa);
+            c.a = oa;
+            return c;
+        }
+
+        private static Color Steel(float k) => Color.Lerp(new Color(0.55f, 0.59f, 0.66f), new Color(0.97f, 0.98f, 1f), k);
+        private static readonly Color GoldMetal = new Color(0.88f, 0.68f, 0.22f);
+
+        /// <summary>창: 나무 자루 · 쇠 물미 · 붉은 술 · 금 목 · 잎 모양 날 (가운데 날등 밝게).</summary>
+        private static Sprite SpearArt => Paint("spear", 48, 560, new Vector2(0.5f, SpearGrip), (x, y) =>
+        {
+            const float cx = 24f;
+            float ax = Mathf.Abs(x - cx);
+            var c = new Color(0, 0, 0, 0);
+            var wood = Color.Lerp(new Color(0.28f, 0.16f, 0.08f), new Color(0.56f, 0.37f, 0.19f), Mathf.Clamp01((x - cx + 3.8f) / 7.6f)) * (0.92f + 0.08f * Mathf.Sin(y * 0.15f));
+            wood.a = 1f;
+            c = Over(c, wood, Cov(Mathf.Max(ax - 3.8f, Mathf.Max(-y, y - 476f))));
+            c = Over(c, Steel(0.3f + 0.4f * Mathf.Clamp01((x - cx + 5f) / 10f)), Cov(Mathf.Max(ax - 5f, y - 16f)));
+            if (y > 426f && y < 478f)
+            {
+                float hw = 4f + 13f * (478f - y) / 52f;
+                var red = new Color(0.78f, 0.10f, 0.08f, 0.75f + 0.25f * Mathf.Sin(x * 1.9f + y * 0.05f));
+                c = Over(c, red, Cov(ax - hw) * Mathf.Clamp01((y - 426f) / 10f));
+            }
+            c = Over(c, GoldMetal * (0.85f + 0.15f * Mathf.Clamp01((x - cx + 6f) / 12f)), Cov(Mathf.Max(ax - 6f, Mathf.Max(472f - y, y - 486f))));
+            if (y >= 484f)
+            {
+                float t = (y - 484f) / 76f;
+                float hw = Mathf.Max(4.5f * (1f - t), 12.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(t), 0.75f)), 0.9f));
+                var st = Steel(0.35f + 0.55f * Mathf.Clamp01((x - cx + hw) / (2f * hw + 0.01f)));
+                if (ax < 1.2f) st = Steel(1f);
+                c = Over(c, st, Cov(ax - hw));
+            }
+            return c;
+        });
+
+        /// <summary>검: 금 머리 · 붉은 감은 손잡이 · 금 코등이 · 곧은 날 (홈 · 끝은 뾰족).</summary>
+        private static Sprite SwordArt => Paint("sword", 64, 300, new Vector2(0.5f, SwordGrip), (x, y) =>
+        {
+            const float cx = 32f;
+            float ax = Mathf.Abs(x - cx);
+            var c = new Color(0, 0, 0, 0);
+            var wrap = Color.Lerp(new Color(0.30f, 0.07f, 0.05f), new Color(0.62f, 0.16f, 0.10f), 0.5f + 0.5f * Mathf.Sin((x + y) * 0.9f));
+            c = Over(c, wrap, Cov(Mathf.Max(ax - 5.2f, Mathf.Max(6f - y, y - 46f))));
+            c = Over(c, GoldMetal, Cov(new Vector2(x - cx, (y - 6f) * 1.2f).magnitude - 7.5f));
+            c = Over(c, GoldMetal * (0.8f + 0.2f * Mathf.Clamp01((y - 44f) / 10f)), Cov(Mathf.Max(ax - 25f + (ax > 20f ? (ax - 20f) * 0.4f : 0f), Mathf.Max(44f - y, y - 55f))));
+            if (y >= 54f)
+            {
+                float t = (y - 54f) / 246f;
+                float hw = t < 0.86f ? 7.6f : 7.6f * (1f - t) / 0.14f;
+                var st = Steel(0.4f + 0.6f * Mathf.Clamp01((x - cx + hw) / (2f * hw + 0.01f)));
+                if (ax < 1.3f && t < 0.8f) st = Steel(0.25f);
+                c = Over(c, st, Cov(ax - hw));
+            }
+            return c;
+        });
+
+        private const float BowGripX = 80f, BowTipX = 18f - 80f, BowTipY = 186f; // 활 그림 안 자리 (쥔 자리 기준)
+
+        /// <summary>활 (세로, 쥔 자리가 앞으로 가장 나옴): 짙은 나무 · 밝은 안쪽 · 가죽 손잡이 · 뿔 끝.</summary>
+        private static Sprite BowArt => Paint("bow", 110, 380, new Vector2(BowGripX / 110f, 0.5f), (x, y) =>
+        {
+            float v = (y - 190f) / 190f;
+            float xc = BowGripX - 62f * v * v;
+            float th = 3f + 4.6f * (1f - Mathf.Abs(v));
+            float d = Mathf.Abs(x - xc) - th;
+            var c = new Color(0, 0, 0, 0);
+            var wood = Color.Lerp(new Color(0.30f, 0.16f, 0.07f), new Color(0.62f, 0.40f, 0.18f), Mathf.Clamp01((x - xc + th) / (2f * th + 0.01f)));
+            c = Over(c, wood, Cov(d) * Cov(Mathf.Abs(v) * 190f - 188f));
+            if (Mathf.Abs(y - 190f) < 20f) c = Over(c, new Color(0.18f, 0.10f, 0.06f), Cov(Mathf.Abs(x - xc) - th - 1.6f));
+            if (Mathf.Abs(v) > 0.93f) c = Over(c, new Color(0.92f, 0.86f, 0.70f), Cov(d - 0.5f) * Cov(Mathf.Abs(v) * 190f - 188f));
+            return c;
+        });
+
+        /// <summary>화살 (오른쪽 = 촉): 나무 대 · 쇠 촉 · 붉고 흰 깃.</summary>
+        private static Sprite ArrowArt => Paint("arrow", 220, 20, new Vector2(0f, 0.5f), (x, y) =>
+        {
+            float ay = Mathf.Abs(y - 10f);
+            var c = new Color(0, 0, 0, 0);
+            c = Over(c, new Color(0.78f, 0.62f, 0.38f), Cov(Mathf.Max(ay - 1.6f, Mathf.Max(14f - x, x - 200f))));
+            if (x > 4f && x < 40f) c = Over(c, ((int)(x / 9f) % 2 == 0) ? new Color(0.85f, 0.15f, 0.12f) : new Color(0.96f, 0.94f, 0.9f), Cov(ay - (7.5f - (x - 4f) * 0.08f)));
+            if (x >= 194f) c = Over(c, Steel(0.7f), Cov(ay - 7.5f * (220f - x) / 26f));
+            return c;
+        });
+
+        /// <summary>베기 궤적 초승달 (가운데 = 쥔 자리): 0° → 150°로 갈수록 굵고 밝게.</summary>
+        private static Sprite CrescentArt => Paint("crescent", 256, 256, new Vector2(0.5f, 0.5f), (x, y) =>
+        {
+            float dx = x - 128f, dy = y - 128f;
+            float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+            if (ang < -5f) return new Color(0, 0, 0, 0);
+            float t = Mathf.Clamp01(ang / 150f);
+            if (ang > 150f) return new Color(0, 0, 0, 0);
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float hw = 2f + 14f * t;
+            float a = Cov(Mathf.Abs(r - 112f) - hw) * Mathf.Pow(t, 1.4f);
+            var col = Color.Lerp(new Color(1f, 0.85f, 0.45f), Color.white, Mathf.Clamp01(1f - Mathf.Abs(r - 112f) / (hw + 0.01f)));
+            col.a = a;
+            return col;
+        });
 
         private Puppet MakePuppet(float anchorX, Color team, float dir, string mount = null)
         {
@@ -413,7 +682,7 @@ namespace Game.Unity.Screens
             root.sizeDelta = new Vector2(220f, 330f);
             root.localScale = new Vector3(dir, 1f, 1f); // 오른쪽 장수는 좌우를 뒤집어 마주 본다
             var circle = UiShapes.Circle;
-            var p = new Puppet { Root = root, Dir = dir, Team = team };
+            var p = new Puppet { Root = root, Dir = dir, Team = team, TeamTint = team, Size = 420f };
             Part(root, "Shadow", new Vector2(0f, 6f), new Vector2(170f, 34f), new Color(0f, 0f, 0f, 0.35f), circle);
             Part(root, "TeamRing", new Vector2(0f, 8f), new Vector2(230f, 46f), new Color(team.r, team.g, team.b, 0.45f), Soft);
             p.Aura = Part(root, "Aura", new Vector2(0f, 160f + (mount == null ? 0f : 60f)), new Vector2(300f, 300f), new Color(1f, 1f, 1f, 0f), circle);
@@ -508,7 +777,12 @@ namespace Game.Unity.Screens
         {
             p.Root.anchoredPosition = Vector2.zero;
             p.Root.localRotation = Quaternion.identity;
+            p.Facing = 1f;
+            p.Root.localScale = new Vector3(p.Dir, 1f, 1f);
             p.Weapon.localRotation = Quaternion.Euler(0f, 0f, p.WeaponRest);
+            if (p.Lean != null) p.Lean.anchoredPosition = Vector2.zero;
+            if (p.Arm != null) { p.ArmAngle = p.ArmRest; p.ArmPush = 0f; ApplyArm(p); p.ArmGroup.alpha = 1f; }
+            if (p.Bow != null) BowRest(p);
             p.Body.color = p.Team;
             p.AuraImage.color = new Color(1f, 1f, 1f, 0f);
             p.Bubble.text = "";
@@ -521,6 +795,7 @@ namespace Game.Unity.Screens
 
         private void RunTweens(float dt)
         {
+            if (_hitStop > 0f) { _hitStop -= dt; dt *= 0.12f; } // 회심 히트 스톱
             _clock += dt;
             for (int i = 0; i < _tweens.Count; i++)
             {
@@ -547,10 +822,248 @@ namespace Game.Unity.Screens
                 p.Aura.localScale = Vector3.one * (0.7f + 0.5f * t);
             });
 
-        /// <summary>고른 행동 (기본 행동 id: attack / evade / charge / bow / retreat / special).</summary>
-        private void Act(Puppet p, Puppet other, string action)
+        /// <summary>팔 자세 바꾸기 (시작 값은 움직임이 시작될 때의 값). ease 0 = 고르게 · 1 = 빨리 시작해 멈춤 · 2 = 천천히 시작해 휙.</summary>
+        private void Pose(Puppet p, float delay, float dur, float toAngle, float toPush, int ease = 1)
+        {
+            if (p.Arm == null) return;
+            float a0 = 0f, d0 = 0f; bool started = false;
+            Animate(delay, dur, t =>
+            {
+                if (!started) { started = true; a0 = p.ArmAngle; d0 = p.ArmPush; }
+                float e = ease == 0 ? t : ease == 1 ? 1f - (1f - t) * (1f - t) : t * t * t;
+                p.ArmAngle = Mathf.Lerp(a0, toAngle, e); p.ArmPush = Mathf.Lerp(d0, toPush, e);
+                ApplyArm(p);
+            });
+        }
+
+        /// <summary>돌린 뒤 각도를 0~360으로 (다음 자세가 거꾸로 감기지 않게).</summary>
+        private void Unwind(Puppet p, float delay) => Animate(delay, 0.01f, _ => { p.ArmAngle = Mathf.Repeat(p.ArmAngle, 360f); if (p.ArmAngle > 270f) p.ArmAngle -= 360f; ApplyArm(p); });
+
+        /// <summary>말 달리기: 앞뒤로 옮기며 말발굽 리듬으로 들썩 · 몸 흔들림 · 흙먼지.</summary>
+        private void Ride(Puppet p, float delay, float dur, float fromX, float toX, bool dust = true)
+        {
+            float nextDust = 0f;
+            Animate(delay, dur, t =>
+            {
+                float x = Mathf.Lerp(fromX, toX, Mathf.SmoothStep(0f, 1f, t));
+                float beat = t * dur * 22f;
+                p.Root.anchoredPosition = new Vector2(p.Dir * x, (_debate ? 8f : 18f) * Mathf.Abs(Mathf.Sin(beat)));
+                if (p.Lean != null) p.Lean.localRotation = Quaternion.Euler(0f, 0f, 3.5f * Mathf.Sin(beat));
+                if (dust && t >= nextDust && t < 1f) { nextDust = t + 0.06f / dur; Dust(p, 1f); }
+            }, () => { if (p.Lean != null) p.Lean.localRotation = Quaternion.identity; });
+        }
+
+        /// <summary>흙먼지 한 덩이 (발밑, 뒤로 흩어짐).</summary>
+        private void Dust(Puppet p, float k)
+        {
+            if (_debate) return;
+            var d = Ui.Rect(_stage, "Dust");
+            d.anchorMin = d.anchorMax = p.Root.anchorMin;
+            d.SetSiblingIndex(p.Root.GetSiblingIndex());
+            var start = p.Root.anchoredPosition + new Vector2(-p.Dir * p.Facing * p.Size * (0.12f + Random.value * 0.15f), 14f);
+            float drift = -p.Dir * p.Facing * (60f + Random.value * 60f);
+            var di = Ui.Background(d, new Color(0.62f, 0.50f, 0.36f, 0f)); di.sprite = Soft; di.raycastTarget = false;
+            float s0 = (50f + Random.value * 30f) * k;
+            Animate(0f, 0.55f, t =>
+            {
+                d.anchoredPosition = start + new Vector2(drift * t, 50f * t);
+                d.sizeDelta = Vector2.one * (s0 * (1f + 1.6f * t));
+                var c = di.color; c.a = 0.55f * (1f - t); di.color = c;
+            }, () => UnityEngine.Object.Destroy(d.gameObject));
+        }
+
+        /// <summary>잔상: 지금 모습을 편 색으로 남기고 사라짐.</summary>
+        private void Ghost(Puppet p, float delay)
+        {
+            Animate(delay, 0.01f, _ =>
+            {
+                if (p.Body == null) return;
+                var g = Ui.Rect(_stage, "Ghost");
+                g.anchorMin = g.anchorMax = p.Root.anchorMin; g.pivot = p.Root.pivot; g.sizeDelta = p.Root.sizeDelta;
+                g.anchoredPosition = p.Root.anchoredPosition; g.localScale = p.Root.localScale;
+                g.SetSiblingIndex(p.Root.GetSiblingIndex());
+                var img = Ui.Background(Ui.Fill(Ui.Rect(g, "Img")), p.TeamTint);
+                img.sprite = p.Body.sprite; img.preserveAspect = true; img.raycastTarget = false;
+                img.rectTransform.localScale = p.Body.rectTransform.localScale;
+                if (p.Lean != null) img.rectTransform.localRotation = p.Lean.localRotation;
+                Animate(0f, 0.32f, t => { var c = p.TeamTint; c.a = 0.5f * (1f - t); img.color = c; }, () => UnityEngine.Object.Destroy(g.gameObject));
+            });
+        }
+
+        /// <summary>말이 휙 뒤돈다 (좌우 뒤집기 + 살짝 들림 + 흙먼지 · 잔상).</summary>
+        private void Turn(Puppet p, float delay, float dur, float face)
+        {
+            float f0 = 0f; bool started = false;
+            Animate(delay, dur, t =>
+            {
+                if (!started) { started = true; f0 = p.Facing; Ghost(p, 0f); Dust(p, 1.4f); Dust(p, 1.2f); }
+                float f = Mathf.Lerp(f0, face, Mathf.SmoothStep(0f, 1f, t));
+                p.Root.localScale = new Vector3(p.Dir * f, 1f + 0.08f * Mathf.Sin(Mathf.PI * t), 1f);
+                if (t >= 1f) p.Facing = face;
+            });
+        }
+
+        /// <summary>창 끝 바람 줄 (찌르기): 팔 아래, 날 끝 앞으로 길게 번쩍.</summary>
+        private void Streak(Puppet p, float delay, bool big)
+        {
+            if (p.Arm == null) return;
+            Animate(delay, 0.01f, _ =>
+            {
+                var s = Ui.Rect(p.Arm, "Streak");
+                s.anchorMin = s.anchorMax = new Vector2(0.5f, 0.5f); s.pivot = new Vector2(0.5f, 0f);
+                s.anchoredPosition = new Vector2(0f, p.WeaponLen * 0.75f);
+                var si = Ui.Background(s, new Color(1f, 1f, 1f, 0f)); si.sprite = Soft; si.raycastTarget = false;
+                float w = big ? 46f : 30f, l = big ? 300f : 220f;
+                Animate(0f, 0.16f, t =>
+                {
+                    s.sizeDelta = new Vector2(w * (1f - 0.5f * t), l * (0.4f + 0.6f * t));
+                    si.color = new Color(1f, 0.97f, 0.85f, 0.9f * (1f - t));
+                }, () => UnityEngine.Object.Destroy(s.gameObject));
+            });
+        }
+
+        /// <summary>
+        /// 무기 궤적 초승달: 손 자리를 가운데로, 각도 from → to (도) 를 잇는 빛 띠. 끝 쪽이 밝다.
+        /// 큰 = 필살 · 회심.
+        /// </summary>
+        private void Arc(Puppet p, float delay, float from, float to, float radius, bool big)
+        {
+            if (p.Lean == null) return;
+            Animate(delay, 0.01f, _ =>
+            {
+                var a = Ui.Rect(p.Lean, "Arc");
+                a.anchorMin = a.anchorMax = new Vector2(0.5f, 0f); a.pivot = new Vector2(0.5f, 0.5f);
+                a.anchoredPosition = p.HandPos;
+                float sz = radius * 256f / 112f;
+                a.sizeDelta = new Vector2(sz, sz);
+                // 그림은 0° → 150° (끝 = 150°). 내려 베기(from > to)면 위아래를 뒤집어 끝이 to에 오게
+                bool down = to < from;
+                a.localScale = new Vector3(1f, down ? -1f : 1f, 1f) * (big ? 1.08f : 1f);
+                a.localRotation = Quaternion.Euler(0f, 0f, down ? to + 150f : to - 150f); // 끝(밝은 쪽) = to
+                var img = Ui.Background(a, big ? new Color(1f, 0.55f, 0.35f) : Color.white); img.sprite = CrescentArt; img.raycastTarget = false;
+                Animate(0f, big ? 0.32f : 0.24f, t =>
+                {
+                    var c = img.color; c.a = 1f - t * t; img.color = c;
+                    a.localScale = new Vector3(1f, down ? -1f : 1f, 1f) * ((big ? 1.08f : 1f) * (0.92f + 0.14f * t));
+                }, () => UnityEngine.Object.Destroy(a.gameObject));
+            });
+        }
+
+        /// <summary>소리 (때 맞춰).</summary>
+        private void Sound(float delay, string id, float vol = 0.8f) => Animate(delay, 0.01f, _ => Sfx.Play(id, vol));
+
+        /// <summary>맞는 때 (상대 행동에 따라): 찌르기 · 베기 0.55, 활 0.85, 필살 0.95.</summary>
+        private float ImpactOf(string action)
         {
             switch (_play.Def.Action(action).Base)
+            {
+                case "bow": return _debate ? 0.55f : 0.85f;
+                case "special": return _debate ? 0.55f : 0.95f;
+                default: return 0.55f;
+            }
+        }
+
+        /// <summary>고른 행동 (기본 행동 id: attack / evade / charge / bow / retreat / special). 무기 인형이면 무기 종류대로, 아니면(논쟁 · 도형) 예전 몸짓.</summary>
+        private void Act(Puppet p, Puppet other, string action)
+        {
+            string kind = _play.Def.Action(action).Base;
+            if (p.Arm == null) { ActPlain(p, other, kind); return; }
+            bool spear = p.Kind == "spear";
+            switch (kind)
+            {
+                case "attack":
+                    Sound(0f, "drum", 0.5f);
+                    Ride(p, 0f, 0.36f, 0f, Dash);
+                    if (spear)
+                    {
+                        // 창: 머리 위에서 휙휙 두 바퀴 돌리고 → 수평으로 겨눠 → 두 번 찌르기
+                        Pose(p, 0f, 0.3f, p.ArmRest - 720f, 0f, 0);
+                        Arc(p, 0.08f, 200f, 60f, p.WeaponLen, false);
+                        Arc(p, 0.22f, 200f, 60f, p.WeaponLen, false);
+                        Unwind(p, 0.3f);
+                        Pose(p, 0.31f, 0.08f, 6f, -20f);
+                        Pose(p, 0.40f, 0.06f, 6f, p.Size * 0.14f, 2); Streak(p, 0.43f, false);
+                        Pose(p, 0.46f, 0.05f, 8f, 0f);
+                        Pose(p, 0.51f, 0.05f, 4f, p.Size * 0.20f, 2); Streak(p, 0.54f, true);
+                        Pose(p, 0.66f, 0.12f, 8f, 0f);
+                    }
+                    else
+                    {
+                        // 검: 등 뒤로 크게 들어 올렸다가 → 슥 내려 긋기 (빛 궤적)
+                        Pose(p, 0.08f, 0.3f, 158f, 0f);
+                        Pose(p, 0.45f, 0.09f, -52f, p.Size * 0.03f, 2);
+                        Arc(p, 0.47f, 158f, -52f, p.WeaponLen * 1.05f, false);
+                    }
+                    Pose(p, 0.85f, 0.25f, p.ArmRest, 0f);
+                    Ride(p, 0.85f, 0.4f, Dash, 0f);
+                    break;
+                case "evade":
+                    // 뒤로 훌쩍 (잔상 셋), 몸을 젖힘
+                    Animate(0.1f, 0.35f, t => { p.Root.anchoredPosition = new Vector2(p.Dir * Mathf.Lerp(0f, -120f, t), 60f * Mathf.Sin(Mathf.PI * t)); if (p.Lean != null) p.Lean.localRotation = Quaternion.Euler(0f, 0f, 10f * Mathf.Sin(Mathf.PI * t)); });
+                    Ghost(p, 0.12f); Ghost(p, 0.22f); Ghost(p, 0.32f);
+                    Pose(p, 0.1f, 0.2f, 120f, -20f);
+                    Pose(p, 0.7f, 0.25f, p.ArmRest, 0f);
+                    Ride(p, 0.9f, 0.3f, -120f, 0f, false);
+                    break;
+                case "charge":
+                    // 기운 모으기: 무기를 하늘로 세워(창은 천천히 돌림) · 금빛이 모여듦 · 발밑 고리
+                    Glow(p, 0f, 1.2f, new Color(1f, 0.85f, 0.25f));
+                    Pose(p, 0f, 0.25f, 90f, 0f);
+                    if (spear) { Pose(p, 0.25f, 0.7f, 90f - 360f, 0f, 0); Unwind(p, 0.95f); }
+                    Gather(p, 0.05f, new Color(1f, 0.82f, 0.3f));
+                    GroundRing(p, 0.1f, new Color(1f, 0.8f, 0.3f));
+                    GroundRing(p, 0.5f, new Color(1f, 0.8f, 0.3f));
+                    Pose(p, 1.0f, 0.25f, p.ArmRest, 0f);
+                    break;
+                case "bow":
+                    // 활: 손 무기를 내리고 → 등의 활을 휙 꺼내 → 시위를 당겨 → 쏨 → 다시 등에
+                    Fade(p, 0f, 0.12f, 0f);
+                    BowDraw(p, other, 0.06f);
+                    Fade(p, 1.1f, 0.15f, 1f);
+                    break;
+                case "retreat":
+                    // 말이 휙 뒤돌아 달아났다가 다시 돌아섬
+                    Turn(p, 0.05f, 0.2f, -1f);
+                    Ride(p, 0.22f, 0.5f, 0f, -170f);
+                    Turn(p, 0.95f, 0.2f, 1f);
+                    Ride(p, 1.15f, 0.4f, -170f, 0f);
+                    break;
+                case "special":
+                    // 필살: 화면이 어두워지며 이름 띠 → 붉은 기운 → 잔상 돌진 → 세 번 찌르기 / 엇갈려 두 번 베기
+                    CutIn(p, 0f, action);
+                    Glow(p, 0f, 0.7f, new Color(1f, 0.25f, 0.2f));
+                    Sound(0.02f, "gong", 0.9f);
+                    Flash(0.6f, 0.3f, 0.5f);
+                    Animate(0.62f, 0.01f, _ => _shake = 0.4f);
+                    Ride(p, 0.6f, 0.22f, 0f, Dash * 1.5f);
+                    Ghost(p, 0.64f); Ghost(p, 0.7f); Ghost(p, 0.76f);
+                    if (spear)
+                    {
+                        Pose(p, 0.5f, 0.22f, p.ArmRest - 360f, 0f, 0); Arc(p, 0.55f, 200f, 60f, p.WeaponLen, true);
+                        Unwind(p, 0.72f);
+                        for (int i = 0; i < 3; i++)
+                        {
+                            float at = 0.78f + i * 0.08f;
+                            Pose(p, at, 0.04f, 4f + i * 3f, p.Size * (0.16f + 0.03f * i), 2); Streak(p, at + 0.02f, true);
+                            Pose(p, at + 0.04f, 0.04f, 8f, 0f);
+                        }
+                    }
+                    else
+                    {
+                        Pose(p, 0.55f, 0.18f, 165f, 0f);
+                        Pose(p, 0.78f, 0.08f, -55f, p.Size * 0.03f, 2); Arc(p, 0.79f, 165f, -55f, p.WeaponLen * 1.1f, true);
+                        Pose(p, 0.88f, 0.08f, 120f, 0f, 2); Arc(p, 0.89f, -40f, 120f, p.WeaponLen * 1.1f, true);
+                    }
+                    Pose(p, 1.15f, 0.25f, p.ArmRest, 0f);
+                    Ride(p, 1.2f, 0.4f, Dash * 1.5f, 0f);
+                    break;
+            }
+        }
+
+        /// <summary>무기 없는 몸짓 (논쟁 · 도형 인형).</summary>
+        private void ActPlain(Puppet p, Puppet other, string kind)
+        {
+            switch (kind)
             {
                 case "attack":
                     Move(p, 0f, 0.25f, 0f, Dash);
@@ -582,7 +1095,179 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <summary>화살(논쟁은 날카로운 말): 손에서 상대 쪽으로 날아간다.</summary>
+        /// <summary>손 무기 보이기 · 감추기 (활 쏠 때).</summary>
+        private void Fade(Puppet p, float delay, float dur, float to)
+        {
+            if (p.ArmGroup == null) return;
+            float a0 = 1f; bool started = false;
+            Animate(delay, dur, t => { if (!started) { started = true; a0 = p.ArmGroup.alpha; } p.ArmGroup.alpha = Mathf.Lerp(a0, to, t); });
+        }
+
+        /// <summary>활 꺼내 쏘기: 등 → 앞 (휙 돌며 몸 앞으로) · 시위 당김 · 놓음(시위 떨림) · 화살 날아감 · 다시 등으로.</summary>
+        private void BowDraw(Puppet p, Puppet other, float delay)
+        {
+            if (p.Bow == null) { Arrow(p, other, delay + 0.3f); return; }
+            var bow = p.Bow;
+            Vector2 back = bow.anchoredPosition;
+            Vector2 hold = p.HandPos + new Vector2(p.Size * 0.12f, p.Size * 0.06f);
+            float pull = p.Size * 0.13f;
+            Animate(delay, 0.24f, t =>
+            {
+                float e = 1f - (1f - t) * (1f - t);
+                bow.anchoredPosition = Vector2.Lerp(back, hold, e) + new Vector2(0f, 60f * Mathf.Sin(Mathf.PI * t));
+                bow.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(32f, 0f, e) - 25f * Mathf.Sin(Mathf.PI * t));
+                bow.localScale = Vector3.one * Mathf.Lerp(BowBackScale, 1f, e);
+                if (t > 0.45f && bow.GetSiblingIndex() != bow.parent.childCount - 1) bow.SetAsLastSibling();
+            });
+            Ghost(p, delay + 0.05f);
+            Animate(delay + 0.26f, 0.01f, _ => p.NockArrow.gameObject.SetActive(true));
+            Animate(delay + 0.26f, 0.26f, t => SetString(p, pull * (1f - (1f - t) * (1f - t))));
+            Animate(delay + 0.52f, 0.01f, _ => { p.NockArrow.gameObject.SetActive(false); Sfx.Play("click", 0.7f); });
+            Animate(delay + 0.52f, 0.2f, t => SetString(p, pull * (1f - t) * Mathf.Cos(t * 28f) * 0.35f)); // 시위 떨림
+            Animate(delay + 0.52f, 0.06f, t => { if (p.Lean != null) p.Lean.localRotation = Quaternion.Euler(0f, 0f, 4f * Mathf.Sin(Mathf.PI * t)); });
+            FlyArrow(p, other, delay + 0.52f, 0.26f);
+            Animate(delay + 0.95f, 0.22f, t =>
+            {
+                bow.anchoredPosition = Vector2.Lerp(hold, back, t);
+                bow.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, 32f, t));
+                bow.localScale = Vector3.one * Mathf.Lerp(1f, BowBackScale, t);
+                if (t > 0.5f && bow.GetSiblingIndex() != 0) bow.SetAsFirstSibling();
+            }, () => BowRest(p));
+        }
+
+        /// <summary>화살이 활에서 상대 가슴으로 (살짝 포물선 · 꼬리 빛).</summary>
+        private void FlyArrow(Puppet from, Puppet to, float delay, float dur)
+        {
+            Animate(delay, 0.01f, _ =>
+            {
+                var rt = Ui.Rect(_stage, "Arrow");
+                float al = from.Size * 0.26f;
+                rt.sizeDelta = new Vector2(al, al * ArrowArt.rect.height / ArrowArt.rect.width);
+                rt.pivot = new Vector2(1f, 0.5f);
+                var img = Ui.Background(rt, Color.white); img.sprite = ArrowArt; img.raycastTarget = false;
+                var trail = Ui.Rect(_stage, "Trail");
+                trail.pivot = new Vector2(1f, 0.5f);
+                var ti = Ui.Background(trail, new Color(1f, 0.95f, 0.8f, 0f)); ti.sprite = Soft; ti.raycastTarget = false;
+                Vector3 a = from.Bow != null ? from.Bow.position : from.Root.position;
+                Vector3 b = to.Lean != null ? to.Lean.TransformPoint(new Vector3(0f, to.Size * 0.45f, 0f)) : to.Root.TransformPoint(new Vector3(0f, 200f, 0f));
+                float lift = Vector3.Distance(a, b) * 0.12f;
+                Vector3 prev = a;
+                Animate(0f, dur, t =>
+                {
+                    var pos = Vector3.Lerp(a, b, t) + rt.parent.up * (lift * Mathf.Sin(Mathf.PI * t));
+                    var d = pos - prev; prev = pos;
+                    rt.position = pos;
+                    if (d.sqrMagnitude > 0.0001f) rt.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                    trail.position = pos; trail.rotation = rt.rotation;
+                    trail.sizeDelta = new Vector2(al * 1.6f, 10f);
+                    ti.color = new Color(1f, 0.95f, 0.8f, 0.6f * (1f - t * 0.5f));
+                }, () => { UnityEngine.Object.Destroy(rt.gameObject); UnityEngine.Object.Destroy(trail.gameObject); });
+            });
+        }
+
+        /// <summary>필살 이름 띠: 무대를 어둡게 하고, 편 색 띠가 옆에서 휙 들어와 "장수 · 필살 이름"을 보이고 나감.</summary>
+        private void CutIn(Puppet p, float delay, string action)
+        {
+            Animate(delay, 1.25f, t => { var c = _dim.color; c.a = 0.6f * (t < 0.15f ? t / 0.15f : t > 0.8f ? (1f - t) / 0.2f : 1f); _dim.color = c; });
+            Animate(delay, 0.01f, _ =>
+            {
+                var band = Ui.Rect(_stage, "CutIn");
+                band.anchorMin = new Vector2(0f, 0.70f); band.anchorMax = new Vector2(1f, 0.86f); band.offsetMin = band.offsetMax = Vector2.zero;
+                var bi = Ui.Background(band, Color.white);
+                var tc = p.TeamTint;
+                bi.sprite = Gradient(new Color(tc.r * 0.35f, tc.g * 0.35f, tc.b * 0.35f, 0.95f), new Color(tc.r * 0.7f, tc.g * 0.7f, tc.b * 0.7f, 0.95f));
+                bi.raycastTarget = false;
+                var edge = Ui.Rect(band, "Edge");
+                edge.anchorMin = new Vector2(0f, 0f); edge.anchorMax = new Vector2(1f, 0f); edge.sizeDelta = new Vector2(0f, 6f); edge.pivot = new Vector2(0.5f, 0f);
+                Ui.Background(edge, Gold).raycastTarget = false;
+                var label = Ui.Label(band, Ctx.GeneralName(p == _a ? _play.GeneralA : _play.GeneralB) + "  ·  " + ActionName(action), 64, TextAnchor.MiddleCenter, Color.white);
+                label.font = Ui.TitleFont; label.fontStyle = FontStyle.Bold; label.horizontalOverflow = HorizontalWrapMode.Overflow; label.raycastTarget = false;
+                Ui.Fill(label.rectTransform);
+                var lo = label.gameObject.AddComponent<Outline>(); lo.effectColor = new Color(0f, 0f, 0f, 0.85f); lo.effectDistance = new Vector2(4f, -4f);
+                float w = _stage.rect.width, from = p.Dir > 0 ? -w : w;
+                Animate(0f, 1.05f, t =>
+                {
+                    float x = t < 0.15f ? Mathf.Lerp(from, 0f, 1f - Mathf.Pow(1f - t / 0.15f, 3f)) : t > 0.85f ? Mathf.Lerp(0f, -from, (t - 0.85f) / 0.15f) : -from * 0.03f * (t - 0.15f);
+                    band.anchoredPosition = new Vector2(x, 0f);
+                }, () => UnityEngine.Object.Destroy(band.gameObject));
+            });
+        }
+
+        /// <summary>금빛 알갱이가 둘레에서 몸으로 모여듦 (기운 모으기).</summary>
+        private void Gather(Puppet p, float delay, Color color)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                float ang = i * 30f * Mathf.Deg2Rad + Random.value * 0.4f, r0 = p.Size * (0.42f + Random.value * 0.12f);
+                float start = delay + i * 0.05f;
+                Animate(start, 0.01f, _ =>
+                {
+                    var g = Ui.Rect(_stage, "Gather");
+                    g.anchorMin = g.anchorMax = p.Root.anchorMin;
+                    var gi = Ui.Background(g, new Color(color.r, color.g, color.b, 0f)); gi.sprite = Soft; gi.raycastTarget = false;
+                    var c0 = p.Root.anchoredPosition + new Vector2(0f, p.Size * 0.45f);
+                    Animate(0f, 0.55f, t =>
+                    {
+                        float r = r0 * (1f - t);
+                        g.anchoredPosition = c0 + new Vector2(Mathf.Cos(ang + t * 2f), Mathf.Sin(ang + t * 2f)) * r;
+                        g.sizeDelta = Vector2.one * (34f * (1f - 0.5f * t));
+                        var c = gi.color; c.a = Mathf.Sin(Mathf.PI * t); gi.color = c;
+                    }, () => UnityEngine.Object.Destroy(g.gameObject));
+                });
+            }
+        }
+
+        /// <summary>발밑에서 퍼지는 고리.</summary>
+        private void GroundRing(Puppet p, float delay, Color color)
+        {
+            Animate(delay, 0.01f, _ =>
+            {
+                var r = Ui.Rect(_stage, "Ring");
+                r.anchorMin = r.anchorMax = p.Root.anchorMin;
+                r.anchoredPosition = p.Root.anchoredPosition + new Vector2(0f, 14f);
+                r.SetSiblingIndex(p.Root.GetSiblingIndex());
+                var ri = r.gameObject.AddComponent<Image>(); ri.sprite = UiKit.Ring(64, 10); ri.type = Image.Type.Simple; ri.raycastTarget = false;
+                Animate(0f, 0.6f, t =>
+                {
+                    float s = p.Size * (0.3f + 0.6f * t);
+                    r.sizeDelta = new Vector2(s, s * 0.28f);
+                    ri.color = new Color(color.r, color.g, color.b, 0.9f * (1f - t));
+                }, () => UnityEngine.Object.Destroy(r.gameObject));
+            });
+        }
+
+        /// <summary>두 장수 무기가 가운데서 부딪힘: 큰 불꽃 · 번쩍 · 쨍.</summary>
+        private void Clash(float delay)
+        {
+            Animate(delay, 0.01f, _ =>
+            {
+                Sfx.Play("clash", 1f);
+                _shake = Mathf.Max(_shake, 0.35f);
+                Vector3 mid = (_a.Root.TransformPoint(new Vector3(0f, _a.Size * 0.5f, 0f)) + _b.Root.TransformPoint(new Vector3(0f, _b.Size * 0.5f, 0f))) * 0.5f;
+                var star = Ui.Rect(_stage, "ClashStar");
+                star.position = mid;
+                var si = Ui.Background(star, new Color(1f, 0.95f, 0.7f, 1f)); si.sprite = Soft; si.raycastTarget = false;
+                Animate(0f, 0.3f, t => { star.sizeDelta = Vector2.one * (80f + 420f * t); var c = si.color; c.a = 1f - t; si.color = c; }, () => UnityEngine.Object.Destroy(star.gameObject));
+                for (int i = 0; i < 14; i++)
+                {
+                    var sp = Ui.Rect(_stage, "Spark");
+                    sp.position = mid;
+                    var spi = Ui.Background(sp, new Color(1f, 0.8f, 0.3f, 1f)); spi.sprite = Soft; spi.raycastTarget = false;
+                    float ang = Random.value * Mathf.PI * 2f, dist = 160f + Random.value * 200f;
+                    Vector2 o = sp.anchoredPosition;
+                    Animate(0f, 0.5f, t =>
+                    {
+                        sp.anchoredPosition = o + new Vector2(Mathf.Cos(ang) * dist * t, Mathf.Sin(ang) * dist * t - 160f * t * t);
+                        sp.sizeDelta = new Vector2(26f * (1f - t) + 6f, 8f);
+                        sp.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg);
+                        var c = spi.color; c.a = 1f - t; spi.color = c;
+                    }, () => UnityEngine.Object.Destroy(sp.gameObject));
+                }
+            });
+            Flash(delay, 0.25f, 0.6f);
+        }
+
+        /// <summary>화살(논쟁은 날카로운 말): 손에서 상대 쪽으로 날아간다 (무기 없는 몸짓).</summary>
         private void Arrow(Puppet from, Puppet to, float delay)
         {
             var rt = Ui.Rect(_stage, "Arrow");
@@ -598,47 +1283,64 @@ namespace Game.Unity.Screens
                 () => UnityEngine.Object.Destroy(rt.gameObject));
         }
 
-        /// <summary>맞음: 흔들림 + 붉은 번쩍임 + 피해 숫자 (회심이면 크게).</summary>
+        /// <summary>맞음: 뒤로 젖힘 · 밀려남 · 붉은 번쩍임 · 베인 궤적 · 불꽃 · 피해 숫자. 회심이면 잠깐 멈칫(히트 스톱) · 무대 확대 · 크게.</summary>
         private void Hit(Puppet p, float delay, long damage, bool crit)
         {
-            Animate(delay, 0.35f, t =>
+            Animate(delay, 0.45f, t =>
             {
-                p.Root.anchoredPosition = new Vector2(p.Dir * -12f * Mathf.Sin(t * 30f) * (1f - t), 0f);
-                p.Body.color = Color.Lerp(new Color(1f, 0.45f, 0.4f), p.Team, t);
-            });
+                float k = Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 1.4f)) * (1f - t * 0.3f);
+                if (p.Lean != null)
+                {
+                    p.Lean.localRotation = Quaternion.Euler(0f, 0f, (crit ? 16f : 10f) * k);
+                    p.Lean.anchoredPosition = new Vector2(-(crit ? 60f : 34f) * k + 6f * Mathf.Sin(t * 40f) * (1f - t), p.Lean.anchoredPosition.y);
+                }
+                else p.Root.anchoredPosition = new Vector2(p.Dir * -12f * Mathf.Sin(t * 30f) * (1f - t), 0f);
+                p.Body.color = Color.Lerp(new Color(1f, 0.4f, 0.35f), p.Team, t);
+            }, () => { if (p.Lean != null) { p.Lean.localRotation = Quaternion.identity; p.Lean.anchoredPosition = new Vector2(0f, p.Lean.anchoredPosition.y); } });
+            Sound(delay, "clash", crit ? 1f : 0.75f);
             Slash(p, delay, crit);
-            if (crit) { Flash(delay, 0.35f, 0.75f); Animate(delay, 0.01f, _ => _shake = 0.45f); }
-            Popup(p, delay, (crit ? T("ui.contest.crit") + " " : "") + "−" + damage, crit ? new Color(1f, 0.85f, 0.2f) : Palette.Bad, crit ? 60 : 44);
+            if (crit)
+            {
+                Flash(delay, 0.35f, 0.75f);
+                Animate(delay, 0.01f, _ => { _shake = 0.5f; _hitStop = 0.14f; });
+                Animate(delay, 0.4f, t => _stage.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Mathf.PI * t)));
+            }
+            Popup(p, delay, (crit ? T("ui.contest.crit") + " " : "") + "−" + damage, crit ? new Color(1f, 0.85f, 0.2f) : Palette.Bad, crit ? 64 : 46);
         }
 
-        /// <summary>베기 궤적 (흰 빛 띠가 비스듬히 지나감) + 불꽃 여섯 개가 튐.</summary>
+        /// <summary>베인 자리: 초승달 빛 띠가 몸을 가로지름 + 불꽃 여덟 개.</summary>
         private void Slash(Puppet p, float delay, bool crit)
         {
-            var rt = Ui.Rect(_stage, "Slash");
-            rt.anchorMin = rt.anchorMax = p.Root.anchorMin;
-            rt.sizeDelta = new Vector2(crit ? 420f : 300f, crit ? 34f : 22f);
-            rt.anchoredPosition = new Vector2(0f, 200f);
-            rt.localRotation = Quaternion.Euler(0f, 0f, p.Dir > 0 ? -35f : 35f);
-            var img = Ui.Background(rt, crit ? new Color(1f, 0.85f, 0.4f, 0f) : new Color(1f, 1f, 1f, 0f));
-            img.sprite = Soft; img.raycastTarget = false;
-            Animate(delay, 0.28f, t =>
+            Animate(delay, 0.01f, _ =>
             {
-                var c = img.color; c.a = Mathf.Sin(Mathf.PI * t); img.color = c;
-                rt.localScale = new Vector3(0.3f + 0.9f * t, 1f, 1f);
-            }, () => UnityEngine.Object.Destroy(rt.gameObject));
-            for (int i = 0; i < 6; i++)
-            {
-                var sp = Ui.Rect(_stage, "Spark");
-                sp.anchorMin = sp.anchorMax = p.Root.anchorMin;
-                sp.sizeDelta = new Vector2(18f, 18f);
-                var si = Ui.Background(sp, new Color(1f, 0.8f, 0.3f, 0f)); si.sprite = Soft; si.raycastTarget = false;
-                float ang = (i * 60f + Random.value * 30f) * Mathf.Deg2Rad, dist = 110f + Random.value * 90f;
-                Animate(delay + 0.05f, 0.45f, t =>
+                var rt = Ui.Rect(_stage, "Slash");
+                rt.anchorMin = rt.anchorMax = p.Root.anchorMin;
+                float sz = crit ? 520f : 400f;
+                rt.sizeDelta = new Vector2(sz, sz);
+                rt.anchoredPosition = p.Root.anchoredPosition + new Vector2(0f, p.Size * 0.42f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, (p.Dir > 0 ? 10f : 170f) + Random.Range(-25f, 25f));
+                var img = Ui.Background(rt, crit ? new Color(1f, 0.7f, 0.35f) : Color.white); img.sprite = CrescentArt; img.raycastTarget = false;
+                Animate(0f, 0.28f, t =>
                 {
-                    sp.anchoredPosition = new Vector2(Mathf.Cos(ang) * dist * t, 200f + Mathf.Sin(ang) * dist * t - 80f * t * t);
-                    var c = si.color; c.a = 1f - t; si.color = c;
-                }, () => UnityEngine.Object.Destroy(sp.gameObject));
-            }
+                    var c = img.color; c.a = 1f - t; img.color = c;
+                    rt.localScale = Vector3.one * (0.7f + 0.45f * t);
+                }, () => UnityEngine.Object.Destroy(rt.gameObject));
+                var at = p.Root.anchoredPosition + new Vector2(0f, p.Size * 0.42f);
+                for (int i = 0; i < 8; i++)
+                {
+                    var sp = Ui.Rect(_stage, "Spark");
+                    sp.anchorMin = sp.anchorMax = p.Root.anchorMin;
+                    var si = Ui.Background(sp, new Color(1f, 0.8f, 0.3f, 1f)); si.sprite = Soft; si.raycastTarget = false;
+                    float ang = (i * 45f + Random.value * 30f) * Mathf.Deg2Rad, dist = 110f + Random.value * 110f;
+                    Animate(0.03f, 0.45f, t =>
+                    {
+                        sp.anchoredPosition = at + new Vector2(Mathf.Cos(ang) * dist * t, Mathf.Sin(ang) * dist * t - 90f * t * t);
+                        sp.sizeDelta = new Vector2(22f * (1f - t) + 6f, 8f);
+                        sp.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg);
+                        var c = si.color; c.a = 1f - t; si.color = c;
+                    }, () => UnityEngine.Object.Destroy(sp.gameObject));
+                }
+            });
         }
 
         /// <summary>무대 전체 번쩍임.</summary>
@@ -724,6 +1426,7 @@ namespace Game.Unity.Screens
             }
             foreach (var p in new[] { _a, _b })
             {
+                if (p?.Lean != null) p.Lean.anchoredPosition = new Vector2(p.Lean.anchoredPosition.x, 3f * Mathf.Sin(_clock * 2.2f + p.Dir)); // 말 숨쉬기
                 if (p?.Cape == null) continue;
                 p.Cape.localRotation = Quaternion.Euler(0f, 0f, -8f + 6f * Mathf.Sin(_clock * 2.4f + p.Dir));
                 p.Torso.localScale = new Vector3(1f, 1f + 0.025f * Mathf.Sin(_clock * 3f + p.Dir), 1f);
@@ -797,13 +1500,17 @@ namespace Game.Unity.Screens
             var def = _play.Def;
             long dmgA = ((prev?.ResourceA ?? def.Start) - r.ResourceA).FloorToLong();
             long dmgB = ((prev?.ResourceB ?? def.Start) - r.ResourceB).FloorToLong();
-            if (dmgA > 0) Hit(_a, 0.55f, dmgA, r.CritOnA);
-            if (dmgB > 0) Hit(_b, 0.55f, dmgB, r.CritOnB);
+            // 맞는 때 = 상대 행동대로 (찌르기 · 베기 0.55, 활 0.85, 필살 0.95), 둘 다 치면 가운데서 무기가 부딪힘
+            float hitA = ImpactOf(r.ActionB), hitB = ImpactOf(r.ActionA);
+            if (dmgA > 0) Hit(_a, hitA, dmgA, r.CritOnA);
+            if (dmgB > 0) Hit(_b, hitB, dmgB, r.CritOnB);
+            string ba = def.Action(r.ActionA).Base, bb = def.Action(r.ActionB).Base;
+            if (!_debate && _a.Arm != null && _b.Arm != null && (ba == "attack" || ba == "special") && (bb == "attack" || bb == "special")) Clash(Mathf.Min(hitA, hitB) - 0.06f);
             long gainA = (r.ChargeA - (prev?.ChargeA ?? Fix.Zero)).FloorToLong();
             long gainB = (r.ChargeB - (prev?.ChargeB ?? Fix.Zero)).FloorToLong();
             if (gainA > 0) Popup(_a, 0.9f, T(def.ChargeKey) + " +" + gainA + "%", new Color(1f, 0.85f, 0.3f), 34);
             if (gainB > 0) Popup(_b, 0.9f, T(def.ChargeKey) + " +" + gainB + "%", new Color(1f, 0.85f, 0.3f), 34);
-            Animate(0.6f, 0.01f, _ => RefreshGauges());
+            Animate(Mathf.Max(hitA, hitB) + 0.05f, 0.01f, _ => RefreshGauges());
 
             _detail.text = (timeout ? Ui.Colored(T("ui.contest.timeout"), Palette.TextDim) + "\n" : "") + (dmgA <= 0 && dmgB <= 0 && gainA <= 0 && gainB <= 0 ? T("ui.contest.nothing") : "");
         }
@@ -823,13 +1530,20 @@ namespace Game.Unity.Screens
             // 쓰러진 쪽은 넘어지고, 물러난 쪽은 무대 밖으로
             if (r.End == ContestEnds.Fall && r.Winner != null)
             {
+                // 진 쪽은 뒤로 넘어가며 흙먼지, 이긴 쪽은 무기를 하늘로 세우고 금빛
                 var loser = r.Winner == "A" ? _b : _a;
-                Animate(0.1f, 0.6f, t => { loser.Root.localRotation = Quaternion.Euler(0f, 0f, 85f * t); loser.Body.color = Color.Lerp(loser.Team, Darker(loser.Team, 0.5f), t); });
+                var winner = r.Winner == "A" ? _a : _b;
+                Animate(0.1f, 0.6f, t => { loser.Root.localRotation = Quaternion.Euler(0f, 0f, 85f * loser.Dir * t * t); loser.Body.color = Color.Lerp(loser.Team, Darker(loser.Team, 0.5f), t); });
+                Animate(0.62f, 0.01f, _ => { Dust(loser, 2f); Dust(loser, 1.6f); Dust(loser, 1.8f); _shake = 0.3f; Sfx.Play("drum", 0.8f); });
+                Pose(winner, 0.6f, 0.3f, 92f, 0f);
+                Glow(winner, 0.6f, 1.2f, Gold);
             }
             if (r.End == ContestEnds.Retreat && r.Retreater != null)
             {
+                // 말이 휙 뒤돌아 무대 밖으로 달아남
                 var gone = r.Retreater == "A" ? _a : _b;
-                Move(gone, 0.1f, 0.9f, 0f, -700f);
+                if (gone.Lean != null) { Turn(gone, 0.1f, 0.22f, -1f); Ride(gone, 0.32f, 1.0f, 0f, -900f); }
+                else Move(gone, 0.1f, 0.9f, 0f, -700f);
             }
             _detail.text = "";
             Ui.SetEnabled(_autoButton, false);

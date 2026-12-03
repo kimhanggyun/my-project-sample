@@ -35,6 +35,8 @@ namespace Game.Server
         MailListResponse MailOf(string accountId);
         /// <summary>출석 (하루 한 번, 서버 시각, R-112): 받으면 보상 우편.</summary>
         AttendanceResponse CheckIn(string accountId);
+        /// <summary>출석 상태 보기 (R-185, 받지 않음).</summary>
+        AttendanceResponse AttendanceStatus(string accountId);
 
         // ---- 운영 켜고 끄기 (R-122) ----
         /// <summary>지금 켜고 끄기 (공개, 기기가 시작 때 받는다).</summary>
@@ -497,6 +499,8 @@ namespace Game.Server
 
         public AttendanceResponse CheckIn(string accountId) =>
             _store.WithAttendance(Code, accountId, rec => new DailyEconomy(_defs).CheckIn(rec, Now, m => _store.AddMail(Code, accountId, m)));
+        public AttendanceResponse AttendanceStatus(string accountId) =>
+            _store.WithAttendance(Code, accountId, rec => new DailyEconomy(_defs).Status(rec, Now));
         public TerritoryResponse Territory(string accountId) => TerritoryAround(accountId, null, 0);
 
         /// <summary>지도 주변 읽기 반경의 상한 (m). 이보다 넓게 보면(많이 축소) 전체를 읽는다 — 드문 경우.</summary>

@@ -115,9 +115,7 @@ namespace Game.Flow
             if (!AttendanceOn || rec == null) { r.Result = AttendanceResults.Off; return r; }
             long today = DayOf(nowUnixSeconds);
             if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = (rec.Next + Cycle.Count - 1) % Cycle.Count; return r; }
-            int index = rec.Next;
-            if (index < 0 || index >= Cycle.Count) index = 0;
-            if (MissedResets && rec.LastDay != 0 && today > rec.LastDay + 1) index = 0;
+            int index = NextIndex(rec, today);
             var reward = Cycle[index];
             // 복귀 선물 (R-176): 마지막 출석에서 minDays 이상 비었고, 지난 복귀 선물에서 cooldownDays가 지났으면
             if (ComebackRewards.Count > 0 && ComebackMinDays > 0 && rec.LastDay != 0 && today - rec.LastDay >= ComebackMinDays
@@ -136,6 +134,30 @@ namespace Game.Flow
             r.Result = AttendanceResults.Ok;
             r.Index = index;
             r.Mail = mail;
+            return r;
+        }
+
+        /// <summary>오늘 출석하면 받을 차례 (빠지면 missedResets일 때 처음부터).</summary>
+        private int NextIndex(AttendanceRecord rec, long today)
+        {
+            int index = rec.Next;
+            if (index < 0 || index >= Cycle.Count) index = 0;
+            if (MissedResets && rec.LastDay != 0 && today > rec.LastDay + 1) index = 0;
+            return index;
+        }
+
+        /// <summary>
+        /// 출석 상태 보기 (R-185, 2026-12-03 사용자 "오늘 출석하는데 이전까지 완료가 되지?"): 화면을 열 때 받지 않고 묻는다 — 기록은 고치지 않는다.
+        /// 오늘 받았으면 already + 받은 차례, 아니면 ready + 오늘 받을 차례 (그 앞 차례들 = 이미 받은 누적 출석).
+        /// </summary>
+        public AttendanceResponse Status(AttendanceRecord rec, long nowUnixSeconds)
+        {
+            var r = new AttendanceResponse { NextDayAtUnixSeconds = NextDayAt(nowUnixSeconds) };
+            if (!AttendanceOn || rec == null) { r.Result = AttendanceResults.Off; return r; }
+            long today = DayOf(nowUnixSeconds);
+            if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = (rec.Next + Cycle.Count - 1) % Cycle.Count; return r; }
+            r.Result = AttendanceResults.Ready;
+            r.Index = NextIndex(rec, today);
             return r;
         }
 

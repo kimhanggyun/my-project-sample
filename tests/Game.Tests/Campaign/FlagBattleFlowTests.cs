@@ -59,6 +59,18 @@ namespace Game.Tests.Campaign
             return (flow, plan, rival);
         }
 
+        [Fact(DisplayName = "R-184 출진 군단 한도: 스텝에 maxCorps가 없으면 계급 판 한도(9) — 깃발전에 5군단도 한도 오류 없음")]
+        public void CorpsLimitFollowsRank()
+        {
+            var state = Kit.Veteran();
+            var rival = Rival();
+            var five = new List<Game.Campaign.Roster.CorpsComposition>();
+            for (int i = 0; i < 5; i++) five.Add(Game.Campaign.Roster.FormationEditor.Copy(state.Compositions[i % state.Compositions.Count]));
+            var plan = new StoryFlow(Kit.D, Kit.Source, Kit.Clock()).Prepare(state, new SortieRequest { StepId = TerritoryBattles.StepIdOf(rival.RegionId), Seed = 5, Location = Here, Defense = rival.Defense, Compositions = five });
+            Assert.DoesNotContain(plan.Errors, e => e.Contains("한도"));
+            Assert.Equal(9, Game.Campaign.Roster.Army.Rank(Kit.D, state).Corps);
+        }
+
         [Fact(DisplayName = "R-163 출진 준비 → 깃발전: 군단마다 부대 하나 (병사 = 병력 ÷ troopsPerSoldier), 공격 = 아래 · 수비 = 깃발, 수비판 자리 · 자세 · 매복 · 함정")]
         public void SetupFromSortie()
         {

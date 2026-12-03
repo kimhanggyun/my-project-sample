@@ -915,6 +915,8 @@ namespace Game.Online
         public const string Ok = "ok";
         public const string Already = "already";
         public const string Off = "off";
+        /// <summary>상태 보기(R-185)만: 오늘 아직 안 받음, Index = 오늘 받을 차례.</summary>
+        public const string Ready = "ready";
     }
 
 
@@ -1146,6 +1148,8 @@ namespace Game.Online
         void GetMail(Action<MailListResponse> done);
         /// <summary>출석 (하루 한 번, 서버 시각, R-112): 받으면 보상 우편. 닿지 않으면 null.</summary>
         void CheckIn(Action<AttendanceResponse> done);
+        /// <summary>출석 상태 보기 (R-185, 받지 않음): ready(오늘 받을 차례) · already(오늘 받은 차례) · off. 닿지 않으면 null.</summary>
+        void AttendanceStatus(Action<AttendanceResponse> done);
         /// <summary>푸시 알림 설정 읽기 · 저장 (R-119). 닿지 않으면 null.</summary>
         void GetPushSettings(Action<PushSettings> done);
         void SetPushSettings(PushSettings settings, Action<PushSettings> done);
@@ -1216,6 +1220,7 @@ namespace Game.Online
         public void Unregister(string listingId, Action<bool?> done) => done?.Invoke(null);
         public void GetMail(Action<MailListResponse> done) => done?.Invoke(null);
         public void CheckIn(Action<AttendanceResponse> done) => done?.Invoke(null);
+        public void AttendanceStatus(Action<AttendanceResponse> done) => done?.Invoke(null);
         public void GetPushSettings(Action<PushSettings> done) => done?.Invoke(null);
         public void SetPushSettings(PushSettings settings, Action<PushSettings> done) => done?.Invoke(null);
         public void RegisterPushToken(PushTokenRequest request, Action<bool?> done) => done?.Invoke(null);
