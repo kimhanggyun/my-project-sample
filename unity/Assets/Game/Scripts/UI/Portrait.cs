@@ -4,15 +4,27 @@ using UnityEngine.UI;
 namespace Game.Unity.UI
 {
     /// <summary>
-    /// 장수 초상 (battle.md 4장 ③): Resources/Art/portraits/{장수 id} 그림이 있으면 그것, 없으면 진영 색 원 안에 이름 첫 글자 (수묵 도장 느낌).
-    /// 그림이 생기면 파일만 넣으면 된다 (코드 수정 없음).
+    /// 장수 초상 (battle.md 4장 ③, 2026-12-03 사용자): Resources/Art/portraits/{장수 id} 그림(정사각, 256 — 동그랗게 잘라 보임), 없으면 기본 그림(_default).
+    /// 둘레 = 등급 테두리 (일반 얇은 회색 · 고급 초록 · 희귀 파랑 + 빛 · 영웅 보라 이중 + 빛 · 전설 금 굵게 + 빛살 · 신화 진홍 이중 + 빛살 + 반짝임).
+    /// 움직이는 효과(빛 숨쉬기 · 빛살 회전 · 반짝임)는 영웅 이상, 그리고 큰 초상(<see cref="FxMinSize"/> 이상)에서만 — 목록에 많이 있을 때 어지럽고 무겁지 않게.
+    /// 그림은 파일만 넣으면 된다 (코드 수정 없음, 가져오기 설정은 PortraitImport가 256 · ASTC로 맞춤).
     /// </summary>
     public sealed class Portrait
     {
+        public const string Folder = "Art/portraits/";
+        public const string DefaultId = "_default";
+        /// <summary>이 크기 이상인 초상만 움직이는 효과.</summary>
+        public const float FxMinSize = 120f;
+
+        /// <summary>장수 id → 등급 id (GameContext가 정함). 없으면 테두리 없음.</summary>
+        public static System.Func<string, string> GradeOf;
+
+        private readonly float _size;
         private readonly Image _back;
         private readonly Image _picture;
         private readonly Text _letter;
         private readonly Image _ring;
+        private readonly RectTransform _deco;
         private string _shownId;
 
         public RectTransform Rect { get; }
@@ -20,16 +32,28 @@ namespace Game.Unity.UI
         /// <param name="fillParent">레이아웃 없는 자리(그 자리를 직접 정한 경우)면 그 자리를 채운다.</param>
         public Portrait(Transform parent, float size, bool fillParent = false)
         {
+            _size = size;
             Rect = Ui.Rect(parent, "Portrait");
             Ui.Size(Rect, size, size);
             if (fillParent) Ui.Fill(Rect); // 레이아웃 없는 자리: 그 자리를 채운다 (크기가 기본 100으로 남던 것)
+            // 등급 장식 (빛 · 빛살)은 초상 뒤에 — 둘레 밖으로 번진다
+            _deco = Ui.Rect(Rect, "Deco");
+            _deco.anchorMin = _deco.anchorMax = new Vector2(0.5f, 0.5f);
+            _deco.sizeDelta = Vector2.zero;
             _back = Ui.Background(Rect, Palette.Card);
             _back.sprite = UiShapes.Circle;
-            _picture = Ui.Background(Ui.Rect(Rect, "Picture"), Color.white);
+            // 그림은 동그랗게 잘라 보인다 (정사각 그림도)
+            var mask = Ui.Rect(Rect, "Mask");
+            Ui.Fill(mask);
+            var mi = Ui.Background(mask, Color.white);
+            mi.sprite = UiShapes.Circle;
+            mi.raycastTarget = false;
+            mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            _picture = Ui.Background(Ui.Rect(mask, "Picture"), Color.white);
             Ui.Fill(_picture.rectTransform);
             _picture.preserveAspect = true;
             _picture.raycastTarget = false;
-            // 수묵: 한지 원판 + 먹 원상(enso) 테두리 + 제목 글꼴 첫 글자
+            // 수묵: 먹 원상(enso) 테두리 (등급 테두리가 없을 때만)
             _ring = Ui.Background(Ui.Rect(Rect, "Ring"), new Color(0.17f, 0.15f, 0.12f, 0.9f));
             Ui.Fill(_ring.rectTransform);
             _ring.sprite = UiArt.Enso;
@@ -51,10 +75,161 @@ namespace Game.Unity.UI
             else _back.color = new Color(team.r * 0.55f, team.g * 0.55f, team.b * 0.55f, 1f);
             if (_shownId == generalId) return;
             _shownId = generalId;
-            var sprite = string.IsNullOrEmpty(generalId) ? null : Resources.Load<Sprite>("Art/portraits/" + generalId);
+            var sprite = string.IsNullOrEmpty(generalId) ? null : Resources.Load<Sprite>(Folder + generalId);
+            if (sprite == null) sprite = Resources.Load<Sprite>(Folder + DefaultId); // 그림이 없는 장수 = 기본 그림 (2026-12-03 사용자: 글자 대신)
             _picture.sprite = sprite;
             _picture.gameObject.SetActive(sprite != null);
             _letter.text = sprite == null && !string.IsNullOrEmpty(name) ? name.Substring(0, 1) : "";
+            Dress(string.IsNullOrEmpty(generalId) ? null : GradeOf?.Invoke(generalId));
+        }
+
+        // ---------------- 등급 테두리 · 효과 ----------------
+
+        private void Dress(string grade)
+        {
+            for (int i = Rect.childCount - 1; i >= 0; i--)
+            {
+                var c = Rect.GetChild(i);
+                if (c.name == "Frame" || c.name == "Frame2") Object.Destroy(c.gameObject);
+            }
+            for (int i = _deco.childCount - 1; i >= 0; i--) Object.Destroy(_deco.GetChild(i).gameObject);
+            var oldFx = Rect.GetComponent<PortraitFx>();
+            if (oldFx != null) Object.Destroy(oldFx);
+            if (string.IsNullOrEmpty(grade)) { _ring.gameObject.SetActive(UiStyle.Paper); return; }
+            _ring.gameObject.SetActive(false);
+
+            Color gc = GradeLabel.ColorOf(grade);
+            int rank = RankOf(grade);
+            float w = Mathf.Max(2f, _size * (rank >= 4 ? 0.06f : rank >= 2 ? 0.045f : 0.03f));
+            Ring("Frame", 0f, w, rank == 0 ? new Color(0.55f, 0.52f, 0.47f) : gc);
+            if (rank >= 3) Ring("Frame2", w + Mathf.Max(2f, _size * 0.025f), Mathf.Max(1.5f, _size * 0.018f), Color.Lerp(gc, Color.white, 0.45f)); // 영웅 이상: 안쪽 가는 테 하나 더
+            if (rank < 2) return;
+
+            // 희귀 이상: 뒤에 번지는 빛
+            var glow = Ui.Background(Ui.Rect(_deco, "Glow"), new Color(gc.r, gc.g, gc.b, 0.4f));
+            glow.sprite = SoftDot;
+            glow.raycastTarget = false;
+            glow.rectTransform.sizeDelta = Vector2.one * _size * (rank >= 4 ? 1.55f : 1.35f);
+            bool fx = _size >= FxMinSize && rank >= 3;
+            RectTransform rays = null;
+            if (rank >= 4)
+            {
+                // 전설 · 신화: 빛살 (큰 초상만 돈다)
+                rays = Ui.Rect(_deco, "Rays");
+                rays.sizeDelta = Vector2.zero;
+                int n = 12;
+                for (int i = 0; i < n; i++)
+                {
+                    var r = Ui.Rect(rays, "Ray");
+                    r.pivot = new Vector2(0.5f, 0f);
+                    r.sizeDelta = new Vector2(_size * 0.09f, _size * 0.78f);
+                    r.localRotation = Quaternion.Euler(0f, 0f, i * 360f / n);
+                    var ri = Ui.Background(r, new Color(gc.r, gc.g, gc.b, i % 2 == 0 ? 0.32f : 0.18f));
+                    ri.sprite = SoftDot;
+                    ri.raycastTarget = false;
+                }
+            }
+            if (!fx) return;
+            var pfx = Rect.gameObject.AddComponent<PortraitFx>();
+            pfx.Glow = glow;
+            pfx.Rays = rays;
+            if (rank >= 5)
+            {
+                // 신화: 둘레를 도는 반짝임
+                for (int i = 0; i < 5; i++)
+                {
+                    var s = Ui.Rect(_deco, "Spark");
+                    s.sizeDelta = Vector2.one * _size * 0.07f;
+                    var si = Ui.Background(s, new Color(1f, 0.92f, 0.7f, 0.9f));
+                    si.sprite = SoftDot;
+                    si.raycastTarget = false;
+                    pfx.Sparks.Add((s, si, i * 1.257f));
+                }
+                pfx.Radius = _size * 0.56f;
+            }
+        }
+
+        private void Ring(string name, float inset, float width, Color color)
+        {
+            var rt = Ui.Rect(Rect, name);
+            Ui.Fill(rt);
+            rt.offsetMin = new Vector2(inset, inset);
+            rt.offsetMax = new Vector2(-inset, -inset);
+            var img = rt.gameObject.AddComponent<Image>();
+            int radius = Mathf.Max(8, Mathf.RoundToInt((_size - inset * 2f) / 2f));
+            img.sprite = UiKit.Ring(radius, Mathf.Max(1, Mathf.RoundToInt(width)));
+            img.type = Image.Type.Sliced;
+            img.fillCenter = false;
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
+        /// <summary>등급 순서: 일반 0 · 고급 1 · 희귀 2 · 영웅 3 · 전설 4 · 신화 5 (모르는 등급 0).</summary>
+        public static int RankOf(string grade)
+        {
+            switch (grade)
+            {
+                case "advanced": return 1;
+                case "rare": return 2;
+                case "hero": return 3;
+                case "legend": return 4;
+                case "myth": return 5;
+                default: return 0;
+            }
+        }
+
+        private static Sprite _softDot;
+        /// <summary>가운데가 진하고 가장자리로 사라지는 흰 점 (빛 · 빛살 · 반짝임).</summary>
+        private static Sprite SoftDot
+        {
+            get
+            {
+                if (_softDot != null) return _softDot;
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float d = Mathf.Sqrt((x - n / 2f + 0.5f) * (x - n / 2f + 0.5f) + (y - n / 2f + 0.5f) * (y - n / 2f + 0.5f)) / (n / 2f);
+                        float a = Mathf.Clamp01(1f - d);
+                        px[y * n + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                return _softDot = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            }
+        }
+    }
+
+    /// <summary>등급 초상 움직임 (화면 시간): 빛 숨쉬기 · 빛살 천천히 회전 · 반짝임이 둘레를 돎.</summary>
+    public sealed class PortraitFx : MonoBehaviour
+    {
+        public Image Glow;
+        public RectTransform Rays;
+        public float Radius;
+        public readonly System.Collections.Generic.List<(RectTransform rt, Image img, float phase)> Sparks = new System.Collections.Generic.List<(RectTransform, Image, float)>();
+        private float _t;
+
+        private void Update()
+        {
+            _t += Time.unscaledDeltaTime;
+            if (Glow != null)
+            {
+                var c = Glow.color;
+                c.a = 0.28f + 0.18f * (0.5f + 0.5f * Mathf.Sin(_t * 2f));
+                Glow.color = c;
+            }
+            if (Rays != null) Rays.localRotation = Quaternion.Euler(0f, 0f, -_t * 10f);
+            foreach (var (rt, img, phase) in Sparks)
+            {
+                if (rt == null) continue;
+                float a = _t * 0.9f + phase;
+                rt.anchoredPosition = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Radius;
+                var c = img.color;
+                c.a = 0.35f + 0.6f * (0.5f + 0.5f * Mathf.Sin(_t * 4f + phase * 3f));
+                img.color = c;
+            }
         }
     }
 

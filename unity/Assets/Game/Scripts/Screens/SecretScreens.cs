@@ -243,7 +243,7 @@ namespace Game.Unity.Screens
         private void BuildGenerals(RectTransform header, RectTransform body, List<GeneralCodexEntry> gens)
         {
             var chips = new List<(string, string)> { ("all", T("ui.codex.cat.all")) };
-            foreach (var gr in Ctx.Defs.Gacha.Grades) chips.Add((gr.Id, T("grade." + gr.Id)));
+            foreach (var gr in Ctx.Defs.Gacha.Grades) if (gr.Rate > Game.Foundation.Math.Fix.Zero) chips.Add((gr.Id, T("grade." + gr.Id))); // 신화(확률 0, 나만)는 도감에 없음
             Ui.MinorTabs(header, chips, _grade, id => { _grade = id; Replace(new CodexScreen()); });
             gens.Sort((a, b) =>
             {

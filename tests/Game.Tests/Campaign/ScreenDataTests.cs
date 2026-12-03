@@ -9,13 +9,19 @@ namespace Game.Tests.Campaign
     /// <summary>디자인 시안 04·05가 쓰는 값 (스토리 카드, 장수 정렬·할 일 점, 약관 다시 동의).</summary>
     public class ScreenDataTests
     {
-        [Fact(DisplayName = "장수 정렬: 등급(높은 순)·레벨·출전 가능 먼저, 할 일 점은 탭 할 일 점과 같은 조건")]
+        [Fact(DisplayName = "장수 정렬: 나(신화)는 늘 맨 앞, 그다음 등급(높은 순)·레벨·출전 가능 먼저, 할 일 점은 탭 할 일 점과 같은 조건 (R-182)")]
         public void GeneralSortAndAttention()
         {
             var s = StartingKitService.CreateNewGame(Kit.D);
             new PlayerActionRunner(Kit.D).Apply(s, PlayerActionRunner.DevGiveGeneral("*"));
             var byGrade = GeneralRoster.Sorted(Kit.D, s.Generals, GeneralSorts.Grade);
-            for (int i = 1; i < byGrade.Count; i++)
+            // R-182: 나(닉네임 장수)는 어느 정렬이든 맨 앞, 등급 = 신화(뽑기 확률 0)
+            Assert.Equal(AvatarGeneral.GeneralId, byGrade[0].GeneralId);
+            Assert.Equal(AvatarGeneral.GeneralId, GeneralRoster.Sorted(Kit.D, s.Generals, GeneralSorts.Level)[0].GeneralId);
+            Assert.Equal(AvatarGeneral.GeneralId, GeneralRoster.MineFirst(s.Generals)[0].GeneralId);
+            Assert.Equal("myth", Kit.D.Generals[AvatarGeneral.GeneralId].Grade);
+            Assert.Equal(Game.Foundation.Math.Fix.Zero, Kit.D.Gacha.Grade("myth").Rate);
+            for (int i = 2; i < byGrade.Count; i++)
                 Assert.True(GeneralRoster.GradeRank(Kit.D, byGrade[i - 1].GeneralId) >= GeneralRoster.GradeRank(Kit.D, byGrade[i].GeneralId));
             s.Generals[0].Status = GeneralStatus.SeriousInjury;
             var ready = GeneralRoster.Sorted(Kit.D, s.Generals, GeneralSorts.Ready);

@@ -19,6 +19,7 @@ namespace Game.Unity.UI
                 case "rare": return new Color(0.40f, 0.65f, 1f);
                 case "hero": return new Color(0.75f, 0.50f, 0.95f);
                 case "legend": return new Color(1f, 0.80f, 0.30f);
+                case "myth": return new Color(0.95f, 0.30f, 0.28f); // 신화 = 진홍 (R-182, 나만)
                 default: return new Color(0.70f, 0.70f, 0.70f);
             }
         }

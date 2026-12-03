@@ -29,8 +29,17 @@ namespace Game.Flow
             return -1;
         }
 
+        /// <summary>닉네임 장수(나)를 맨 앞으로, 나머지는 차례 그대로 (R-182, 2026-12-03 사용자: 내 부대는 늘 맨 위).</summary>
+        public static List<GeneralState> MineFirst(IEnumerable<GeneralState> generals)
+        {
+            var list = new List<GeneralState>();
+            foreach (var g in generals) if (g.GeneralId == AvatarGeneral.GeneralId) list.Add(g);
+            foreach (var g in generals) if (g.GeneralId != AvatarGeneral.GeneralId) list.Add(g);
+            return list;
+        }
+
         /// <summary>
-        /// 정렬한 사본. grade = 등급(높은 순) → 레벨(높은 순) → 이름 id. level = 레벨 → 등급 → id.
+        /// 정렬한 사본. 닉네임 장수(나)는 어느 기준이든 맨 앞 (R-182). 그다음 grade = 등급(높은 순) → 레벨(높은 순) → 이름 id. level = 레벨 → 등급 → id.
         /// ready = 출전 가능 먼저 → 등급 → 레벨 → id. 모르는 기준은 grade.
         /// </summary>
         public static List<GeneralState> Sorted(DefinitionSet defs, IEnumerable<GeneralState> generals, string by)
@@ -38,6 +47,8 @@ namespace Game.Flow
             var list = new List<GeneralState>(generals);
             int Cmp(GeneralState a, GeneralState b)
             {
+                bool ma = a.GeneralId == AvatarGeneral.GeneralId, mb = b.GeneralId == AvatarGeneral.GeneralId;
+                if (ma != mb) return ma ? -1 : 1;
                 int ga = GradeRank(defs, a.GeneralId), gb = GradeRank(defs, b.GeneralId);
                 int byGrade = gb.CompareTo(ga), byLevel = b.Level.CompareTo(a.Level);
                 int byId = string.CompareOrdinal(a.GeneralId, b.GeneralId);
