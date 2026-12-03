@@ -38,6 +38,23 @@ namespace Game.Tests.Campaign
             Assert.Contains(sent, m => m.Resource == ResourceIds.Gem);
         }
 
+        [Fact(DisplayName = "R-185 출석 상태 보기: 받지 않고 ready(오늘 받을 차례) · already(오늘 받은 차례), 기록은 그대로")]
+        public void AttendanceStatus()
+        {
+            var eco = new DailyEconomy(Kit.D);
+            var rec = new AttendanceRecord();
+            var sent = new System.Collections.Generic.List<Mail>();
+            Assert.Equal((AttendanceResults.Ready, 0), (eco.Status(rec, T0).Result, eco.Status(rec, T0).Index)); // 처음 = 1일째 칸
+            Assert.Equal(0, rec.LastDay);
+            eco.CheckIn(rec, T0, sent.Add);
+            Assert.Equal((AttendanceResults.Already, 0), (eco.Status(rec, T0 + 60).Result, eco.Status(rec, T0 + 60).Index));
+            long tomorrow = T0 + 15 * 3600;
+            var s = eco.Status(rec, tomorrow);
+            Assert.Equal((AttendanceResults.Ready, 1), (s.Result, s.Index)); // 다음 날: 2일째 칸 (1일째 = 받은 누적)
+            Assert.Single(sent);                                              // 보기만으로는 우편이 가지 않음
+            Assert.Equal(1, eco.CheckIn(rec, tomorrow, sent.Add).Index);      // 받으면 본 차례 그대로
+        }
+
         [Fact(DisplayName = "R-112 교환: 금괴 → 엽전 · 곡식은 한 방향, 엽전 ↔ 곡식은 손실 + 하루 한도 (행동 시각의 날)")]
         public void Exchange()
         {

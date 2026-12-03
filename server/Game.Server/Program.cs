@@ -215,6 +215,9 @@ app.MapPost("/v1/games/{game}/push/token", async (string game, HttpRequest req, 
 // 출석 (R-112): 하루 한 번, 서버 시각. 보상은 우편
 app.MapPost("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => Json(g.CheckIn(id))));
+// 출석 상태 보기 (R-185): 화면을 열 때 받지 않고 묻는다
+app.MapGet("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
+    InGame(req, p, r, game, Now(), (id, g) => Json(g.AttendanceStatus(id))));
 
 // 영토 (R-46)
 app.MapGet("/v1/games/{game}/territory", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>

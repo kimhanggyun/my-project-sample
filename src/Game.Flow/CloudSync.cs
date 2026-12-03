@@ -569,6 +569,8 @@ namespace Game.Flow
         public void CheckIn(Action<AttendanceResponse> done) =>
             done?.Invoke(new DailyEconomy(_defs).CheckIn(_attendance, Now, m => SendMail(AccountId, m)));
 
+        public void AttendanceStatus(Action<AttendanceResponse> done) => done?.Invoke(new DailyEconomy(_defs).Status(_attendance, Now));
+
         // ---- 녹화 공유 (R-81): 기기 안 메모리. 서버와 같은 검사·고르기 ----
 
 
