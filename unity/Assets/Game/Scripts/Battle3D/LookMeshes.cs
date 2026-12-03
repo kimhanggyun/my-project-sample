@@ -106,6 +106,57 @@ namespace Game.Unity.Battle3D
             return Keep(key, b.Build("look_" + look.ShapeKey), b);
         }
 
+        /// <summary>
+        /// 장수 초상용 상반신 (2026-12-03 사용자 "장수 1000명 얼굴 — 3D 모형으로 찍기"): 선 사람 (말 · 다리 없음, 크기 1) + 입은 부품 + 얼굴.
+        /// 얼굴 = 눈 · 코 · 입 · 눈썹(brow: 0 반듯 · 1 매서움 · 2 순함) · 수염(beard: 0 없음 · 1 콧수염 · 2 콧수염 + 턱수염 · 3 덥수룩 · 4 긴 수염 · 5 구레나룻).
+        /// 머리털 · 수염은 "mane" 색 자리 (선 사람에게는 말갈기가 없어 빌려 씀) — 찍는 쪽이 머리색으로 칠한다.
+        /// 장수마다 달라 보관하지 않는다: 찍은 뒤 <see cref="Release"/>.
+        /// </summary>
+        public static Mesh Bust(SoldierLook look, int brow, int beard)
+        {
+            var b = new Builder(1f);
+            Person(b, 0f, false, false);
+            Face(b, brow, beard);
+            var lib = look.Library;
+            if (lib != null)
+                foreach (var slot in LookPartLibrary.Slots)
+                    if (slot != LookPartLibrary.SlotTack) AddPart(b, lib.Find(look.Of(slot)), 0f);
+            var m = b.Build("bust");
+            SubSlots[m] = b.UsedSlots;
+            return m;
+        }
+
+        /// <summary>보관하지 않는 메시 (<see cref="Bust"/>)를 지움.</summary>
+        public static void Release(Mesh m)
+        {
+            if (m == null) return;
+            SubSlots.Remove(m);
+            Object.Destroy(m);
+        }
+
+        /// <summary>얼굴 (머리 가운데 0.33, 반지름 0.031, 앞 = +Z).</summary>
+        private static void Face(Builder b, int brow, int beard)
+        {
+            const float y = 0.33f, z = 0.0272f;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                b.Add("sphere", "dark", new Vector3(0.0112f * s, y + 0.0035f, z), new Vector3(0.0072f, 0.0082f, 0.005f));
+                float tilt = brow == 1 ? 20f * s : brow == 2 ? -12f * s : 0f; // 매서움 = 안쪽 끝이 내려감
+                b.Add("box", "mane", new Vector3(0.0118f * s, y + 0.0118f, z + 0.0006f), new Vector3(0.0135f, 0.0034f, 0.005f), new Vector3(0f, 0f, tilt));
+            }
+            b.Add("sphere", "skin", new Vector3(0f, y - 0.003f, 0.0305f), new Vector3(0.0085f, 0.011f, 0.008f));
+            b.Add("box", "dark", new Vector3(0f, y - 0.0125f, 0.0282f), new Vector3(0.0105f, 0.0022f, 0.004f));
+            if (beard >= 1)
+                for (int s = -1; s <= 1; s += 2)
+                    b.Add("box", "mane", new Vector3(0.0068f * s, y - 0.0088f, 0.0292f), new Vector3(0.0125f, 0.0042f, 0.006f), new Vector3(0f, 0f, -18f * s));
+            if (beard == 2) b.Add("sphere", "mane", new Vector3(0f, y - 0.022f, 0.0255f), new Vector3(0.012f, 0.015f, 0.01f));
+            if (beard == 3 || beard == 4) b.Add("sphere", "mane", new Vector3(0f, y - 0.0215f, 0.0165f), new Vector3(0.05f, 0.03f, 0.036f));
+            if (beard == 4) b.Add("capsule", "mane", new Vector3(0f, y - 0.041f, 0.022f), new Vector3(0.02f, 0.042f, 0.014f), new Vector3(-12f, 0f, 0f));
+            if (beard == 5)
+                for (int s = -1; s <= 1; s += 2)
+                    b.Add("box", "mane", new Vector3(0.0285f * s, y - 0.004f, 0.007f), new Vector3(0.006f, 0.022f, 0.014f));
+        }
+
         /// <summary>부품 하나만 (꾸미기 탭 · 검사용, 원점 = 붙는 자리 그대로).</summary>
         public static void AddPart(Builder b, LookPart part, float lift)
         {

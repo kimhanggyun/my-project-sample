@@ -101,7 +101,8 @@ namespace Game.Unity.UI
             return new Vector2(0.5f + Vector3.Dot(d, right) / (2f * half), 0.5f + Vector3.Dot(d, up) / (2f * half));
         }
 
-        private static Material NewMaterial(Color c)
+        /// <summary>색 하나의 재질 (찍을 때만 쓰고 <see cref="Snap"/>이 지움).</summary>
+        public static Material NewMaterial(Color c)
         {
             if (_template == null) _template = Resources.Load<Material>("Materials/GameLit");
             if (_template == null && GraphicsSettings.defaultRenderPipeline != null) _template = GraphicsSettings.defaultRenderPipeline.defaultMaterial;
@@ -135,6 +136,21 @@ namespace Game.Unity.UI
         /// <param name="mounted">말 탄 모습의 앞 그림은 비스듬히 (정면이면 말이 가늘게 보여 장수 카드가 좁음 — 2026-11-24 캡처 51).</param>
         private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size)
         {
+            var b = mesh.bounds;
+            float half = Mathf.Max(b.extents.y, b.extents.x * 1.1f, b.extents.z * 0.9f) * 1.18f;
+            // 사람 = 거의 앞모습 (병종 그림 PNG처럼), 말 = 옆모습
+            var dir = side ? new Vector3(-1f, 0.25f, 0.35f) : mounted ? new Vector3(-0.75f, 0.3f, 0.8f) : new Vector3(-0.22f, 0.12f, 1f);
+            var tex = Snap(mesh, mats, b.center, half, dir, size, size);
+            tex.name = "troop_" + mesh.name;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// 모형을 정사영 사진기로 한 장 (배경 투명). center = 모형 좌표의 가운데, half = 화면 반 높이, dir = 가운데에서 사진기 쪽.
+        /// 재질은 찍은 뒤 지운다. 장수 초상(<see cref="GeneralPortraits"/>)도 쓴다.
+        /// </summary>
+        public static Texture2D Snap(Mesh mesh, Material[] mats, Vector3 center0, float half, Vector3 dir, int width, int height)
+        {
             var made = new List<Object>(mats);
             // 다른 화면과 겹치지 않게 아주 먼 곳에 인형 · 빛 · 카메라를 잠깐 둔다
             var origin = new Vector3(0f, -5000f, 0f);
@@ -156,19 +172,18 @@ namespace Game.Unity.UI
             var camGo = new GameObject("Camera", typeof(Camera));
             camGo.transform.SetParent(root.transform, false);
             var cam = camGo.GetComponent<Camera>();
-            var b = mesh.bounds;
-            Vector3 center = origin + b.center;
-            float half = Mathf.Max(b.extents.y, b.extents.x * 1.1f, b.extents.z * 0.9f) * 1.18f;
+            Vector3 center = origin + center0;
             cam.orthographic = true;
             cam.orthographicSize = half;
-            cam.transform.position = center + (side ? new Vector3(-1f, 0.25f, 0.35f) : mounted ? new Vector3(-0.75f, 0.3f, 0.8f) : new Vector3(-0.22f, 0.12f, 1f)).normalized * 3f; // 사람 = 거의 앞모습 (병종 그림 PNG처럼), 말 = 옆모습
+            cam.aspect = (float)width / height;
+            cam.transform.position = center + dir.normalized * 3f;
             cam.transform.LookAt(center);
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 10f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             cam.enabled = false;
-            var rt = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32);
+            var rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
             rt.antiAliasing = 1;
             cam.targetTexture = rt;
             var req = new RenderPipeline.StandardRequest { destination = rt };
@@ -176,15 +191,15 @@ namespace Game.Unity.UI
             else cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "troop_" + mesh.name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            tex.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             tex.Apply(false);
             RenderTexture.active = prev;
             cam.targetTexture = null;
             RenderTexture.ReleaseTemporary(rt);
             // 바로 지운다: 한 프레임에 여러 장을 찍으면 Destroy(프레임 끝)로는 앞 인형이 남아 겹쳐 찍힌다
             foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return tex;
         }
     }
 }

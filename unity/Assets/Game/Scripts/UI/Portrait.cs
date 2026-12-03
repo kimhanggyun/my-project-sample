@@ -4,7 +4,8 @@ using UnityEngine.UI;
 namespace Game.Unity.UI
 {
     /// <summary>
-    /// 장수 초상 (battle.md 4장 ③, 2026-12-03 사용자): Resources/Art/portraits/{장수 id} 그림(정사각, 256 — 동그랗게 잘라 보임), 없으면 기본 그림(_default).
+    /// 장수 초상 (battle.md 4장 ③, 2026-12-03 사용자): Resources/Art/portraits/{장수 id} 그림(정사각, 256 — 동그랗게 잘라 보임),
+    /// 없으면 3D 모형으로 찍은 초상 (<see cref="GeneralPortraits"/>, 2026-12-03 사용자 "3D 모형으로 찍기"), 그것도 없으면 기본 그림(_default).
     /// 둘레 = 등급 테두리 (일반 얇은 회색 · 고급 초록 · 희귀 파랑 + 빛 · 영웅 보라 이중 + 빛 · 전설 금 굵게 + 빛살 · 신화 진홍 이중 + 빛살 + 반짝임).
     /// 움직이는 효과(빛 숨쉬기 · 빛살 회전 · 반짝임)는 영웅 이상, 그리고 큰 초상(<see cref="FxMinSize"/> 이상)에서만 — 목록에 많이 있을 때 어지럽고 무겁지 않게.
     /// 그림은 파일만 넣으면 된다 (코드 수정 없음, 가져오기 설정은 PortraitImport가 256 · ASTC로 맞춤).
@@ -18,6 +19,8 @@ namespace Game.Unity.UI
 
         /// <summary>장수 id → 등급 id (GameContext가 정함). 없으면 테두리 없음.</summary>
         public static System.Func<string, string> GradeOf;
+        /// <summary>장수 id → 3D로 찍은 초상 (GameContext가 정함). 그린 그림이 없을 때.</summary>
+        public static System.Func<string, Sprite> Render;
 
         private readonly float _size;
         private readonly Image _back;
@@ -76,6 +79,7 @@ namespace Game.Unity.UI
             if (_shownId == generalId) return;
             _shownId = generalId;
             var sprite = string.IsNullOrEmpty(generalId) ? null : Resources.Load<Sprite>(Folder + generalId);
+            if (sprite == null && !string.IsNullOrEmpty(generalId) && Render != null) sprite = Render(generalId); // 3D 초상
             if (sprite == null) sprite = Resources.Load<Sprite>(Folder + DefaultId); // 그림이 없는 장수 = 기본 그림 (2026-12-03 사용자: 글자 대신)
             _picture.sprite = sprite;
             _picture.gameObject.SetActive(sprite != null);
