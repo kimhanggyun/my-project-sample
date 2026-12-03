@@ -591,7 +591,7 @@ namespace Game.Unity.Screens
                 DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == todayAt, ready && i == todayAt);
             }
             for (int i = econ.Cycle.Count % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 150, flexibleWidth: 1);
-            string status = _lastAttendance == null ? T("ui.attend.hint")
+            string status = _lastAttendance == null || ready ? T("ui.attend.hint")
                 : _lastAttendance.Result == AttendanceResults.Ok ? T("ui.attend.got", _lastAttendance.Index + 1)
                 : _lastAttendance.Result == AttendanceResults.Already ? T("ui.attend.already", Left(_lastAttendance.NextDayAtUnixSeconds))
                 : T("ui.attend.off");
