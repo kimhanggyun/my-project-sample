@@ -25,10 +25,16 @@ namespace Game.Unity.Online
 
         public UnityLocationService(MonoBehaviour host) { _host = host; }
 
+        /// <summary>에디터에서 쓸 좌표 (에디터에는 GPS가 없음 — 설정 fakeLocation). 없으면 에디터도 기기처럼 시도.</summary>
+        public GeoPoint? EditorPoint { get; set; }
+
         public bool IsAvailable => true;
 
         public void Request(Action<LocationResult> done)
         {
+#if UNITY_EDITOR
+            if (EditorPoint != null) { done?.Invoke(new LocationResult { Ok = true, Point = EditorPoint.Value }); return; }
+#endif
             if (_busy) { done?.Invoke(new LocationResult { Ok = false, Reason = LocationReasons.Unavailable }); return; }
             _busy = true;
             _host.StartCoroutine(Run(r => { _busy = false; done?.Invoke(r); }));

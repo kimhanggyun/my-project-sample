@@ -136,7 +136,7 @@ namespace Game.Tests.Campaign
             Assert.True(Kit.D.Strings.ContainsKey("ui.terr.plant.water"));
         }
 
-        [Fact(DisplayName = "R-96 범위: 꽂는 곳은 내 위치에서 계급 반지름 안 (십부장 1km)")]
+        [Fact(DisplayName = "R-96 범위: 꽂는 곳은 내 위치에서 계급 반지름 안 (십부장 1km), R-180 마스터는 범위 밖도")]
         public void Range()
         {
             var state = Kit.Veteran();
@@ -145,6 +145,9 @@ namespace Game.Tests.Campaign
             Assert.Equal(PlantReasons.OutOfRange, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a", "37.5865,126.978"), Now).Reason);
             Assert.True(TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a", "37.5705,126.978"), Now).Ok);
             Assert.Equal(PlantReasons.BadLocation, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { GeneralId = "general_b" }, Now).Reason);
+            // R-180: 마스터는 범위 밖에도 꽂음 (위치 자체는 있어야 함)
+            Assert.True(TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_b", "37.5865,126.978"), Now, master: true).Ok);
+            Assert.Equal(PlantReasons.BadLocation, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { GeneralId = "general_c" }, Now, master: true).Reason);
         }
 
         [Fact(DisplayName = "R-96 겹침: 내 · 우리 연합 원과는 겹쳐도 되고, 같은 칸이면 occupied")]
