@@ -305,6 +305,7 @@ namespace Game.Unity.Boot
                 ResetSave(); // 새 게임 상태 + 연결 기록(토큰 · 리비전 · 남은 기록) 비움
                 Linked = false;
                 _saveStore.Write(PhotoKey, "");
+                _saveStore.Write(MasterReturnKey, ""); // 가짜 계정 돌아갈 곳도 (R-181)
                 Nickname = null;
                 IsMaster = false;
                 SignOut();
@@ -594,7 +595,8 @@ namespace Game.Unity.Boot
                     done?.Invoke(true);
                 }
                 // 서버(http)가 있고 로그인 증명이 있으면 서버 계정도 그 사용자 것으로 (Firebase, deploy-cloudrun.md 3장)
-                if (provider.IdToken == null || !(Online is HttpOnlineService http)) { Finish(); return; }
+                // 가짜 계정으로 플레이 중이면(R-181) 서버 계정은 그대로 — 구글 로그인이 마스터 계정으로 되돌리지 않게
+                if (provider.IdToken == null || !(Online is HttpOnlineService http) || PlayingAlt) { Finish(); return; }
                 string before = http.AccountId;
                 http.SignInWithFirebase(provider.IdToken, serverOk =>
                 {
@@ -771,6 +773,73 @@ namespace Game.Unity.Boot
 
         /// <summary>이번 실행에서 받은 우편 (서버가 지우기 전에 다시 보여 두 번 받지 않게).</summary>
         public HashSet<string> ClaimedMail { get; } = new HashSet<string>();
+
+        // ---- 마스터 가짜 계정 (R-181, 2026-12-03 사용자) ----
+        private const string MasterReturnKey = "prefs.masterReturn";
+
+        /// <summary>마스터가 만든 가짜 계정으로 플레이 중 (돌아갈 마스터 계정이 기기에 있음).</summary>
+        public bool PlayingAlt => _saveStore.Exists(MasterReturnKey) && !string.IsNullOrEmpty(_saveStore.Read(MasterReturnKey));
+
+        /// <summary>가짜 계정 기능을 쓸 수 있나: 서버(http)에 붙은 마스터.</summary>
+        public bool CanUseAlts => IsMaster && Online is HttpOnlineService && !PlayingAlt;
+
+        public void LoadAlts(Action<AltListResponse> done)
+        {
+            if (Online is HttpOnlineService http) http.GetAlts(done); else done?.Invoke(null);
+        }
+
+        public void CreateAlt(string nickname, Action<AltCreateResponse> done)
+        {
+            if (Online is HttpOnlineService http) http.CreateAlt(nickname, done); else done?.Invoke(null);
+        }
+
+        /// <summary>
+        /// 가짜 계정으로 바꿔 타기: 남은 기록을 올리고(못 올리면 "pending"), 서버에서 그 계정 토큰을 받아(마스터가 만든 계정만) 마스터 토큰은 기기에 따로 두고,
+        /// 이 기기의 세이브 · 연결을 그 계정 것으로 비운다. done(null)이면 부르는 쪽이 다시 시작 → 그 계정의 서버 세이브를 받는다.
+        /// </summary>
+        public void SwitchToAlt(string altAccountId, Action<string> done)
+        {
+            if (!(Online is HttpOnlineService http) || PlayingAlt) { done?.Invoke("unavailable"); return; }
+            Flush(_ =>
+            {
+                if (Link.Journal.Count > 0) { done?.Invoke("pending"); return; }
+                http.SwitchToAlt(altAccountId, r =>
+                {
+                    if (r?.Token == null) { done?.Invoke("failed"); return; }
+                    _saveStore.Write(MasterReturnKey, OnlineJson.Write(new OnlineLink { AccountId = Link.AccountId ?? http.AccountId, Token = Link.Token ?? http.Token }));
+                    UseAccount(r.AccountId, r.Token);
+                    done?.Invoke(null);
+                });
+            });
+        }
+
+        /// <summary>마스터 계정으로 돌아가기: 남은 기록을 올리고(못 올리면 "pending") 기기에 둔 마스터 토큰으로. done(null)이면 부르는 쪽이 다시 시작.</summary>
+        public void ReturnToMaster(Action<string> done)
+        {
+            OnlineLink back = null;
+            try { back = PlayingAlt ? OnlineJson.Read<OnlineLink>(_saveStore.Read(MasterReturnKey)) : null; } catch (Exception) { }
+            if (back?.Token == null) { done?.Invoke("unavailable"); return; }
+            Flush(_ =>
+            {
+                if (OnlineEnabled && Link.Journal.Count > 0) { done?.Invoke("pending"); return; }
+                UseAccount(back.AccountId, back.Token);
+                _saveStore.Write(MasterReturnKey, "");
+                done?.Invoke(null);
+            });
+        }
+
+        /// <summary>이 기기의 세이브 · 연결을 그 계정 것으로 비운다 (다음 시작에 그 계정의 서버 세이브를 받는다).</summary>
+        private void UseAccount(string accountId, string token)
+        {
+            ClearSuspendedBattle();
+            ResetSave();
+            Link.AccountId = accountId;
+            Link.Token = token;
+            WriteLink();
+            if (Online is HttpOnlineService http) http.Restore(accountId, token);
+            Nickname = null;
+            IsMaster = false;
+        }
 
         private void KeepAccount()
         {

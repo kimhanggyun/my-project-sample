@@ -110,6 +110,19 @@ namespace Game.Online
             });
         }
 
+        // ---- 마스터 가짜 계정 (R-181): 서버 전용 (가짜 · 끔 서버에는 없음) ----
+        public void GetAlts(Action<AltListResponse> done) =>
+            _transport.Send("GET", OnlineRoutes.MasterAlts, null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<AltListResponse>(body) : null));
+
+        /// <summary>만들기: 200 · 422(까닭)는 응답, 그 밖(마스터 아님 등)은 null.</summary>
+        public void CreateAlt(string nickname, Action<AltCreateResponse> done) =>
+            _transport.Send("POST", OnlineRoutes.MasterAlts, OnlineJson.Write(new AltCreateRequest { Nickname = nickname }), Token, (status, body) =>
+                done?.Invoke(status == 200 || status == 422 ? Parse<AltCreateResponse>(body) : null));
+
+        /// <summary>그 가짜 계정의 새 토큰 (이 서비스의 토큰은 바꾸지 않는다 — 부르는 쪽이 저장하고 다시 시작).</summary>
+        public void SwitchToAlt(string accountId, Action<SignInResponse> done) =>
+            _transport.Send("POST", OnlineRoutes.MasterAltSwitch(accountId), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<SignInResponse>(body) : null));
+
         public void GetTime(Action<ServerTimeResponse> done) =>
             _transport.Send("GET", OnlineRoutes.Time, null, null, (status, body) => done?.Invoke(status == 200 ? Parse<ServerTimeResponse>(body) : null));
 

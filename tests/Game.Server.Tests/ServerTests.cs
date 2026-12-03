@@ -180,6 +180,43 @@ namespace Game.Server.Tests
             Assert.Equal(supply + 1000, after.Wallet["supply"]);
         }
 
+        [Fact(DisplayName = "R-181 마스터 가짜 계정: 마스터만 목록 · 만들기 · 바꿔 타기, 바꾸면 그 계정(마스터 아님)으로, 실제 유저 · 남의 가짜 계정으로는 못 바꿈")]
+        public async Task MasterAlts()
+        {
+            async Task<(HttpClient c, SignInResponse who)> Guest()
+            {
+                var cl = _factory.CreateClient();
+                var w = OnlineJson.Read<SignInResponse>(await (await cl.PostAsync(OnlineRoutes.GuestSignIn, null)).Content.ReadAsStringAsync());
+                cl.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", w.Token);
+                return (cl, w);
+            }
+            var (c, master) = await Guest();
+            var (other, user) = await Guest();
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync(OnlineRoutes.MasterAlts)).StatusCode); // 아직 마스터 아님
+            _factory.Services.GetRequiredService<MasterAccounts>().Add(master.AccountId);
+
+            string name = "가" + System.Guid.NewGuid().ToString("N").Substring(0, 6);
+            Assert.Equal((HttpStatusCode)422, (await c.PostAsync(OnlineRoutes.MasterAlts, Body(new AltCreateRequest { Nickname = "x" }))).StatusCode); // 닉네임 규칙
+            var created = await Read<AltCreateResponse>(await c.PostAsync(OnlineRoutes.MasterAlts, Body(new AltCreateRequest { Nickname = name })));
+            Assert.True(created.Ok, created.Reason);
+            Assert.Equal(name, created.Alt.Nickname);
+            var list = await Read<AltListResponse>(await c.GetAsync(OnlineRoutes.MasterAlts));
+            Assert.Equal(created.Alt.AccountId, Assert.Single(list.Alts).AccountId);
+
+            // 바꿔 타기: 그 계정 토큰 → /me = 가짜 계정, 마스터 아님
+            var sw = await Read<SignInResponse>(await c.PostAsync(OnlineRoutes.MasterAltSwitch(created.Alt.AccountId), null));
+            Assert.Equal(created.Alt.AccountId, sw.AccountId);
+            var alt = _factory.CreateClient();
+            alt.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sw.Token);
+            var me = await Read<ProfileResponse>(await alt.GetAsync(OnlineRoutes.Me));
+            Assert.Equal((created.Alt.AccountId, name, false), (me.AccountId, me.Nickname, me.IsMaster));
+            Assert.Equal(HttpStatusCode.Forbidden, (await alt.GetAsync(OnlineRoutes.MasterAlts)).StatusCode); // 가짜 계정은 마스터 기능 없음
+
+            // 실제 유저 · 남이 바꿔 타기는 안 됨
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync(OnlineRoutes.MasterAltSwitch(user.AccountId), null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync(OnlineRoutes.MasterAltSwitch(created.Alt.AccountId), null)).StatusCode);
+        }
+
         [Fact(DisplayName = "R-41 행동 제출: 서버가 같은 규칙으로 적용(200), 안 되는 행동은 422, 옛 세이브는 409. 진행이 생긴 뒤 세이브 통째 올리기는 409")]
         public async Task Actions()
         {

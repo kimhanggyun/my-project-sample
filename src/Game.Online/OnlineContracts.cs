@@ -40,6 +40,10 @@ namespace Game.Online
         /// <summary>내 계정 (GET), 닉네임 정하기 (POST /v1/me/nickname).</summary>
         public const string Me = "/v1/me";
         public const string MyNickname = "/v1/me/nickname";
+        /// <summary>마스터 가짜 계정 (R-181): 목록 (GET) · 만들기 (POST, 본문 <see cref="AltCreateRequest"/>). 마스터만.</summary>
+        public const string MasterAlts = "/v1/master/alts";
+        /// <summary>가짜 계정으로 바꿔 타기 (POST): 그 마스터가 만든 계정이면 그 계정의 새 토큰 (<see cref="SignInResponse"/>).</summary>
+        public static string MasterAltSwitch(string accountId) => "/v1/master/alts/" + Uri.EscapeDataString(accountId ?? "") + "/switch";
         /// <summary>닉네임 미리 확인 (H7, 인증 없음 · 토큰이 있으면 내 이름은 사용 중으로 치지 않음): GET ?name=.</summary>
         public const string NicknameCheck = "/v1/nicknames/check";
         /// <summary>계정 삭제 요청 (15 시안, R-102): 7일 유예, 그 안에 다시 로그인하면 취소.</summary>
@@ -173,6 +177,39 @@ namespace Game.Online
     public sealed class NicknameRequest
     {
         public string Nickname { get; set; }
+    }
+
+    /// <summary>마스터가 만든 가짜 계정 하나 (R-181).</summary>
+    public sealed class AltAccount
+    {
+        public string AccountId { get; set; }
+        public string Nickname { get; set; }
+    }
+
+    public sealed class AltListResponse
+    {
+        public List<AltAccount> Alts { get; set; } = new List<AltAccount>();
+    }
+
+    public sealed class AltCreateRequest
+    {
+        public string Nickname { get; set; }
+    }
+
+    public sealed class AltCreateResponse
+    {
+        public bool Ok { get; set; }
+        /// <summary>ok / tooMany / 닉네임 까닭 (badName · taken).</summary>
+        public string Reason { get; set; }
+        public AltAccount Alt { get; set; }
+    }
+
+    /// <summary>마스터 가짜 계정 규칙 (R-181).</summary>
+    public static class AltAccounts
+    {
+        /// <summary>마스터 한 명이 만들 수 있는 가짜 계정 수.</summary>
+        public const int MaxPerMaster = 20;
+        public const string TooMany = "tooMany";
     }
 
     public sealed class NicknameResponse
