@@ -46,16 +46,20 @@ namespace Game.Unity.Screens
                 AutoFinish = autoFinish,
                 Suspend = b => ctx.SuspendCrowdBattle(plan, b, flagMap),
             };
-            screen.Finish = (battle, action) =>
-            {
-                ctx.ClearSuspendedBattle(); // 결과를 반영하기 전에 지운다 (두 번 반영되지 않게)
-                var result = CrowdSorties.Result(battle, plan);
-                var report = ctx.Flow.ApplyResult(ctx.State, plan, result);
-                ctx.Save();
-                if (!ctx.OnlineEnabled) { app.Show(new ResultScreen(plan, result, report) { FlagMap = flagMap }); return; }
-                ctx.SubmitCrowdBattle(plan, battle, action, Loading.Wrap<SyncResult>(r => app.Show(new ResultScreen(plan, result, report, r?.Outcome) { FlagMap = flagMap })));
-            };
+            screen.Finish = (battle, action) => Complete(app, plan, flagMap, battle, action);
             return screen;
+        }
+
+        /// <summary>끝난 전투: 이어하기를 지우고 결과 반영 → 저장 → (온라인이면) 서버 확인 → 결과 화면. 이어하기의 [자동으로 끝내기]도 전투 화면 없이 바로 이것.</summary>
+        public static void Complete(GameApp app, SortiePlan plan, string flagMap, CrowdBattle battle, string action)
+        {
+            var ctx = app.Context;
+            ctx.ClearSuspendedBattle(); // 결과를 반영하기 전에 지운다 (두 번 반영되지 않게)
+            var result = CrowdSorties.Result(battle, plan);
+            var report = ctx.Flow.ApplyResult(ctx.State, plan, result);
+            ctx.Save();
+            if (!ctx.OnlineEnabled) { app.Show(new ResultScreen(plan, result, report) { FlagMap = flagMap }); return; }
+            ctx.SubmitCrowdBattle(plan, battle, action, Loading.Wrap<SyncResult>(r => app.Show(new ResultScreen(plan, result, report, r?.Outcome) { FlagMap = flagMap })));
         }
     }
 }

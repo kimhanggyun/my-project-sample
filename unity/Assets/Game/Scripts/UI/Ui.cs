@@ -143,7 +143,8 @@ namespace Game.Unity.UI
         /// <summary>세로로 쌓는 묶음. 자식 높이는 각자의 LayoutElement·글 길이로.</summary>
         public static VerticalLayoutGroup Column(RectTransform rt, int spacing = 16, int padding = 0)
         {
-            var g = rt.gameObject.AddComponent<VerticalLayoutGroup>();
+            // 이미 세로 줄이면 그것을 다시 씀 (스크롤 몸통 등 — 두 번 붙이면 null이라 화면이 깨졌음: 2026-12-04 폰 공성 준비 화면)
+            var g = rt.GetComponent<VerticalLayoutGroup>() ?? rt.gameObject.AddComponent<VerticalLayoutGroup>();
             g.spacing = spacing;
             g.padding = new RectOffset(padding, padding, padding, padding);
             g.childControlWidth = true;

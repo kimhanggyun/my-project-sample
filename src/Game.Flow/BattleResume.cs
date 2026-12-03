@@ -76,6 +76,18 @@ namespace Game.Flow
         }
     }
 
+    /// <summary>이어하기 준비물 (<see cref="BattleResume.Prepare"/>): 데이터를 다 읽어 둔 것.</summary>
+    public sealed class ResumeWork
+    {
+        public SortiePlan Plan { get; internal set; }
+        public CrowdSetup Setup { get; internal set; }
+        public CrowdRules Rules { get; internal set; }
+        public Game.Data.Defs.DefinitionSet Defs { get; internal set; }
+        public List<CrowdCommand> Commands { get; internal set; }
+        public long Tick { get; internal set; }
+        public string MapId { get; internal set; }
+    }
+
     public sealed class ResumedBattle
     {
         public SortiePlan Plan { get; internal set; }
@@ -124,36 +136,61 @@ namespace Game.Flow
 
         public static SuspendedBattle Copy(SuspendedBattle s) => ReplayJson.Read<SuspendedBattle>(ReplayJson.Write(s));
 
-        /// <summary>같은 틱까지 다시 돌려 이어 할 전투를 만든다. 스텝이 없거나 형식이 다르거나 명령이 맞지 않으면 null.</summary>
+        /// <summary>같은 틱까지 다시 돌려 이어 할 전투를 만든다. 스텝이 없거나 형식이 다르거나 명령이 맞지 않으면 null. (= <see cref="Prepare"/> + <see cref="Run"/>)</summary>
         public static ResumedBattle Restore(StoryFlow flow, SuspendedBattle saved)
         {
-            if (saved?.Setup == null || saved.StepId == null || saved.Format != SuspendedBattle.CurrentFormat) return null;
             try
             {
-                var s = Copy(saved);
-                var step = flow.LoadStep(s.StepId);
-                flow.ApplyStepRules(s.Setup, step);
-                var plan = new SortiePlan
-                {
-                    Step = step,
-                    Setup = s.Setup,
-                    SupplyTaken = s.SupplyTaken,
-                    AutoSupply = s.AutoSupply,
-                    PreparedAtUnixSeconds = s.PreparedAtUnixSeconds,
-                    Compositions = s.Compositions,
-                    Location = s.Location,
-                    Defense = s.Defense,
-                    Hired = s.Hire?.ToForces(),
-                };
-                foreach (var kv in s.PlayerCorps) plan.PlayerCorps[kv.Key] = kv.Value;
-
-                // 출진 때처럼 같은 설정으로 전투를 만들고 (전투는 설정을 바꾸지 않는다) 멈춘 틱까지 기록대로 돌린다
-                var setup = CrowdSorties.Setup(flow.Defs, flow.Source, plan, s.MapId);
-                var b = CrowdSorties.RunTo(flow.Defs, flow.Source, setup, s.CrowdCommands, s.Tick);
-                if (b.IsOver || b.Tick != s.Tick || b.Commands.Count != s.CrowdCommands.Count) return null; // 기록과 다르게 흘렀다
-                return new ResumedBattle { Plan = plan, Crowd = b, CrowdSetup = setup, MapId = s.MapId };
+                var w = Prepare(flow, saved);
+                return w == null ? null : Run(w);
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// 이어하기 준비 — 데이터를 읽는 부분 (스텝 · 스텝 규칙 · 전투 설정 · 전투 규칙). 기기에서는 화면 스레드에서 부른다.
+        /// 다시 돌리기(<see cref="Run"/>)는 데이터를 읽지 않아 다른 스레드에서 돌려도 된다 (2026-12-04 사용자 "이어하기 화면에서 너무 오래 머문다").
+        /// </summary>
+        public static ResumeWork Prepare(StoryFlow flow, SuspendedBattle saved)
+        {
+            if (saved?.Setup == null || saved.StepId == null || saved.Format != SuspendedBattle.CurrentFormat) return null;
+            var s = Copy(saved);
+            var step = flow.LoadStep(s.StepId);
+            flow.ApplyStepRules(s.Setup, step);
+            var plan = new SortiePlan
+            {
+                Step = step,
+                Setup = s.Setup,
+                SupplyTaken = s.SupplyTaken,
+                AutoSupply = s.AutoSupply,
+                PreparedAtUnixSeconds = s.PreparedAtUnixSeconds,
+                Compositions = s.Compositions,
+                Location = s.Location,
+                Defense = s.Defense,
+                Hired = s.Hire?.ToForces(),
+            };
+            foreach (var kv in s.PlayerCorps) plan.PlayerCorps[kv.Key] = kv.Value;
+            // 출진 때처럼 같은 설정으로 전투를 만든다 (전투는 설정을 바꾸지 않는다)
+            return new ResumeWork
+            {
+                Plan = plan,
+                Setup = CrowdSorties.Setup(flow.Defs, flow.Source, plan, s.MapId),
+                Rules = CrowdRules.Load(flow.Source),
+                Defs = flow.Defs,
+                Commands = s.CrowdCommands ?? new List<CrowdCommand>(),
+                Tick = s.Tick,
+                MapId = s.MapId,
+            };
+        }
+
+        /// <summary>멈춘 틱까지 기록대로 다시 돌린다 (데이터를 읽지 않음). 기록과 다르게 흐르면 null.</summary>
+        public static ResumedBattle Run(ResumeWork w)
+        {
+            int cap = (int)Math.Max(0, Math.Min(int.MaxValue, w.Tick));
+            var b = CrowdBattle.Replay(w.Rules, w.Setup, w.Defs.TroopTypes, w.Defs.TroopCounters, w.Defs.Skills, w.Commands, cap);
+            foreach (var c in w.Commands) if (c.Tick == b.Tick && b.Tick >= w.Tick) b.Apply(c); // 그 틱 명령까지 내린 상태 (CrowdSorties.RunTo와 같음)
+            if (b.IsOver || b.Tick != w.Tick || b.Commands.Count != w.Commands.Count) return null; // 기록과 다르게 흘렀다
+            return new ResumedBattle { Plan = w.Plan, Crowd = b, CrowdSetup = w.Setup, MapId = w.MapId };
         }
 
         public static SuspendedBattle Read(ISaveStore store)
