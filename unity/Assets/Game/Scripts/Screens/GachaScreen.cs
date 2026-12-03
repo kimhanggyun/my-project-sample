@@ -315,14 +315,15 @@ namespace Game.Unity.Screens
                 Color gc = GradeLabel.ColorOf(gr.Id);
                 bool legend = gr.Id == "legend", hero = gr.Id == "hero";
                 var row = Ui.Rect(list, "Grade_" + gr.Id);
-                int lines = (members.Count + 2) / 3;
-                Ui.Size(row, 120 + lines * 120);
+                // 장수가 1000명이라 등급마다 앞 몇 명만 얼굴로 + "외 N명" (2026-12-03 사용자: 모집 디자인도 바뀌어야) — 줄 높이 고정
+                const float RowH = 250f;
+                Ui.Size(row, RowH);
                 // 등급색을 옅게 깐 바탕 (전설 금빛 · 영웅 보랏빛 · 희귀 푸른빛 · 고급 초록빛, 일반은 카드색) — 2026-12-01 사용자
                 Color bg = legend ? new Color(0.99f, 0.93f, 0.74f) : hero ? new Color(0.94f, 0.90f, 0.98f) : gr.Id == "common" ? Palette.Card : Color.Lerp(Palette.Card, gc, 0.12f);
                 var ri = Ui.Background(row, bg); ri.sprite = UiShapes.Rounded(16); ri.type = Image.Type.Sliced;
                 row.gameObject.AddComponent<RectMask2D>();
                 fx.Rows.Add(row.gameObject.AddComponent<CanvasGroup>());
-                var band = Ui.Place(Ui.Rect(row, "Band"), 0, 0, 14, 120 + lines * 120);
+                var band = Ui.Place(Ui.Rect(row, "Band"), 0, 0, 14, RowH);
                 Ui.Background(band, gc).raycastTarget = false;
                 if (legend)
                 {
@@ -343,17 +344,26 @@ namespace Game.Unity.Screens
                 long every = raw > 0 ? (long)System.Math.Round(10000.0 / raw) : 0;
                 var one = Ui.Label(Ui.Place(Ui.Rect(row, "Every"), 160 + pct.preferredWidth + 20, 20, 420, 56), every > 0 ? T("ui.gacha.oneIn", every.ToString("N0")) : "", 26, TextAnchor.MiddleLeft, Palette.TextDim);
                 one.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(one.rectTransform);
-                // 장수: 초상 · 이름 · 개별 % (셋씩)
-                for (int i = 0; i < members.Count; i++)
+                // 장수 수 · 1명당 확률 (같은 등급 안에서는 모두 같음)
+                var cnt = Ui.Label(Ui.Place(Ui.Rect(row, "Count"), 34, 76, 900, 34), T("ui.gacha.gradeCount", members.Count.ToString("N0"), Percent(members[0].Rate.Raw)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                cnt.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(cnt.rectTransform);
+                // 얼굴: 앞 6명 + 외 N명
+                const int Show = 6;
+                for (int i = 0; i < System.Math.Min(Show, members.Count); i++)
                 {
                     var m = members[i];
-                    var cell = Ui.Place(Ui.Rect(row, "G_" + m.GeneralId), 34 + (i % 3) * 300, 100 + (i / 3) * 120, 290, 110);
-                    var pic = Ui.Place(Ui.Rect(cell, "Pic"), 0, 5, 96, 96);
+                    var cell = Ui.Place(Ui.Rect(row, "G_" + m.GeneralId), 34 + i * 126, 116, 116, 124);
+                    var pic = Ui.Place(Ui.Rect(cell, "Pic"), 10, 0, 96, 96);
                     new Portrait(pic, 96, true).Show(m.GeneralId, Ctx.GeneralName(m.GeneralId), gc);
-                    var nm = Ui.Label(Ui.Place(Ui.Rect(cell, "Name"), 106, 14, 184, 40), Ctx.GeneralName(m.GeneralId), 26, TextAnchor.MiddleLeft);
-                    nm.fontStyle = FontStyle.Bold; nm.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(nm.rectTransform);
-                    var mp = Ui.Label(Ui.Place(Ui.Rect(cell, "Rate"), 106, 56, 184, 36), Percent(m.Rate.Raw) + "%", 24, TextAnchor.MiddleLeft, Palette.TextDim);
-                    Ui.Fill(mp.rectTransform);
+                    var nm = Ui.Label(Ui.Place(Ui.Rect(cell, "Name"), 0, 96, 116, 28), Ctx.GeneralName(m.GeneralId), 18, TextAnchor.MiddleCenter, Palette.TextDim);
+                    nm.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(nm.rectTransform);
+                }
+                if (members.Count > Show)
+                {
+                    var more = Ui.Place(Ui.Rect(row, "More"), 34 + Show * 126, 140, 150, 56);
+                    var mb = Ui.Background(more, new Color(gc.r, gc.g, gc.b, 0.18f)); mb.sprite = UiShapes.Rounded(28); mb.type = Image.Type.Sliced;
+                    var ml = Ui.Label(more, T("ui.gacha.more", (members.Count - Show).ToString("N0")), 22, TextAnchor.MiddleCenter, gc);
+                    ml.fontStyle = FontStyle.Bold; Ui.Fill(ml.rectTransform);
                 }
             }
             // 규칙

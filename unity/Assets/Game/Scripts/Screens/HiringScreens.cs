@@ -68,8 +68,9 @@ namespace Game.Unity.Screens
                     if (_troop != null && !troopTypes.Contains(_troop)) _troop = null;
                     var filters = Ui.Row(body, "Filters", 72, 12);
                     filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                    Ui.Size(Ui.MinorTabs(filters, new[] { ("win", ctx.T("ui.merc.sort.win")), ("level", ctx.T("ui.merc.sort.level")), ("price", ctx.T("ui.merc.sort.price")) }, _sort,
-                        id => { _sort = id; app.ShowMain("hiring"); }), flexibleWidth: 1);
+                    filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+                    var sortOpts = new List<(string, string)> { ("win", ctx.T("ui.merc.sort.win")), ("level", ctx.T("ui.merc.sort.level")), ("price", ctx.T("ui.merc.sort.price")) };
+                    Ui.PickButton(filters, root, ctx.T("ui.merc.sort." + _sort), sortOpts, _sort, id => { _sort = id; app.ShowMain("hiring"); }, 260);
                     var troopOpts = new List<(string, string)> { ("", ctx.T("ui.merc.troopAll")) };
                     foreach (var tt in troopTypes) troopOpts.Add((tt, FormationTabView.TroopName(ctx, tt)));
                     var tb = Ui.PickButton(filters, root, _troop == null ? ctx.T("ui.merc.troopAll") : FormationTabView.TroopName(ctx, _troop), troopOpts, _troop ?? "",
@@ -89,7 +90,7 @@ namespace Game.Unity.Screens
                         string owner = ctx.DisplayName(l.OwnerAccountId);
                         Ui.Size(Ui.Tag(top, owner.Substring(0, 1), new Color(0.59f, 0.43f, 0.24f), 30, 56), width: 70);
                         Ui.Size(Ui.Label(top, owner + "  " + ctx.T("ui.hire.generalLine", ctx.T("general.avatar_hired"), l.Level), Ui.FontSmall), flexibleWidth: 1);
-                        Ui.Label(card, HireText.UnitPart(ctx, l), 24, TextAnchor.MiddleLeft, Palette.Text);
+                        HireText.SetCard(ctx, card, AvatarGeneral.HiredId, owner, l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), null);
                         Ui.Label(card, HireText.Stats(ctx, l), 22, TextAnchor.MiddleLeft, Palette.Good);
                         HistoryBar(ctx, card, l.Stats, 14);
                         HireText.PriceRow(ctx, card, l);
@@ -162,31 +163,31 @@ namespace Game.Unity.Screens
             Ui.SetEnabled(hire, !queued);
         }
 
+        /// <summary>
+        /// 내 용병 (2026-12-03 사용자 "부대 편성을 보여 줘야 하는 거 아닌가? 등록 버튼만"): [부대] 탭과 같은 세트 카드 (나 초상 · 이름 · Lv | 병종 그림 · 병종 · 인원 · 훈련도),
+        /// 아래 [용병 등록] 하나. 부대가 없으면 병종 칸이 비어 있고(누르면 [부대]) 등록이 꺼진다. 깃발에 나가 있으면 까닭 한 줄.
+        /// </summary>
         private static void BuildMine(GameApp app, RectTransform root, RectTransform body)
         {
             var ctx = app.Context;
             var me = ctx.State.FindGeneral(AvatarGeneral.GeneralId);
-            var card = Ui.Card(body, "Me", 20, 8);
+            var card = Ui.Card(body, "Me", 20, 10);
             if (me == null) { Ui.Label(card, ctx.T("ui.merc.noAvatar"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim); return; }
-            Ui.Label(card, ctx.T("ui.hire.generalLine", ctx.GeneralName(me.GeneralId), me.Level), Ui.FontBody);
-            // 용병 = 닉네임 장수 + 그 부대 한 세트 (R-179, 2026-12-02 사용자) — 부대는 [군대 › 부대]에서 정한 그 장수 부대
+            var title = Ui.Label(card, ctx.T("ui.merc.mySetTitle"), 28, TextAnchor.MiddleLeft);
+            title.fontStyle = FontStyle.Bold;
             var gu = GeneralUnits.Of(ctx.State, me.GeneralId);
             var pool = gu?.UnitId != null ? ctx.State.FindUnit(gu.UnitId) : null;
             long setTroops = pool == null ? 0 : System.Math.Min(pool.Troops, gu.Troops);
-            Ui.Label(card, setTroops <= 0 ? Ui.Colored(ctx.T("ui.merc.noUnit"), Palette.Bad) : ctx.T("ui.merc.mySet", FormationTabView.TroopName(ctx, pool.TroopType), setTroops.ToString("N0")), 24, TextAnchor.MiddleLeft, Palette.Text);
-            Ui.Label(card, ctx.T("ui.merc.setRule"), 20, TextAnchor.MiddleLeft, Palette.TextDim); // 서버 검사와 같은 규칙 (R-110 · R-179)
+            HireText.SetCard(ctx, card, me.GeneralId, ctx.GeneralName(me.GeneralId), me.Level, setTroops > 0 ? pool.TroopType : null, setTroops,
+                pool == null ? 0 : HireText.TrainingPct(pool.Training.Raw), setTroops > 0 ? null : (System.Action)(() => app.ShowMain("unit")));
             bool onFlag = false;
             if (TerritoryTabView.Owners != null) foreach (var o in TerritoryTabView.Owners.Values) if (o.OwnerAccountId == ctx.AccountId && TerritoryFlags.GeneralsOf(o).Contains(me.GeneralId)) onFlag = true;
-            if (onFlag)
-            {
-                Ui.Label(card, Ui.Colored(ctx.T("ui.merc.blocked"), Palette.Bad), Ui.FontSmall);
-                Ui.Button(card, ctx.T("ui.merc.toTerritory"), () => app.ShowMain("territory"), 72, fontSize: 24);
-            }
-            if (setTroops <= 0) Ui.Button(card, ctx.T("ui.merc.toUnit"), () => app.ShowMain("unit"), 72, fontSize: 24);
-            var rg = Ui.PrimaryButton(card, ctx.T("ui.merc.registerSet"), () => app.Show(new HirePriceScreen(HireKinds.General, me.GeneralId)), 80, 26);
+            if (onFlag) Ui.Label(card, Ui.Colored(ctx.T("ui.merc.blocked"), Palette.Bad), 22);
+            var rg = Ui.PrimaryButton(card, ctx.T("ui.merc.registerSet"), () => app.Show(new HirePriceScreen(HireKinds.General, me.GeneralId)), 88, 28);
             Ui.SetPrimaryEnabled(rg, !onFlag && GeneralStatus.CanDeploy(me.Status) && setTroops > 0);
+
             Ui.Button(body, ctx.T("ui.hire.mail"), () => app.Show(new MailScreen(null, "hiring")), 72, fontSize: 24);
-            Ui.Label(body, ctx.T("ui.merc.myListings"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
+            Ui.SectionHeader(body, ctx.T("ui.merc.myListings"));
             var loading = Ui.Label(body, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             ctx.LoadListings(HireKinds.General, gres =>
             {
@@ -198,14 +199,14 @@ namespace Game.Unity.Screens
                 {
                     if (l.OwnerAccountId != ctx.AccountId) continue;
                     n++;
-                    var c = Ui.Card(body, l.Id, 20, 6);
-                    Ui.Label(c, HireText.Line(ctx, l), Ui.FontSmall);
+                    var c = Ui.Card(body, l.Id, 20, 8);
+                    HireText.SetCard(ctx, c, me.GeneralId, ctx.GeneralName(me.GeneralId), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), null);
                     HireText.PriceRow(ctx, c, l);
                     Ui.Label(c, HireText.Stats(ctx, l), 22, TextAnchor.MiddleLeft, Palette.TextDim);
                     string id = l.Id;
                     Ui.Button(c, ctx.T("ui.hire.unregister"), () => ctx.Unregister(id, Loading.Wrap<bool?>(_ => app.ShowMain("hiring"))), 64, Palette.Danger, 24);
                 }
-                if (n == 0) Ui.Label(body, ctx.T("ui.merc.noListings"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
+                if (n == 0) Ui.EmptyNote(body, ctx.T("ui.merc.noListings"));
             });
         }
     }
@@ -217,6 +218,68 @@ namespace Game.Unity.Screens
             l.Kind == HireKinds.General
                 ? ctx.T("ui.hire.generalLine", ctx.GeneralName(l.GeneralId), l.Level) + (l.IsSet ? "  +  " + UnitPart(ctx, l) : "")
                 : ctx.T("ui.hire.unitLine", FormationTabView.TroopName(ctx, l.TroopType), l.Troops.ToString("N0"), Game.Foundation.Math.Fix.FromRaw(l.TrainingRaw).ToDisplayDouble().ToString("0.##"));
+
+        /// <summary>훈련도 % (Fix 원시값 → 0~100).</summary>
+        public static int TrainingPct(long trainingRaw) => (int)System.Math.Round(Game.Foundation.Math.Fix.FromRaw(trainingRaw).ToDisplayDouble() * 100);
+
+        /// <summary>
+        /// 세트 카드 (용병 = 장수 + 부대, [부대] 탭 카드와 같은 꼴): 왼쪽 장수 초상 · 이름 · Lv, 오른쪽 병종 그림 · 병종 · 인원 · 훈련도 막대.
+        /// troopType이 없으면 병종 칸 = "+ 부대 없음" (onEmpty가 있으면 누를 수 있음). 자리는 앵커로 고정 (좌우 넘침 없게).
+        /// </summary>
+        public static void SetCard(GameContext ctx, RectTransform parent, string portraitId, string name, int level, string troopType, long troops, int trainingPct, System.Action onEmpty)
+        {
+            var top = Ui.Rect(parent, "Set");
+            Ui.Size(top, 210);
+            const float GW = 230f;
+            var g = Ui.Rect(top, "General");
+            g.anchorMin = new Vector2(0f, 0f); g.anchorMax = new Vector2(0f, 1f); g.pivot = new Vector2(0f, 0.5f);
+            g.sizeDelta = new Vector2(GW, 0f); g.anchoredPosition = Vector2.zero;
+            var pic = Ui.Rect(g, "Portrait");
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
+            pic.sizeDelta = new Vector2(130, 130); pic.anchoredPosition = new Vector2(0f, -4f);
+            new Portrait(pic, 130, true).Show(portraitId, name, Palette.Ally);
+            var nm = Ui.Label(g, name, 26, TextAnchor.MiddleCenter);
+            nm.fontStyle = FontStyle.Bold; nm.horizontalOverflow = HorizontalWrapMode.Overflow; nm.raycastTarget = false;
+            nm.rectTransform.anchorMin = new Vector2(0f, 0f); nm.rectTransform.anchorMax = new Vector2(1f, 0f); nm.rectTransform.pivot = new Vector2(0.5f, 0f);
+            nm.rectTransform.sizeDelta = new Vector2(0f, 36f); nm.rectTransform.anchoredPosition = new Vector2(0f, 30f);
+            var lv = Ui.Label(g, "Lv." + level, 20, TextAnchor.MiddleCenter, Palette.TextDim);
+            lv.raycastTarget = false;
+            lv.rectTransform.anchorMin = new Vector2(0f, 0f); lv.rectTransform.anchorMax = new Vector2(1f, 0f); lv.rectTransform.pivot = new Vector2(0.5f, 0f);
+            lv.rectTransform.sizeDelta = new Vector2(0f, 28f); lv.rectTransform.anchoredPosition = Vector2.zero;
+
+            var slot = Ui.Rect(top, "Slot");
+            slot.anchorMin = Vector2.zero; slot.anchorMax = Vector2.one;
+            slot.offsetMin = new Vector2(GW + 12f, 0f); slot.offsetMax = Vector2.zero;
+            var sb = Ui.Background(slot, Palette.PictureBack);
+            sb.sprite = UiShapes.Rounded(14); sb.type = UnityEngine.UI.Image.Type.Sliced;
+            UiKit.PictureWell(sb);
+            if (string.IsNullOrEmpty(troopType))
+            {
+                var plus = Ui.Label(slot, ctx.T("ui.merc.slotEmpty"), 28, TextAnchor.MiddleCenter, Palette.TextDim);
+                Ui.Fill(plus.rectTransform);
+                plus.raycastTarget = false;
+                if (onEmpty != null)
+                {
+                    var tap = slot.gameObject.AddComponent<UnityEngine.UI.Button>();
+                    tap.targetGraphic = sb;
+                    tap.onClick.AddListener(() => { Sfx.Play("click", 0.5f); onEmpty(); });
+                }
+                return;
+            }
+            var tp = Ui.TroopPicture(ctx, slot, troopType, 130);
+            tp.anchorMin = tp.anchorMax = new Vector2(0f, 0.5f); tp.pivot = new Vector2(0f, 0.5f);
+            tp.sizeDelta = new Vector2(130, 150); tp.anchoredPosition = new Vector2(10f, 0f);
+            var col = Ui.Rect(slot, "Info");
+            col.anchorMin = Vector2.zero; col.anchorMax = Vector2.one;
+            col.offsetMin = new Vector2(152f, 12f); col.offsetMax = new Vector2(-14f, -12f);
+            var cv = Ui.Column(col, 6, 0);
+            cv.childAlignment = TextAnchor.MiddleLeft;
+            var tn = Ui.Label(col, FormationTabView.TroopName(ctx, troopType), 28, TextAnchor.MiddleLeft);
+            tn.fontStyle = FontStyle.Bold;
+            Ui.Size(tn, 40);
+            Ui.Size(Ui.Label(col, ctx.T("ui.merc.troops", troops.ToString("N0")), 30, TextAnchor.MiddleLeft), 44);
+            Ui.GaugeRow(col, ctx.T("ui.card.training"), trainingPct / 100f, Palette.Good, trainingPct + "%", null, 0f, 160f);
+        }
 
         /// <summary>세트의 부대 (R-179): 병종 인원 · 훈련도.</summary>
         public static string UnitPart(GameContext ctx, HireListing l) =>
@@ -360,90 +423,6 @@ namespace Game.Unity.Screens
             Replace(new MailScreen(ok ? T("ui.hire.claimed") : T("ui.hire.failed"), _backTab, bad: !ok));
         }
 
-        /// <summary>마지막 출석 결과 (차례 표시 · 이미 받음 안내).</summary>
-        private static AttendanceResponse _lastAttendance;
-        private const int AttendCols = 6;
-
-        /// <summary>
-        /// 우편함 위 출석 판 (R-112, 2026-11-29 사용자: 30일 · 아이콘): 칸 = 날 · 재화 아이콘 · 양, 받은 날은 낙관 도장(完), 오늘 받은 칸은 초록.
-        /// [출석 받기] → 오늘 보상이 우편으로 가고 곧바로 받는다 (이미 받았으면 다음까지 남은 시간).
-        /// </summary>
-        private void AttendanceCard(RectTransform parent)
-        {
-            var econ = new DailyEconomy(Ctx.Defs);
-            if (!econ.AttendanceOn || !Ctx.OnlineEnabled) return;
-            var card = Ui.Card(parent, "Attendance", 16, 8);
-            var head = Ui.Row(card, "Head", 48, 8);
-            Ui.Size(Ui.Label(head, T("ui.attend.title"), 28), flexibleWidth: 1).GetComponent<UnityEngine.UI.Text>().fontStyle = FontStyle.Bold;
-            bool known = _lastAttendance != null && (_lastAttendance.Result == AttendanceResults.Ok || _lastAttendance.Result == AttendanceResults.Already);
-            int doneUpTo = known ? _lastAttendance.Index : -1;
-            Ui.Size(Ui.Label(head, T("ui.attend.count", doneUpTo + 1, econ.Cycle.Count), 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
-            RectTransform row = null;
-            for (int i = 0; i < econ.Cycle.Count; i++)
-            {
-                if (i % AttendCols == 0) row = Ui.Row(card, "Days", 150, 8);
-                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == doneUpTo);
-            }
-            for (int i = econ.Cycle.Count % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 150, flexibleWidth: 1);
-            string status = _lastAttendance == null ? T("ui.attend.hint")
-                : _lastAttendance.Result == AttendanceResults.Ok ? T("ui.attend.got", _lastAttendance.Index + 1)
-                : _lastAttendance.Result == AttendanceResults.Already ? T("ui.attend.already", Left(_lastAttendance.NextDayAtUnixSeconds))
-                : T("ui.attend.off");
-            Ui.Hint(card, status, 44);
-            // 오늘 이미 받았으면 [출석 받기]를 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
-            bool doneToday = known && Ctx.Clock.UtcNow.ToUnixTimeSeconds() < _lastAttendance.NextDayAtUnixSeconds;
-            var check = Ui.PrimaryButton(card, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
-            {
-                var end = Loading.Begin(); // 공통 로딩 (H5): 출석 → 보상 받기까지
-                Ctx.CheckIn(r =>
-                {
-                    _lastAttendance = r;
-                    if (r == null) { end(); Replace(new MailScreen(T("ui.hire.failed"), _backTab, bad: true)); return; }
-                    Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum => // 복귀 선물(R-176)도 같이
-                    {
-                        end();
-                        string got = sum == null ? null : Amounts(Ctx, sum);
-                        Replace(new MailScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null, _backTab));
-                    });
-                });
-            }, 110);
-            Ui.SetPrimaryEnabled(check, !doneToday);
-        }
-
-        /// <summary>출석 칸 하나: 위 "n일" · 가운데 재화 아이콘 · 아래 양. 받은 날 = 흐린 바탕 + 도장, 오늘 받은 날 = 초록.</summary>
-        private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today)
-        {
-            var cell = Ui.Rect(row, "Day" + (i + 1));
-            Ui.Size(cell, 150, flexibleWidth: 1);
-            var bg = Ui.Background(cell, today ? Palette.ButtonActive : done ? Palette.Track : Palette.PictureBack); // 고른 색(초록 기운)은 오늘만
-            bg.sprite = UiShapes.Rounded(12);
-            bg.type = UnityEngine.UI.Image.Type.Sliced;
-            var col = Ui.Column(cell, 2, 6);
-            col.childAlignment = TextAnchor.MiddleCenter;
-            Color ink = today ? Ui.OnAccent : Palette.Text;
-            Ui.Size(Ui.Label(cell, T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : Palette.TextDim), 26);
-            var iconRow = Ui.Row(cell, "Icon", 60, 0);
-            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
-            Icons.Make(Ctx, iconRow, r.Resource, 56);
-            Ui.Size(Ui.Label(cell, Ui.Compact(r.Amount), 20, TextAnchor.MiddleCenter, ink), 30);
-            if (!done) return;
-            // 받은 날 도장: 오른쪽 위 작은 낙관 (完)
-            var stamp = Ui.Rect(cell, "Stamp");
-            stamp.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-            stamp.anchorMin = stamp.anchorMax = new Vector2(1f, 1f);
-            stamp.pivot = new Vector2(1f, 1f);
-            stamp.sizeDelta = new Vector2(44, 44);
-            stamp.anchoredPosition = new Vector2(-4, -4);
-            var si = Ui.Background(stamp, Palette.Seal);
-            si.sprite = UiArt.Seal;
-            si.raycastTarget = false;
-            var sg = Ui.Label(stamp, T("ui.attend.stamp"), 24, TextAnchor.MiddleCenter, Ui.OnAccent);
-            sg.font = Ui.TitleFont; // 한자는 제목 글꼴(본명조)에 있다
-            sg.raycastTarget = false;
-            Ui.Fill(sg.rectTransform);
-        }
-
         /// <summary>거점 이름: 깃발이면 "내 깃발 (37.571, 126.973)", 지역이면 지역 이름.</summary>
         private string PlaceName(string key)
         {
@@ -468,12 +447,6 @@ namespace Game.Unity.Screens
             var parts = new List<string>();
             foreach (var kv in sum) if (kv.Value > 0) parts.Add(ctx.T("resource." + kv.Key) + " " + kv.Value.ToString("N0"));
             return parts.Count == 0 ? null : string.Join(" · ", parts);
-        }
-
-        private string Left(long untilUnix)
-        {
-            long s = System.Math.Max(0, untilUnix - Ctx.Clock.UtcNow.ToUnixTimeSeconds());
-            return T("ui.attend.left", s / 3600, s % 3600 / 60);
         }
 
         /// <summary>
@@ -508,7 +481,6 @@ namespace Game.Unity.Screens
         {
             var (header, list, footer, _) = Ui.TitledPage(Root, T("ui.hire.mailTitle"), () => App.ShowMain(_backTab), 150, infoGap: false);
             footer.gameObject.SetActive(false); // [모두 받기]는 받을 우편이 둘 이상일 때만
-            AttendanceCard(list);
             var loading = Ui.Hint(list, T("ui.hire.loading"));
             Ctx.LoadMail(mail =>
             {
@@ -555,6 +527,117 @@ namespace Game.Unity.Screens
                 }
             });
         }
+    }
+
+    /// <summary>
+    /// 출석 (R-112, 2026-12-03 사용자: 우편함에서 떼어 영토 지도의 달력 아이콘으로): 30일 칸 · [출석 받기] (보상은 우편으로 가고 곧바로 받음).
+    /// </summary>
+    public sealed class AttendanceScreen : GameScreen
+    {
+        public AttendanceScreen(string notice = null, bool bad = false)
+        {
+            if (notice != null) Toast.Show(notice, bad);
+        }
+
+        public override void Build()
+        {
+            var (_, list, _, _) = Ui.TitledPage(Root, T("ui.attend.title"), () => App.ShowMain("territory"), 0, infoGap: false);
+            AttendanceCard(list);
+            if (!new DailyEconomy(Ctx.Defs).AttendanceOn || !Ctx.OnlineEnabled) Ui.EmptyNote(list, T("ui.attend.off"));
+        }
+
+        public override bool OnBack() { App.ShowMain("territory"); return true; }
+
+        /// <summary>마지막 출석 결과 (차례 표시 · 이미 받음 안내).</summary>
+        private static AttendanceResponse _lastAttendance;
+        private const int AttendCols = 6;
+
+        /// <summary>
+        /// 출석 판 (R-112, 2026-11-29 사용자: 30일 · 아이콘): 칸 = 날 · 재화 아이콘 · 양, 받은 날은 낙관 도장(完), 오늘 받은 칸은 초록.
+        /// [출석 받기] → 오늘 보상이 우편으로 가고 곧바로 받는다 (이미 받았으면 다음까지 남은 시간).
+        /// </summary>
+        private void AttendanceCard(RectTransform parent)
+        {
+            var econ = new DailyEconomy(Ctx.Defs);
+            if (!econ.AttendanceOn || !Ctx.OnlineEnabled) return;
+            var card = Ui.Card(parent, "Attendance", 16, 8);
+            var head = Ui.Row(card, "Head", 48, 8);
+            Ui.Size(Ui.Label(head, T("ui.attend.title"), 28), flexibleWidth: 1).GetComponent<UnityEngine.UI.Text>().fontStyle = FontStyle.Bold;
+            bool known = _lastAttendance != null && (_lastAttendance.Result == AttendanceResults.Ok || _lastAttendance.Result == AttendanceResults.Already);
+            int doneUpTo = known ? _lastAttendance.Index : -1;
+            Ui.Size(Ui.Label(head, T("ui.attend.count", doneUpTo + 1, econ.Cycle.Count), 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
+            RectTransform row = null;
+            for (int i = 0; i < econ.Cycle.Count; i++)
+            {
+                if (i % AttendCols == 0) row = Ui.Row(card, "Days", 150, 8);
+                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == doneUpTo);
+            }
+            for (int i = econ.Cycle.Count % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 150, flexibleWidth: 1);
+            string status = _lastAttendance == null ? T("ui.attend.hint")
+                : _lastAttendance.Result == AttendanceResults.Ok ? T("ui.attend.got", _lastAttendance.Index + 1)
+                : _lastAttendance.Result == AttendanceResults.Already ? T("ui.attend.already", Left(_lastAttendance.NextDayAtUnixSeconds))
+                : T("ui.attend.off");
+            Ui.Hint(card, status, 44);
+            // 오늘 이미 받았으면 [출석 받기]를 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
+            bool doneToday = known && Ctx.Clock.UtcNow.ToUnixTimeSeconds() < _lastAttendance.NextDayAtUnixSeconds;
+            var check = Ui.PrimaryButton(card, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
+            {
+                var end = Loading.Begin(); // 공통 로딩 (H5): 출석 → 보상 받기까지
+                Ctx.CheckIn(r =>
+                {
+                    _lastAttendance = r;
+                    if (r == null) { end(); Replace(new AttendanceScreen(T("ui.hire.failed"), true)); return; }
+                    Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum => // 복귀 선물(R-176)도 같이
+                    {
+                        end();
+                        string got = sum == null ? null : MailScreen.Amounts(Ctx, sum);
+                        Replace(new AttendanceScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null));
+                    });
+                });
+            }, 110);
+            Ui.SetPrimaryEnabled(check, !doneToday);
+        }
+
+        /// <summary>출석 칸 하나: 위 "n일" · 가운데 재화 아이콘 · 아래 양. 받은 날 = 흐린 바탕 + 도장, 오늘 받은 날 = 초록.</summary>
+        private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today)
+        {
+            var cell = Ui.Rect(row, "Day" + (i + 1));
+            Ui.Size(cell, 150, flexibleWidth: 1);
+            var bg = Ui.Background(cell, today ? Palette.ButtonActive : done ? Palette.Track : Palette.PictureBack); // 고른 색(초록 기운)은 오늘만
+            bg.sprite = UiShapes.Rounded(12);
+            bg.type = UnityEngine.UI.Image.Type.Sliced;
+            var col = Ui.Column(cell, 2, 6);
+            col.childAlignment = TextAnchor.MiddleCenter;
+            Color ink = today ? Ui.OnAccent : Palette.Text;
+            Ui.Size(Ui.Label(cell, T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : Palette.TextDim), 26);
+            var iconRow = Ui.Row(cell, "Icon", 60, 0);
+            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+            Icons.Make(Ctx, iconRow, r.Resource, 56);
+            Ui.Size(Ui.Label(cell, Ui.Compact(r.Amount), 20, TextAnchor.MiddleCenter, ink), 30);
+            if (!done) return;
+            // 받은 날 도장: 오른쪽 위 작은 낙관 (完)
+            var stamp = Ui.Rect(cell, "Stamp");
+            stamp.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            stamp.anchorMin = stamp.anchorMax = new Vector2(1f, 1f);
+            stamp.pivot = new Vector2(1f, 1f);
+            stamp.sizeDelta = new Vector2(44, 44);
+            stamp.anchoredPosition = new Vector2(-4, -4);
+            var si = Ui.Background(stamp, Palette.Seal);
+            si.sprite = UiArt.Seal;
+            si.raycastTarget = false;
+            var sg = Ui.Label(stamp, T("ui.attend.stamp"), 24, TextAnchor.MiddleCenter, Ui.OnAccent);
+            sg.font = Ui.TitleFont; // 한자는 제목 글꼴(본명조)에 있다
+            sg.raycastTarget = false;
+            Ui.Fill(sg.rectTransform);
+        }
+
+        private string Left(long untilUnix)
+        {
+            long s = System.Math.Max(0, untilUnix - Ctx.Clock.UtcNow.ToUnixTimeSeconds());
+            return T("ui.attend.left", s / 3600, s % 3600 / 60);
+        }
+
     }
 
     /// <summary>

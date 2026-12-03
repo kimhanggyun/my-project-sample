@@ -408,7 +408,7 @@
           "radius": 12
         },
         "anim.loading": {
-          "variant": "flagWave",
+          "variant": "swordClash",
           "color": "card",
           "accent": "accentLight"
         },
@@ -561,7 +561,7 @@
           "radius": 24
         },
         "anim.loading": {
-          "variant": "ring",
+          "variant": "swordClash",
           "color": "card",
           "accent": "accentLight"
         },

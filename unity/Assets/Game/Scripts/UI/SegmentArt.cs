@@ -388,6 +388,14 @@ namespace Game.Unity.UI
                         AddEllipse(s, Ink.M, 12, 12, 3.6f, 3.6f);
                         return s;
                     }
+                case "ico.attend": // 출석 달력 (2026-12-03): 고리 둘 · 판 · 머리 띠 · 체크
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRect(s, Ink.K, 3, 5, 18, 16.5f);
+                    AddRect(s, Ink.M, 4.6f, 9.6f, 14.8f, 10.3f);
+                    AddRect(s, Ink.K, 7, 2.5f, 2, 5);
+                    AddRect(s, Ink.K, 15, 2.5f, 2, 5);
+                    Add(s, Ink.K, "M7.6 14.6 L9.2 13 L11.2 15 L15.6 10.6 L17.2 12.2 L11.2 18.2Z");
+                    return s;
                 case "ico.bell":
                     s.W = 24; s.H = 24; s.Scale = 6;
                     Add(s, Ink.K, "M12 2.5 Q5.5 3 5.5 10 L5.5 15 L3.5 18.5 L20.5 18.5 L18.5 15 L18.5 10 Q18.5 3 12 2.5Z");
