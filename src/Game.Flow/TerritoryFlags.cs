@@ -169,8 +169,9 @@ namespace Game.Flow
         /// 내 원과 겹치지 않는 남의 원 안은 공격이 아니라 그냥 꽂힌다 (원은 겹쳐도 됨) — 꽂고 나면 그 원과 겹친 곳을 칠 수 있다.
         /// </summary>
         /// <param name="allianceOf">계정 → 연합 id (없으면 null).</param>
+        /// <param name="master">마스터 계정 (R-180, 2026-12-03 사용자): 꽂기 범위(내 위치에서 반지름 안)를 보지 않는다. 다른 검사는 그대로.</param>
         public static PlantCheck Check(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Func<string, string> allianceOf,
-            IReadOnlyDictionary<string, TerritoryOwner> owners, PlantRequest req, long now)
+            IReadOnlyDictionary<string, TerritoryOwner> owners, PlantRequest req, long now, bool master = false)
         {
             var fd = territory?.Flags;
             if (fd == null) return new PlantCheck { Reason = PlantReasons.NoFlags };
@@ -203,7 +204,7 @@ namespace Game.Flow
             if (nearest != null && inMine)
                 return new PlantCheck { Reason = nearest.ProtectedUntilUnixSeconds > now ? PlantReasons.Protected : PlantReasons.Siege, AttackKey = nearest.RegionId, RadiusM = radius };
             // 그냥 꽂기: 내 위치에서 반지름 안 · 남의 깃발이 서 있는 칸은 아님
-            if (!fd.Within(here, cell, radius)) return new PlantCheck { Reason = PlantReasons.OutOfRange, RadiusM = radius };
+            if (!master && !fd.Within(here, cell, radius)) return new PlantCheck { Reason = PlantReasons.OutOfRange, RadiusM = radius }; // 마스터는 범위 밖도 (R-180)
             if (fd.IsWater(cell)) return new PlantCheck { Reason = PlantReasons.Water, RadiusM = radius }; // 강 · 호수 위 (R-173)
             if (owners.ContainsKey(key)) return new PlantCheck { Reason = PlantReasons.Occupied, RadiusM = radius };
             return new PlantCheck { Reason = PlantReasons.Ok, FlagKey = key, RadiusM = radius };
@@ -312,11 +313,12 @@ namespace Game.Flow
         /// <summary>
         /// 꽂기 (R-96): 검사를 통과하면 그 칸에 깃발 (수비 = 그 장수 군단의 스냅샷, R-48 방식). 되면 깃발, 아니면 null과 까닭.
         /// </summary>
+        /// <param name="master">마스터 계정이면 꽂기 범위를 보지 않음 (R-180).</param>
         public static PlantResponse Plant(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Func<string, string> allianceOf,
-            Dictionary<string, TerritoryOwner> owners, PlantRequest req, long now)
+            Dictionary<string, TerritoryOwner> owners, PlantRequest req, long now, bool master = false)
         {
             if (!string.IsNullOrEmpty(req?.FlagKey)) return Reinforce(territory, defs, state, accountId, owners, req, now); // 추가 파견 (R-115)
-            var check = Check(territory, defs, state, accountId, allianceOf, owners, req, now);
+            var check = Check(territory, defs, state, accountId, allianceOf, owners, req, now, master);
             if (!check.Ok) return new PlantResponse { Ok = false, Reason = check.Reason, AttackKey = check.AttackKey };
             var gids = RequestGenerals(req);
             var defense = TerritoryDefenses.SnapshotGenerals(defs, state, gids, out _);

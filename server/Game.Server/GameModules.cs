@@ -546,7 +546,8 @@ namespace Game.Server
         {
             var state = FromJson(LoadOrCreate(accountId).Json);
             var alliances = _store.ReadAlliances(Code);
-            return _store.WithTerritory(Code, PlantScope(accountId, req), owners => TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now));
+            bool master = Masters.Contains(accountId); // 마스터는 꽂기 범위 밖도 (R-180)
+            return _store.WithTerritory(Code, PlantScope(accountId, req), owners => TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master));
         }
 
         public SiegeResponse StartSiege(string accountId, SiegeRequest req)

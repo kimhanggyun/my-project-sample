@@ -22,6 +22,9 @@ namespace Game.Unity.Screens
     public sealed class TerritoryTabView : ITabView
     {
         internal static LocationResult Last;
+        /// <summary>마지막으로 위치를 받은 때 (화면 시간). 실제 GPS(2026-12-03)라 오래되면 꽂을 때 다시 받는다 (움직였을 수 있음).</summary>
+        private static float _lastAt = -1e9f;
+        private const float LocationFreshSeconds = 600f;
         internal static Dictionary<string, TerritoryOwner> Owners;
         internal static string Notice;
         internal static bool NamesFetched;
@@ -276,8 +279,14 @@ namespace Game.Unity.Screens
                     return;
                 }
                 var target = tapPoint;
-                if (!flags.Within(here, flags.CellOf(target), myRadius)) { Toast(map, ctx.T("ui.terr.plant.outOfRange")); return; }
-                OpenPlantSheet(app, root, here, target, myRadius);
+                // 받은 지 오래된 위치면 (움직였을 수 있음) 다시 받은 뒤 그 위치로 범위를 본다
+                WithLocation(app, root, ok =>
+                {
+                    if (!ok || root == null) return;
+                    var now = Last.Point;
+                    if (!ctx.IsMaster && !flags.Within(now, flags.CellOf(target), myRadius)) { Toast(map, ctx.T("ui.terr.plant.outOfRange")); return; } // 마스터는 범위 밖도 (R-180)
+                    OpenPlantSheet(app, root, now, target, myRadius);
+                });
             };
             gestures.Dragged += (a, b) =>
             {
@@ -323,7 +332,7 @@ namespace Game.Unity.Screens
             var minus = MapButton(right, null, "−", () => { Zoom = Mathf.Min(ViewMeters.Length - 1, Zoom + 1); app.ShowMain("territory"); });
             if (Zoom >= ViewMeters.Length - 1) Dim(minus);
             // 내 위치: 위치를 (동의 뒤) 다시 확인하고 그 자리를 가운데로
-            MapButton(right, "locate", null, () => WithLocation(app, root, ok => { PanM = Vector2.zero; if (root != null) app.ShowMain("territory"); }));
+            MapButton(right, "locate", null, () => WithLocation(app, root, ok => { PanM = Vector2.zero; if (root != null) app.ShowMain("territory"); }, force: true)); // [내 위치] = 늘 새로 받음
             if ((ctx.Online is LocalOnlineService || ctx.IsMaster) && Last != null && Last.Ok)
             {
                 // 적 깃발 놓기 (R-169): 가짜 서버 · 마스터 계정 — 맵 셋 (평원 · 숲길 + 매복 · 함정 · 고개)
@@ -597,7 +606,7 @@ namespace Game.Unity.Screens
             var ids = TerritoryFlags.GeneralsOf(flag);
             var fd = ctx.Territory?.Flags;
             long radius = TerritoryFlags.RadiusOf(ctx.Defs, ctx.State);
-            bool canPlant = plantAt != null && Last != null && Last.Ok && fd != null && fd.Within(Last.Point, fd.CellOf(plantAt.Value), radius) && FlagDefs.KeyOf(fd.CellOf(plantAt.Value)) != flag.RegionId;
+            bool canPlant = plantAt != null && Last != null && Last.Ok && fd != null && (ctx.IsMaster || fd.Within(Last.Point, fd.CellOf(plantAt.Value), radius)) && FlagDefs.KeyOf(fd.CellOf(plantAt.Value)) != flag.RegionId;
             var (content, close) = Ui.BottomSheet(root, ctx.T("ui.terr.flagSheet", ids.Count), 600 + (canPlant ? 90 : 0));
             Ui.Column(content, 12, 0);
             FlagBody(app, root, content, flag, close, false);
@@ -955,18 +964,21 @@ namespace Game.Unity.Screens
         /// 위치가 필요할 때만 (깃발 꽂기 · 공격): 이미 알면 바로, 아니면 처음 한 번 동의를 묻고 위치를 확인한다. 확인하면 지도를 내 위치로.
         /// then(ok) — ok면 Last에 위치가 있다.
         /// </summary>
-        private static void WithLocation(GameApp app, RectTransform root, System.Action<bool> then)
+        /// <param name="force">받아 둔 위치가 있어도 새로 받음 ([내 위치] 단추).</param>
+        private static void WithLocation(GameApp app, RectTransform root, System.Action<bool> then, bool force = false)
         {
             var ctx = app.Context;
-            if (Last != null && Last.Ok) { then(true); return; }
+            if (!force && Last != null && Last.Ok && Time.realtimeSinceStartup - _lastAt < LocationFreshSeconds) { then(true); return; } // 10분 안에 받은 위치면 그대로
             void Ask()
             {
                 ctx.Location.Request(r =>
                 {
-                    Last = r;
+                    // 다시 받다가 실패하면 전에 받은 위치를 그대로 (GPS가 잠깐 안 잡혀도 꽂기가 막히지 않게)
+                    if (r != null && r.Ok) { Last = r; _lastAt = Time.realtimeSinceStartup; }
+                    else if (Last == null || !Last.Ok) Last = r;
                     NamesFetched = false;
                     PanM = Vector2.zero;
-                    then(r != null && r.Ok);
+                    then(Last != null && Last.Ok);
                 });
             }
             if (ctx.LocationConsented) { Ask(); return; }
