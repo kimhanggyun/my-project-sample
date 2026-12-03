@@ -128,6 +128,7 @@ namespace Game.Unity.Boot
             c.BannerAd = reg.Create<IBannerAdService>(ServiceIds.BannerAd, cfg);
             c.Location = reg.Create<ILocationService>(ServiceIds.Location, cfg);
             Game.Unity.UI.Portrait.GradeOf = id => id != null && c.Defs.Generals.TryGetValue(id, out var gd) ? gd.Grade : null; // 초상 등급 테두리
+            Game.Unity.UI.Portrait.Render = id => Game.Unity.UI.GeneralPortraits.For(c, id); // 그린 그림이 없는 장수 = 3D 모형 초상
             if (c.Location is FakeLocationService fakeLoc && Game.Foundation.Geo.GeoPoint.TryParse(cfg.Value(ServiceIds.FakeLocationKey), out var fakePoint)) fakeLoc.Point = fakePoint;
             // 실제 GPS(device)인데 에디터면 GPS가 없으니 fakeLocation 좌표로 (폰에서는 기기 위치)
             if (c.Location is Game.Unity.Online.UnityLocationService devLoc && Game.Foundation.Geo.GeoPoint.TryParse(cfg.Value(ServiceIds.FakeLocationKey), out var editorPoint)) devLoc.EditorPoint = editorPoint;

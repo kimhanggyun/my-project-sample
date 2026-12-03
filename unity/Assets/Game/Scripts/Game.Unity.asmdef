@@ -13,6 +13,7 @@
     "Game.Online",
     "Game.Territory",
     "Unity.InputSystem",
+    "Unity.RenderPipelines.Core.Runtime",
     "UnityEngine.UI"
   ],
   "includePlatforms": [],

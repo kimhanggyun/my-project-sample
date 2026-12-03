@@ -28,6 +28,8 @@ namespace Game.Unity.Boot
         private void Awake()
         {
             Application.targetFrameRate = 60;
+            // URP 렌더링 디버거 끔: 개발 빌드에서 세 손가락 두 번 누름(전투 중 확대 · 축소하다)으로 왼쪽에 영어 'Lighting' 창이 열리고 매 프레임 그려 전투가 끊겼음 (2026-12-04 사용자 영상)
+            UnityEngine.Rendering.DebugManager.instance.enableRuntimeUI = false;
             BuildCanvas();
             Boot();
         }

@@ -430,6 +430,8 @@ namespace Game.Unity.Screens
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotRight, null); // 손 무기는 따로 그려 휘두른다
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotLeft, _debate || left == null || left.StartsWith("B") ? null : left); // 방패만 남김 (활은 등에서 꺼냄)
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotBack, _debate ? null : weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotBack));
+                // 투구 · 갑옷 (· 등이 비면 망토) = 그 장수의 초상과 같은 것 (색은 편 색)
+                Game.Unity.Battle3D.GeneralLooks.DressShape(Ctx, generalId, look, !_debate);
                 if (_debate) look.Mounted = false; // 논쟁은 서서
                 look.WithTeamColors(ally ? "ally" : "enemy");
                 var sprite = TroopPictureRenderer.ForLookLarge(look, 512);
