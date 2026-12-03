@@ -22,6 +22,20 @@ namespace Game.Server.Tests
         private static FirestoreStore New() => FirestoreStore.Create("demo-test");
         private static string G() => "t" + Guid.NewGuid().ToString("N").Substring(0, 8); // 테스트마다 다른 게임 코드
 
+        [FirestoreFact(DisplayName = "Firestore 가짜 계정 (R-181): 만들기 · 주인 · 목록 · 새 토큰")]
+        public void AltAccounts()
+        {
+            var s = New();
+            var master = s.CreateGuest();
+            var a = s.CreateAlt(master.AccountId);
+            Assert.Equal(master.AccountId, s.AltOwnerOf(a.AccountId));
+            Assert.Null(s.AltOwnerOf(master.AccountId));
+            Assert.Contains(a.AccountId, s.AltsOf(master.AccountId));
+            var t = s.IssueToken(a.AccountId);
+            Assert.Equal(a.AccountId, s.AccountOf(t.Token));
+            Assert.Equal(a.AccountId, s.AccountOf(a.Token));
+        }
+
         [FirestoreFact(DisplayName = "Firestore 계정: 게스트 · 외부 로그인(같은 계정 다시) · 연동 · 닉네임 중복 · 가입 · 삭제 요청 취소")]
         public void Accounts()
         {

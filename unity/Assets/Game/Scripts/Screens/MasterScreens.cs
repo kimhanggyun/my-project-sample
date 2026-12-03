@@ -32,6 +32,7 @@ namespace Game.Unity.Screens
                     who.color = master ? Palette.Good : Palette.Bad;
                 });
             var result = Ui.Label(list, "", Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
+            AltCard(app, root, list);
 
             void Run(PlayerAction action)
             {
@@ -57,6 +58,75 @@ namespace Game.Unity.Screens
                 Run(PlayerActionRunner.DevLordLevel(next == null ? 0 : next.MinLevel - ctx.State.LordLevel));
             }, 100);
             Ui.Button(list, ctx.T("ui.master.allGenerals"), () => Run(PlayerActionRunner.DevGiveGeneral("*")), 100);
+        }
+
+        /// <summary>
+        /// 가짜 계정 (R-181, 2026-12-03 사용자 "마스터 계정 하나로 공격하면 티 나니 다른 계정인 척"): 마스터가 만든 계정 목록 · [플레이] · 닉네임 + [만들기].
+        /// 가짜 계정으로 플레이 중이면 [마스터로 돌아가기]만. 실제 유저 계정으로는 바꿀 수 없다 (서버가 막음).
+        /// </summary>
+        private static void AltCard(GameApp app, RectTransform root, RectTransform list)
+        {
+            var ctx = app.Context;
+            var card = Ui.Card(list, "Alts", 20, 8);
+            var title = Ui.Label(card, ctx.T("ui.alt.title"), 30, TextAnchor.MiddleLeft);
+            title.fontStyle = FontStyle.Bold;
+            if (ctx.PlayingAlt)
+            {
+                Ui.Label(card, ctx.T("ui.alt.playing", ctx.Nickname ?? ctx.AccountId ?? "-"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.Bad);
+                Ui.PrimaryButton(card, ctx.T("ui.alt.return"), () => MainScreen.ReturnToMaster(app, root), 84, 28);
+                return;
+            }
+            if (!ctx.CanUseAlts) { Ui.Label(card, ctx.T("ui.alt.needMaster"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim); return; }
+            Ui.Label(card, ctx.T("ui.alt.note"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+            var rows = Ui.Rect(card, "Rows");
+            Ui.Column(rows, 8, 0);
+            var loading = Ui.Label(rows, ctx.T("ui.hire.loading"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+            ctx.LoadAlts(res =>
+            {
+                if (rows == null) return;
+                Object.Destroy(loading.gameObject);
+                if (res == null) { Ui.Label(rows, ctx.T("ui.hire.failed"), 22, TextAnchor.MiddleLeft, Palette.Bad); return; }
+                if (res.Alts.Count == 0) Ui.Label(rows, ctx.T("ui.alt.none"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                foreach (var a in res.Alts)
+                {
+                    string id = a.AccountId, name = a.Nickname ?? a.AccountId;
+                    var row = Ui.Row(rows, "Alt", 72, 10);
+                    row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+                    row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                    var nl = Ui.Label(row, name + "  " + Ui.Colored(id, Palette.TextDim), 24, TextAnchor.MiddleLeft);
+                    Ui.Size(nl, 72, -1, -1, 1);
+                    var go = Ui.PrimaryButton(row, ctx.T("ui.alt.play"), () =>
+                        Ui.Confirm(root, ctx.T("ui.alt.switchTitle", name), ctx.T("ui.alt.switchBody", name), ctx.T("ui.alt.play"), () =>
+                        {
+                            var end = Loading.Begin();
+                            ctx.SwitchToAlt(id, err =>
+                            {
+                                end();
+                                if (err != null) { Toast.Show(ctx.T("ui.alt.err." + err), bad: true); return; }
+                                app.Reboot();
+                            });
+                        }, (ctx.T("ui.common.cancel"), () => { })), 64, 24);
+                    Ui.Size(go, 64, 200).flexibleWidth = 0;
+                }
+            });
+            var make = Ui.Row(card, "Make", 80, 10);
+            make.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            var input = Ui.TextInput(make, ctx.T("ui.alt.namePlaceholder"), 10, 80, 26);
+            Ui.Size(input, 80, -1, -1, 1);
+            var mk = Ui.SecondaryButton(make, ctx.T("ui.alt.create"), () =>
+            {
+                string n = input.text?.Trim();
+                if (string.IsNullOrEmpty(n)) return;
+                var end = Loading.Begin();
+                ctx.CreateAlt(n, r =>
+                {
+                    end();
+                    if (r == null || !r.Ok) { Toast.Show(ctx.T("ui.alt.err." + (r?.Reason ?? "failed")), bad: true); return; }
+                    Toast.Show(ctx.T("ui.alt.created", r.Alt.Nickname));
+                    app.ShowMain("master");
+                });
+            }, 80, 24);
+            Ui.Size(mk, 80, 200).flexibleWidth = 0;
         }
     }
     /// <summary>

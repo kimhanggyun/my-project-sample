@@ -122,12 +122,14 @@ namespace Game.Server
             public string Role { get; set; }
             /// <summary>마지막 접속 시각 (/v1/me, 관리자 표시용).</summary>
             public long LastSeenAt { get; set; }
+            /// <summary>가짜 계정이면 만든 마스터 (R-181).</summary>
+            public string AltOwner { get; set; }
         }
 
         private AccountDoc ReadAccount(string a) => a == null ? null : FromJ<AccountDoc>(Read(Account(a)));
 
         private void PutAccount(string a, AccountDoc d) =>
-            Put(Account(a), new Dictionary<string, object> { ["j"] = J(d), ["del"] = d.DeletionAt, ["nick"] = d.Nickname?.ToLowerInvariant() });
+            Put(Account(a), new Dictionary<string, object> { ["j"] = J(d), ["del"] = d.DeletionAt, ["nick"] = d.Nickname?.ToLowerInvariant(), ["altOwner"] = d.AltOwner });
 
         public SignInResponse CreateGuest()
         {
@@ -138,6 +140,30 @@ namespace Game.Server
                 Put(Token(r.Token), new Dictionary<string, object> { ["a"] = r.AccountId });
                 return 0;
             });
+            return r;
+        }
+
+        public SignInResponse CreateAlt(string masterAccountId)
+        {
+            var r = new SignInResponse { AccountId = "acct-" + NewId(8), Token = NewId(24) };
+            Atomic(() =>
+            {
+                PutAccount(r.AccountId, new AccountDoc { AltOwner = masterAccountId });
+                Put(Token(r.Token), new Dictionary<string, object> { ["a"] = r.AccountId });
+                return 0;
+            });
+            return r;
+        }
+
+        public string AltOwnerOf(string accountId) => ReadAccount(accountId)?.AltOwner;
+
+        public List<string> AltsOf(string masterAccountId) =>
+            masterAccountId == null ? new List<string>() : Query(_db.Collection("accounts").WhereEqualTo("altOwner", masterAccountId)).Select(d => d.Id).OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+        public SignInResponse IssueToken(string accountId)
+        {
+            var r = new SignInResponse { AccountId = accountId, Token = NewId(24) };
+            Put(Token(r.Token), new Dictionary<string, object> { ["a"] = accountId });
             return r;
         }
 
@@ -673,6 +699,7 @@ namespace Game.Server
             foreach (var kv in s.Deletions ?? new Dictionary<string, long>()) Acct(kv.Key).DeletionAt = kv.Value;
             foreach (var kv in s.Roles ?? new Dictionary<string, string>()) Acct(kv.Key).Role = kv.Value;
             foreach (var kv in s.LastSeen ?? new Dictionary<string, long>()) Acct(kv.Key).LastSeenAt = kv.Value;
+            foreach (var kv in s.AltOwners ?? new Dictionary<string, string>()) Acct(kv.Key).AltOwner = kv.Value; // 가짜 계정 주인 (R-181)
             foreach (var kv in s.External ?? new Dictionary<string, string>())
             {
                 string provider = kv.Key.Contains(':') ? kv.Key.Substring(0, kv.Key.IndexOf(':')) : kv.Key;

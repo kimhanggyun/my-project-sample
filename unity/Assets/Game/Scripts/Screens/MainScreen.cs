@@ -84,6 +84,37 @@ namespace Game.Unity.Screens
             _initial = initialTab;
         }
 
+        /// <summary>가짜 계정으로 플레이 중 띠 (R-181): "○○(가짜 계정)으로 플레이 중" + [마스터로 돌아가기]. 마스터 탭이 안 보이는 출시 빌드에서도 돌아갈 수 있게.</summary>
+        private static void AltBand(GameApp app, RectTransform root)
+        {
+            var ctx = app.Context;
+            var band = Ui.Row(root, "AltBand", 64, 10);
+            Ui.Background(band, new Color(0.55f, 0.16f, 0.14f));
+            var h = band.GetComponent<HorizontalLayoutGroup>();
+            h.padding = new RectOffset(20, 12, 6, 6); h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+            var t = Ui.Label(band, ctx.T("ui.alt.playing", ctx.Nickname ?? ctx.AccountId ?? "-"), 22, TextAnchor.MiddleLeft, Ui.OnAccent);
+            t.fontStyle = FontStyle.Bold;
+            Ui.Size(t, 52, -1, -1, 1);
+            var b = Ui.SecondaryButton(band, ctx.T("ui.alt.return"), () => ReturnToMaster(app, root), 52, 22);
+            Ui.Size(b, 52, 260).flexibleWidth = 0;
+        }
+
+        /// <summary>[마스터로 돌아가기]: 확인 → 남은 기록 올리고 마스터 계정으로 다시 시작.</summary>
+        internal static void ReturnToMaster(GameApp app, RectTransform root)
+        {
+            var ctx = app.Context;
+            Ui.Confirm(root, ctx.T("ui.alt.returnTitle"), ctx.T("ui.alt.returnBody"), ctx.T("ui.alt.return"), () =>
+            {
+                var end = Loading.Begin();
+                ctx.ReturnToMaster(err =>
+                {
+                    end();
+                    if (err != null) { Toast.Show(ctx.T("ui.alt.err." + err), bad: true); return; }
+                    app.Reboot();
+                });
+            }, (ctx.T("ui.common.cancel"), () => { }));
+        }
+
         public override void Build()
         {
             Ctx.EnsureAvatar(); // 닉네임 장수 (R-98, 예전 세이브)
@@ -91,6 +122,7 @@ namespace Game.Unity.Screens
             Ui.Column(Root, 0);
 
             TopBar(App, Root);
+            if (Ctx.PlayingAlt) AltBand(App, Root); // 가짜 계정으로 플레이 중 (R-181)
             // 띠 배너 광고 자리 (광고가 꺼졌거나 광고 제거 상품이면 0)
             Ui.BannerSlot(Root, Ctx);
 

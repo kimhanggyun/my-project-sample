@@ -144,6 +144,16 @@ docker run -p 8080:8080 -v game-store:/data/store game-server
 - **Google Cloud Run + Firebase 로그인**으로 정했다. 배포 순서·사용자가 할 일·로그인 흐름은 [deploy-cloudrun.md](deploy-cloudrun.md).
 - 서버 설정 `Game:Firebase:ProjectId`가 있으면 `POST /v1/auth/firebase`(Firebase ID 토큰 → 계정 토큰)가 열린다. 푸시 보내기는 `Game:Push` (`off` 기본 · `fake` · `fcm` — `Game:Push:ServiceAccountJson` 비밀 + `Game:Firebase:ProjectId`, R-119, [deploy-cloudrun.md](deploy-cloudrun.md) 8장). 결제 영수증 검증기는 `Game:ReceiptVerifier` (`fake` 기본 · `off` · `googlePlay` 실제 검증 R-116, 서비스 계정 키 `Game:GooglePlay:ServiceAccountJson` · 패키지 `Game:GooglePlay:PackageName` · 테스트 구매 `Game:GooglePlay:AllowTestPurchases`(기본 true), R-114, [deploy-cloudrun.md](deploy-cloudrun.md) 7장). 예전 설정 `Game:AllowFakeReceipts=false`는 ReceiptVerifier가 없을 때 `off`. `Game:Masters`(쉼표로 나눈 **계정 id 또는 구글 로그인 이메일** — 구글이 확인한 이메일만, 대소문자 무시, 섞어 적어도 됨. 게스트는 이메일이 없어 계정 id로)는 마스터 계정(처음 관리자, 고정): 개발 행동 `dev.*`을 받아 주고 `/v1/me`에 IsMaster (R-86). 관리자 페이지에서 정한 등급 admin도 같고, subAdmin은 관리자 페이지 일부만 (H8, [admin.md](admin.md) 5장, `/v1/me`의 Role). Cloud Run은 환경 변수 `Game__Masters`.
 
+## 5.7 마스터 가짜 계정 (2026-12-03, R-181)
+
+> 사용자: "마스터 계정 하나로 누군가를 공격하면 티 나잖아? 다른 계정인 척 공격하려고."
+
+- 서버 길 (마스터만, 아니면 403): `GET /v1/master/alts` 내가 만든 가짜 계정 (id · 닉네임), `POST /v1/master/alts` 만들기 (본문 `{ "nickname" }`, 닉네임 규칙 · 중복은 422, 20개까지), `POST /v1/master/alts/{id}/switch` 그 계정의 새 토큰 (**그 마스터가 만든 계정만** — 실제 유저 계정으로는 절대 못 바꿈).
+- 저장소: 계정 → 만든 마스터 (메모리 `AltOwners`, Firestore 계정 문서 `altOwner` 필드 · 쿼리). `IPlatformStore.CreateAlt · AltOwnerOf · AltsOf · IssueToken`.
+- 가짜 계정은 일반 계정이다: 마스터 아님(개발 행동 · R-180 범위 예외 · 가짜 계정 기능 없음), 다른 유저에게는 그 닉네임의 평범한 유저. 전투 규칙도 같아 마스터 계정 깃발을 공격할 수 있다 (같은 연합이면 안 됨).
+- 기기: 마스터 탭 [가짜 계정] 카드 — 목록 · [이 계정으로 플레이] · 닉네임 + [만들기]. 바꿀 때 남은 기록을 올리고(못 올리면 멈춤) 마스터 토큰을 기기(`prefs.masterReturn`)에 두고 그 계정 세이브로 다시 시작. 가짜 계정 중에는 위에 빨간 띠 "○○(가짜 계정)으로 플레이 중 · [마스터로 돌아가기]"(출시 빌드에서도), 구글 자동 로그인이 서버 계정을 마스터로 되돌리지 않는다. 로그아웃하면 돌아갈 곳도 지움.
+- 운영 메모: 출시 뒤 운영 계정이 일반 유저인 척 다른 유저를 공격하는 것은 공정성 문제가 될 수 있다 — 개발 · 시험 용도 또는 약관에 운영 계정이 있음을 적는다.
+
 ## 6. 다음 단계
 
 - **저장소를 진짜 DB로**: 설계 제안 [db.md](db.md) (Firestore 제안, 사용자 결정 뒤 구현).

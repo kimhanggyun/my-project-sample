@@ -89,6 +89,37 @@ app.MapPost(OnlineRoutes.LinkFirebase, async (HttpRequest req, IPlatformStore p,
 });
 app.MapPost(OnlineRoutes.MyDelete, (HttpRequest req, IPlatformStore p) =>
     Authed(req, p, id => Json(new DeleteAccountResponse { Ok = true, PurgeAtUnixSeconds = p.RequestDeletion(id, Now()) })));
+// 마스터 가짜 계정 (R-181, 2026-12-03 사용자): 마스터만. 목록 · 만들기(닉네임) · 바꿔 타기(그 마스터가 만든 계정만 새 토큰). 실제 유저 계정으로는 못 바꾼다
+app.MapGet(OnlineRoutes.MasterAlts, (HttpRequest req, IPlatformStore p, MasterAccounts masters) =>
+    Authed(req, p, id =>
+    {
+        if (!masters.Contains(id)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        var ids = p.AltsOf(id);
+        var names = p.NicknamesOf(ids);
+        var res = new AltListResponse();
+        foreach (var a in ids) res.Alts.Add(new AltAccount { AccountId = a, Nickname = names.TryGetValue(a, out var n) ? n : null });
+        return Json(res);
+    }));
+app.MapPost(OnlineRoutes.MasterAlts, async (HttpRequest req, IPlatformStore p, MasterAccounts masters) =>
+{
+    var body = await Body<AltCreateRequest>(req);
+    return Authed(req, p, id =>
+    {
+        if (!masters.Contains(id)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        if (p.AltsOf(id).Count >= AltAccounts.MaxPerMaster) return Json(new AltCreateResponse { Ok = false, Reason = AltAccounts.TooMany }, StatusCodes.Status422UnprocessableEntity);
+        var check = p.CheckNickname(null, body?.Nickname);
+        if (!check.Ok) return Json(new AltCreateResponse { Ok = false, Reason = check.Reason }, StatusCodes.Status422UnprocessableEntity);
+        var alt = p.CreateAlt(id);
+        var named = p.SetNickname(alt.AccountId, body.Nickname);
+        return Json(new AltCreateResponse { Ok = true, Reason = "ok", Alt = new AltAccount { AccountId = alt.AccountId, Nickname = named.Nickname ?? body.Nickname } });
+    });
+});
+app.MapPost("/v1/master/alts/{alt}/switch", (string alt, HttpRequest req, IPlatformStore p, MasterAccounts masters) =>
+    Authed(req, p, id =>
+    {
+        if (!masters.Contains(id) || p.AltOwnerOf(alt) != id) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        return Json(p.IssueToken(alt));
+    }));
 app.MapPost(OnlineRoutes.MyNickname, async (HttpRequest req, IPlatformStore p) =>
 {
     var body = await Body<NicknameRequest>(req);

@@ -40,6 +40,16 @@ namespace Game.Server
         string NicknameOf(string accountId);
         Dictionary<string, string> NicknamesOf(IEnumerable<string> accountIds);
 
+        // ---- 마스터 가짜 계정 (R-181) ----
+        /// <summary>그 마스터가 만든 가짜 계정을 새로 (게스트처럼 새 계정 + 토큰, 주인 = 마스터).</summary>
+        SignInResponse CreateAlt(string masterAccountId);
+        /// <summary>가짜 계정이면 만든 마스터, 아니면 null.</summary>
+        string AltOwnerOf(string accountId);
+        /// <summary>그 마스터가 만든 가짜 계정 (만든 순서).</summary>
+        List<string> AltsOf(string masterAccountId);
+        /// <summary>있는 계정에 새 토큰 (가짜 계정으로 바꿔 타기, 권한은 부르는 쪽이 확인).</summary>
+        SignInResponse IssueToken(string accountId);
+
         // ---- 구글 연동 (R-105) ----
         /// <summary>지금 계정에 외부 로그인을 붙인다. 그 외부 로그인이 이미 다른 계정 것이면 Taken (섞지 않음), 이 계정에 다른 외부 로그인이 있으면 AlreadyLinked.</summary>
         string LinkExternal(string accountId, string provider, string subject, string email = null);
@@ -182,6 +192,8 @@ namespace Game.Server
             public Dictionary<string, long> Deletions { get; set; } = new Dictionary<string, long>();
             /// <summary>계정 → 등급 (H8, 일반은 적지 않음).</summary>
             public Dictionary<string, string> Roles { get; set; } = new Dictionary<string, string>();
+            /// <summary>가짜 계정 → 만든 마스터 (R-181).</summary>
+            public Dictionary<string, string> AltOwners { get; set; } = new Dictionary<string, string>();
             /// <summary>게임 코드 → 결제 검증 덮어쓰기 (R-124, off · fake).</summary>
             public Dictionary<string, string> ReceiptOverride { get; set; } = new Dictionary<string, string>();
             /// <summary>계정 → 마지막 접속 시각 (/v1/me, 관리자 표시용).</summary>
@@ -222,6 +234,45 @@ namespace Game.Server
             {
                 Data.Tokens[r.Token] = r.AccountId;
                 Data.Memberships[r.AccountId] = new Dictionary<string, long>();
+                Persist();
+            }
+            return r;
+        }
+
+        public SignInResponse CreateAlt(string masterAccountId)
+        {
+            var r = new SignInResponse { AccountId = "acct-" + NewId(8), Token = NewId(24) };
+            lock (Fresh())
+            {
+                Data.Tokens[r.Token] = r.AccountId;
+                Data.Memberships[r.AccountId] = new Dictionary<string, long>();
+                if (Data.AltOwners == null) Data.AltOwners = new Dictionary<string, string>(); // 예전 저장 파일
+                Data.AltOwners[r.AccountId] = masterAccountId;
+                Persist();
+            }
+            return r;
+        }
+
+        public string AltOwnerOf(string accountId)
+        {
+            lock (Fresh()) return accountId != null && Data.AltOwners != null && Data.AltOwners.TryGetValue(accountId, out var m) ? m : null;
+        }
+
+        public List<string> AltsOf(string masterAccountId)
+        {
+            var list = new List<string>();
+            lock (Fresh())
+                if (Data.AltOwners != null)
+                    foreach (var kv in Data.AltOwners) if (kv.Value == masterAccountId) list.Add(kv.Key);
+            return list;
+        }
+
+        public SignInResponse IssueToken(string accountId)
+        {
+            var r = new SignInResponse { AccountId = accountId, Token = NewId(24) };
+            lock (Fresh())
+            {
+                Data.Tokens[r.Token] = accountId;
                 Persist();
             }
             return r;
@@ -350,6 +401,7 @@ namespace Game.Server
                 Drop(Data.Tokens, (k, v) => gone.Contains(v));
                 Drop(Data.External, (k, v) => gone.Contains(v));
                 Drop(Data.Emails, (k, v) => gone.Contains(k));
+                Drop(Data.AltOwners, (k, v) => gone.Contains(k));
                 Drop(Data.Nicknames, (k, v) => gone.Contains(k));
                 Drop(Data.Memberships, (k, v) => gone.Contains(k));
                 Drop(Data.Deletions, (k, v) => gone.Contains(k));
