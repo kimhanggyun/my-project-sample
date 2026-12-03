@@ -186,7 +186,6 @@ namespace Game.Unity.Screens
             var rg = Ui.PrimaryButton(card, ctx.T("ui.merc.registerSet"), () => app.Show(new HirePriceScreen(HireKinds.General, me.GeneralId)), 88, 28);
             Ui.SetPrimaryEnabled(rg, !onFlag && GeneralStatus.CanDeploy(me.Status) && setTroops > 0);
 
-            Ui.Button(body, ctx.T("ui.hire.mail"), () => app.Show(new MailScreen(null, "hiring")), 72, fontSize: 24);
             Ui.SectionHeader(body, ctx.T("ui.merc.myListings"));
             var loading = Ui.Label(body, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             ctx.LoadListings(HireKinds.General, gres =>
