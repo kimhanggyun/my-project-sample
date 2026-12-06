@@ -337,7 +337,10 @@ namespace Game.Battle.Model.Crowd
         public int SiegeDefender { get; private set; } = -1;
         /// <summary>막는 소품 (R-134): 나무 기둥 · 바위. 병사는 들어가지 못한다 (화면도 이 자리에 그림).</summary>
         public readonly List<CrowdObstacle> Obstacles = new List<CrowdObstacle>();
-        private readonly Dictionary<long, List<int>> _obstacleGrid = new Dictionary<long, List<int>>();
+        // 나무 · 바위 1칸 격자 (전투 중 안 바뀜): 칸 [_ox0, _ox0+_ow) × [_oy0, _oy0+_oh), 칸 c의 소품 = _obsItems[_obsStart[c] .. _obsStart[c+1]) (번호 순서)
+        private int[] _obsStart = new int[1], _obsItems = new int[0];
+        private long _ox0, _oy0;
+        private int _ow, _oh;
         private Fix _maxObstacleRadius;
         public int Tick { get; private set; }
         public readonly List<CrowdArmy> Armies = new List<CrowdArmy>();
@@ -357,7 +360,10 @@ namespace Game.Battle.Model.Crowd
         private readonly bool _enemyAdvance;
         private readonly SeededRandom _rng;
         private readonly IReadOnlyList<TroopCounterRule> _counters;
-        private readonly Dictionary<long, List<int>> _grid = new Dictionary<long, List<int>>();
+        // 이웃 찾기 1칸 격자 (2026-12-06 속도): 사전 대신 평평한 배열 — 칸 [_gx0, _gx0+_gw) × [_gy0, _gy0+_gh), 칸 c의 병사 = _cellItems[_cellStart[c] .. _cellStart[c+1]) (id 순서)
+        private int[] _cellStart = new int[1], _cellItems = new int[0];
+        private long _gx0, _gy0;
+        private int _gw, _gh;
         private Vec[] _next = new Vec[0];
         private Vec[] _knock = new Vec[0];
         /// <summary>이번 틱 병사가 가려는 곳 (자리 · 쫓는 적, R-134 비켜 가기 판단).</summary>
@@ -378,14 +384,7 @@ namespace Game.Battle.Model.Crowd
                 GridNeeds(rules, setup, troops); // 3×3 칸 간격 (R-157)
             _counters = counters ?? new TroopCounterRule[0];
             Obstacles.AddRange(Terrain.MakeObstacles(rules.Obstacles));
-            for (int k = 0; k < Obstacles.Count; k++)
-            {
-                var o = Obstacles[k];
-                long key = Key(o.Pos.X.FloorToLong(), o.Pos.Y.FloorToLong());
-                if (!_obstacleGrid.TryGetValue(key, out var l)) _obstacleGrid[key] = l = new List<int>();
-                l.Add(k);
-                if (o.Radius > _maxObstacleRadius) _maxObstacleRadius = o.Radius;
-            }
+            BuildObstacleGrid();
             _rng = new SeededRandom(setup.Seed == 0 ? 1 : setup.Seed);
             _enemyAdvance = setup.EnemyAdvance;
             _maxRadius = Fix.Max(rules.SoldierRadius, rules.MountedRadius);
@@ -2076,9 +2075,11 @@ namespace Game.Battle.Model.Crowd
                 for (long x = cx - reach; x <= cx + reach; x++)
                     for (long y = cy - reach; y <= cy + reach; y++)
                     {
-                        if (!_obstacleGrid.TryGetValue(Key(x, y), out var list)) continue;
-                        foreach (int k in list)
+                        int oc = ObstacleCell(x, y);
+                        if (oc < 0) continue;
+                        for (int q = _obsStart[oc], qe = _obsStart[oc + 1]; q < qe; q++)
                         {
+                            int k = _obsItems[q];
                             var o = Obstacles[k];
                             Fix min = o.Radius + ObstacleBody(s) + Fix.FromRatio(2, 100);
                             var d = p - o.Pos;
@@ -2092,6 +2093,38 @@ namespace Game.Battle.Model.Crowd
             return p;
         }
 
+        private void BuildObstacleGrid()
+        {
+            int m = Obstacles.Count;
+            if (m == 0) return;
+            long x0 = long.MaxValue, y0 = long.MaxValue, x1 = long.MinValue, y1 = long.MinValue;
+            var cx = new long[m]; var cy = new long[m];
+            for (int k = 0; k < m; k++)
+            {
+                var o = Obstacles[k];
+                cx[k] = o.Pos.X.FloorToLong(); cy[k] = o.Pos.Y.FloorToLong();
+                if (cx[k] < x0) x0 = cx[k]; if (cx[k] > x1) x1 = cx[k];
+                if (cy[k] < y0) y0 = cy[k]; if (cy[k] > y1) y1 = cy[k];
+                if (o.Radius > _maxObstacleRadius) _maxObstacleRadius = o.Radius;
+            }
+            _ox0 = x0; _oy0 = y0; _ow = (int)(x1 - x0 + 1); _oh = (int)(y1 - y0 + 1);
+            int cells = _ow * _oh;
+            _obsStart = new int[cells + 1];
+            _obsItems = new int[m];
+            for (int k = 0; k < m; k++) _obsStart[ObstacleCell(cx[k], cy[k]) + 1]++;
+            for (int c = 0; c < cells; c++) _obsStart[c + 1] += _obsStart[c];
+            var fill = new int[cells];
+            System.Array.Copy(_obsStart, fill, cells);
+            for (int k = 0; k < m; k++) _obsItems[fill[ObstacleCell(cx[k], cy[k])]++] = k;
+        }
+
+        private int ObstacleCell(long x, long y)
+        {
+            long gx = x - _ox0, gy = y - _oy0;
+            if (gx < 0 || gy < 0 || gx >= _ow || gy >= _oh) return -1;
+            return (int)gx * _oh + (int)gy;
+        }
+
         /// <summary>나무 · 바위에 부딪치는 몸집: 장수(말)도 병사만큼 (바위 틈에 갇히지 않게, 2026-11-22 사용자 영상 — 말은 비집고 지나간다).</summary>
         private Fix ObstacleBody(CrowdSoldier s) => s.IsGeneral ? Rules.SoldierRadius : s.Radius;
 
@@ -2103,9 +2136,11 @@ namespace Game.Battle.Model.Crowd
             for (long x = cx - reach; x <= cx + reach; x++)
                 for (long y = cy - reach; y <= cy + reach; y++)
                 {
-                    if (!_obstacleGrid.TryGetValue(Key(x, y), out var list)) continue;
-                    foreach (int k in list)
+                    int oc = ObstacleCell(x, y);
+                    if (oc < 0) continue;
+                    for (int q = _obsStart[oc], qe = _obsStart[oc + 1]; q < qe; q++)
                     {
+                        int k = _obsItems[q];
                         var o = Obstacles[k];
                         Fix min = o.Radius + ObstacleBody(s) - Fix.FromRatio(1, 100);
                         if (Vec.DistanceSquared(p, o.Pos) < min * min) return true;
@@ -2126,9 +2161,11 @@ namespace Game.Battle.Model.Crowd
                 for (long x = cx - reach; x <= cx + reach; x++)
                     for (long y = cy - reach; y <= cy + reach; y++)
                     {
-                        if (!_obstacleGrid.TryGetValue(Key(x, y), out var list)) continue;
-                        foreach (int k in list)
+                        int oc = ObstacleCell(x, y);
+                        if (oc < 0) continue;
+                        for (int q = _obsStart[oc], qe = _obsStart[oc + 1]; q < qe; q++)
                         {
+                            int k = _obsItems[q];
                             var o = Obstacles[k];
                             Fix min = o.Radius + ObstacleBody(s);
                             var d = p - o.Pos;
@@ -2166,12 +2203,16 @@ namespace Game.Battle.Model.Crowd
                 for (long x = cx - 1; x <= cx + 1; x++)
                     for (long y = cy - 1; y <= cy + 1; y++)
                     {
-                        if (!_grid.TryGetValue(Key(x, y), out var list)) continue;
-                        foreach (int j in list)
+                        int c = Cell(x, y);
+                        if (c < 0) continue;
+                        for (int q = _cellStart[c], qe = _cellStart[c + 1]; q < qe; q++)
                         {
+                            int j = _cellItems[q];
                             if (j <= i) continue;
                             var o = Soldiers[j];
                             Fix diameter = s.Radius + o.Radius;
+                            long rx = _next[i].X.Raw - _next[j].X.Raw, ry = _next[i].Y.Raw - _next[j].Y.Raw, dr = diameter.Raw;
+                            if (rx >= dr || rx <= -dr || ry >= dr || ry <= -dr) continue; // 한 축만으로도 멀면 아래 거리 계산 없이 (같은 결과, 속도)
                             var d = _next[i] - _next[j];
                             Fix d2 = d.LengthSquared;
                             if (d2 >= diameter * diameter || d2 == Fix.Zero) continue;
@@ -2187,20 +2228,79 @@ namespace Game.Battle.Model.Crowd
 
         // ---- 이웃 찾기: 1칸 격자 ----
 
-        private static long Key(long x, long y) => x * 100003L + y;
+        /// <summary>그 칸의 격자 번호 (병사가 없는 바깥이면 -1).</summary>
+        private int Cell(long x, long y)
+        {
+            long gx = x - _gx0, gy = y - _gy0;
+            if (gx < 0 || gy < 0 || gx >= _gw || gy >= _gh) return -1;
+            return (int)gx * _gh + (int)gy;
+        }
 
+        /// <summary>살아 있는 병사를 칸별로 (칸 안은 id 순서 — 예전 사전 격자와 같은 순서).</summary>
         private void BuildGrid()
         {
-            foreach (var kv in _grid) kv.Value.Clear();
-            for (int i = 0; i < Soldiers.Count; i++)
+            int n = Soldiers.Count;
+            long x0 = long.MaxValue, y0 = long.MaxValue, x1 = long.MinValue, y1 = long.MinValue;
+            if (_cellItems.Length < n) _cellItems = new int[n];
+            if (_cellOf.Length < n) _cellOf = new int[n];
+            for (int i = 0; i < n; i++)
             {
                 var s = Soldiers[i];
                 if (!s.Alive) continue;
-                long k = Key(s.Pos.X.FloorToLong(), s.Pos.Y.FloorToLong());
-                if (!_grid.TryGetValue(k, out var list)) _grid[k] = list = new List<int>();
-                list.Add(i);
+                long x = s.Pos.X.FloorToLong(), y = s.Pos.Y.FloorToLong();
+                if (x < x0) x0 = x; if (x > x1) x1 = x;
+                if (y < y0) y0 = y; if (y > y1) y1 = y;
+            }
+            if (x0 > x1) { _gx0 = _gy0 = 0; _gw = _gh = 0; _cellStart[0] = 0; return; }
+            _gx0 = x0; _gy0 = y0; _gw = (int)(x1 - x0 + 1); _gh = (int)(y1 - y0 + 1);
+            int cells = _gw * _gh;
+            if (_cellStart.Length < cells + 1) _cellStart = new int[cells + 1];
+            System.Array.Clear(_cellStart, 0, cells + 1);
+            for (int i = 0; i < n; i++)
+            {
+                var s = Soldiers[i];
+                if (!s.Alive) { _cellOf[i] = -1; continue; }
+                int c = Cell(s.Pos.X.FloorToLong(), s.Pos.Y.FloorToLong());
+                _cellOf[i] = c;
+                _cellStart[c + 1]++;
+            }
+            for (int c = 0; c < cells; c++) _cellStart[c + 1] += _cellStart[c];
+            // 칸마다 채울 자리: 시작부터 id 순서로
+            if (_cellFill.Length < cells) _cellFill = new int[cells];
+            System.Array.Copy(_cellStart, _cellFill, cells);
+            for (int i = 0; i < n; i++) { int c = _cellOf[i]; if (c >= 0) _cellItems[_cellFill[c]++] = i; }
+            // 편마다 따로 (적 찾기는 적 편 칸만 본다 — 같은 편을 훑지 않게)
+            for (int t = 0; t < 2; t++)
+            {
+                if (_teamStart[t].Length < cells + 1) _teamStart[t] = new int[cells + 1];
+                if (_teamItems[t].Length < n) _teamItems[t] = new int[n];
+                System.Array.Clear(_teamStart[t], 0, cells + 1);
+            }
+            for (int t = 0; t < 2; t++) { _teamX0[t] = _teamY0[t] = long.MaxValue; _teamX1[t] = _teamY1[t] = long.MinValue; }
+            for (int i = 0; i < n; i++)
+            {
+                int c = _cellOf[i];
+                if (c < 0) continue;
+                int t = Soldiers[i].Team;
+                _teamStart[t][c + 1]++;
+                long x = _gx0 + c / _gh, y = _gy0 + c % _gh;
+                if (x < _teamX0[t]) _teamX0[t] = x; if (x > _teamX1[t]) _teamX1[t] = x;
+                if (y < _teamY0[t]) _teamY0[t] = y; if (y > _teamY1[t]) _teamY1[t] = y;
+            }
+            for (int t = 0; t < 2; t++)
+            {
+                var st = _teamStart[t];
+                for (int c = 0; c < cells; c++) st[c + 1] += st[c];
+                System.Array.Copy(st, _cellFill, cells);
+                var items = _teamItems[t];
+                for (int i = 0; i < n; i++) { int c = _cellOf[i]; if (c >= 0 && Soldiers[i].Team == t) items[_cellFill[c]++] = i; }
             }
         }
+
+        private int[] _cellOf = new int[0], _cellFill = new int[0];
+        private readonly int[][] _teamStart = { new int[1], new int[1] }, _teamItems = { new int[0], new int[0] };
+        /// <summary>편마다 병사가 있는 칸 범위 (없으면 Max ~ Min — 아무것도 안 겹침).</summary>
+        private readonly long[] _teamX0 = { long.MaxValue, long.MaxValue }, _teamX1 = { long.MinValue, long.MinValue }, _teamY0 = { long.MaxValue, long.MaxValue }, _teamY1 = { long.MinValue, long.MinValue };
 
         /// <summary>이 거리 제곱 안의 가장 가까운 적 (같으면 작은 id). 없으면 -1.</summary>
         private int NearestEnemy(CrowdSoldier s, Fix range2, Fix range)
@@ -2209,19 +2309,42 @@ namespace Game.Battle.Model.Crowd
             Fix bestD = range2;
             long cx = s.Pos.X.FloorToLong(), cy = s.Pos.Y.FloorToLong();
             int cells = (int)range.FloorToLong() + 1;
-            for (long x = cx - cells; x <= cx + cells; x++)
-                for (long y = cy - cells; y <= cy + cells; y++)
+            int foe = 1 - s.Team;
+            if (cx + cells < _teamX0[foe] || cx - cells > _teamX1[foe] || cy + cells < _teamY0[foe] || cy - cells > _teamY1[foe]) return -1; // 볼 칸 안에 적 편이 아무도 없음
+            // 2026-12-06 속도: 내 칸에서 고리(가로세로 rr칸 떨어진 칸들)를 하나씩 넓혀 본다. 고리 rr의 병사는 적어도 rr−1칸 떨어져 있으므로
+            // 찾은 거리 제곱이 (rr−1)²보다 작으면 더 볼 필요 없음. 답 = (거리 제곱, id)가 가장 작은 적 — 보는 순서와 관계없어 예전과 같은 결과
+            for (int rr = 0; rr <= cells; rr++)
+            {
+                if (best >= 0 && rr >= 1 && bestD.Raw < (long)(rr - 1) * (rr - 1) * Fix.One) break;
+                if (rr == 0) { NearestIn(Cell(cx, cy), s, ref bestD, ref best); continue; }
+                for (long x = cx - rr; x <= cx + rr; x++)
                 {
-                    if (!_grid.TryGetValue(Key(x, y), out var list)) continue;
-                    foreach (int j in list)
-                    {
-                        var o = Soldiers[j];
-                        if (o.Team == s.Team || Armies[o.Army].Hidden) continue; // 매복 중인 적은 못 봄 (R-165)
-                        Fix d2 = Vec.DistanceSquared(o.Pos, s.Pos);
-                        if (d2 < bestD || (d2 == bestD && best >= 0 && j < best)) { bestD = d2; best = j; }
-                    }
+                    NearestIn(Cell(x, cy - rr), s, ref bestD, ref best);
+                    NearestIn(Cell(x, cy + rr), s, ref bestD, ref best);
                 }
+                for (long y = cy - rr + 1; y <= cy + rr - 1; y++)
+                {
+                    NearestIn(Cell(cx - rr, y), s, ref bestD, ref best);
+                    NearestIn(Cell(cx + rr, y), s, ref bestD, ref best);
+                }
+            }
             return best;
+        }
+
+        private void NearestIn(int c, CrowdSoldier s, ref Fix bestD, ref int best)
+        {
+            if (c < 0) return;
+            int foe = 1 - s.Team;
+            var start = _teamStart[foe];
+            var items = _teamItems[foe];
+            for (int q = start[c], qe = start[c + 1]; q < qe; q++)
+            {
+                int j = items[q];
+                var o = Soldiers[j];
+                if (Armies[o.Army].Hidden) continue; // 매복 중인 적은 못 봄 (R-165)
+                Fix d2 = Vec.DistanceSquared(o.Pos, s.Pos);
+                if (d2 < bestD || (d2 == bestD && best >= 0 && j < best)) { bestD = d2; best = j; }
+            }
         }
 
         /// <summary>겹친 이웃(편 상관없이)에게서 겹친 만큼의 절반씩 밀려난다.</summary>
@@ -2232,12 +2355,16 @@ namespace Game.Battle.Model.Crowd
             for (long x = cx - 1; x <= cx + 1; x++)
                 for (long y = cy - 1; y <= cy + 1; y++)
                 {
-                    if (!_grid.TryGetValue(Key(x, y), out var list)) continue;
-                    foreach (int j in list)
+                    int c = Cell(x, y);
+                    if (c < 0) continue;
+                    for (int q = _cellStart[c], qe = _cellStart[c + 1]; q < qe; q++)
                     {
+                        int j = _cellItems[q];
                         if (j == s.Id) continue;
                         var o = Soldiers[j];
                         Fix diameter = s.Radius + o.Radius;
+                        long rx = s.Pos.X.Raw - o.Pos.X.Raw, ry = s.Pos.Y.Raw - o.Pos.Y.Raw, dr = diameter.Raw;
+                        if (rx >= dr || rx <= -dr || ry >= dr || ry <= -dr) continue; // 한 축만으로도 멀면 아래 거리 계산 없이 (같은 결과, 속도)
                         var d = s.Pos - o.Pos;
                         Fix d2 = d.LengthSquared;
                         if (d2 >= diameter * diameter) continue;

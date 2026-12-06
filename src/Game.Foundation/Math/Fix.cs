@@ -92,8 +92,11 @@ namespace Game.Foundation.Math
         {
             if (n < 2) return n;
             // 정수 뉴턴법: 시작값 ≥ √n 에서 단조 감소, 내림 제곱근에서 멈춘다.
-            long x = n;
-            long y = (x + 1) / 2;
+            // 시작값 = 2^⌈비트 수 / 2⌉ (≥ √n — 결과는 n에서 시작할 때와 같고 나눗셈 횟수만 줄어듦, 2026-12-06 전투 속도)
+            int bits = 0;
+            for (long t = n; t > 0; t >>= 1) bits++;
+            long x = 1L << ((bits + 1) / 2);
+            long y = (x + n / x) / 2;
             while (y < x)
             {
                 x = y;
