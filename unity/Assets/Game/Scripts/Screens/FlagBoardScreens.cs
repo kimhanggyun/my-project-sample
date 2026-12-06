@@ -81,8 +81,8 @@ namespace Game.Unity.Screens
         private readonly TerritoryOwner _flag;
         private readonly DefenseBoard _board;
         private FieldBox _field;
-        private static bool _trapMode;
-        private static string _tool = CrowdTrapKinds.Pit;
+        /// <summary>고른 도구 (구덩이 · 마름쇠 · 매복 지점), null = 없음 (칸 누르기). 2026-12-06 사용자 "함정 세그먼트 필요 없을 듯": [장수 자리]/[함정] 탭 대신 도구를 늘 보이고, 고른 도구를 다시 누르면 풀림.</summary>
+        private static string _tool;
         /// <summary>옮기는 중인 장수 (다음에 누른 칸으로), 다시 그린 뒤 열어 둘 부대 판.</summary>
         private static string _moving, _sheetFor;
 
@@ -101,6 +101,7 @@ namespace Game.Unity.Screens
                 }
                 foreach (var t in src.Traps) _board.Traps.Add(new BoardTrap { Kind = t.Kind, X = t.X, Y = t.Y });
                 if (src.AmbushPoints != null) foreach (var t in src.AmbushPoints) _board.AmbushPoints.Add(new BoardPoint { X = t.X, Y = t.Y });
+                _board.Commander = src.Commander;
             }
             if (draft == null) { _moving = null; _sheetFor = null; }
         }
@@ -125,7 +126,7 @@ namespace Game.Unity.Screens
             var ctx = Ctx;
             var fd = ctx.Territory?.Flags;
             string map = Game.Flow.CrowdSorties.MapOf(fd, _flag);
-            var (_, body, footer, _) = Ui.TitledPage(Root, T("ui.defBoard.title"), () => App.ShowMain("territory"), 120);
+            var (_, body, footer, titleRight) = Ui.TitledPage(Root, T("ui.defBoard.title"), () => App.ShowMain("territory"), 120);
             var ids = Game.Flow.TerritoryFlags.GeneralsOf(_flag);
             _board.Places.RemoveAll(p => !ids.Contains(p.GeneralId));
             foreach (var id in ids) PlaceOf(id);
@@ -141,36 +142,30 @@ namespace Game.Unity.Screens
             FlagViews.Chip(chips, T("ui.defBoard.chipTraps", _board.Traps.Count, maxTraps), FlagViews.ChipGray, 44, 21);
             FlagViews.Chip(chips, T("ui.defBoard.chipPoints", _board.AmbushPoints.Count, maxPoints), FlagViews.ChipGray, 44, 21);
 
-            // 모드 [장수 자리] [함정]
-            Ui.MinorTabs(body, new List<(string, string)> { ("generals", T("ui.defBoard.modeGenerals")), ("traps", T("ui.defBoard.modeTraps")) }, _trapMode ? "traps" : "generals",
-                id => { _trapMode = id == "traps"; _moving = null; Rebuild(); });
-            if (_trapMode)
+            // 도구 줄 (늘 보임): 구덩이 · 마름쇠 · 매복 지점 — 고르면 지도를 눌러 놓기, 다시 누르면 풀림
             {
                 var tools = Ui.Row(body, "Tools", 76, 10);
                 foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point }) ToolPill(tools, k);
-                var hint = Ui.Label(body, T("ui.defBoard.toolDesc." + _tool), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                Ui.Size(hint, 36);
-            }
-            else
-            {
-                var hint = Ui.Label(body, _moving != null ? Ui.Colored(T("ui.defBoard.moveNow", Ctx.GeneralName(_moving)), Palette.Good) : T("ui.defBoard.cellHint"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                string text = _moving != null ? Ui.Colored(T("ui.defBoard.moveNow", Ctx.GeneralName(_moving)), Palette.Good)
+                    : _tool != null ? T("ui.defBoard.toolDesc." + _tool) : T("ui.defBoard.cellHint");
+                var hint = Ui.Label(body, text, 22, TextAnchor.MiddleLeft, Palette.TextDim);
                 Ui.Size(hint, 36);
             }
 
             // 큰 전장 맵 (위 = 깃발 쪽)
             var field = FlagField.Of(ctx, map, FlagField.DefenderSpecs(ctx, _board.Places));
-            float w = GameApp.ReferenceWidth - 72f;
+            float w = Mathf.Min(GameApp.ReferenceWidth - 72f, 760f); // 2026-12-06 사용자 "맵이 너무 커": 폭 760 (높이 약 1,270), 가운데
             var holder = Ui.Rect(body, "MapHolder");
             _field = FieldBox.Make(holder, field, w);
-            Ui.Size(holder, _field.Height, w);
+            Ui.Size(holder, _field.Height, -1, -1, 1); // 줄 폭 가득 → 지도는 가운데 (2026-12-06 사용자 "지도는 수평 가운데")
             var lerp = _field.Box.GetComponent<LayoutElement>(); if (lerp != null) lerp.ignoreLayout = true;
             var br = _field.Box; br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 1f); br.sizeDelta = new Vector2(w, _field.Height); br.anchoredPosition = Vector2.zero;
             DrawBoard(ids, field);
             _field.OnTap(OnMapTap);
-            // 위 깃발 · 아래 적 알약 · 왼쪽 위 [맵 바꾸기]
+            // 위 깃발 · 아래 적 알약, [⇄ 맵 바꾸기]는 타이틀 줄 오른쪽 위 (2026-12-06 사용자)
             MapPill(_field.Box, true, "▲ " + T("ui.defBoard.flagSide"), FlagViews.MineGreen);
             MapPill(_field.Box, false, T("ui.defBoard.enemySide"), FlagViews.EnemyRed);
-            MapButton(fd);
+            MapButton(fd, titleRight);
 
             // 파견 부대 (누르면 부대 판)
             var gh = Ui.Row(body, "UnitsHead", 44, 10);
@@ -198,28 +193,50 @@ namespace Game.Unity.Screens
 
         private string StanceTag(CrowdBoardPlace p) => T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + T("ui.defBoard.ambushTag", p.AmbushPoint) : "");
 
-        /// <summary>3×3 칸 (실제 시작 자리) · 함정 · 매복 지점 · 칸 → 지점 점선.</summary>
-        private void DrawBoard(List<string> ids, FlagField f)
+        private float _cw, _chh, _cx, _cp;
+
+        /// <summary>
+        /// 칸 크기 · 자리: 세로는 실제 시작 자리, 가로는 실제 칸 간격이 지도 밖으로 나가면 지도 안에 들게 줄임 (2026-12-06 사용자 "부대 2개 이상되니 3x3 위치가 이상":
+        /// 큰 부대가 들면 칸 간격이 넓어져 왼쪽 · 오른쪽 칸이 지도 밖으로 잘렸음).
+        /// </summary>
+        private void Layout(FlagField f)
         {
             var (pw, ph) = f.Pitch(CrowdBattle.Enemy);
             float sx = _field.Width / (float)f.W.ToDisplayDouble();
-            float cw = Mathf.Clamp((float)pw.ToDisplayDouble() * sx * 0.94f, 120f, 260f), chh = Mathf.Clamp((float)ph.ToDisplayDouble() * sx * 0.94f, 84f, 130f);
-            string commander = ids.Count > 0 ? ids[0] : null; // 수비 총대장 = 첫 장수 (StoryFlow.AddDefense)
+            _chh = Mathf.Clamp((float)ph.ToDisplayDouble() * sx * 0.94f, 76f, 130f);
+            _cp = Mathf.Min((float)pw.ToDisplayDouble() * sx, (_field.Width - 12f) / 3f);
+            _cw = Mathf.Min(Mathf.Clamp(_cp * 0.94f, 120f, 260f), _cp - 6f);
+            float half = _cp + _cw / 2f + 6f;
+            _cx = Mathf.Clamp(_field.Pos(f.Cell(CrowdBattle.Enemy, 0, 1)).x, half, _field.Width - half);
+        }
+
+        /// <summary>칸 가운데 (판 위 좌표).</summary>
+        private Vector2 CellPos(FlagField f, int row, int col) => new Vector2(_cx + _cp * (col - 1), _field.Pos(f.Cell(CrowdBattle.Enemy, row, col)).y);
+
+        /// <summary>수비 총대장 (R-192): 판에서 고른 장수가 이 깃발에 있으면 그 장수, 아니면 첫 장수.</summary>
+        private string Chief(List<string> ids) => _board.Commander != null && ids.Contains(_board.Commander) ? _board.Commander : ids.Count > 0 ? ids[0] : null;
+
+        /// <summary>3×3 칸 (실제 시작 자리) · 함정 · 매복 지점 · 칸 → 지점 점선.</summary>
+        private void DrawBoard(List<string> ids, FlagField f)
+        {
+            Layout(f);
+            float cw = _cw, chh = _chh;
+            string commander = Chief(ids); // 수비 총대장 (R-192: 고른 장수, 없으면 첫 장수)
             // 점선 먼저 (칸 · 지점 아래로)
             foreach (var p in _board.Places)
                 if (p.AmbushPoint > 0 && p.AmbushPoint <= _board.AmbushPoints.Count)
                 {
                     var pt = _board.AmbushPoints[p.AmbushPoint - 1];
-                    _field.Dots(_field.Pos(f.Cell(CrowdBattle.Enemy, p.Row, p.Col)), _field.Pos(new Vec(pt.X, pt.Y)), new Color(1f, 1f, 1f, 0.9f));
+                    _field.Dots(CellPos(f, p.Row, p.Col), _field.Pos(new Vec(pt.X, pt.Y)), new Color(1f, 1f, 1f, 0.9f));
                 }
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 3; c++)
                 {
                     int row = r, col = c;
                     var p = _board.Places.Find(x => x.Row == row && x.Col == col);
-                    var cell = _field.At(_field.Pos(f.Cell(CrowdBattle.Enemy, row, col)), new Vector2(cw, chh), "Cell" + row + col);
+                    var cell = _field.At(CellPos(f, row, col), new Vector2(cw, chh), "Cell" + row + col);
                     bool moving = p != null && p.GeneralId == _moving;
-                    var bg = Ui.Background(cell, p != null ? new Color(Palette.PictureBack.r, Palette.PictureBack.g, Palette.PictureBack.b, 0.94f) : new Color(1f, 1f, 1f, _trapMode ? 0.10f : 0.22f));
+                    var bg = Ui.Background(cell, p != null ? new Color(Palette.PictureBack.r, Palette.PictureBack.g, Palette.PictureBack.b, 0.94f) : new Color(1f, 1f, 1f, _tool != null ? 0.10f : 0.22f));
                     bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
                     var ring = Ui.Fill(Ui.Rect(cell, "Ring")).gameObject.AddComponent<Image>();
                     ring.sprite = UiKit.Ring(14, moving ? 5 : 2); ring.type = Image.Type.Sliced; ring.fillCenter = false; ring.raycastTarget = false;
@@ -256,19 +273,23 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <summary>맵 위 왼쪽 위 [맵 바꾸기] (R-187): 바꾼 지 mapChangeHours 안이면 남은 시간 (누르면 알림).</summary>
-        private void MapButton(FlagDefs fd)
+        /// <summary>맵 한가운데 [맵 바꾸기] (2026-12-06 사용자 "맵 가운데로", 칸 · 함정이 적은 곳) (R-187): 바꾼 지 mapChangeHours 안이면 남은 시간 (누르면 알림).</summary>
+        private RectTransform _mapBtn;
+
+        /// <summary>[⇄ 맵 바꾸기]: 타이틀 줄 오른쪽 (타이틀과 같은 줄), 인장 빨강 바탕 · 흰 굵은 글 (2026-12-06 사용자 "색상은 좀 특별하게"). 기다리는 동안은 흐리게.</summary>
+        private void MapButton(FlagDefs fd, RectTransform parent)
         {
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             long ready = _flag.MapChangedAtUnixSeconds > 0 ? _flag.MapChangedAtUnixSeconds + (fd?.MapChangeSeconds ?? 86400) : 0;
             long left = ready - now;
             string label = left > 0 ? T("ui.defBoard.mapWait", Wait(left)) : "⇄ " + T("ui.defBoard.changeMap");
-            var b = Ui.Button(_field.Box, label, () => { if (left > 0) Toast.Show(T("ui.defBoard.mapWaitToast", Wait(left)), bad: true); else PickMap(fd); }, 56, new Color(0.10f, 0.10f, 0.12f, 0.85f), 21);
-            b.GetComponentInChildren<Text>().color = left > 0 ? new Color(1f, 1f, 1f, 0.55f) : Color.white;
-            var le = b.GetComponent<LayoutElement>(); if (le != null) le.ignoreLayout = true;
+            var b = Ui.Button(parent, label, () => { if (left > 0) Toast.Show(T("ui.defBoard.mapWaitToast", Wait(left)), bad: true); else PickMap(fd); }, 64, left > 0 ? Palette.ButtonDisabled : Palette.Seal, 24);
+            var bt = b.GetComponentInChildren<Text>();
+            bt.color = left > 0 ? Palette.TextDim : Color.white;
+            bt.fontStyle = FontStyle.Bold;
             var rt = (RectTransform)b.transform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
-            rt.sizeDelta = new Vector2(b.GetComponentInChildren<Text>().preferredWidth + 36f, 56f); rt.anchoredPosition = new Vector2(10f, -10f);
+            _mapBtn = rt;
+            Ui.Size(b, 64, bt.preferredWidth + 44f).flexibleWidth = 0;
         }
 
         private string Wait(long secs) => secs >= 3600 ? T("ui.defBoard.hours", (secs + 3599) / 3600) : T("ui.defBoard.minutes", System.Math.Max(1, (secs + 59) / 60));
@@ -285,7 +306,7 @@ namespace Game.Unity.Screens
                     Ui.Confirm(Root, T("ui.defBoard.changeMap"), T("ui.defBoard.mapAsk", FlagMaps.Name(Ctx, id), (fd?.MapChangeSeconds ?? 86400) / 3600), T("ui.defBoard.changeMap"), () => ChangeMap(id), (T("ui.common.cancel"), () => { }));
                 }));
             }
-            Ui.PickMenu(Root, (RectTransform)_field.Box, 460, items.ToArray());
+            Ui.PickMenu(Root, _mapBtn != null ? _mapBtn : (RectTransform)_field.Box, 460, items.ToArray()); // [맵 바꾸기] 단추 아래로 (지도 전체 기준이면 위로 열려 화면 밖으로 잘렸음)
         }
 
         /// <summary>맵 바꾸기 (R-187): 지금 판(장수 자리 · 자세)과 함께 보냄 — 서버가 함정 · 매복 지점 · 매복을 지움.</summary>
@@ -334,7 +355,7 @@ namespace Game.Unity.Screens
             l.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; l.raycastTarget = false; l.horizontalOverflow = HorizontalWrapMode.Overflow;
             var b = pill.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _tool = kind; Rebuild(); });
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _tool = _tool == kind ? null : kind; _moving = null; Rebuild(); });
         }
 
         private void Rebuild() => App.Show(new FlagBoardScreen(_flag, _board));
@@ -343,17 +364,21 @@ namespace Game.Unity.Screens
         {
             var f = _field.F;
             var at = _field.FromLocal(local);
-            if (!_trapMode)
+            if (_tool == null || _moving != null)
             {
                 // 장수 자리: 누른 자리에서 가장 가까운 칸
                 int best = -1; float bd = float.MaxValue;
                 for (int i = 0; i < 9; i++)
                 {
-                    float d = Vector2.Distance(_field.Pos(f.Cell(CrowdBattle.Enemy, i / 3, i % 3)), local);
+                    float d = Vector2.Distance(CellPos(f, i / 3, i % 3), local);
                     if (d < bd) { bd = d; best = i; }
                 }
-                var (pw, _) = f.Pitch(CrowdBattle.Enemy);
-                if (best < 0 || bd > Mathf.Max(90f, (float)pw.ToDisplayDouble() * _field.Width / (float)f.W.ToDisplayDouble() * 0.6f)) { _moving = null; Rebuild(); return; }
+                if (best < 0 || bd > Mathf.Max(90f, _cp * 0.6f))
+                {
+                    if (_moving != null) { _moving = null; Rebuild(); return; } // 칸 밖 = 옮기기 그만
+                }
+                else
+                {
                 int row = best / 3, col = best % 3;
                 var p = _board.Places.Find(x => x.Row == row && x.Col == col);
                 if (_moving != null)
@@ -369,8 +394,8 @@ namespace Game.Unity.Screens
                     Rebuild();
                     return;
                 }
-                if (p != null) { Sfx.Play("click", 0.5f); OpenSheet(p.GeneralId); }
-                return;
+                if (p != null) { Sfx.Play("click", 0.5f); OpenSheet(p.GeneralId); return; }
+                }
             }
             Fix near = Fix.FromInt(3);
             // 함정 · 매복 지점: 가까운 것을 누르면 빼기
@@ -378,6 +403,7 @@ namespace Game.Unity.Screens
             if (pi >= 0) { RemovePoint(pi); Rebuild(); return; }
             var tn = _board.Traps.Find(t => Abs(t.X - at.X) + Abs(t.Y - at.Y) < near);
             if (tn != null) { _board.Traps.Remove(tn); Rebuild(); return; }
+            if (_tool == null) return;
             var fd = Ctx.Territory?.Flags;
             if (_tool == Point)
             {
@@ -420,10 +446,12 @@ namespace Game.Unity.Screens
             CorpsSheet.Open(Ctx, Root, new CorpsSheetSpec
             {
                 Title = T("ui.defBoard.sheetTitle", T("ui.board.spot." + p.Row + p.Col)),
+                OnChanged = Again, // 카드에서 부대 바꿈 · 바로 치료 (R-189) → 판 다시 열기
                 GeneralId = gid,
-                Commander = ids.Count > 0 && ids[0] == gid,
+                Commander = Chief(ids) == gid,
+                OnCommander = () => { _board.Commander = gid; Again(); }, // 수비진형 저장 때 함께 (R-192)
                 Height = 760f,
-                Side = (T("ui.defBoard.move"), () => { _moving = gid; _trapMode = false; Rebuild(); }),
+                Side = (T("ui.defBoard.move"), () => { _moving = gid; _tool = null; Rebuild(); }),
                 Extra = (card, close) =>
                 {
                     FlagViews.Seg(card, T("ui.defBoard.stance"), CrowdStances.All, v => T("ui.defBoard.stance." + v), v => p.Stance == v, v => { p.Stance = v; close(); Again(); });

@@ -11,7 +11,8 @@ namespace Game.Campaign.Roster
     /// </summary>
     public static class CorpsValidator
     {
-        public static List<string> Validate(DefinitionSet defs, CampaignState state, IReadOnlyList<CorpsComposition> compositions)
+        /// <param name="board">군단 판 저장 (R-190, 2026-12-06 사용자 "병사가 0이면 회색 처리"): 출전 불가 장수(부상 · 포로) · 병력 0 군단도 판에 둘 수 있음 — 판에 흐리게 + 띠, 출진할 때 빠짐. 출진 · 깃발 수비 검사는 false (그대로).</param>
+        public static List<string> Validate(DefinitionSet defs, CampaignState state, IReadOnlyList<CorpsComposition> compositions, bool board = false)
         {
             var errors = new List<string>();
             var rank = Army.Rank(defs, state);
@@ -25,7 +26,7 @@ namespace Game.Campaign.Roster
                 var general = state.FindGeneral(c.GeneralId);
                 if (general == null) { errors.Add($"없는 장수 '{c.GeneralId}'."); continue; }
                 if (!usedGenerals.Add(c.GeneralId)) errors.Add($"장수 '{c.GeneralId}'가 두 군단에 들어감.");
-                if (!GeneralStatus.CanDeploy(general.Status)) errors.Add($"장수 '{c.GeneralId}'는 출전할 수 없는 상태 ({general.Status}).");
+                if (!board && !GeneralStatus.CanDeploy(general.Status)) errors.Add($"장수 '{c.GeneralId}'는 출전할 수 없는 상태 ({general.Status}).");
 
                 long total = 0;
                 int own = Army.OwnPicks(c);
@@ -41,7 +42,7 @@ namespace Game.Campaign.Roster
                     asked[p.UnitId] = (asked.TryGetValue(p.UnitId, out var a) ? a : 0) + p.Troops;
                     total += p.Troops;
                 }
-                if (c.Picks.Count == 0) errors.Add($"장수 '{c.GeneralId}' 군단: 병종 칸이 비어 있음.");
+                if (!board && c.Picks.Count == 0) errors.Add($"장수 '{c.GeneralId}' 군단: 병종 칸이 비어 있음.");
                 // R-159 (2026-11-28 사용자): 한 군단 = 장수 하나 + 병종 하나 (새 전투의 부대 하나). 고용 부대도 그 군단의 병종을 대신할 뿐 더하지 않는다
                 if (c.Picks.Count > 1) errors.Add($"장수 '{c.GeneralId}' 군단: 병종 {c.Picks.Count}가지 (한 군단에 병종 하나).");
                 long cap = TroopCapCalculator.Cap(defs.Balance, EffectiveStat(defs, general, "leadership"));

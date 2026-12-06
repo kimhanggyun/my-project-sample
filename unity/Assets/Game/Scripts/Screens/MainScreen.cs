@@ -464,6 +464,11 @@ namespace Game.Unity.Screens
                     Attention = Game.Flow.GeneralRoster.NeedsAttention(ctx.Defs, ctx.State, id),
                     Tags = Cards.TagsOf(ctx, gen), // 성향 · 특성 (2026-12-01 사용자)
                 };
+                // 바로 치료 (R-189): 장수 카드 공용 — 목록 카드에도 같은 [치료 ⊙비용]
+                var (healCost, healLeft) = Cards.HealInfo(ctx, gen);
+                d.HealCost = healCost;
+                d.StatusLeft = healLeft > 0 ? ctx.T("ui.heal.left", Cards.LeftText(ctx, healLeft)) : null;
+                d.OnHeal = () => Cards.Heal(ctx, root, id, () => { Ui.Clear(root); Build(app, root); });
                 Ui.GeneralCard(ctx, grid, d, () => app.Show(new GeneralScreen(id)), anchor =>
                     Ui.StatTip(ctx, root, anchor,
                         ("leadership", ctx.T("stat.leadership"), d.Leadership.ToString()),

@@ -67,6 +67,8 @@ namespace Game.Unity.Screens
             Ui.Size(who, 480);
             var cardHolder = Ui.Place(Ui.Rect(who, "CardHolder"), (1080f - 505f) / 2f, 5, 505, 470); // ◀ ▶ 사이 가운데 (레벨은 성장 탭 카드로, 2026-12-01 사용자)
             var d = Cards.InfoOf(Ctx, g);
+            string healId = _generalId;
+            d.OnHeal = () => Cards.Heal(Ctx, Root, healId, () => App.Show(new GeneralScreen(healId))); // 바로 치료 (R-189)
             Ui.GeneralCard(Ctx, cardHolder, d, null, anchor =>
                 Ui.StatTip(Ctx, Root, anchor,
                     ("leadership", T("stat.leadership"), d.Leadership.ToString()),

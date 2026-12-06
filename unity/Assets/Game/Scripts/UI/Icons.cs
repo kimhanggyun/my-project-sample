@@ -59,7 +59,7 @@ namespace Game.Unity.UI
             v.anchorMax = new Vector2(0.5f, v.anchorMax.y);
             v.pivot = new Vector2(0.5f, v.pivot.y);
             v.anchoredPosition = new Vector2(0f, v.anchoredPosition.y);
-            var fit = v.GetComponent<UnityEngine.UI.ContentSizeFitter>() ?? v.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
+            var fit = v.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if (fit == null) fit = v.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
             fit.horizontalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
             return v;
         }

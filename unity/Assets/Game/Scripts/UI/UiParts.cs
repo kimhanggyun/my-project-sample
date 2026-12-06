@@ -487,7 +487,10 @@ namespace Game.Unity.UI
             panel.sizeDelta = new Vector2(width, height);
             // blocker 기준점은 가운데: 로컬 좌표 = anchoredPosition (기준점이 rect 가운데일 때)
             Vector2 centerOffset = r.center;
-            panel.anchoredPosition = new Vector2(x, down ? below.y - gap : above.y + gap) - centerOffset;
+            // 위 · 아래 어느 쪽도 다 안 들어가면 화면 안으로 밀어 넣음 (2026-12-06 맵 바꾸기 목록이 화면 위로 잘렸음)
+            float y = down ? Mathf.Max(below.y - gap, r.yMin + margin + height) : Mathf.Min(above.y + gap, r.yMax - margin - height);
+            if (down) y = Mathf.Min(y, r.yMax - margin);
+            panel.anchoredPosition = new Vector2(x, y) - centerOffset;
             var img = Background(panel, back);
             img.sprite = UiShapes.Rounded(16);
             img.type = Image.Type.Sliced;
@@ -634,6 +637,10 @@ namespace Game.Unity.UI
             public bool Attention;
             /// <summary>꼬리표 (나 · 성향 · 특성 — 2026-12-01 사용자: 목록 카드와 장수 카드에 같이), 초상 칸 왼쪽 아래에 알약으로. 없으면 null.</summary>
             public List<(string text, Color color)> Tags;
+            /// <summary>바로 치료 (R-189): 비용 (0 = 없음) · 남은 시간 글 · 누름 (null = 단추 없음). 상태 띠 오른쪽에 [치료 ⊙비용].</summary>
+            public long HealCost;
+            public string StatusLeft;
+            public Action OnHeal;
         }
 
         /// <summary>
@@ -689,10 +696,20 @@ namespace Game.Unity.UI
             if (dim)
             {
                 var strip = Place(Rect(card, "Status"), 14, 214, W - 28, 50);
-                Background(strip, d.StatusColor).raycastTarget = false;
-                var st = Label(strip, d.StatusText, 28, TextAnchor.MiddleCenter, OnAccent);
+                bool heal = d.OnHeal != null && d.HealCost > 0;
+                var sbg = Background(strip, d.StatusColor);
+                sbg.raycastTarget = heal;
+                var st = Label(strip, d.StatusText + (d.StatusLeft != null ? " · " + d.StatusLeft : ""), d.StatusLeft != null ? 24 : 28, TextAnchor.MiddleCenter, OnAccent);
                 st.fontStyle = FontStyle.Bold;
+                st.raycastTarget = false;
                 Fill(st.rectTransform);
+                if (heal)
+                {
+                    // 바로 치료 (R-189, 2026-12-06 사용자 "별도 버튼 말고 상태를 누르면 팝업"): 띠를 누르면 치료 확인 창
+                    var sb = strip.gameObject.AddComponent<Button>();
+                    sb.targetGraphic = sbg;
+                    sb.onClick.AddListener(() => d.OnHeal());
+                }
             }
             if (d.Attention)
             {
@@ -1071,8 +1088,20 @@ namespace Game.Unity.UI
             min = Math.Max(0, min);
             max = Math.Max(min, max);
             step = Math.Max(1, step);
-            int steps = (int)Math.Max(1, (max - min + step - 1) / step);
-            long ToValue(float i) => i >= steps ? max : Math.Min(max, min + (long)i * step);
+            const long MaxSteps = 100_000; // 아주 큰 최대(한도 없는 병력 등)에서 칸 수가 int를 넘지 않게 단위를 키움
+            if ((max - min) / step > MaxSteps) step = (max - min + MaxSteps - 1) / MaxSteps;
+            value = Math.Max(min, Math.Min(max, value));
+            // 칸은 지금 값에 맞춘다 (2026-12-06: 19명인데 100 단위로 반올림돼 "1"로 보였음): 0번 = min, 1번 = 지금 값의 끝수 o, 그 뒤 step씩, 끝 = max
+            long o = (value - min) % step;
+            int steps = (int)Math.Max(1, o > 0 ? 1 + (max - min - o + step - 1) / step : (max - min + step - 1) / step);
+            long ToValue(float f)
+            {
+                long i = (long)Math.Round(f);
+                if (i >= steps) return max;
+                if (i <= 0) return min;
+                return Math.Min(max, o > 0 ? min + o + (i - 1) * step : min + i * step);
+            }
+            int start = value >= max ? steps : (int)(o > 0 ? 1 + (value - min - o) / step : (value - min) / step);
 
             var track = Rect(area, "Background");
             track.anchorMin = new Vector2(0f, 0.5f); track.anchorMax = new Vector2(1f, 0.5f);
@@ -1102,7 +1131,7 @@ namespace Game.Unity.UI
             slider.wholeNumbers = true;
             slider.minValue = 0;
             slider.maxValue = steps;
-            slider.SetValueWithoutNotify(value >= max ? steps : Mathf.Clamp(Mathf.RoundToInt((value - min) / (float)step), 0, steps));
+            slider.SetValueWithoutNotify(Mathf.Clamp(start, 0, steps));
             slider.transition = Selectable.Transition.None;
 
             var v = Label(below ? (Transform)holder : row, "", 30, below ? TextAnchor.UpperCenter : TextAnchor.MiddleRight);
@@ -1514,6 +1543,251 @@ namespace Game.Unity.UI
             rh.childForceExpandWidth = true;
             foreach (var o in others) { var x = o; Size(SecondaryButton(row, x.label, () => { Close(); x.act?.Invoke(); }, 92, 28), 92, 0).flexibleWidth = 1; }
             Size(PrimaryButton(row, primary, () => { Close(); onPrimary?.Invoke(); }, 92, 32), 92, 0).flexibleWidth = 1;
+            return box;
+        }
+
+        /// <summary>공용 작업 창 내용 (<see cref="ActionPopup"/>). 고르기(Modes) · 인원(MaxOf)은 없어도 된다.</summary>
+        public sealed class ActionSpec
+        {
+            public string Title;
+            /// <summary>제목 아래 한 줄 (흐린 글). null = 없음.</summary>
+            public string Sub;
+            /// <summary>고르기 알약 (징병 · 모병 등). null = 없음.</summary>
+            public string[] Modes;
+            public int Mode;
+            /// <summary>인원 · 횟수 최대 (고르기마다). null = 슬라이더 없음. 0이면 EmptyText를 보이고 [확인]은 알림만.</summary>
+            public Func<int, long> MaxOf;
+            public long Min = 1, Step = 1;
+            /// <summary>처음 값 (null = 최대).</summary>
+            public Func<int, long> StartOf;
+            public string AmountLabel;
+            public string EmptyText;
+            /// <summary>"지금 → 뒤" 줄들 (고르기, 값).</summary>
+            public Func<int, long, List<(string label, string value)>> Lines;
+            /// <summary>비용 (재화 id, 값). null = 비용 줄 없음.</summary>
+            public Func<int, long, (string resource, long cost)> Cost;
+            public string Primary;
+            public Action<int, long> OnOk;
+            /// <summary>창 아래 작은 보조 단추 (해산 등). 누르면 창을 닫고 부름.</summary>
+            public (string label, Action act)? Link;
+
+            // ---- 여러 줄 [−] +N [+] (보충: 징병 · 모병 두 줄, 2026-12-06 사용자 "2줄로 하고 +,- 버튼") ----
+            /// <summary>있으면 슬라이더 · 고르기 대신 줄마다 [−] +N [+]. 값은 줄 차례대로 long[].</summary>
+            public StepRow[] Steps;
+            public Func<long[], List<(string label, string value)>> StepLines;
+            /// <summary>비용 여러 개 (재화마다). 모두 보임, 하나라도 모자라면 빨강.</summary>
+            public Func<long[], List<(string resource, long cost)>> StepCosts;
+            public Action<long[]> OnStepOk;
+            /// <summary>모두 0일 때 [확인]을 누르면 알림.</summary>
+            public string NothingText;
+        }
+
+        /// <summary>[−] +N [+] 한 줄: 이름 · "N명당 (아이콘) 값" · 단위 · 끝 (그 재화로 살 수 있는 만큼).</summary>
+        public sealed class StepRow
+        {
+            public string Label;
+            public string PerText;
+            public string Resource;
+            public long PerCost;
+            public long Step = 1;
+            public long Max;
+            public long Start;
+        }
+
+        /// <summary>
+        /// 공용 작업 창 (2026-12-06 사용자 "장수 치료랑 공통 컴포넌트"): 가운데 창 — 제목 / 설명 / [고르기 알약] / "지금 → 뒤" 줄 / 인원 슬라이더 /
+        /// 비용 (아이콘 + 값, 모자라면 빨강) / [취소] [확인] / (작은 글 단추). 부대 보충 · 치료 · 훈련, 장수 바로 치료, 전체 자동 편성 · 보충이 같이 쓴다.
+        /// 비용이 모자라면 [확인]은 알림만 (창은 그대로). 바깥을 누르면 닫힘.
+        /// </summary>
+        public static RectTransform ActionPopup(GameContext ctx, RectTransform overlayRoot, ActionSpec s)
+        {
+            var dim = Rect(overlayRoot, "ActionDim");
+            dim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Fill(dim);
+            var cdim = Background(dim, new Color(0.08f, 0.06f, 0.05f, 0.55f));
+            var db = dim.gameObject.AddComponent<Button>();
+            db.targetGraphic = cdim; db.transition = Selectable.Transition.None;
+            void Close() { if (dim != null) UnityEngine.Object.Destroy(dim.gameObject); }
+            db.onClick.AddListener(Close);
+            dim.SetAsLastSibling();
+            var box = Rect(dim, "Action");
+            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
+            var bi = Background(box, Palette.Background);
+            bi.sprite = UiArt.Frame(20f);
+            bi.type = Image.Type.Sliced;
+            box.gameObject.AddComponent<Button>().transition = Selectable.Transition.None; // 창 누름이 바깥(닫기)으로 새지 않게
+            UiKit.DressPanel(box, bi, cdim, "pop.confirm");
+            Column(box, 12, 34);
+            int mode = s.Mode;
+            long amount = -1;
+            var values = new List<Text>();
+            RectTransform costRow = null;
+
+            long[] amts = null;
+            if (s.Steps != null)
+            {
+                amts = new long[s.Steps.Length];
+                for (int i = 0; i < amts.Length; i++) amts[i] = Math.Max(0, Math.Min(s.Steps[i].Max, s.Steps[i].Start));
+            }
+            var stepTexts = new List<Text>();
+            var stepButtons = new List<(Button minus, Button plus)>();
+
+            List<(string resource, long cost)> CostsNow()
+            {
+                if (s.Steps != null) return s.StepCosts != null ? s.StepCosts(amts) : new List<(string, long)>();
+                return s.Cost != null ? new List<(string, long)> { s.Cost(mode, Math.Max(0, amount)) } : new List<(string, long)>();
+            }
+            (string resource, long cost) ShortOne()
+            {
+                foreach (var c in CostsNow()) if (c.resource != null && ctx.Resource(c.resource) < c.cost) return c;
+                return (null, 0);
+            }
+            bool Short() => ShortOne().resource != null;
+            List<(string label, string value)> LinesNow() =>
+                s.Steps != null ? s.StepLines?.Invoke(amts) : s.Lines?.Invoke(mode, Math.Max(0, amount));
+            void Refresh()
+            {
+                var ls = LinesNow();
+                if (ls != null) for (int i = 0; i < ls.Count && i < values.Count; i++) values[i].text = ls[i].value;
+                for (int i = 0; amts != null && i < amts.Length && i < stepTexts.Count; i++)
+                {
+                    stepTexts[i].text = "+" + amts[i].ToString("N0");
+                    Ui.SetEnabled(stepButtons[i].minus, amts[i] > 0);
+                    Ui.SetEnabled(stepButtons[i].plus, amts[i] + s.Steps[i].Step <= s.Steps[i].Max);
+                }
+                if (costRow != null)
+                {
+                    for (int i = costRow.childCount - 1; i >= 1; i--) { var old = costRow.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
+                    foreach (var c in CostsNow())
+                    {
+                        bool bad = c.resource != null && ctx.Resource(c.resource) < c.cost;
+                        var iv = Icons.Value(ctx, costRow, c.resource, c.cost.ToString("N0"), 40, 28, bad ? Palette.Bad : Palette.Text);
+                        Size(iv, 56, -1).flexibleWidth = 0;
+                    }
+                }
+            }
+            void Bump(int i, int dir)
+            {
+                var r = s.Steps[i];
+                long next = amts[i] + dir * r.Step;
+                if (next < 0 || next > r.Max) return;
+                amts[i] = next;
+                Refresh();
+            }
+            void StepRowUi(int i)
+            {
+                var r = s.Steps[i];
+                var sr = Row(box, "Step", 96, 10);
+                var sh = sr.GetComponent<HorizontalLayoutGroup>();
+                sh.childForceExpandWidth = false; sh.childAlignment = TextAnchor.MiddleLeft;
+                var lc = Rect(sr, "Name");
+                Column(lc, 0, 0).childAlignment = TextAnchor.MiddleLeft;
+                Size(lc, 96, -1, -1, 1);
+                var nm = Label(lc, r.Label, 30, TextAnchor.MiddleLeft);
+                nm.fontStyle = FontStyle.Bold;
+                Size(nm, 46);
+                var per = Row(lc, "Per", 40, 6);
+                var ph = per.GetComponent<HorizontalLayoutGroup>();
+                ph.childForceExpandWidth = false; ph.childAlignment = TextAnchor.MiddleLeft;
+                var pt = Label(per, r.PerText ?? "", 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                pt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Size(pt, 40, -1).flexibleWidth = 0;
+                if (r.Resource != null) Size(Icons.Value(ctx, per, r.Resource, Compact(r.PerCost, 1000), 30, 22, Palette.TextDim), 40, -1).flexibleWidth = 0;
+                int k = i;
+                var minus = Button(sr, "−", () => { Sfx.Play("click", 0.4f); Bump(k, -1); }, 84, Palette.Button, 40);
+                Size(minus, 84, 96).flexibleWidth = 0;
+                RepeatButton.Add(minus, () => Bump(k, -1));
+                var v = Label(sr, "", 32, TextAnchor.MiddleCenter);
+                v.fontStyle = FontStyle.Bold; v.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Size(v, 84, 190).flexibleWidth = 0;
+                var plus = Button(sr, "+", () => { Sfx.Play("click", 0.4f); Bump(k, 1); }, 84, Palette.Button, 40);
+                Size(plus, 84, 96).flexibleWidth = 0;
+                RepeatButton.Add(plus, () => Bump(k, 1));
+                stepTexts.Add(v);
+                stepButtons.Add((minus, plus));
+            }
+            void Build()
+            {
+                for (int i = box.childCount - 1; i >= 0; i--) { var old = box.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
+                values.Clear(); costRow = null; stepTexts.Clear(); stepButtons.Clear();
+                float h = 68f + 12f;
+                long max = s.MaxOf != null ? Math.Max(0, s.MaxOf(mode)) : 0;
+                if (s.MaxOf != null && max > 0)
+                {
+                    long lo = Math.Min(Math.Max(1, s.Min), max);
+                    if (amount < 0) amount = s.StartOf != null ? s.StartOf(mode) : max;
+                    amount = Math.Max(lo, Math.Min(max, amount));
+                }
+                var t = Label(box, s.Title, 40, TextAnchor.MiddleCenter);
+                t.font = TitleFont;
+                Size(t, 68);
+                if (s.Sub != null) { Size(Label(box, s.Sub, 24, TextAnchor.MiddleCenter, Palette.TextDim), 36); h += 48f; }
+                if (s.Modes != null)
+                {
+                    var mr = Row(box, "Modes", 64, 12);
+                    for (int i = 0; i < s.Modes.Length; i++)
+                    {
+                        int k = i;
+                        var mb = Button(mr, s.Modes[i], () => { if (mode == k) return; Sfx.Play("click", 0.5f); mode = k; amount = -1; Build(); }, 64, k == mode ? Palette.ButtonActive : Palette.Button, 24);
+                        if (k == mode) mb.GetComponentInChildren<Text>().color = OnAccent;
+                    }
+                    h += 76f;
+                }
+                if (s.Steps != null)
+                    for (int i = 0; i < s.Steps.Length; i++) { StepRowUi(i); h += 106f; }
+                var lines0 = LinesNow();
+                if (lines0 != null)
+                    foreach (var (label, value) in lines0)
+                    {
+                        var lr = Row(box, "Line", 44, 12);
+                        Size(Label(lr, label, 26, TextAnchor.MiddleLeft, Palette.TextDim), 44, -1, -1, 1);
+                        var v = Label(lr, value, 28, TextAnchor.MiddleRight);
+                        v.fontStyle = FontStyle.Bold; v.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        Size(v, 44, -1, -1, 1);
+                        values.Add(v);
+                        h += 56f;
+                    }
+                if (s.MaxOf != null)
+                {
+                    if (max > 0) { AmountSlider(box, s.AmountLabel, amount, Math.Min(Math.Max(1, s.Min), max), max, Math.Max(1, s.Step), x => { amount = x; Refresh(); }, null, 64, true); h += 112f; }
+                    else { Size(Label(box, s.EmptyText ?? "", 26, TextAnchor.MiddleCenter, Palette.Bad), 56); h += 68f; }
+                }
+                if (s.Cost != null || s.StepCosts != null)
+                {
+                    costRow = Row(box, "Cost", 56, 12);
+                    var ch = costRow.GetComponent<HorizontalLayoutGroup>();
+                    ch.childForceExpandWidth = false; ch.childAlignment = TextAnchor.MiddleRight;
+                    Size(Label(costRow, "", 26, TextAnchor.MiddleLeft, Palette.TextDim), 56, -1, -1, 1);
+                    h += 68f;
+                }
+                var row = Row(box, "Buttons", 92, 16);
+                var rh = row.GetComponent<HorizontalLayoutGroup>();
+                rh.childControlWidth = true; rh.childForceExpandWidth = true;
+                Size(SecondaryButton(row, ctx.T("ui.common.cancel"), Close, 92, 28), 92, 0).flexibleWidth = 1;
+                Size(PrimaryButton(row, s.Primary, () =>
+                {
+                    if (s.MaxOf != null && max <= 0) { Toast.Show(s.EmptyText ?? "", bad: true); return; }
+                    if (amts != null) { bool any = false; foreach (var a in amts) any |= a > 0; if (!any) { Toast.Show(s.NothingText ?? "", bad: true); return; } }
+                    if (Short()) { var c = ShortOne(); Toast.Show(ctx.T("ui.action.noRes", ctx.T("resource." + c.resource), c.cost.ToString("N0")), bad: true); return; }
+                    Close();
+                    if (amts != null) s.OnStepOk?.Invoke((long[])amts.Clone());
+                    else s.OnOk?.Invoke(mode, Math.Max(0, amount));
+                }, 92, 32), 92, 0).flexibleWidth = 1;
+                h += 104f;
+                if (s.Link.HasValue)
+                {
+                    var lk = s.Link.Value;
+                    // 작은 보조 단추 (2026-12-06: Unity 글은 <u>를 못 그려 글자 그대로 보였음)
+                    var lr = Row(box, "Link", 60, 0);
+                    lr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+                    lr.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+                    Size(SecondaryButton(lr, lk.label, () => { Close(); lk.act?.Invoke(); }, 60, 24), 60, 300).flexibleWidth = 0;
+                    h += 72f;
+                }
+                box.sizeDelta = new Vector2(900, h + 68f);
+                Refresh();
+            }
+            Build();
             return box;
         }
 

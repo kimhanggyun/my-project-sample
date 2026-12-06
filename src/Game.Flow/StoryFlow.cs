@@ -354,6 +354,9 @@ namespace Game.Flow
         private void AddDefense(BattleSetup setup, TerritoryDefense defense, Game.Data.Rules.BalanceData balance, List<string> errors)
         {
             int k = 0;
+            // 총대장 = 수비판에서 고른 장수 (R-192), 없거나 그 장수가 사본에 없으면 첫 장수
+            string chief = defense.Board?.Commander;
+            if (chief != null && !defense.Corps.Exists(x => { try { return OnlineJson.Read<GeneralState>(x.GeneralJson)?.GeneralId == chief; } catch (System.Exception) { return false; } })) chief = null;
             foreach (var dc in defense.Corps)
             {
                 GeneralState g = null;
@@ -364,7 +367,7 @@ namespace Game.Flow
                 {
                     Id = id,
                     Team = EnemyTeam,
-                    Role = k == 1 ? CorpsRoles.Commander : null,
+                    Role = (chief != null ? g.GeneralId == chief : k == 1) ? CorpsRoles.Commander : null,
                     Controller = Controllers.Ai,
                     AiStance = Game.Battle.Model.Ai.AiStanceIds.Defensive,
                     AiDifficulty = "normal",

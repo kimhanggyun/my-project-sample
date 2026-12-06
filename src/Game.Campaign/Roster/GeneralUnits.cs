@@ -61,11 +61,11 @@ namespace Game.Campaign.Roster
             return unit == null ? 0 : System.Math.Max(0, unit.Troops - UsedByOthers(state, generalId, unitId));
         }
 
-        /// <summary>부대를 바꿀 수 있는 장수인가: 있고, 출전할 수 있는 상태 (중상 · 포로가 아님). 깃발에 나간 장수는 서버 · 화면이 따로 막는다.</summary>
+        /// <summary>부대를 바꿀 수 있는 장수인가: 있고, 포로가 아님 (R-190 고침, 2026-12-06 사용자 "중상은 전쟁을 못 할 뿐, 부대 편성은 가능해야" — 경상 · 중상도 됨). 깃발에 나간 장수는 서버 · 화면이 따로 막는다.</summary>
         public static bool CanChange(CampaignState state, string generalId)
         {
             var g = state?.FindGeneral(generalId);
-            return g != null && GeneralStatus.CanDeploy(g.Status);
+            return g != null && g.Status != GeneralStatus.Captured;
         }
 
         /// <summary>

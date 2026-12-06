@@ -37,7 +37,7 @@ namespace Game.Tests.Campaign
             Assert.Empty(CorpsValidator.Validate(Kit.D, s, s.Compositions));
         }
 
-        [Fact(DisplayName = "R-174 거절: 인원 0 · 통솔 한도 초과 · 남은 인원(보유 − 다른 장수 부대) 초과 · 없는 묶음 · 안 배운 진형 · 중상 · 포로")]
+        [Fact(DisplayName = "R-174 거절: 인원 0 · 통솔 한도 초과 · 남은 인원(보유 − 다른 장수 부대) 초과 · 없는 묶음 · 안 배운 진형 · 포로 (중상은 됨, R-190)")]
         public void Rejects()
         {
             var s = Kit.Veteran();
@@ -51,7 +51,7 @@ namespace Game.Tests.Campaign
             Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "nothing", 100, null));
             Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 100, "notLearned"));
             s.FindGeneral("general_a").Status = GeneralStatus.SeriousInjury;
-            Assert.False(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 100, null));
+            Assert.True(GeneralUnits.Set(Kit.D, s, "general_a", "cavalry", 100, null)); // 다쳐도 부대는 바꿈 (R-190 고침, 2026-12-06)
             s.FindGeneral("general_a").Status = GeneralStatus.Captured;
             Assert.False(GeneralUnits.Auto(Kit.D, s, "general_a"));
         }

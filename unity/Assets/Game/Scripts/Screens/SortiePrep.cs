@@ -116,7 +116,7 @@ namespace Game.Unity.Screens
         /// 우리 부대 카드 (공통, 2026-12-03 "우리 부대 카드가 있는데 이게 최선이냐" → 출진 · 내 깃발 판이 같은 카드): 장수 초상 · 이름(★ 총대장) · 꼬리표,
         /// 아래 병종 그림 | 인원 · 병종 · 진형 아이콘 + 이름. rightPad = 오른쪽 위 둥근 표(− 복귀) 자리.
         /// </summary>
-        public static RectTransform CorpsCard(GameContext ctx, Transform row, Game.Campaign.Roster.CorpsComposition comp, System.Func<string, string> hiredTroopType = null, string tag = null, Color tagColor = default, float rightPad = 8f)
+        public static RectTransform CorpsCard(GameContext ctx, Transform row, Game.Campaign.Roster.CorpsComposition comp, System.Func<string, string> hiredTroopType = null, string tag = null, Color tagColor = default, float rightPad = 8f, string troopsText = null)
         {
             long troops = 0;
             string troopType = null;
@@ -160,7 +160,7 @@ namespace Game.Unity.Screens
             info.anchorMin = new Vector2(0f, 0f); info.anchorMax = new Vector2(1f, 0f); info.pivot = new Vector2(0f, 0f);
             info.offsetMin = new Vector2(132f, 14f); info.offsetMax = new Vector2(-10f, 150f);
             Ui.Column(info, 4, 0).childAlignment = TextAnchor.MiddleLeft;
-            var tr = Ui.Label(info, troops.ToString("N0"), 30, TextAnchor.MiddleLeft);
+            var tr = Ui.Label(info, troopsText ?? troops.ToString("N0"), 30, TextAnchor.MiddleLeft); // troopsText = 깃발 병력 (R-193)
             tr.fontStyle = FontStyle.Bold; tr.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Size(tr, 40);
             if (troopType != null) Ui.Size(Ui.Label(info, FormationTabView.TroopName(ctx, troopType), 20, TextAnchor.MiddleLeft, Palette.TextDim), 28);

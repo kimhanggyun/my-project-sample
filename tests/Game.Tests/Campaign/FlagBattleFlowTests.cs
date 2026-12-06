@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using Game.Campaign;
+using Game.Campaign.Roster;
 using System.Linq;
 using Game.Battle.Model.Crowd;
 using Game.Battle.Model.Geometry;
@@ -167,6 +170,11 @@ namespace Game.Tests.Campaign
             long after = server.Units.Sum(u => u.Troops);
             _out.WriteLine($"troops {before} -> {after}");
             Assert.True(after < before, "losses are applied");
+            // 수비 남은 병력 (R-193): 수비 부대 "D1_슬롯"마다, 처음보다 많지 않음
+            Assert.NotNull(v.DefenseLeft);
+            Assert.NotEmpty(v.DefenseLeft);
+            Assert.All(v.DefenseLeft.Keys, k => Assert.StartsWith("D1_", k));
+            Assert.True(v.DefenseLeft.Values.Sum() <= TerritoryFlags.TroopsOf(rival, "general_b").full);
 
             // 다른 맵(서버 장부의 맵이 다름) → 다른 전투
             var other = Kit.Veteran();
@@ -341,6 +349,125 @@ namespace Game.Tests.Campaign
             Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R("crowd_plain"), flag.SiegeStartedAtUnixSeconds + 1).Reason);
         }
 
+        [Fact(DisplayName = "R-191 파견 장수 진형 바꾸기: 그 깃발 장수 · 쓸 수 있는 진형만, 수비 사본의 그 장수 진형만 바뀜 (판 · 병력 그대로), 판 없이 진형만 보내도 됨")]
+        public void ChangeFlagFormation()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralIds = new List<string> { "general_a", "general_b" } }, Now).Flag;
+            var board = new DefenseBoard { Places = { new CrowdBoardPlace { GeneralId = "general_a", Row = 0, Col = 1, Stance = CrowdStances.Hold } } };
+            Assert.True(TerritoryFlags.SetBoard(Defs, "me", owners, new FlagBoardRequest { FlagKey = flag.RegionId, Board = board }, Now).Ok);
+            var known = FormationAccess.Known(Kit.D, state);
+            Func<string, bool> knows = f => FormationAccess.Knows(Kit.D, state, f);
+            string FormOf(string gid) => flag.Defense.Corps.Single(c => Game.Online.OnlineJson.Read<GeneralState>(c.GeneralJson).GeneralId == gid).Formation;
+            string before = FormOf("general_b");
+            string to = known.First(f => f != FormOf("general_a"));
+            long troops = flag.Defense.Corps.Sum(c => c.Units.Count);
+            FlagBoardRequest R(string gid, string f) => new FlagBoardRequest { FlagKey = flag.RegionId, Formations = new Dictionary<string, string> { [gid] = f } };
+            Assert.Equal(PlantReasons.NotMine, TerritoryFlags.SetBoard(Defs, "other", owners, R("general_a", to), Now, knows).Reason);
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R("general_c", to), Now, knows).Reason); // 이 깃발 장수 아님
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R("general_a", "no_such_formation"), Now, knows).Reason); // 못 쓰는 진형
+            var r = TerritoryFlags.SetBoard(Defs, "me", owners, R("general_a", to), Now + 5, knows);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Equal(to, FormOf("general_a"));
+            Assert.Equal(before, FormOf("general_b")); // 다른 장수는 그대로
+            Assert.Equal(3, flag.Defense.Version); // 꽂기 1 · 판 2 · 진형 3
+            Assert.Equal(CrowdStances.Hold, Assert.Single(flag.Defense.Board.Places).Stance); // 판은 그대로
+            Assert.Equal(troops, flag.Defense.Corps.Sum(c => c.Units.Count));
+            // 판과 함께 보내도 됨
+            string back = known.First(f => f != to);
+            Assert.True(TerritoryFlags.SetBoard(Defs, "me", owners, new FlagBoardRequest { FlagKey = flag.RegionId, Board = board, Formations = new Dictionary<string, string> { ["general_a"] = back } }, Now + 6, knows).Ok);
+            Assert.Equal(back, FormOf("general_a"));
+            // 공격받는 중엔 못 바꿈
+            flag.SiegeAttackerId = "x"; flag.SiegeStartedAtUnixSeconds = Now + 10;
+            Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R("general_a", to), Now + 11, knows).Reason);
+        }
+
+        [Fact(DisplayName = "R-192 수비 총대장: 판에서 고른 그 깃발 장수 (아니면 badBoard), 깃발전 총대장 = 그 장수, 없으면 첫 장수, 총대장을 회수하면 첫 장수로")]
+        public void DefenseCommander()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralIds = new List<string> { "general_a", "general_b" } }, Now).Flag;
+            DefenseBoard Board(string chief) => new DefenseBoard
+            {
+                Places = { new CrowdBoardPlace { GeneralId = "general_a", Row = 0, Col = 1 }, new CrowdBoardPlace { GeneralId = "general_b", Row = 1, Col = 1 } },
+                Commander = chief,
+            };
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, new FlagBoardRequest { FlagKey = flag.RegionId, Board = Board("general_c") }, Now).Reason);
+            Assert.True(TerritoryFlags.SetBoard(Defs, "me", owners, new FlagBoardRequest { FlagKey = flag.RegionId, Board = Board("general_b") }, Now).Ok);
+            Assert.Equal("general_b", flag.Defense.Board.Commander);
+            // 깃발전: 총대장 = general_b (첫 장수 general_a가 아님)
+            var rival = Rival();
+            rival.GeneralIds = new List<string> { "general_a", "general_b" };
+            rival.Defense = TerritoryDefenses.SnapshotGenerals(Kit.D, Kit.Veteran(), rival.GeneralIds, out _);
+            rival.Defense.Version = 1; rival.Defense.OwnerAccountId = "rival";
+            string ChiefOf(TerritoryOwner o)
+            {
+                var (_, plan, _) = Plan(o);
+                var c = plan.Setup.Corps.Single(x => x.Team != StoryFlow.PlayerTeam && x.Role == Game.Battle.Model.Simulation.CorpsRoles.Commander);
+                return c.General.Id;
+            }
+            Assert.Equal("general_a", ChiefOf(rival)); // 고르지 않으면 첫 장수
+            rival.Defense.Board = Board("general_b");
+            Assert.Equal("general_b", ChiefOf(rival));
+            rival.Defense.Board.Commander = "general_x"; // 사본에 없는 장수 = 첫 장수
+            Assert.Equal("general_a", ChiefOf(rival));
+            // 총대장 회수 → 판의 총대장 지움 (첫 장수로)
+            var rec = TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId, GeneralIds = new List<string> { "general_b" } }, Now + 10, (w, m) => { });
+            Assert.True(rec.Ok);
+            Assert.Null(flag.Defense.Board.Commander);
+        }
+
+        [Fact(DisplayName = "R-193 · R-194 수비 손실 · 충원: 수비가 이기면 남은 병력으로 줄고 (판 + 1), 충원 = 모자란 인원과 같은 수 · 곡식 징병 값, 서버 검사 뒤 가득")]
+        public void DefenseLossAndRefill()
+        {
+            var state = Kit.Veteran();
+            var flag = Rival("me", general: "general_a");
+            var owners = new Dictionary<string, TerritoryOwner> { [flag.RegionId] = flag };
+            var (now0, full0) = TerritoryFlags.TroopsOf(flag, "general_a");
+            Assert.True(now0 > 0);
+            Assert.Equal(now0, full0);
+            Assert.Equal(0, TerritoryFlags.RefillNeed(flag));
+            Assert.NotNull(TerritoryFlags.CheckRefill(Defs, owners, "me", flag.RegionId, 1, Now)); // 가득 = 충원 없음
+            var units = flag.Defense.Corps[0].Units;
+            var left = new Dictionary<string, long>();
+            long lost = 0;
+            foreach (var du in units)
+            {
+                long t = OnlineJson.Read<UnitState>(du.UnitJson).Troops;
+                left["D1_" + du.Slot] = t / 2;
+                lost += t - t / 2;
+            }
+            // 공격이 지면 (수비 승) 손실 반영 · 판 + 1
+            long ver = flag.Defense.Version;
+            TerritoryFlags.AfterSiege(Defs, Kit.D, owners, flag.RegionId, false, "rival", Kit.Veteran(), "general_b", Now + 10, (w, m) => { }, null, false, left);
+            Assert.Equal(ver + 1, flag.Defense.Version);
+            var (now1, full1) = TerritoryFlags.TroopsOf(flag, "general_a");
+            Assert.Equal(now0 - lost, now1);
+            Assert.Equal(full0, full1);
+            Assert.Equal(lost, TerritoryFlags.RefillNeed(flag));
+            // 늘리는 값은 무시 (남은 > 지금)
+            Assert.False(TerritoryFlags.ApplyLosses(flag, left.ToDictionary(kv => kv.Key, kv => kv.Value * 10)));
+            // 충원 검사: 남 · 틀린 수 · 공격받는 중
+            Assert.Equal(PlantReasons.NotMine, TerritoryFlags.CheckRefill(Defs, owners, "rival", flag.RegionId, lost, Now + 20));
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.CheckRefill(Defs, owners, "me", flag.RegionId, lost - 1, Now + 20));
+            Assert.Null(TerritoryFlags.CheckRefill(Defs, owners, "me", flag.RegionId, lost, Now + 20));
+            // 행동: 곡식 = 징병 값 × 인원, 모자라면 거절
+            var runner = new PlayerActionRunner(Kit.D);
+            long supply = state.Wallet[Game.Economy.ResourceIds.Supply];
+            Assert.True(runner.Apply(state, PlayerActionRunner.FlagRefill(flag.RegionId, lost)));
+            Assert.Equal(supply - new TroopService(Kit.D).ConscriptCost(lost), state.Wallet[Game.Economy.ResourceIds.Supply]);
+            state.Wallet[Game.Economy.ResourceIds.Supply] = 0;
+            Assert.False(runner.Apply(state, PlayerActionRunner.FlagRefill(flag.RegionId, lost)));
+            // 반영 = 가득 · 판 + 1, 다시 하면 바뀜 없음
+            Assert.True(TerritoryFlags.Refill(flag));
+            Assert.Equal(ver + 2, flag.Defense.Version);
+            Assert.Equal((full0, full0), TerritoryFlags.TroopsOf(flag, "general_a"));
+            Assert.Equal(0, TerritoryFlags.RefillNeed(flag));
+            Assert.False(TerritoryFlags.Refill(flag));
+        }
+
         [Fact(DisplayName = "R-167 · R-188 수비진형 → 깃발전: 위임 = AI(깃발 지킴) · 수비 = 제자리 · 요격 = 가까운 적 찾아감, 매복 지점 = 그 자리에서 숨어 시작")]
         public void BoardStancesAndAmbushPointToBattle()
         {
@@ -378,6 +505,33 @@ namespace Game.Tests.Campaign
             Assert.True((army.Center - cover.Value).Length < Fix.FromInt(2), $"starts at the point ({army.Center} vs {cover})");
             Assert.True(army.Hidden);
             Assert.True((b.FlagPos.Value - cover.Value).Length > Fix.FromInt(5), "flag stays at the commander cell, not the ambush point");
+        }
+
+        [Fact(DisplayName = "R-169 적 깃발 놓기: 내 깃발마다 그 원과 겹치는 bot 깃발 하나 (다시 눌러도 더 안 생김), 수비 = 그 깃발 장수 사본, 내 깃발이 없으면 둘레 세 곳")]
+        public void DevSeedOnePerMyFlag()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            Game.Foundation.Geo.GeoPoint.TryParse(Here, out var at);
+            // 내 깃발이 없으면 둘레 세 곳 (예전 방식)
+            var none = TerritoryFlags.DevSeed(Defs, Kit.D, state, new Dictionary<string, TerritoryOwner>(), "me", at, Now);
+            Assert.Equal(3, none.Count);
+            var a = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            var b = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, Target = "37.5705,126.978", GeneralId = "general_b" }, Now).Flag;
+            Assert.NotNull(a); Assert.NotNull(b);
+            var made = TerritoryFlags.DevSeed(Defs, Kit.D, state, owners, "me", at, Now);
+            Assert.NotEmpty(made);
+            foreach (var mine in new[] { a, b })
+            {
+                FlagDefs.TryParseKey(mine.RegionId, out var mc);
+                var near = made.Where(o => { FlagDefs.TryParseKey(o.RegionId, out var oc); return Flags.Within(mc, oc, mine.RadiusM + o.RadiusM); }).ToList();
+                Assert.NotEmpty(near);
+                Assert.StartsWith("bot-", near[0].OwnerAccountId);
+                Assert.NotEmpty(near[0].Defense.Corps);
+            }
+            Assert.All(made, o => Assert.NotEmpty(o.GeneralIds));
+            // 다시 눌러도 겹친 bot 깃발이 있으면 더 안 생김
+            Assert.Empty(TerritoryFlags.DevSeed(Defs, Kit.D, state, owners, "me", at, Now));
         }
     }
 }

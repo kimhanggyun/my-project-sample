@@ -83,7 +83,7 @@ namespace Game.Tests.Campaign
             Assert.True(ed.CopyTo("siege"));
             Assert.Equal(s.Compositions.Count, s.CompositionPresets["siege"].Count);
             Assert.False(ed.CopyTo(null)); // 같은 상황(기본)
-            ed.Draft[0].Picks.Clear(); // 검사 실패
+            ed.Draft[0].Formation = "notLearned"; // 검사 실패 (안 배운 진형 — 병종 칸 비움은 판에 둘 수 있음, R-190)
             Assert.False(ed.CopyTo("naval"));
         }
     }

@@ -247,7 +247,7 @@ namespace Game.Server
                 var after = FromJson(json);
                 // 하루 잃는 상한 (R-168): 잃은 주인 · 공격자의 다른 깃발도 같이
                 string loser = _store.WithTerritory(Code, TerritoryScope.Keys(flagKey), owners => owners.TryGetValue(flagKey, out var lf) ? lf.OwnerAccountId : null);
-                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction)); return 0; });
+                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction), verdict.DefenseLeft); return 0; });
             }
             else if (TerritoryBattles.Captures(s, verdict))
                 _store.WithTerritory(Code, TerritoryScope.Keys(TerritoryBattles.RegionOf(s.StepId)), owners => { TerritoryLedger.Capture(_territory, owners, TerritoryBattles.RegionOf(s.StepId), accountId, at, (who, m) => _store.AddMail(Code, who, m)); return 0; });
@@ -293,10 +293,14 @@ namespace Game.Server
                 OwnerOf = tx => _store.ReceiptOf(Code, tx)?.AccountId, // 복원: 이미 반영한 계정 (R-117)
                 AccountId = accountId,
             };
+            var refills = new HashSet<string>(StringComparer.Ordinal); // 깃발 수비 충원 (R-194): 세이브가 저장되면 깃발을 채움
             bool ServerCheck(PlayerAction a)
             {
                 if (!receipts.Check(a)) return false;
                 if (ActionKinds.IsDev(a?.Kind)) return Masters.Contains(accountId);
+                if (a?.Kind == ActionKinds.FlagRefill)
+                    return a.FlagKey != null && refills.Add(a.FlagKey)
+                        && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => TerritoryFlags.CheckRefill(_territory, owners, accountId, a.FlagKey, a.Count, Now)) == null;
                 if (a?.Kind != ActionKinds.MailClaim) return true;
                 var m = box.Find(x => x.Id == a.MailId);
                 return m != null && m.Resource == a.PayWith && m.Amount == a.Count && claimed.Add(m.Id);
@@ -316,6 +320,7 @@ namespace Game.Server
             }
             if (!ok) return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
+            foreach (var key in refills) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => owners.TryGetValue(key, out var rf) && TerritoryFlags.Refill(rf));
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current };
         }
@@ -585,14 +590,18 @@ namespace Game.Server
             return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners => TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m)));
         }
 
-        public PlantResponse SetFlagBoard(string accountId, FlagBoardRequest req) =>
-            _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners => TerritoryFlags.SetBoard(_territory, accountId, owners, req, Now));
+        public PlantResponse SetFlagBoard(string accountId, FlagBoardRequest req)
+        {
+            var state = req?.Formations != null ? FromJson(LoadOrCreate(accountId).Json) : null; // 진형 바꾸기만 계정 진형을 봄 (R-191)
+            return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners =>
+                TerritoryFlags.SetBoard(_territory, accountId, owners, req, Now, state != null ? f => Game.Campaign.Roster.FormationAccess.Knows(_defs, state, f) : (Func<string, bool>)null));
+        }
 
         public TerritoryResponse DevSeedFlags(string accountId, DevSeedRequest req)
         {
             if (!Masters.Contains(accountId) || _territory?.Flags == null || req == null || !Game.Foundation.Geo.GeoPoint.TryParse(req.Location, out var at)) return null;
             var state = FromJson(LoadOrCreate(accountId).Json);
-            var made = _store.WithTerritory(Code, TerritoryScope.Near(_territory.Flags, at, 30000), owners => TerritoryFlags.DevSeed(_territory, _defs, state, owners, at, Now));
+            var made = _store.WithTerritory(Code, TerritoryScope.Near(_territory.Flags, at, 30000), owners => TerritoryFlags.DevSeed(_territory, _defs, state, owners, accountId, at, Now));
             return new TerritoryResponse { Owners = made };
         }
 

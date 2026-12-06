@@ -66,7 +66,52 @@ namespace Game.Unity.UI
                 Intellect = Stat("intellect"),
                 Attention = Game.Flow.GeneralRoster.NeedsAttention(ctx.Defs, ctx.State, g.GeneralId),
                 Tags = TagsOf(ctx, g),
+                HealCost = HealInfo(ctx, g).cost,
+                StatusLeft = HealInfo(ctx, g).left > 0 ? ctx.T("ui.heal.left", LeftText(ctx, HealInfo(ctx, g).left)) : null,
             };
+        }
+
+        /// <summary>상태 띠 색 (경상 · 중상 · 그 밖 = 포로 등).</summary>
+        public static Color StatusColor(string status) =>
+            status == GeneralStatus.LightInjury ? new Color(0.851f, 0.651f, 0.18f) : status == GeneralStatus.SeriousInjury ? new Color(0.851f, 0.463f, 0.18f) : new Color(0.69f, 0.227f, 0.18f);
+
+        /// <summary>바로 치료 (R-189): 비용 (엽전, 0 = 치료할 것 없음) · 남은 초. 규칙 = InjuryService.HealCost (지금 시각).</summary>
+        public static (long cost, long left) HealInfo(GameContext ctx, GeneralState g)
+        {
+            if (g == null || (g.Status != GeneralStatus.LightInjury && g.Status != GeneralStatus.SeriousInjury)) return (0, 0);
+            var inj = new InjuryService(ctx.Defs, ctx.Defs.ResolveFlags(), ctx.Clock);
+            long left = Math.Max(0, g.StatusUntilUnixSeconds - ctx.Clock.UtcNow.ToUnixTimeSeconds());
+            return (inj.HealCost(g), left);
+        }
+
+        /// <summary>남은 시간 글: n시간 m분 · n분.</summary>
+        public static string LeftText(GameContext ctx, long secs) =>
+            secs >= 3600 ? ctx.T("ui.heal.hm", secs / 3600, (secs % 3600) / 60) : ctx.T("ui.heal.m", Math.Max(1, (secs + 59) / 60));
+
+        /// <summary>바로 치료 흐름 (공용): 공용 작업 창 (회복까지 · 상태 · 엽전, 모자라면 빨강 · 알림) → general.heal → done (화면 다시 그리기).</summary>
+        public static void Heal(GameContext ctx, RectTransform root, string generalId, Action done)
+        {
+            var g = ctx.State.FindGeneral(generalId);
+            var (cost, left) = HealInfo(ctx, g);
+            if (cost <= 0) { done?.Invoke(); return; }
+            string name = ctx.GeneralName(generalId), status = ctx.T("ui.generals." + g.Status);
+            Ui.ActionPopup(ctx, root, new Ui.ActionSpec
+            {
+                Title = ctx.T("ui.heal.title"),
+                Sub = name + " · " + status,
+                Lines = (m, a) => new List<(string, string)>
+                {
+                    (ctx.T("ui.heal.leftLabel"), LeftText(ctx, left) + " → 0"),
+                    (ctx.T("ui.heal.stateLabel"), status + " → " + ctx.T("ui.generals.available")),
+                },
+                Cost = (m, a) => (Game.Economy.ResourceIds.Gold, cost),
+                Primary = ctx.T("ui.heal.button"),
+                OnOk = (m, a) =>
+                {
+                    if (ctx.Do(Game.Flow.PlayerActionRunner.HealGeneral(generalId))) { Sfx.Play("click", 0.5f); Toast.Show(ctx.T("ui.heal.done", name)); done?.Invoke(); }
+                    else Toast.Show(ctx.T("ui.heal.failed"), bad: true);
+                },
+            });
         }
 
         /// <summary>장수 꼬리표: 나(내 장수) · 성향 · 익힌 특성 (2026-12-01 사용자: 목록 · 장수 카드 같이).</summary>

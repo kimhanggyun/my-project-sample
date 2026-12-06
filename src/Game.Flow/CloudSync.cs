@@ -312,7 +312,7 @@ namespace Game.Flow
             if (v.Valid && flagKey != null)
             {
                 var after = SaveJson.Read(json);
-                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction));
+                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction), v.DefenseLeft);
             }
             else if (v.Valid && TerritoryBattles.Captures(s, v)) TerritoryLedger.Capture(TerritoryData, _owners, TerritoryBattles.RegionOf(s.StepId), AccountId, at, SendMail);
             if (v.Valid && hired != null)
@@ -335,15 +335,22 @@ namespace Game.Flow
             // 우편 받기: 내 우편함에 같은 자원·양으로 있어야 (참고 서버와 같은 검사)
             var claimed = new HashSet<string>(StringComparer.Ordinal);
             var receipts = new ReceiptCheck(true, _usedReceipts); // 기기 안 가짜 서버: 가짜 영수증만 (R-64)
+            var refills = new HashSet<string>(StringComparer.Ordinal); // 깃발 수비 충원 (R-194, 참고 서버와 같은 검사)
             bool ServerCheck(PlayerAction x)
             {
                 if (!receipts.Check(x)) return false;
+                if (x?.Kind == ActionKinds.FlagRefill) return x.FlagKey != null && refills.Add(x.FlagKey) && TerritoryFlags.CheckRefill(TerritoryData, _owners, AccountId, x.FlagKey, x.Count, Now) == null;
                 if (x?.Kind != ActionKinds.MailClaim) return true;
                 var m = _mail.Find(y => y.Id == x.MailId);
                 return m != null && m.Resource == x.PayWith && m.Amount == x.Count && claimed.Add(m.Id);
             }
             var v = ActionVerifier.Apply(_actions, _save, s, Now, out var json, out var at, ServerCheck);
-            if (v.Valid) { Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at }); _mail.RemoveAll(m => claimed.Contains(m.Id)); }
+            if (v.Valid)
+            {
+                Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
+                _mail.RemoveAll(m => claimed.Contains(m.Id));
+                foreach (var key in refills) if (_owners.TryGetValue(key, out var rf)) TerritoryFlags.Refill(rf);
+            }
             v.Save = Copy(_save);
             done?.Invoke(v);
         }
@@ -527,14 +534,19 @@ namespace Game.Flow
         }
 
         /// <summary>수비판 저장 (R-167).</summary>
-        public void SetFlagBoard(FlagBoardRequest req, Action<PlantResponse> done) => done?.Invoke(TerritoryFlags.SetBoard(TerritoryData, AccountId, _owners, req, Now));
+        public void SetFlagBoard(FlagBoardRequest req, Action<PlantResponse> done)
+        {
+            LoadSave(_ => { });
+            var state = SaveJson.Read(_save.Json);
+            done?.Invoke(TerritoryFlags.SetBoard(TerritoryData, AccountId, _owners, req, Now, f => Game.Campaign.Roster.FormationAccess.Knows(_defs, state, f))); // 진형 = 주인이 쓸 수 있는 것 (R-191)
+        }
 
         /// <summary>개발 적 깃발 (R-169): 가짜 서버는 누구나 (개발용).</summary>
         public void DevSeedFlags(DevSeedRequest req, Action<TerritoryResponse> done)
         {
             LoadSave(_ => { });
             if (req == null || !Game.Foundation.Geo.GeoPoint.TryParse(req.Location, out var at)) { done?.Invoke(null); return; }
-            done?.Invoke(new TerritoryResponse { Owners = TerritoryFlags.DevSeed(TerritoryData, _defs, SaveJson.Read(_save.Json), _owners, at, Now) });
+            done?.Invoke(new TerritoryResponse { Owners = TerritoryFlags.DevSeed(TerritoryData, _defs, SaveJson.Read(_save.Json), _owners, AccountId, at, Now) });
         }
 
         /// <summary>개발 · 시험용: 다른 유저의 깃발을 장부에 넣는다 (가짜 서버에는 나 말고 유저가 없으므로).</summary>

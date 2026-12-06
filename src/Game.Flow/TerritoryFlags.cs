@@ -37,11 +37,114 @@ namespace Game.Flow
         }
 
         /// <summary>남은 장수의 자리만 남긴 수비판 (회수 뒤).</summary>
+        /// <summary>
+        /// 수비가 이긴 깃발전의 손실 (R-193): 수비 부대("D" + 사본 차례 + "_" + 슬롯)마다 남은 인원으로 줄인다 (늘리지는 않음). 처음 줄 때 가득 인원을 FullTroops에 적음.
+        /// 하나라도 바뀌면 수비 판 + 1 (그 뒤 공격은 줄어든 병력과 싸움).
+        /// </summary>
+        public static bool ApplyLosses(TerritoryOwner flag, Dictionary<string, long> left)
+        {
+            var d = flag?.Defense;
+            if (d?.Corps == null || left == null || left.Count == 0) return false;
+            bool changed = false;
+            for (int i = 0; i < d.Corps.Count; i++)
+                foreach (var du in d.Corps[i].Units ?? new List<DefenseUnit>())
+                {
+                    if (!left.TryGetValue("D" + (i + 1) + "_" + du.Slot, out long rest)) continue;
+                    var u = ReadUnit(du);
+                    if (u == null) continue;
+                    rest = Math.Max(0, Math.Min(u.Troops, rest));
+                    if (rest == u.Troops) continue;
+                    if (du.FullTroops <= 0) du.FullTroops = u.Troops;
+                    u.Troops = rest;
+                    du.UnitJson = OnlineJson.Write(u);
+                    changed = true;
+                }
+            if (changed) d.Version++;
+            return changed;
+        }
+
+        /// <summary>장수마다 수비 병력 (지금, 가득) — R-193 화면 표시용. 깃발에 없는 장수면 (0, 0).</summary>
+        public static (long now, long full) TroopsOf(TerritoryOwner flag, string generalId)
+        {
+            long now = 0, full = 0;
+            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
+            {
+                GeneralState g = null;
+                try { g = OnlineJson.Read<GeneralState>(dc.GeneralJson); } catch (Exception) { }
+                if (g?.GeneralId != generalId) continue;
+                foreach (var du in dc.Units ?? new List<DefenseUnit>())
+                {
+                    long t = ReadUnit(du)?.Troops ?? 0;
+                    now += t;
+                    full += Math.Max(t, du.FullTroops);
+                }
+            }
+            return (now, full);
+        }
+
+        /// <summary>깃발 수비의 모자란 인원 (R-194) = 부대마다 가득 − 지금의 합.</summary>
+        public static long RefillNeed(TerritoryOwner flag)
+        {
+            long need = 0;
+            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
+                foreach (var du in dc.Units ?? new List<DefenseUnit>())
+                    if (du.FullTroops > 0) need += Math.Max(0, du.FullTroops - (ReadUnit(du)?.Troops ?? du.FullTroops));
+            return need;
+        }
+
+        /// <summary>
+        /// 충원 검사 (R-194, 행동 flag.refill의 서버 검사): 내 깃발 · 공격받는 중 아님 · 모자란 인원 &gt; 0 · count = 모자란 인원. 되면 null, 아니면 까닭.
+        /// </summary>
+        public static string CheckRefill(TerritoryDefs territory, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, string flagKey, long count, long now)
+        {
+            if (flagKey == null || owners == null || !owners.TryGetValue(flagKey, out var flag) || flag == null) return PlantReasons.NoFlag;
+            if (flag.OwnerAccountId != accountId) return PlantReasons.NotMine;
+            if (territory?.Flags != null && SiegeActive(territory.Flags, flag, now)) return PlantReasons.UnderSiege;
+            long need = RefillNeed(flag);
+            if (need <= 0 || count != need) return PlantReasons.BadBoard;
+            return null;
+        }
+
+        /// <summary>충원 (R-194): 줄어든 부대를 가득 인원으로 되돌리고 FullTroops를 지움, 수비 판 + 1. 바뀐 것이 없으면 false.</summary>
+        public static bool Refill(TerritoryOwner flag)
+        {
+            var d = flag?.Defense;
+            if (d?.Corps == null) return false;
+            bool changed = false;
+            foreach (var dc in d.Corps)
+                foreach (var du in dc.Units ?? new List<DefenseUnit>())
+                {
+                    if (du.FullTroops <= 0) continue;
+                    var u = ReadUnit(du);
+                    if (u != null && u.Troops < du.FullTroops) { u.Troops = du.FullTroops; du.UnitJson = OnlineJson.Write(u); changed = true; }
+                    du.FullTroops = 0;
+                }
+            if (changed) d.Version++;
+            return changed;
+        }
+
+        private static UnitState ReadUnit(DefenseUnit du)
+        {
+            try { return OnlineJson.Read<UnitState>(du?.UnitJson); } catch (Exception) { return null; }
+        }
+
+        /// <summary>수비 사본의 장수마다 진형 (R-191): 사본 장수 JSON의 장수 id로 찾음.</summary>
+        private static void SetFormations(TerritoryDefense defense, Dictionary<string, string> formations)
+        {
+            foreach (var dc in defense?.Corps ?? new List<DefenseCorps>())
+            {
+                GeneralState g = null;
+                try { g = OnlineJson.Read<GeneralState>(dc.GeneralJson); } catch (Exception) { }
+                if (g?.GeneralId != null && formations.TryGetValue(g.GeneralId, out var f)) dc.Formation = f;
+            }
+        }
+
         private static DefenseBoard Trim(DefenseBoard b, List<string> generals)
         {
             if (b == null) return null;
             var n = new DefenseBoard { Traps = new List<BoardTrap>(b.Traps ?? new List<BoardTrap>()), AmbushPoints = new List<BoardPoint>(b.AmbushPoints ?? new List<BoardPoint>()) };
             foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>()) if (generals.Contains(p.GeneralId)) n.Places.Add(p);
+            n.Commander = b.Commander != null && generals.Contains(b.Commander) ? b.Commander : null; // 총대장을 회수하면 첫 장수로 (R-192)
             return n;
         }
 
@@ -49,17 +152,34 @@ namespace Game.Flow
         /// 수비판 저장 (R-167): 내 깃발이고 공격받는 중이 아니어야. 자리는 그 깃발 장수만 · 3 × 3 칸 · 칸 겹치지 않음 · 아는 자세,
         /// 함정은 boardTrapsMax개까지 · pit · slow, 자리는 0 ~ 200칸. 매복 지점(R-188)은 boardAmbushMax개까지 · 같은 자리 범위,
         /// 자리의 매복 지점 번호는 0 ~ 지점 수이고 지점 하나에 한 부대. 되면 수비 판 + 1 (진행 중이던 공격은 다시 준비).
+        /// 총대장 (R-192): board.Commander = 그 깃발 장수 또는 null(첫 장수).
         /// 맵 바꾸기 (R-187): req.MapId가 지금과 다르면 아는 맵 · 바꾼 지 mapChangeHours 지남이어야 하고, 함정 · 매복 지점 · 매복은 지워진다 (새 맵에 안 맞음).
+        /// 진형 바꾸기 (R-191): req.Formations = 그 깃발 장수 → 주인이 쓸 수 있는 진형(knows, null이면 진형 데이터만 봄)이어야, 수비 사본의 그 장수 진형만 바꿈.
+        /// Board 없이 Formations만 오면 판은 그대로.
         /// </summary>
-        public static PlantResponse SetBoard(TerritoryDefs territory, string accountId, Dictionary<string, TerritoryOwner> owners, FlagBoardRequest req, long now)
+        public static PlantResponse SetBoard(TerritoryDefs territory, string accountId, Dictionary<string, TerritoryOwner> owners, FlagBoardRequest req, long now,
+            Func<string, bool> knows = null)
         {
             var fd = territory?.Flags;
             if (fd == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlags };
             if (req?.FlagKey == null || !owners.TryGetValue(req.FlagKey, out var flag) || !FlagDefs.IsFlagKey(req.FlagKey)) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlag };
             if (flag.OwnerAccountId != accountId) return new PlantResponse { Ok = false, Reason = PlantReasons.NotMine };
             if (SiegeActive(fd, flag, now)) return new PlantResponse { Ok = false, Reason = PlantReasons.UnderSiege };
-            var b = req.Board ?? new DefenseBoard();
             var on = GeneralsOf(flag);
+            // 진형 바꾸기 (R-191)
+            if (req.Formations != null)
+                foreach (var kv in req.Formations)
+                    if (kv.Key == null || !on.Contains(kv.Key) || string.IsNullOrEmpty(kv.Value) || (knows != null && !knows(kv.Value)))
+                        return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            if (req.Board == null && req.Formations != null)
+            {
+                if (flag.Defense == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlag };
+                SetFormations(flag.Defense, req.Formations);
+                flag.Defense.Version++;
+                flag.Defense.RegisteredAtUnixSeconds = now;
+                return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };
+            }
+            var b = req.Board ?? new DefenseBoard();
             var cells = new HashSet<int>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>())
@@ -77,6 +197,7 @@ namespace Game.Flow
             // 매복 지점 (R-188)
             var points = b.AmbushPoints ?? new List<BoardPoint>();
             if (points.Count > fd.BoardAmbushMax) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            if (b.Commander != null && !on.Contains(b.Commander)) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard }; // 총대장 = 그 깃발 장수 (R-192)
             foreach (var pt in points)
                 if (pt == null || pt.X < lo || pt.Y < lo || pt.X > hi || pt.Y > hi) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
             var taken = new HashSet<int>();
@@ -95,52 +216,109 @@ namespace Game.Flow
             var places = new List<Game.Battle.Model.Crowd.CrowdBoardPlace>();
             foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>())
                 places.Add(new Game.Battle.Model.Crowd.CrowdBoardPlace { GeneralId = p.GeneralId, Row = p.Row, Col = p.Col, Stance = p.Stance, Ambush = !newMap && p.Ambush, AmbushPoint = newMap ? 0 : p.AmbushPoint });
-            flag.Defense.Board = new DefenseBoard { Places = places, Traps = newMap ? new List<BoardTrap>() : new List<BoardTrap>(traps), AmbushPoints = newMap ? new List<BoardPoint>() : new List<BoardPoint>(points) };
+            flag.Defense.Board = new DefenseBoard { Places = places, Traps = newMap ? new List<BoardTrap>() : new List<BoardTrap>(traps), AmbushPoints = newMap ? new List<BoardPoint>() : new List<BoardPoint>(points), Commander = b.Commander };
             if (newMap) { flag.MapId = req.MapId; flag.MapChangedAtUnixSeconds = now; }
+            if (req.Formations != null) SetFormations(flag.Defense, req.Formations);
             flag.Defense.Version++;
             flag.Defense.RegisteredAtUnixSeconds = now;
             return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };
         }
 
         /// <summary>
-        /// 개발 · 마스터 적 깃발 (R-169): center 둘레 세 곳에 시험용 주인(bot-1 ~ 3)의 깃발. 수비 = 부른 계정의 첫 군단 사본,
-        /// 맵 = 평원 · 숲길 · 고개 (있으면), 둘째는 매복 · 함정 수비판 (깃발전 시험). 이미 있는 칸은 건너뜀. 놓은 깃발들을 돌려준다.
+        /// 개발 · 마스터 적 깃발 (R-169, 2026-12-06 사용자 "내 깃발 주위에 1개씩"): 부른 계정의 깃발마다 그 원과 겹치는 자리에 시험용 주인(bot-1 ~ 3)의 깃발 하나
+        /// (이미 그 깃발과 겹친 bot 깃발이 있으면 건너뜀). 반지름 = 그 깃발 반지름, 가운데 = 내 깃발에서 반지름만큼 (8방향 중 빈 칸).
+        /// 수비 = 그 깃발 장수들의 사본 (안 되면 군단 장수 중 수비를 만들 수 있는 첫 장수), 맵 = 평원 · 숲길(함정 수비판) · 고개 차례.
+        /// 내 깃발이 없으면 예전처럼 center 둘레 세 곳. 놓은 깃발들을 돌려준다.
         /// </summary>
-        public static List<TerritoryOwner> DevSeed(TerritoryDefs territory, DefinitionSet defs, CampaignState state, IDictionary<string, TerritoryOwner> owners, GeoPoint center, long now)
+        public static List<TerritoryOwner> DevSeed(TerritoryDefs territory, DefinitionSet defs, CampaignState state, IDictionary<string, TerritoryOwner> owners, string accountId, GeoPoint center, long now)
         {
             var made = new List<TerritoryOwner>();
             var fd = territory?.Flags;
-            var first = state?.CompositionsFor(null);
-            if (fd == null || first == null || first.Count == 0) return made;
-            string gid = first[0].GeneralId;
-            var spots = new (long dLat, long dLon, string who, long radius, string map, bool board)[]
+            if (fd == null || state == null) return made;
+            var bots = new (string who, string map, bool board)[] { ("bot-1", "crowd_plain", false), ("bot-2", "crowd_forest", true), ("bot-3", "crowd_pass", false) };
+            var mine = new List<TerritoryOwner>();
+            if (accountId != null)
+                foreach (var o in owners.Values)
+                    if (o != null && FlagDefs.IsFlagKey(o.RegionId) && o.OwnerAccountId == accountId) mine.Add(o);
+            mine.Sort((x, y) => string.CompareOrdinal(x.RegionId, y.RegionId));
+            if (mine.Count == 0)
             {
-                (6000, 2000, "bot-1", 2000, "crowd_plain", false), (-9000, 7000, "bot-2", 3000, "crowd_forest", true), (15000, -12000, "bot-3", 1000, "crowd_pass", false),
-            };
-            foreach (var s in spots)
-            {
-                var cell = fd.CellOf(new GeoPoint(center.LatE6 + s.dLat, center.LonE6 + s.dLon));
-                string key = FlagDefs.KeyOf(cell);
-                if (owners.ContainsKey(key)) continue;
-                var d = TerritoryDefenses.SnapshotGeneral(defs, state, gid, out _);
-                if (d == null) continue;
-                d.Version = 1; d.RegisteredAtUnixSeconds = now; d.OwnerAccountId = s.who;
-                if (s.board)
-                    d.Board = new DefenseBoard
-                    {
-                        Places = { new Game.Battle.Model.Crowd.CrowdBoardPlace { GeneralId = gid, Row = 1, Col = 0, Stance = Game.Battle.Model.Crowd.CrowdStances.Guard, Ambush = true } },
-                        Traps = { new BoardTrap { Kind = Game.Battle.Model.Crowd.CrowdTrapKinds.Pit, X = Game.Foundation.Math.Fix.FromInt(30), Y = Game.Foundation.Math.Fix.FromInt(62) },
-                                  new BoardTrap { Kind = Game.Battle.Model.Crowd.CrowdTrapKinds.Slow, X = Game.Foundation.Math.Fix.FromInt(22), Y = Game.Foundation.Math.Fix.FromInt(66) } },
-                    };
-                var o = new TerritoryOwner
+                // 내 깃발이 없으면 center 둘레 세 곳 (예전 방식)
+                var spots = new (long dLat, long dLon, long radius)[] { (6000, 2000, 2000), (-9000, 7000, 3000), (15000, -12000, 1000) };
+                for (int i = 0; i < spots.Length; i++)
                 {
-                    RegionId = key, OwnerAccountId = s.who, GeneralId = gid, GeneralIds = new List<string> { gid }, RadiusM = s.radius, Defense = d,
-                    SinceUnixSeconds = now, CollectedUnixSeconds = now, MapId = fd.IsMap(s.map) ? s.map : fd.DefaultMap, OwnerRank = state.LordLevel,
-                };
-                owners[key] = o;
-                made.Add(o);
+                    var cell = fd.CellOf(new GeoPoint(center.LatE6 + spots[i].dLat, center.LonE6 + spots[i].dLon));
+                    var o = Bot(fd, defs, state, owners, cell, bots[i], spots[i].radius, null, now);
+                    if (o != null) made.Add(o);
+                }
+                return made;
+            }
+            // 8방향 (동 · 북 · 서 · 남 · 사이), 거리 = 반지름 (원이 겹침)
+            var dirs = new (int x, int y)[] { (10, 0), (0, 10), (-10, 0), (0, -10), (7, 7), (-7, 7), (-7, -7), (7, -7) };
+            int n = 0;
+            foreach (var m in mine)
+            {
+                if (!FlagDefs.TryParseKey(m.RegionId, out var at)) continue;
+                long r = System.Math.Max(1, m.RadiusM);
+                bool has = false;
+                foreach (var o in owners.Values)
+                    if (o != null && o.OwnerAccountId != null && o.OwnerAccountId.StartsWith("bot-", StringComparison.Ordinal) && FlagDefs.TryParseKey(o.RegionId, out var oc)
+                        && fd.Within(at, oc, r + System.Math.Max(1, o.RadiusM))) { has = true; break; }
+                if (has) continue;
+                foreach (var d in dirs)
+                {
+                    long dyM = r * d.y / 10, dxM = r * d.x / 10;
+                    var cell = fd.CellOf(new GeoPoint(at.LatE6 + dyM * GeoPoint.Scale / fd.MetersPerDegreeLat, at.LonE6 + dxM * GeoPoint.Scale / fd.MetersPerDegreeLon));
+                    if (owners.ContainsKey(FlagDefs.KeyOf(cell))) continue;
+                    var o = Bot(fd, defs, state, owners, cell, bots[n % bots.Length], r, TerritoryFlags.GeneralsOf(m), now);
+                    if (o != null) { made.Add(o); n++; }
+                    break;
+                }
             }
             return made;
+        }
+
+        /// <summary>시험용 주인의 깃발 하나 (DevSeed). 칸이 차 있거나 수비를 못 만들면 null.</summary>
+        private static TerritoryOwner Bot(FlagDefs fd, DefinitionSet defs, CampaignState state, IDictionary<string, TerritoryOwner> owners, GeoPoint cell,
+            (string who, string map, bool board) bot, long radius, List<string> prefer, long now)
+        {
+            string key = FlagDefs.KeyOf(cell);
+            if (owners.ContainsKey(key)) return null;
+            // 수비: 그 깃발 장수들 → 안 되면 군단 장수 하나씩 (병종 없는 장수 · "나"만 있는 1군단에서도 되게, 2026-12-06 "적 깃발 놓기가 안 됨")
+            TerritoryDefense d = null;
+            var gids = new List<string>();
+            if (prefer != null && prefer.Count > 0) { d = TerritoryDefenses.SnapshotGenerals(defs, state, prefer, out _); if (d != null) gids.AddRange(prefer); }
+            var keys = new List<string> { null };
+            keys.AddRange(state.CompositionPresets.Keys);
+            if (d == null)
+                foreach (var key2 in keys)
+                {
+                    var list = state.CompositionsFor(key2);
+                    if (list == null) continue;
+                    foreach (var c in list)
+                    {
+                        if (c?.GeneralId == null) continue;
+                        d = TerritoryDefenses.SnapshotGeneral(defs, state, c.GeneralId, out _);
+                        if (d != null) { gids.Add(c.GeneralId); break; }
+                    }
+                    if (d != null) break;
+                }
+            if (d == null || d.Corps == null || d.Corps.Count == 0 || gids.Count == 0) return null;
+            d.Version = 1; d.RegisteredAtUnixSeconds = now; d.OwnerAccountId = bot.who;
+            if (bot.board)
+                d.Board = new DefenseBoard
+                {
+                    Places = { new Game.Battle.Model.Crowd.CrowdBoardPlace { GeneralId = gids[0], Row = 0, Col = 1, Stance = Game.Battle.Model.Crowd.CrowdStances.Guard } },
+                    Traps = { new BoardTrap { Kind = Game.Battle.Model.Crowd.CrowdTrapKinds.Pit, X = Game.Foundation.Math.Fix.FromInt(30), Y = Game.Foundation.Math.Fix.FromInt(62) },
+                              new BoardTrap { Kind = Game.Battle.Model.Crowd.CrowdTrapKinds.Slow, X = Game.Foundation.Math.Fix.FromInt(22), Y = Game.Foundation.Math.Fix.FromInt(66) } },
+                };
+            var o = new TerritoryOwner
+            {
+                RegionId = key, OwnerAccountId = bot.who, GeneralId = gids[0], GeneralIds = gids, RadiusM = radius, Defense = d,
+                SinceUnixSeconds = now, CollectedUnixSeconds = now, MapId = fd.IsMap(bot.map) ? bot.map : fd.DefaultMap, OwnerRank = state.LordLevel,
+            };
+            owners[key] = o;
+            return o;
         }
 
         /// <summary>깃발에 나간 장수들 (예전 깃발은 GeneralId 하나).</summary>
@@ -472,12 +650,13 @@ namespace Game.Flow
         /// 공격자가 이기면 이전 주인에게 쌓인 수입을 우편으로 보내고, 그 자리에 공격자의 깃발 (장수 = 공격 군단 첫 장수, 수비 = 그 장수 군단 스냅샷, 반지름 = 공격자 계급).
         /// </summary>
         public static void AfterSiege(TerritoryDefs territory, DefinitionSet defs, Dictionary<string, TerritoryOwner> owners, string flagKey, bool attackerWon,
-            string attackerId, CampaignState attackerState, string attackerGeneralId, long at, Action<string, Mail> sendMail, Action<string, string> takeAlert = null, bool remove = false)
+            string attackerId, CampaignState attackerState, string attackerGeneralId, long at, Action<string, Mail> sendMail, Action<string, string> takeAlert = null, bool remove = false,
+            Dictionary<string, long> defenseLeft = null)
         {
             if (territory?.Flags == null || !owners.TryGetValue(flagKey ?? "", out var old)) return;
             EndSiege(old, takeAlert); // 준비 기록 · 수비자 알림 정리 (R-113)
             long until = at + territory.Flags.ProtectSeconds;
-            if (!attackerWon) { old.ProtectedUntilUnixSeconds = until; return; }
+            if (!attackerWon) { old.ProtectedUntilUnixSeconds = until; ApplyLosses(old, defenseLeft); return; } // 수비 손실 반영 (R-193)
             string loser = old.OwnerAccountId;
             string mapId = old.MapId;
             if (remove)

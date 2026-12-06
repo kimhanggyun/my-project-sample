@@ -322,7 +322,7 @@ namespace Game.Unity.Screens
         /// 카드 = 왼쪽 세로 미니맵 (깃발의 맵 + 수비 배치, 내 깃발이면 오른쪽 위 [수비진형]) · 오른쪽 위에서 아래로 매복 · 함정 칩 / 생산 /시간 (곡식 · 엽전 두 줄) / 창고 (두 줄) + [거두기].
         /// 적: 미니맵 수비 쪽 절반 회색 + "?" · 매복 · 함정 · 장수 "?" · 생산 · 창고는 보임. 연합: 다 보이고 [거두기] 없음.
         /// </summary>
-        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null)
+        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null, System.Action onRefill = null)
         {
             var ctx = app.Context;
             var fd = ctx.Territory?.Flags;
@@ -369,11 +369,13 @@ namespace Game.Unity.Screens
             var mini = MiniMap(ctx, card, field, board, hide, MiniW);
             if (kind == Kind.Mine)
             {
-                var bb = Ui.Button(mini.Box, ctx.T("ui.flagCard.defense"), () => { close?.Invoke(); app.Show(new FlagBoardScreen(o)); }, 48, new Color(0.10f, 0.10f, 0.12f, 0.85f), 20);
-                bb.GetComponentInChildren<Text>().color = Color.white;
+                // 지도 가운데 · 왼쪽 ⇄ (2026-12-06 사용자: 수비진형 화면의 [⇄ 맵 바꾸기] 칩과 같은 모양)
+                var bb = Ui.Button(mini.Box, "⇄ " + ctx.T("ui.flagCard.defense"), () => { close?.Invoke(); app.Show(new FlagBoardScreen(o)); }, 48, new Color(0.10f, 0.10f, 0.12f, 0.85f), 21);
+                var bt = bb.GetComponentInChildren<Text>();
+                bt.color = Color.white;
                 var br = (RectTransform)bb.transform;
                 var ble = bb.GetComponent<LayoutElement>(); if (ble != null) ble.ignoreLayout = true;
-                br.anchorMin = br.anchorMax = br.pivot = new Vector2(1f, 1f); br.sizeDelta = new Vector2(124f, 48f); br.anchoredPosition = new Vector2(-6f, -6f);
+                br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 0.5f); br.sizeDelta = new Vector2(bt.preferredWidth + 36f, 48f); br.anchoredPosition = Vector2.zero;
                 if (UnderAttack(ctx, o)) Ui.SetEnabled(bb, false);
             }
             else
@@ -399,6 +401,26 @@ namespace Game.Unity.Screens
             // 생산 /시간
             Head(right, ctx.T("ui.flagCard.produce"));
             if (fd != null) foreach (var kv in fd.IncomePerHour) Ui.Size(Icons.Value(ctx, right, kv.Key, Ui.Compact(kv.Value, 1000), 36f, 26), 40);
+            float rh = 44f + 40f + (fd != null ? fd.IncomePerHour.Count * 48f : 0f) + 40f + 96f; // 칩 · 생산 · 창고 높이 (카드 높이 맞춤)
+            // 병력 + [충원] (R-194, 2026-12-06 사용자: 징수 위 · 가득이면 비활성): 수비 복사본 지금 / 처음
+            if (kind == Kind.Mine && onRefill != null)
+            {
+                long tn = 0, tf = 0;
+                foreach (var g in ids) { var (n1, f1) = TerritoryFlags.TroopsOf(o, g); tn += n1; tf += f1; }
+                bool full = TerritoryFlags.RefillNeed(o) <= 0;
+                Head(right, ctx.T("ui.flagCard.troops"));
+                var trow = Ui.Row(right, "Troops", 76, 10);
+                trow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+                trow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                var tv = Ui.Label(trow, tn.ToString("N0") + " / " + tf.ToString("N0"), 26, TextAnchor.MiddleLeft, full ? Palette.Good : Palette.Bad);
+                tv.fontStyle = FontStyle.Bold; tv.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Size(tv, 76, -1, -1, 1);
+                var refill = Ui.PrimaryButton(trow, ctx.T("ui.flagCard.refill"), onRefill, 76, 26);
+                Ui.Size(refill, 76, 150).flexibleWidth = 0;
+                Ui.SetPrimaryEnabled(refill, !full && !UnderAttack(ctx, o));
+                rh += 40f + 84f;
+            }
+            if (rh > miniH) { Ui.Size(card, rh + 28f); Ui.Size(right, rh, -1, -1, 1); }
             // 창고 + [거두기]
             Head(right, ctx.T("ui.flagCard.store")); // 깃발을 뺏겨도 창고는 이전 주인에게 (TerritoryLedger.Capture) — "빼앗음"이라 쓰지 않음
             var store = o.Pending ?? (fd != null ? fd.Accrued(o.CollectedUnixSeconds > 0 ? o.CollectedUnixSeconds : o.SinceUnixSeconds, now) : null);
@@ -487,10 +509,9 @@ namespace Game.Unity.Screens
         /// <summary>★ 총대장 단추 (null = 단추 없음).</summary>
         public System.Action OnCommander;
         /// <summary>[장수 바꾸기 ▾] 고르기 목록 (null = 단추 없음).</summary>
-        public System.Func<List<(string label, string sub, bool enabled, System.Action pick)>> ChangeItems;
+        /// <summary>(장수 id, 꼬리표 · 못 넣는 까닭, 됨, 고름) — 공용 장수 고르기 판 <see cref="GeneralPicker"/>.</summary>
+        public System.Func<List<(string gid, string note, bool enabled, System.Action pick)>> ChangeItems;
         public string NoChangeText;
-        /// <summary>[부대에서 바꾸기 ›] (null = 단추 없음).</summary>
-        public System.Action OnUnit;
         /// <summary>[빼기] (null = 단추 없음).</summary>
         public System.Action OnRemove;
         /// <summary>판 아래쪽에 더 붙일 칸 (수비진형 자세 · 매복 등): (판, 닫기).</summary>
@@ -498,6 +519,8 @@ namespace Game.Unity.Screens
         /// <summary>[빼기] 옆 단추 (자리 옮기기 등): (글, 누름).</summary>
         public (string label, System.Action act)? Side;
         public float Height = 520f;
+        /// <summary>카드에서 부대를 바꾸거나 바로 치료한 뒤 (R-189): 판을 닫고 부름 — 화면 다시 그리기 · 판 다시 열기. null이면 닫기만.</summary>
+        public System.Action OnChanged;
     }
 
     /// <summary>
@@ -508,61 +531,40 @@ namespace Game.Unity.Screens
     {
         public static (RectTransform card, System.Action close) Open(GameContext ctx, RectTransform root, CorpsSheetSpec s, CorpsComposition comp)
         {
-            var (card, close) = Ui.BottomSheet(root, s.Title, s.Height);
-            Ui.Column(card, 12, 0);
-            // 장수
-            var gRow = Ui.Row(card, "General", 90, 12);
-            gRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var pr = new Portrait(gRow, 80);
-            pr.Show(s.GeneralId, ctx.GeneralName(s.GeneralId), Palette.Ally);
             var g = ctx.State.FindGeneral(s.GeneralId);
-            var gn = Ui.Label(gRow, ctx.GeneralName(s.GeneralId) + "  " + Ui.Colored("Lv." + (g?.Level ?? 1), Palette.TextDim) + (s.Tag != null ? "  " + Ui.Colored(s.Tag, Palette.Bad) : ""), 32);
-            gn.fontStyle = FontStyle.Bold;
-            Ui.Size(gn, 90, -1, -1, 1);
+            // 카드 높이만큼 (장수 · 병종 칸 256 + 진형 줄 104 + 여백) — 예전 장수 줄 · 부대 요약 줄 자리 대신
+            var (card, close) = Ui.BottomSheet(root, s.Title, s.Height + 230f);
+            Ui.Column(card, 12, 0);
+            // 단추 줄: 못 나가는 까닭 (빨간 글) · [장수 ▾] · ★ 총대장
+            var gRow = Ui.Row(card, "General", 70, 12);
+            gRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            // 까닭이 없으면 단추들이 줄을 나눠 채움 (2026-12-06 캡처: 왼쪽이 비어 보임)
+            bool hasTag = s.Tag != null;
+            if (hasTag)
+            {
+                var why = Ui.Label(gRow, Ui.Colored(s.Tag, Palette.Bad), 26);
+                why.fontStyle = FontStyle.Bold;
+                Ui.Size(why, 70, -1, -1, 1);
+            }
             if (s.ChangeItems != null)
             {
                 var change = Ui.SecondaryButton(gRow, ctx.T("ui.formation.changeGeneral") + " ▾", null, 70, 24);
-                Ui.Size(change, 70, 190).flexibleWidth = 0;
-                var changeRt = (RectTransform)change.transform;
+                Ui.Size(change, 70, 190).flexibleWidth = hasTag ? 0 : 1;
                 change.onClick.AddListener(() =>
                 {
                     var items = s.ChangeItems();
-                    if (items == null || items.Count == 0) { Toast.Show(s.NoChangeText ?? ctx.T("ui.formation.noFreeGeneral"), bad: true); return; }
-                    Ui.PickMenu(root, changeRt, 420, items.ToArray());
+                    if (items == null || !items.Exists(x => x.enabled)) { Toast.Show(s.NoChangeText ?? ctx.T("ui.formation.noFreeGeneral"), bad: true); return; }
+                    GeneralPicker.Open(ctx, root, ctx.T("ui.army.changeTitle"), items); // 공용 장수 고르기 판 (같은 카드)
                 });
             }
             if (s.OnCommander != null || s.Commander)
             {
                 var star = s.Commander ? Ui.PrimaryButton(gRow, "★ " + ctx.T("ui.board.commander"), () => { }, 70, 24) : Ui.SecondaryButton(gRow, "☆ " + ctx.T("ui.board.commander"), () => s.OnCommander?.Invoke(), 70, 24);
-                Ui.Size(star, 70, 170).flexibleWidth = 0;
+                Ui.Size(star, 70, 170).flexibleWidth = hasTag ? 0 : 1;
             }
 
-            // 그 장수 부대 요약
-            long troops = 0; string tt = null; bool hired = false;
-            if (comp != null)
-                foreach (var p in comp.Picks) { troops += p.Troops; hired |= p.Hired; if (tt == null) tt = ctx.State.FindUnit(p.UnitId)?.TroopType; }
-            var tRow = Ui.Row(card, "Unit", 130, 12);
-            tRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            tRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            if (tt != null) Ui.Size(Ui.TroopPicture(ctx, tRow, tt, 120), 120, 120).flexibleWidth = 0;
-            var tcol = Ui.Rect(tRow, "Text");
-            Ui.Size(tcol, 120, -1, -1, 1);
-            Ui.Column(tcol, 4, 0).childAlignment = TextAnchor.MiddleLeft;
-            var tn = Ui.Label(tcol, tt == null && troops <= 0 ? ctx.T("ui.formation.noTroop") : (tt == null ? "" : FormationTabView.TroopName(ctx, tt)) + (hired ? " " + ctx.T("ui.formation.hired") : "") + "  " + Ui.Colored(troops.ToString("N0"), Palette.TextDim), 30);
-            tn.fontStyle = FontStyle.Bold;
-            var fLine = Ui.Row(tcol, "Form", 50, 8);
-            fLine.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            fLine.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            ctx.Defs.Formations.TryGetValue(comp?.Formation ?? "", out var fdef);
-            var iconBox = Ui.Rect(fLine, "FormIcon");
-            Ui.Size(iconBox, 50, 50).flexibleWidth = 0;
-            Ui.Fill(FormationIcon.Add(iconBox, fdef?.Crowd ?? "line", Palette.Enemy, 46f, 4f));
-            Ui.Label(fLine, FormationTabView.FormationName(ctx, comp?.Formation) + (comp != null ? "  " + Ui.Colored(ctx.T("ui.formation.roleFromBoard", ctx.T("role." + Army.RoleOf(comp))), Palette.TextDim) : ""), 24);
-            if (s.OnUnit != null)
-            {
-                var toUnit = Ui.SecondaryButton(tRow, ctx.T("ui.unit.goUnit"), () => { close(); s.OnUnit(); }, 70, 24);
-                Ui.Size(toUnit, 70, 240).flexibleWidth = 0;
-            }
+            // [부대] 탭과 같은 장수 부대 카드 (2026-12-06 사용자 "부대 세그먼트에 카드가 있는데 왜 재활용 안 하지?"): 병종 · 인원 · 진형 · 부상(누르면 치료)
+            if (g != null) UnitsTabView.UnitCard(ctx, root, card, g, UnitsTabView.BusyOf(ctx, g), () => { close(); s.OnChanged?.Invoke(); });
 
             s.Extra?.Invoke(card, close);
 
