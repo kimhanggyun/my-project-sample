@@ -104,6 +104,18 @@ namespace Game.Unity.Battle3D
                 look.Set(LookPartLibrary.SlotBack, PickPart(look.Library, generalId, "cape", LookPartLibrary.SlotBack, rank, Capes, null));
         }
 
+        /// <summary>
+        /// 전투 장수 (말 탄 모습, 2026-12-06 사용자 "전투에서도 초상과 같게"): 초상과 같은 투구 · 갑옷 · 망토 · 손 무기,
+        /// paint면 옷 색도 초상과 같게 (우리 편). 적은 차림만 같고 색은 부르는 쪽이 적 색으로 (편 구별).
+        /// </summary>
+        public static void DressBattle(GameContext ctx, string generalId, SoldierLook look, bool paint)
+        {
+            if (ctx?.Defs == null || look?.Library == null || look.Library.Empty || generalId == null || !ctx.Defs.Generals.TryGetValue(generalId, out var d)) return;
+            int rank = Rank(d.Grade);
+            Dress(look, generalId, rank, Preset(d), true);
+            if (paint) Paint(look, generalId, rank);
+        }
+
         /// <summary>얼굴 (초상만).</summary>
         public static Face FaceOf(GameContext ctx, string generalId)
         {

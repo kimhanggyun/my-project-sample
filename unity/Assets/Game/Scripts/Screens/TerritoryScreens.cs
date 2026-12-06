@@ -26,6 +26,8 @@ namespace Game.Unity.Screens
         private static float _lastAt = -1e9f;
         private const float LocationFreshSeconds = 600f;
         internal static Dictionary<string, TerritoryOwner> Owners;
+        /// <summary>다시 그린 뒤 열어 둘 내 깃발 판 (장수 한 명 복귀 뒤 — 2026-12-06 사용자: [−] 누를 때마다 판이 닫혀 연속으로 빼기 불편).</summary>
+        private static string _reopenFlag;
         internal static string Notice;
         internal static bool NamesFetched;
         /// <summary>줌 단계: 0 가까이 · 1 중간(칸 대표) · 2 멀리(세력도).</summary>
@@ -360,6 +362,12 @@ namespace Game.Unity.Screens
 
 
             if (Notice != null) { Toast(map, Notice); Notice = null; }
+            // 장수 한 명 복귀 뒤: 그 깃발 판을 다시 연다 (깃발을 거뒀으면 없음)
+            if (_reopenFlag != null)
+            {
+                string key = _reopenFlag; _reopenFlag = null;
+                if (Owners != null && Owners.TryGetValue(key, out var again) && again.OwnerAccountId == ctx.AccountId) OpenFlagSheet(app, root, again);
+            }
             if (!ctx.OnlineEnabled) { Toast(map, ctx.T("ui.territory.needOnline")); return; }
             string loc = Last != null && Last.Ok ? Last.Point.ToString() : null;
 
@@ -704,12 +712,12 @@ namespace Game.Unity.Screens
             {
                 string id = gid;
                 var comp = ctx.State.FindCorps(id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id }; // 모든 군단에서 (R-175)
-                var card = SortiePrep.CorpsCard(ctx, row, comp, rightPad: 60f);
+                var card = SortiePrep.CorpsCard(ctx, row, comp, rightPad: 72f); // 이름이 − 단추 밑으로 가지 않게
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
                     if (ids.Count <= 1)
                         Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => { close?.Invoke(); Recall(app, root, flagKey, null); }, (ctx.T("ui.common.cancel"), () => { }));
-                    else { close?.Invoke(); Recall(app, root, flagKey, new List<string> { id }); }
+                    else { close?.Invoke(); Recall(app, root, flagKey, new List<string> { id }, reopen: !head); } // 한 명만 = (지도의) 판을 다시 열어 이어서 뺄 수 있게 · 내 깃발 목록은 그 자리에 다시 그려짐
                 });
             }
             // + 카드 (장수 추가 파견, R-115 — 보낸 뒤 원래 장수를 복귀하면 바꾸기)
@@ -752,7 +760,7 @@ namespace Game.Unity.Screens
             dot.anchorMin = dot.anchorMax = new Vector2(1f, 1f);
             dot.pivot = new Vector2(0.5f, 0.5f);
             dot.sizeDelta = new Vector2(50f, 50f);
-            dot.anchoredPosition = new Vector2(-16f, -16f);
+            dot.anchoredPosition = new Vector2(-38f, -38f); // 카드 안쪽 모서리 (2026-12-06 사용자: 카드 위로 9px 나가 스크롤 줄에 잘려 보였음)
             var img = Ui.Background(dot, color);
             img.sprite = UiShapes.Circle;
             var t = Ui.Label(dot, mark, 34, TextAnchor.MiddleCenter, Color.white);
@@ -765,7 +773,7 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>장수 복귀 (which = null이면 모두 → 깃발 거둠). 거두며 나온 수입은 바로 받는다.</summary>
-        private static void Recall(GameApp app, RectTransform root, string flagKey, List<string> which)
+        private static void Recall(GameApp app, RectTransform root, string flagKey, List<string> which, bool reopen = false)
         {
             var ctx = app.Context;
             var end = Loading.Begin(); // 공통 로딩 (H5): 회수 → 수입 받기 → 장부 다시 받기까지
@@ -783,6 +791,7 @@ namespace Game.Unity.Screens
                 {
                     string got = sum == null ? null : MailScreen.Amounts(ctx, sum);
                     Notice = r.Flag == null ? (got != null ? ctx.T("ui.terr.recall.removedGot", got) : ctx.T("ui.terr.recall.removed")) : ctx.T("ui.terr.recall.ok");
+                    if (reopen && r.Flag != null) _reopenFlag = flagKey;
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                 });
             });
@@ -1673,8 +1682,7 @@ namespace Game.Unity.Screens
             SortiePrep.Fog(Ctx, hero, 110);
             SortiePrep.Info(Ctx, hero, "ui.sortie.info.defense");
 
-            // 2) 전력 판 (공통): 우리만, 적은 ?
-            if (plan.Setup != null) SortiePrep.Power(Ctx, body, SortiePrep.PlayerTroops(plan));
+            // (전력 판 "우리 n · 적 ?"은 뺌 — 2026-12-06 사용자 "무슨 의미가 있냐, 최종 출진할 인원 아래에 확정된 수만": 아래 출진 부대 줄 밑에 확정 인원)
 
             // 3) 아군 편성: 머리 줄 = 제목 + [편성 ›] [용병 ›] 작은 단추
             var ah = Ui.Row(body, "AlliesHead", 60, 10);
@@ -1697,8 +1705,16 @@ namespace Game.Unity.Screens
                     App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
                 });
             }
-            if (_onFlagLeft > 0) Ui.Label(body, Ui.Colored(T("ui.army.onFlagHint"), Palette.TextDim), 22);
+            // 출진하는 부대만 (파견 중 · 부상 · 포로는 빼고, 2026-12-06 사용자 "그 장수 빼고 하면 되지" · "파견 가능한 것만 나와야")
             SortiePrep.Army(Ctx, body, plan);
+            if (plan.Setup != null)
+            {
+                int corps = plan.Compositions?.Count ?? 0;
+                var total = Ui.Label(body, T("ui.sortie.total", corps, SortiePrep.PlayerTroops(plan).ToString("N0")), 26, TextAnchor.MiddleRight);
+                total.fontStyle = FontStyle.Bold;
+                Ui.Size(total, 40);
+            }
+            if (_leftOut > 0) Ui.Label(body, Ui.Colored(T("ui.army.leftOut", _leftOut), Palette.TextDim), 22, TextAnchor.MiddleRight);
             if (_hired != null) Ui.Label(body, T("ui.merc.inSortie", _hired.Generals.Count), 22, TextAnchor.MiddleLeft, Palette.Good);
             // 반간 (R-99, hiring-v2.md 4장): 내 닉네임 장수가 반간을 알면, 이 깃발 주인의 용병이 섞여 있을 때만 낌새를 알린다
             var me = Ctx.State.FindGeneral(AvatarGeneral.GeneralId);
@@ -1769,8 +1785,8 @@ namespace Game.Unity.Screens
         /// <summary>고른 군단 (R-175, 앱이 켜져 있는 동안). 고르지 않았으면 그 전투 지형의 전용 군단 · 없으면 1군단.</summary>
         private static string _army;
         private static bool _armyPicked;
-        /// <summary>고른 군단에서 깃발에 파견 중이라 빠진 부대 수.</summary>
-        private int _onFlagLeft;
+        /// <summary>고른 군단에서 빠진 부대 수 (깃발에 파견 중 · 부상 · 포로 — 출전할 수 없는 장수).</summary>
+        private int _leftOut;
 
         private string ArmyKey(StepDef step)
         {
@@ -1778,14 +1794,21 @@ namespace Game.Unity.Screens
             return _armyPicked && keys.Contains(_army) ? _army : Ctx.State.ArmyFor(step.BattleType);
         }
 
-        /// <summary>보낼 편성: 고른 군단에서 깃발에 파견 중인 장수를 뺀 것 (R-175).</summary>
+        /// <summary>
+        /// 보낼 편성: 고른 군단에서 깃발에 파견 중인 장수(R-175)와 출전할 수 없는 장수(부상 · 포로)를 뺀 것.
+        /// 예전엔 부상 장수가 있으면 "출전할 수 없는 상태" 오류로 [위임] · [공격 개시]가 막혔음 (2026-12-06 사용자 "그 장수 빼고 하면 되지").
+        /// </summary>
         private List<Game.Campaign.Roster.CorpsComposition> ArmyComps(StepDef step)
         {
             var on = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, Ctx.AccountId) : new HashSet<string>();
             var list = new List<Game.Campaign.Roster.CorpsComposition>();
-            _onFlagLeft = 0;
+            _leftOut = 0;
             foreach (var c in Ctx.State.CompositionsFor(ArmyKey(step)))
-                if (on.Contains(c.GeneralId)) _onFlagLeft++; else list.Add(c);
+            {
+                var g = Ctx.State.FindGeneral(c.GeneralId);
+                bool cannot = on.Contains(c.GeneralId) || g != null && !Game.Campaign.Roster.GeneralStatus.CanDeploy(g.Status);
+                if (cannot) _leftOut++; else list.Add(c);
+            }
             return list;
         }
 

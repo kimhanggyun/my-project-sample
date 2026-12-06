@@ -364,7 +364,8 @@ namespace Game.Tests.Campaign
             var swap = TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId, GeneralIds = new List<string> { "general_a" } }, Now + 120, (w, m) => { });
             Assert.Equal(new[] { "general_b" }, swap.Flag.GeneralIds);
 
-            owners[flag.RegionId].SiegeAttackerId = "enemy";
+            owners[flag.RegionId].SiegeAttackerId = "enemy"; owners[flag.RegionId].SiegeStartedAtUnixSeconds = Now + 170; // 지금 살아 있는 공성전
+            Assert.False(TerritoryFlags.SiegeActive(Defs.Flags, owners[flag.RegionId], Now + 170 + Defs.Flags.SiegePrepSeconds + Defs.Flags.SiegeWindowSeconds + 1)); // 시간이 지나면 풀림
             Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Add(flag.RegionId, "general_a"), Now + 180).Reason);
         }
 

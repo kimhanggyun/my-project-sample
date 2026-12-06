@@ -252,6 +252,14 @@ namespace Game.Unity.UI
         {
             b.interactable = enabled;
             Recolor(b, enabled ? Palette.Button : Palette.ButtonDisabled);
+            Fade(b, enabled);
+        }
+
+        /// <summary>못 누르는 단추는 통째로 흐리게 (2026-12-06 사용자 "안 되면 비활성 표시를 눈에 띄게" — 색만 바꾸면 켜진 것과 구별이 안 됐음).</summary>
+        public static void Fade(Button b, bool enabled)
+        {
+            var cg = b.GetComponent<CanvasGroup>() ?? b.gameObject.AddComponent<CanvasGroup>();
+            cg.alpha = enabled ? 1f : 0.38f;
         }
 
         /// <summary>세로 스크롤 목록. 돌려주는 content 아래에 줄을 넣는다.</summary>

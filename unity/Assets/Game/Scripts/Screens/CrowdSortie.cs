@@ -29,6 +29,7 @@ namespace Game.Unity.Screens
             {
                 Playback = p,
                 NameOf = a => a.Key != null && names.TryGetValue(a.Key, out var n) ? n : null,
+                GeneralIdOf = a => a.Key != null && p.Generals.TryGetValue(a.Key, out var g) ? g : null,
             };
         }
 
@@ -37,10 +38,12 @@ namespace Game.Unity.Screens
             var ctx = app.Context;
             bool flag = CrowdSorties.IsFlagStep(plan.Step.Id);
             var names = new Dictionary<string, string>();
-            foreach (var c in plan.Setup.Corps) if (c.General != null) names[c.Id] = ctx.GeneralName(c.General.Id);
+            var gids = new Dictionary<string, string>();
+            foreach (var c in plan.Setup.Corps) if (c.General != null) { names[c.Id] = ctx.GeneralName(c.General.Id); gids[c.Id] = c.General.Id; }
             var screen = new SampleBattle2Screen(setup, startNow: true, returnTab: flag ? "territory" : "story", speed: flag ? 1 : ctx.DefaultBattleSpeed)
             {
                 NameOf = a => a.Key != null && names.TryGetValue(a.Key, out var n) ? n : null,
+                GeneralIdOf = a => a.Key != null && gids.TryGetValue(a.Key, out var g) ? g : null, // 전투 장수도 초상과 같은 차림
                 FlagChoice = flag,
                 Existing = existing,
                 AutoFinish = autoFinish,
