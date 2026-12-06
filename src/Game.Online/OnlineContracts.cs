@@ -413,8 +413,10 @@ namespace Game.Online
         /// <summary>공성전 준비 중인 공격자와 준비 시작 시각 (R-113, 없으면 null · 0). 서버가 기록한다.</summary>
         public string SiegeAttackerId { get; set; }
         public long SiegeStartedAtUnixSeconds { get; set; }
-        /// <summary>깃발전 전장 맵 (꽂을 때 고름, R-168). 없으면 flags.json maps의 첫째.</summary>
+        /// <summary>깃발전 전장 맵 (꽂을 때 고름, R-168 · 수비진형에서 바꿈 R-187). 없으면 flags.json maps의 첫째.</summary>
         public string MapId { get; set; }
+        /// <summary>마지막으로 맵을 바꾼 시각 (R-187, 0 = 안 바꿈): 이 시각 + mapChangeHours 전엔 다시 못 바꿈.</summary>
+        public long MapChangedAtUnixSeconds { get; set; }
         /// <summary>주인 계급 (꽂거나 뺏을 때의 군주 레벨, 계급 차 검사 R-168). 0 = 모름 (예전 깃발).</summary>
         public int OwnerRank { get; set; }
         /// <summary>주인이 이 날(UTC 일 번호)에 잃은 깃발 수 (하루 잃는 상한 R-168). 주인의 남은 깃발마다 같은 값.</summary>
@@ -510,6 +512,15 @@ namespace Game.Online
         public List<Game.Battle.Model.Crowd.CrowdBoardPlace> Places { get; set; } = new List<Game.Battle.Model.Crowd.CrowdBoardPlace>();
         /// <summary>함정 (수비 쪽 기준 칸: 공격 쪽이 아래인 전장 좌표 그대로).</summary>
         public List<BoardTrap> Traps { get; set; } = new List<BoardTrap>();
+        /// <summary>매복 지점 (R-188, 놓은 차례 = 번호 1 · 2 · 3, 최대 boardAmbushMax): 함정과 같은 전장 좌표. 자리의 AmbushPoint가 가리킨다.</summary>
+        public List<BoardPoint> AmbushPoints { get; set; } = new List<BoardPoint>();
+    }
+
+    /// <summary>수비판 지점 (매복 지점, R-188): 전장 좌표.</summary>
+    public sealed class BoardPoint
+    {
+        public Game.Foundation.Math.Fix X { get; set; }
+        public Game.Foundation.Math.Fix Y { get; set; }
     }
 
     public sealed class BoardTrap
@@ -531,6 +542,8 @@ namespace Game.Online
     {
         public string FlagKey { get; set; }
         public DefenseBoard Board { get; set; }
+        /// <summary>맵 바꾸기 (R-187, null = 그대로): 지금과 다르면 mapChangeHours마다 한 번 · 함정 · 매복 지점은 지워짐.</summary>
+        public string MapId { get; set; }
     }
 
     public sealed class DefenseCorps
@@ -600,8 +613,10 @@ namespace Game.Online
         public const string NoFlag = "noFlag";
         public const string NotMine = "notMine";
         public const string UnderSiege = "underSiege";
-        /// <summary>수비판 저장 (R-167): 판이 잘못됨 (모르는 장수 · 칸 · 자세 · 함정 수).</summary>
+        /// <summary>수비판 저장 (R-167): 판이 잘못됨 (모르는 장수 · 칸 · 자세 · 함정 수 · 매복 지점 · 모르는 맵).</summary>
         public const string BadBoard = "badBoard";
+        /// <summary>맵 바꾸기 (R-187): 바꾼 지 mapChangeHours가 안 지났다.</summary>
+        public const string MapCooldown = "mapCooldown";
     }
 
     /// <summary>깃발에서 장수 회수 (R-109): 깃발 키, 회수할 장수들 (null = 모두). 모두 회수하면 깃발이 사라진다.</summary>

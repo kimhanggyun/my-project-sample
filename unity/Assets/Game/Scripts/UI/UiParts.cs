@@ -1474,9 +1474,12 @@ namespace Game.Unity.UI
             UiKit.DressPanel(panel, pi, di, "pop.sheet"); // 창 꾸밈 (ui-kit.md 4.7)
             if (quiet) { var ap = panel.GetComponent<KitAppear>(); if (ap != null) UnityEngine.Object.DestroyImmediate(ap); }
             Column(panel, 12, 28);
-            var t = Label(panel, title, 30, TextAnchor.MiddleLeft);
-            t.fontStyle = FontStyle.Bold;
-            Size(t, 56);
+            if (title != null) // null = 제목 줄 없음 (내용이 자기 제목을 그림 — 깃발 카드)
+            {
+                var t = Label(panel, title, 30, TextAnchor.MiddleLeft);
+                t.fontStyle = FontStyle.Bold;
+                Size(t, 56);
+            }
             var content = Rect(panel, "Content");
             Size(content, flexibleHeight: 1);
             return (content, close);
@@ -1593,7 +1596,7 @@ namespace Game.Unity.UI
             rh.childControlWidth = rh.childControlHeight = true;
             rh.childForceExpandWidth = false;
             rh.childForceExpandHeight = false;
-            var rl = right.GetComponent<LayoutElement>() ?? right.gameObject.AddComponent<LayoutElement>();
+            var rl = right.GetComponent<LayoutElement>(); if (rl == null) rl = right.gameObject.AddComponent<LayoutElement>();
             rl.flexibleWidth = 0;
             if (infoGap) Size(Rect(row, "InfoGap"), TitleHeight, TitleInfoGap);
             rl.flexibleWidth = 0; // 줄의 FixedSizeLayout이 늘려 놓았어도 내용 너비만

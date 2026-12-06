@@ -1181,7 +1181,7 @@ namespace Game.Unity.UI
         {
             _t0 = Time.unscaledTime;
             _pos = ((RectTransform)transform).anchoredPosition;
-            _group = gameObject.GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            _group = gameObject.GetComponent<CanvasGroup>(); if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
             Apply(0f);
         }
 

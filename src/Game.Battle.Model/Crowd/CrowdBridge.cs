@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Battle.Model.Geometry;
 using Game.Battle.Model.Simulation;
 using Game.Data.Defs;
 using Game.Foundation.Math;
@@ -14,9 +15,14 @@ namespace Game.Battle.Model.Crowd
         /// <summary><see cref="CrowdStances"/>.</summary>
         public string Stance { get; set; } = CrowdStances.Guard;
         public bool Ambush { get; set; }
+        /// <summary>매복 지점 번호 (R-188, 1 ~ 판의 매복 지점 수, 0 = 없음): 전투를 그 지점에서 숨어서 시작한다. 지점 하나에 부대 하나.</summary>
+        public int AmbushPoint { get; set; }
     }
 
-    /// <summary>수비 자세 (R-167): guard 깃발 둘레를 지킴 (AI, 기본) · hold 제자리 (안 움직이고 닿는 적만) · advance 나가 싸움 (AI, 멀리까지).</summary>
+    /// <summary>
+    /// 수비 자세 (R-167, 2026-12-06 이름: 위임 · 수비 · 요격): guard 위임 = 깃발 둘레를 AI가 지킴 (기본) · hold 수비 = 제자리 (안 움직이고 닿는 적만)
+    /// · advance 요격 = 깃발에 묶이지 않고 가장 가까운 적 부대를 찾아가 침 (공격 쪽 위임 AI와 같음). 저장 id는 그대로.
+    /// </summary>
     public static class CrowdStances
     {
         public const string Guard = "guard", Hold = "hold", Advance = "advance";
@@ -39,7 +45,7 @@ namespace Game.Battle.Model.Crowd
         /// 총대장 패배 = 스텝 패배 조건에 commander가 있을 때, 시간 제한 = 스텝 maxMinutes.
         /// </summary>
         public static CrowdSetup FromOld(BattleSetup old, CrowdRules rules, string playerTeam, CrowdTerrain terrain,
-            IReadOnlyList<CrowdBoardPlace> board = null, IReadOnlyList<CrowdTrapSpec> traps = null, bool flagBattle = true)
+            IReadOnlyList<CrowdBoardPlace> board = null, IReadOnlyList<CrowdTrapSpec> traps = null, bool flagBattle = true, IReadOnlyList<Vec> ambushPoints = null)
         {
             var setup = new CrowdSetup
             {
@@ -77,8 +83,16 @@ namespace Game.Battle.Model.Crowd
                 else if (flagBattle)
                 {
                     string stance = place != null && CrowdStances.IsKnown(place.Stance) ? place.Stance : CrowdStances.Guard;
-                    spec.Behavior = stance == CrowdStances.Hold ? CrowdUnitSpec.Behaviors.Hold : CrowdUnitSpec.Behaviors.Delegate;
+                    // 위임 = 깃발을 지키는 AI · 수비 = 제자리 · 요격 = 가까운 적을 찾아가는 AI (2026-12-06: 예전엔 요격도 위임과 같은 AI였음)
+                    spec.Behavior = stance == CrowdStances.Hold ? CrowdUnitSpec.Behaviors.Hold
+                        : stance == CrowdStances.Advance ? CrowdUnitSpec.Behaviors.Intercept : CrowdUnitSpec.Behaviors.Delegate;
                     spec.Ambush = place != null && place.Ambush;
+                    // 매복 지점 (R-188): 그 지점에서 숨어서 시작
+                    if (place != null && ambushPoints != null && place.AmbushPoint >= 1 && place.AmbushPoint <= ambushPoints.Count)
+                    {
+                        spec.StartAt = ambushPoints[place.AmbushPoint - 1];
+                        spec.Ambush = true;
+                    }
                 }
                 else
                 {

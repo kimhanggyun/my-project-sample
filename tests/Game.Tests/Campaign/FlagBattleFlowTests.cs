@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Game.Battle.Model.Crowd;
+using Game.Battle.Model.Geometry;
 using Game.Flow;
 using Game.Foundation.Geo;
 using Game.Foundation.Math;
@@ -274,6 +275,109 @@ namespace Game.Tests.Campaign
             // 공격받는 중엔 못 바꿈
             flag.SiegeAttackerId = "x"; flag.SiegeStartedAtUnixSeconds = Now; // 지금 살아 있는 공성전
             Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board()), Now).Reason);
+        }
+
+        [Fact(DisplayName = "R-188 매복 지점: boardAmbushMax개까지 · 자리 범위, 자리의 번호는 지점 수 안 · 지점 하나에 한 부대, 회수해도 남음")]
+        public void SaveAmbushPoints()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralIds = new List<string> { "general_a", "general_b" } }, Now).Flag;
+            BoardPoint P(int x, int y) => new BoardPoint { X = Fix.FromInt(x), Y = Fix.FromInt(y) };
+            DefenseBoard Board(int a, int b, params BoardPoint[] pts) => new DefenseBoard
+            {
+                Places = { new CrowdBoardPlace { GeneralId = "general_a", Row = 0, Col = 1, AmbushPoint = a, Ambush = a > 0 }, new CrowdBoardPlace { GeneralId = "general_b", Row = 1, Col = 1, AmbushPoint = b, Ambush = b > 0 } },
+                AmbushPoints = pts.ToList(),
+            };
+            FlagBoardRequest R(DefenseBoard b) => new FlagBoardRequest { FlagKey = flag.RegionId, Board = b };
+            Assert.Equal(3, Flags.BoardAmbushMax);
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board(1, 1, P(10, 80), P(20, 80))), Now).Reason); // 한 지점에 둘
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board(3, 0, P(10, 80), P(20, 80))), Now).Reason); // 없는 지점
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board(0, 0, P(10, 80), P(20, 80), P(30, 80), P(40, 80))), Now).Reason); // 너무 많음
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board(0, 0, P(10, 300))), Now).Reason); // 자리 밖
+            var r = TerritoryFlags.SetBoard(Defs, "me", owners, R(Board(2, 0, P(10, 80), P(20, 80))), Now);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Equal(2, flag.Defense.Board.AmbushPoints.Count);
+            Assert.Equal(2, flag.Defense.Board.Places.Single(p => p.GeneralId == "general_a").AmbushPoint);
+            var rec = TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId, GeneralIds = new List<string> { "general_b" } }, Now + 10, (w, m) => { });
+            Assert.True(rec.Ok);
+            Assert.Equal(2, flag.Defense.Board.AmbushPoints.Count);
+        }
+
+        [Fact(DisplayName = "R-187 맵 바꾸기: 아는 맵 · mapChangeHours마다 한 번 (공짜), 바꾸면 함정 · 매복 지점 · 매복이 지워짐, 같은 맵이면 그냥 판 저장")]
+        public void ChangeFlagMap()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            Assert.Equal(Flags.DefaultMap, flag.MapId);
+            Assert.Equal(24 * 3600, Flags.MapChangeSeconds);
+            DefenseBoard Full() => new DefenseBoard
+            {
+                Places = { new CrowdBoardPlace { GeneralId = "general_a", Row = 0, Col = 1, Stance = CrowdStances.Advance, AmbushPoint = 1, Ambush = true } },
+                Traps = { new BoardTrap { Kind = CrowdTrapKinds.Pit, X = Fix.FromInt(30), Y = Fix.FromInt(70) } },
+                AmbushPoints = { new BoardPoint { X = Fix.FromInt(10), Y = Fix.FromInt(80) } },
+            };
+            FlagBoardRequest R(string map, long _ = 0) => new FlagBoardRequest { FlagKey = flag.RegionId, Board = Full(), MapId = map };
+            // 같은 맵 = 바꾸기 아님 (판 그대로 저장)
+            var same = TerritoryFlags.SetBoard(Defs, "me", owners, R(Flags.DefaultMap), Now);
+            Assert.True(same.Ok, same.Reason);
+            Assert.Single(flag.Defense.Board.Traps);
+            Assert.Equal(0, flag.MapChangedAtUnixSeconds);
+            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.SetBoard(Defs, "me", owners, R("no_such_map"), Now).Reason);
+            var r = TerritoryFlags.SetBoard(Defs, "me", owners, R("crowd_forest"), Now + 5);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Equal("crowd_forest", flag.MapId);
+            Assert.Equal(Now + 5, flag.MapChangedAtUnixSeconds);
+            Assert.Empty(flag.Defense.Board.Traps);
+            Assert.Empty(flag.Defense.Board.AmbushPoints);
+            var p = Assert.Single(flag.Defense.Board.Places);
+            Assert.Equal((0, false, CrowdStances.Advance), (p.AmbushPoint, p.Ambush, p.Stance)); // 자세 · 자리는 남음
+            Assert.Equal(PlantReasons.MapCooldown, TerritoryFlags.SetBoard(Defs, "me", owners, R("crowd_gorge"), Now + 3600).Reason);
+            Assert.True(TerritoryFlags.SetBoard(Defs, "me", owners, R("crowd_gorge"), Now + 5 + Flags.MapChangeSeconds).Ok);
+            Assert.Equal("crowd_gorge", flag.MapId);
+            // 공격받는 중엔 못 바꿈
+            flag.SiegeAttackerId = "x"; flag.SiegeStartedAtUnixSeconds = Now + 5 + Flags.MapChangeSeconds * 3;
+            Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R("crowd_plain"), flag.SiegeStartedAtUnixSeconds + 1).Reason);
+        }
+
+        [Fact(DisplayName = "R-167 · R-188 수비진형 → 깃발전: 위임 = AI(깃발 지킴) · 수비 = 제자리 · 요격 = 가까운 적 찾아감, 매복 지점 = 그 자리에서 숨어 시작")]
+        public void BoardStancesAndAmbushPointToBattle()
+        {
+            var (_, _, rival) = Plan();
+            foreach (var (stance, behavior) in new[] { (CrowdStances.Guard, CrowdUnitSpec.Behaviors.Delegate), (CrowdStances.Hold, CrowdUnitSpec.Behaviors.Hold), (CrowdStances.Advance, CrowdUnitSpec.Behaviors.Intercept) })
+            {
+                rival.Defense.Board = new DefenseBoard { Places = { new CrowdBoardPlace { GeneralId = "general_b", Row = 0, Col = 1, Stance = stance } } };
+                var (_, plan, _) = Plan(rival);
+                Assert.Equal(behavior, Assert.Single(CrowdSorties.Setup(Kit.D, Kit.Source, plan, "crowd_plain").EnemyUnits).Behavior);
+            }
+            // 매복 지점: 숲 맵 수비 쪽 숲 칸에서 숨어 시작
+            var terrain = CrowdSorties.Terrain(Kit.D, Kit.Source, CrowdRules.Load(Kit.Source), "crowd_forest");
+            var rules = CrowdRules.Load(Kit.Source);
+            Vec? cover = null;
+            for (int y = 95; y > 55 && cover == null; y--)
+                for (int x = 4; x < 56 && cover == null; x++)
+                {
+                    var v = new Vec(Fix.FromInt(x), Fix.FromInt(y));
+                    if (v.Y < terrain.Depth && rules.CoverTerrains.Contains(terrain.TerrainAt(v))
+                        && rules.CoverTerrains.Contains(terrain.TerrainAt(v + new Vec(Fix.FromInt(3), Fix.Zero))) && rules.CoverTerrains.Contains(terrain.TerrainAt(v - new Vec(Fix.FromInt(3), Fix.Zero)))) cover = v;
+                }
+            Assert.True(cover.HasValue, "forest map has cover on the defender half");
+            rival.Defense.Board = new DefenseBoard
+            {
+                Places = { new CrowdBoardPlace { GeneralId = "general_b", Row = 0, Col = 1, Stance = CrowdStances.Guard, AmbushPoint = 1, Ambush = true } },
+                AmbushPoints = { new BoardPoint { X = cover.Value.X, Y = cover.Value.Y } },
+            };
+            var (_, plan2, _) = Plan(rival);
+            var s2 = CrowdSorties.Setup(Kit.D, Kit.Source, plan2, "crowd_forest");
+            var e = Assert.Single(s2.EnemyUnits);
+            Assert.Equal(cover, e.StartAt);
+            Assert.True(e.Ambush);
+            var b = CrowdSorties.New(Kit.D, Kit.Source, s2);
+            var army = b.Commander(CrowdBattle.Enemy);
+            Assert.True((army.Center - cover.Value).Length < Fix.FromInt(2), $"starts at the point ({army.Center} vs {cover})");
+            Assert.True(army.Hidden);
+            Assert.True((b.FlagPos.Value - cover.Value).Length > Fix.FromInt(5), "flag stays at the commander cell, not the ambush point");
         }
     }
 }

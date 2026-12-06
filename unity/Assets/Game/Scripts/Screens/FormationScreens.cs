@@ -424,7 +424,7 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>
-        /// 고른 군단 판 (아래에서 올라옴, R-174): 장수 [바꾸기 ▾] · ★ 총대장 / 그 장수 부대 요약 (병종 그림 · 병종 · 인원 · 진형) [부대에서 바꾸기 ›] / [빼기] [닫기].
+        /// 고른 군단 판 (아래에서 올라옴, R-174 — 2026-12-06 공용 부대 판 <see cref="CorpsSheet"/>): 장수 [바꾸기 ▾] · ★ 총대장 / 그 장수 부대 요약 (병종 그림 · 병종 · 인원 · 진형) [부대에서 바꾸기 ›] / [빼기] [닫기].
         /// 병종 · 인원 · 진형은 [부대]에서만 바꾼다 (군단 판은 자리 · 총대장).
         /// </summary>
         private static void SelectedSheet(GameApp app, RectTransform root, int index)
@@ -433,76 +433,40 @@ namespace Game.Unity.Screens
             var ed = ctx.Formation;
             var c = ed.Draft[index];
             bool commander = c.Commander || (index == 0 && !ed.Draft.Exists(x => x.Commander));
-            var (card, close) = Ui.BottomSheet(root, ctx.T("ui.formation.selected", ctx.T("ui.board.spot." + c.BoardRow + c.BoardCol)), 520);
-            Ui.Column(card, 12, 0);
             void Reopen() { _openSheet = true; Ui.KeepSheet(); app.ShowMain("formation"); } // 판은 그 자리에 (다시 튀어 오르지 않게)
-
-            // 장수
-            var gRow = Ui.Row(card, "General", 90, 12);
-            gRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var pr = new Portrait(gRow, 80);
-            pr.Show(c.GeneralId, ctx.GeneralName(c.GeneralId), Palette.Ally);
-            var g = ctx.State.FindGeneral(c.GeneralId);
-            var gn = Ui.Label(gRow, ctx.GeneralName(c.GeneralId) + "  " + Ui.Colored("Lv." + (g?.Level ?? 1), Palette.TextDim), 32);
-            gn.fontStyle = FontStyle.Bold;
-            Ui.Size(gn, 90, -1, -1, 1);
-            var change = Ui.SecondaryButton(gRow, ctx.T("ui.formation.changeGeneral") + " ▾", null, 70, 24);
-            Ui.Size(change, 70, 190).flexibleWidth = 0;
-            var changeRt = (RectTransform)change.transform;
-            change.onClick.AddListener(() =>
+            CorpsSheet.Open(ctx, root, new CorpsSheetSpec
             {
-                var items = new List<(string, string, bool, System.Action)>();
-                foreach (var gs in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals))
+                Title = ctx.T("ui.formation.selected", ctx.T("ui.board.spot." + c.BoardRow + c.BoardCol)),
+                GeneralId = c.GeneralId,
+                Commander = commander,
+                OnCommander = () => { ed.SetCommander(index); Reopen(); },
+                ChangeItems = () =>
                 {
-                    string gid = gs.GeneralId;
-                    if (gid == c.GeneralId || !GeneralStatus.CanDeploy(gs.Status)) continue;
-                    int there = ed.Draft.FindIndex(x => x.GeneralId == gid);
-                    bool hasUnit = ed.HasUnit(gid);
-                    var gu = GeneralUnits.Of(ctx.State, gid);
-                    var guPool = gu?.UnitId != null ? ctx.State.FindUnit(gu.UnitId) : null;
-                    string sub = !hasUnit ? ctx.T("ui.formation.noUnit") : (guPool != null ? TroopName(ctx, guPool.TroopType) + " " + gu.Troops.ToString("N0") : "")
-                        + (there >= 0 ? "  " + ctx.T("ui.formation.swapWith", ctx.T("ui.formation.corpsNo", there + 1)) : "");
-                    items.Add((ctx.GeneralName(gid), sub, true, () =>
+                    var items = new List<(string, string, bool, System.Action)>();
+                    foreach (var gs in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals))
                     {
-                        // 장수 = 부대 1:1 (2026-12-01 사용자): 부대가 없는 장수는 군단에 못 넣음 → [부대]에서 먼저
-                        if (!hasUnit) { Toast.Show(ctx.T("ui.formation.needUnit", ctx.GeneralName(gid)), bad: true); return; }
-                        ed.SetGeneral(index, gid); // 병종 · 인원 · 진형도 그 장수 부대로
-                        Reopen();
-                    }));
-                }
-                if (items.Count == 0) { Toast.Show(ctx.T("ui.formation.noFreeGeneral"), bad: true); return; }
-                Ui.PickMenu(root, changeRt, 420, items.ToArray());
-            });
-            var star = commander ? Ui.PrimaryButton(gRow, "★ " + ctx.T("ui.board.commander"), () => { }, 70, 24) : Ui.SecondaryButton(gRow, "☆ " + ctx.T("ui.board.commander"), () => { ed.SetCommander(index); Reopen(); }, 70, 24);
-            Ui.Size(star, 70, 170).flexibleWidth = 0;
-
-            // 그 장수 부대 요약: 병종 그림 · 병종 · 인원 · 진형 아이콘 · 이름 [부대에서 바꾸기 ›]
-            var pick = c.Picks.Count > 0 ? c.Picks[0] : null;
-            var u = pick != null ? ctx.State.FindUnit(pick.UnitId) : null;
-            var tRow = Ui.Row(card, "Unit", 130, 12);
-            tRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            tRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            if (u != null) Ui.Size(Ui.TroopPicture(ctx, tRow, u.TroopType, 120), 120, 120).flexibleWidth = 0;
-            var tcol = Ui.Rect(tRow, "Text");
-            Ui.Size(tcol, 120, -1, -1, 1);
-            Ui.Column(tcol, 4, 0).childAlignment = TextAnchor.MiddleLeft;
-            var tn = Ui.Label(tcol, pick == null ? ctx.T("ui.formation.noTroop") : (u == null ? pick.UnitId : TroopName(ctx, u.TroopType)) + (pick.Hired ? " " + ctx.T("ui.formation.hired") : "") + "  " + Ui.Colored(ed.Troops(index).ToString("N0"), Palette.TextDim), 30);
-            tn.fontStyle = FontStyle.Bold;
-            var fLine = Ui.Row(tcol, "Form", 50, 8);
-            fLine.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            fLine.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            ctx.Defs.Formations.TryGetValue(c.Formation ?? "", out var fdef);
-            var iconBox = Ui.Rect(fLine, "FormIcon");
-            Ui.Size(iconBox, 50, 50).flexibleWidth = 0;
-            Ui.Fill(FormationIcon.Add(iconBox, fdef?.Crowd ?? "line", Palette.Enemy, 46f, 4f));
-            Ui.Label(fLine, FormationName(ctx, c.Formation) + "  " + Ui.Colored(ctx.T("ui.formation.roleFromBoard", ctx.T("role." + Army.RoleOf(c))), Palette.TextDim), 24);
-            var toUnit = Ui.SecondaryButton(tRow, ctx.T("ui.unit.goUnit"), () => { close(); app.ShowMain("unit"); }, 70, 24);
-            Ui.Size(toUnit, 70, 240).flexibleWidth = 0;
-
-            // 빼기 · 닫기
-            var aRow = Ui.Row(card, "Actions", 72, 12);
-            Ui.Size(Ui.SecondaryButton(aRow, "✕ " + ctx.T("ui.formation.removeCorps"), () => { close(); ed.RemoveCorps(index); _sel = -1; app.ShowMain("formation"); }, 72, 26), 72, -1, -1, 1);
-            Ui.Size(Ui.PrimaryButton(aRow, ctx.T("ui.common.close"), close, 72, 26), 72, -1, -1, 1);
+                        string gid = gs.GeneralId;
+                        if (gid == c.GeneralId || !GeneralStatus.CanDeploy(gs.Status)) continue;
+                        int there = ed.Draft.FindIndex(x => x.GeneralId == gid);
+                        bool hasUnit = ed.HasUnit(gid);
+                        var gu = GeneralUnits.Of(ctx.State, gid);
+                        var guPool = gu?.UnitId != null ? ctx.State.FindUnit(gu.UnitId) : null;
+                        string sub = !hasUnit ? ctx.T("ui.formation.noUnit") : (guPool != null ? TroopName(ctx, guPool.TroopType) + " " + gu.Troops.ToString("N0") : "")
+                            + (there >= 0 ? "  " + ctx.T("ui.formation.swapWith", ctx.T("ui.formation.corpsNo", there + 1)) : "");
+                        items.Add((ctx.GeneralName(gid), sub, true, () =>
+                        {
+                            // 장수 = 부대 1:1 (2026-12-01 사용자): 부대가 없는 장수는 군단에 못 넣음 → [부대]에서 먼저
+                            if (!hasUnit) { Toast.Show(ctx.T("ui.formation.needUnit", ctx.GeneralName(gid)), bad: true); return; }
+                            ed.SetGeneral(index, gid); // 병종 · 인원 · 진형도 그 장수 부대로
+                            Reopen();
+                        }));
+                    }
+                    return items;
+                },
+                NoChangeText = ctx.T("ui.formation.noFreeGeneral"),
+                OnUnit = () => app.ShowMain("unit"),
+                OnRemove = () => { ed.RemoveCorps(index); _sel = -1; app.ShowMain("formation"); },
+            }, c);
         }
 
         private static void Save(GameApp app)

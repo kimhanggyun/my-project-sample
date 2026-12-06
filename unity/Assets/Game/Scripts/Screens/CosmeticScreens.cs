@@ -204,7 +204,7 @@ namespace Game.Unity.Screens
 
         private static void IgnoreLayout(RectTransform rt)
         {
-            var le = rt.GetComponent<LayoutElement>() ?? rt.gameObject.AddComponent<LayoutElement>();
+            var le = rt.GetComponent<LayoutElement>(); if (le == null) le = rt.gameObject.AddComponent<LayoutElement>();
             le.ignoreLayout = true;
         }
 

@@ -51,7 +51,13 @@ namespace Game.Flow
             }
             var fd = TerritoryBattles.TryLoad(source)?.Flags;
             string map = fd != null && fd.IsMap(flagMap) ? flagMap : fd?.DefaultMap ?? "crowd_plain";
-            return CrowdBridge.FromOld(old, rules, StoryFlow.PlayerTeam, Terrain(defs, source, rules, map), board?.Places, traps);
+            List<Game.Battle.Model.Geometry.Vec> points = null;
+            if (board?.AmbushPoints != null && board.AmbushPoints.Count > 0)
+            {
+                points = new List<Game.Battle.Model.Geometry.Vec>();
+                foreach (var p in board.AmbushPoints) points.Add(new Game.Battle.Model.Geometry.Vec(p.X, p.Y));
+            }
+            return CrowdBridge.FromOld(old, rules, StoryFlow.PlayerTeam, Terrain(defs, source, rules, map), board?.Places, traps, ambushPoints: points);
         }
 
         /// <summary>새 전투 (스킬 데이터 포함).</summary>
