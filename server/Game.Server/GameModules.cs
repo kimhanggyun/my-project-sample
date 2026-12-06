@@ -300,7 +300,7 @@ namespace Game.Server
                 if (ActionKinds.IsDev(a?.Kind)) return Masters.Contains(accountId);
                 if (a?.Kind == ActionKinds.FlagRefill)
                     return a.FlagKey != null && refills.Add(a.FlagKey)
-                        && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => TerritoryFlags.CheckRefill(_territory, owners, accountId, a.FlagKey, a.Count, Now)) == null;
+                        && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => TerritoryFlags.CheckRefill(_territory, _defs, owners, accountId, a.FlagKey, a.Count, Now)) == null;
                 if (a?.Kind != ActionKinds.MailClaim) return true;
                 var m = box.Find(x => x.Id == a.MailId);
                 return m != null && m.Resource == a.PayWith && m.Amount == a.Count && claimed.Add(m.Id);
@@ -320,7 +320,7 @@ namespace Game.Server
             }
             if (!ok) return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
-            foreach (var key in refills) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => owners.TryGetValue(key, out var rf) && TerritoryFlags.Refill(rf));
+            foreach (var key in refills) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => owners.TryGetValue(key, out var rf) && TerritoryFlags.Refill(_defs, rf));
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current };
         }

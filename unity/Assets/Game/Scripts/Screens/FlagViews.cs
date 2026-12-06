@@ -402,17 +402,17 @@ namespace Game.Unity.Screens
             Head(right, ctx.T("ui.flagCard.produce"));
             if (fd != null) foreach (var kv in fd.IncomePerHour) Ui.Size(Icons.Value(ctx, right, kv.Key, Ui.Compact(kv.Value, 1000), 36f, 26), 40);
             float rh = 44f + 40f + (fd != null ? fd.IncomePerHour.Count * 48f : 0f) + 40f + 96f; // 칩 · 생산 · 창고 높이 (카드 높이 맞춤)
-            // 병력 + [충원] (R-194, 2026-12-06 사용자: 징수 위 · 가득이면 비활성): 수비 복사본 지금 / 처음
+            // 병력 + [충원] (R-194, 2026-12-06 사용자: 징수 위 · 가득이면 비활성): 수비 복사본 지금 / 통솔 한도
             if (kind == Kind.Mine && onRefill != null)
             {
                 long tn = 0, tf = 0;
-                foreach (var g in ids) { var (n1, f1) = TerritoryFlags.TroopsOf(o, g); tn += n1; tf += f1; }
-                bool full = TerritoryFlags.RefillNeed(o) <= 0;
+                foreach (var g in ids) { var (n1, f1) = TerritoryFlags.TroopsOf(ctx.Defs, o, g); tn += n1; tf += f1; }
+                bool full = TerritoryFlags.RefillNeed(ctx.Defs, o) <= 0;
                 Head(right, ctx.T("ui.flagCard.troops"));
                 var trow = Ui.Row(right, "Troops", 76, 10);
                 trow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
                 trow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                var tv = Ui.Label(trow, tn.ToString("N0") + " / " + tf.ToString("N0"), 26, TextAnchor.MiddleLeft, full ? Palette.Good : Palette.Bad);
+                var tv = Ui.Label(trow, tn.ToString("N0") + " / " + tf.ToString("N0"), 26, TextAnchor.MiddleLeft, full ? Palette.Good : Palette.Text);
                 tv.fontStyle = FontStyle.Bold; tv.horizontalOverflow = HorizontalWrapMode.Overflow;
                 Ui.Size(tv, 76, -1, -1, 1);
                 var refill = Ui.PrimaryButton(trow, ctx.T("ui.flagCard.refill"), onRefill, 76, 26);

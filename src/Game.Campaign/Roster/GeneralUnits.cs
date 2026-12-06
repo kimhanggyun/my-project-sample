@@ -35,11 +35,11 @@ namespace Game.Campaign.Roster
         }
 
         /// <summary>그 장수가 이끌 수 있는 인원 (통솔 한도, R-5와 같은 계산).</summary>
-        public static long Cap(DefinitionSet defs, CampaignState state, string generalId)
-        {
-            var g = state?.FindGeneral(generalId);
-            return g == null ? 0 : TroopCapCalculator.Cap(defs.Balance, CorpsValidator.EffectiveStat(defs, g, "leadership"));
-        }
+        public static long Cap(DefinitionSet defs, CampaignState state, string generalId) => CapOf(defs, state?.FindGeneral(generalId));
+
+        /// <summary>장수 하나의 통솔 한도 (깃발 수비 사본의 장수도, R-194).</summary>
+        public static long CapOf(DefinitionSet defs, GeneralState g) =>
+            g == null ? 0 : TroopCapCalculator.Cap(defs.Balance, CorpsValidator.EffectiveStat(defs, g, "leadership"));
 
         /// <summary>다른 장수들의 부대가 그 병종 묶음에서 쓰는 인원 합.</summary>
         public static long UsedByOthers(CampaignState state, string generalId, string unitId)
