@@ -652,14 +652,14 @@ namespace Game.Unity.Screens
             string flagKey = flag.RegionId;
             bool attacked = FlagViews.UnderAttack(ctx, flag);
             FlagViews.FlagCard(app, root, parent, flag, FlagViews.Kind.Mine, close, () => { close?.Invoke(); CollectOne(app, root, flagKey); },
-                head ? (System.Action)(() => ShowOnMap(app, flag)) : null);
+                head ? (System.Action)(() => ShowOnMap(app, flag)) : null, onRefill: () => { close?.Invoke(); RefillOne(app, root, flag); });
             // 파견 부대: 머리 줄 + 우리 부대 카드(공통, 출진 화면과 같은 카드) 가로 줄, 카드마다 − (복귀), 끝에 + (파견)
             var gh = Ui.Row(parent, "UnitsHead", 44, 10);
             gh.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
             var ght = Ui.Label(gh, ctx.T("ui.terr.unitsOut", ids.Count), 26, TextAnchor.MiddleLeft);
             ght.fontStyle = FontStyle.Bold;
             Ui.Size(ght, 44, -1, -1, 1);
-            Ui.Size(Ui.Label(gh, ctx.T("ui.terr.unitsOutHint"), 20, TextAnchor.MiddleRight, Palette.TextDim), 44, 260).flexibleWidth = 0;
+            Ui.SmallInfo(gh, anchor => Ui.TextTip(root, anchor, ctx.T("ui.terr.unitsOutHint")), 40); // 글 대신 ⓘ → 설명 (2026-12-06 사용자)
             var row = Ui.HScrollRow(parent, "Generals", SortiePrep.CardH + 14f, 14, 4); // 여백만큼 더 (2026-12-03 캡처: + 카드 아래 테두리가 잘림)
             var places = flag.Defense?.Board?.Places;
             foreach (var gid in ids)
@@ -667,7 +667,9 @@ namespace Game.Unity.Screens
                 string id = gid;
                 var comp = ctx.State.FindCorps(id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id }; // 모든 군단에서 (R-175)
                 var p = places?.Find(x => x.GeneralId == id);
-                var card = SortiePrep.CorpsCard(ctx, row, comp, tag: p == null ? null : ctx.T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + ctx.T("ui.defBoard.ambushTag", p.AmbushPoint) : ""),
+                var (fn, ff) = TerritoryFlags.TroopsOf(flag, id); // 깃발 병력 (수비 복사본, R-193: 수비전에서 줄어듦)
+                string troopsText = fn < ff ? Ui.Colored(fn.ToString("N0"), Palette.Bad) + "<size=20> / " + ff.ToString("N0") + "</size>" : fn.ToString("N0");
+                var card = SortiePrep.CorpsCard(ctx, row, comp, troopsText: troopsText, tag: p == null ? null : ctx.T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + ctx.T("ui.defBoard.ambushTag", p.AmbushPoint) : ""),
                     tagColor: p == null ? default : FlagViews.StanceColor(p.Stance), rightPad: 72f); // 이름이 − 단추 밑으로 가지 않게
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
@@ -975,6 +977,40 @@ namespace Game.Unity.Screens
         {
             if (map == null) return;
             Game.Unity.UI.Toast.Show(text, bad);
+        }
+
+        /// <summary>
+        /// 충원 (R-194, 2026-12-06 사용자 "줄어들게 + 수동 충원", "곡식으로"): 깃발 수비 복사본의 줄어든 병력을 처음 인원까지, 곡식 = 징병 값 × 모자란 인원.
+        /// 기기에서 행동(flag.refill)으로 곡식을 쓰고, 서버가 같은 규칙으로 검사(내 깃발 · 공격받는 중 아님 · 인원 = 모자란 인원) 뒤 깃발을 채운다. 다시 받아 그림.
+        /// </summary>
+        private static void RefillOne(GameApp app, RectTransform root, TerritoryOwner flag)
+        {
+            var ctx = app.Context;
+            long need = TerritoryFlags.RefillNeed(flag);
+            if (need <= 0) { Toast(root, ctx.T("ui.flagCard.refillFull")); return; }
+            long tn = 0, tf = 0;
+            foreach (var g in TerritoryFlags.GeneralsOf(flag)) { var (n1, f1) = TerritoryFlags.TroopsOf(flag, g); tn += n1; tf += f1; }
+            long cost = new TroopService(ctx.Defs).ConscriptCost(need);
+            string key = flag.RegionId;
+            Ui.ActionPopup(ctx, root, new Ui.ActionSpec
+            {
+                Title = ctx.T("ui.flagCard.refillTitle"),
+                Sub = ctx.T("ui.flagCard.refillSub"),
+                Lines = (m, a) => new List<(string, string)> { (ctx.T("ui.troops.row.troops"), tn.ToString("N0") + " → " + tf.ToString("N0")) },
+                Cost = (m, a) => (ResourceIds.Supply, cost),
+                Primary = ctx.T("ui.flagCard.refillGo"),
+                OnOk = (m, a) =>
+                {
+                    if (!ctx.Do(PlayerActionRunner.FlagRefill(key, need))) { Toast(root, ctx.T("ui.hire.failed"), true); return; }
+                    var end = Loading.Begin();
+                    ctx.Flush(r =>
+                    {
+                        bool bad = r != null && r.Outcome == SyncOutcomes.Rejected;
+                        Notice = ctx.T(bad ? "ui.hire.failed" : "ui.flagCard.refillDone");
+                        Reload(app, root, end); // 서버가 채운 깃발을 다시 받아 그림
+                    });
+                },
+            });
         }
 
         /// <summary>
@@ -1853,13 +1889,12 @@ namespace Game.Unity.Screens
                     Redraw();
                     return;
                 }
-                var anchor = (RectTransform)fb.Box.Find("Cell" + row + col);
                 if (c != null) CellSheet(c);
                 else
                 {
                     var items = Candidates(gid => { var n = Fresh(gid); n.BoardRow = row; n.BoardCol = col; if (_board.Count == 0) n.Commander = true; _board.Add(n); Redraw(); }, null);
-                    if (items.Count == 0) { Toast.Show(T("ui.formation.noFreeGeneral"), bad: true); return; }
-                    Ui.PickMenu(Root, anchor ?? fb.Box, 460, items.ToArray());
+                    if (!items.Exists(x => x.Item3)) { Toast.Show(T("ui.formation.noFreeGeneral"), bad: true); return; } // 고르기 판은 편성 가능만 보임
+                    GeneralPicker.Open(Ctx, Root, T("ui.army.pickTitle", T("ui.board.spot." + row + col)), items); // 공용 장수 고르기 판 (같은 카드)
                 }
             });
         }
@@ -1889,7 +1924,7 @@ namespace Game.Unity.Screens
                 long troops = 0; string tt = null;
                 foreach (var p in n.Picks) { troops += p.Troops; if (tt == null) tt = Ctx.State.FindUnit(p.UnitId)?.TroopType; }
                 string sub = why ?? (tt != null ? FormationTabView.TroopName(Ctx, tt) + " " + Ui.Compact(troops, 1000) : "");
-                items.Add((Ctx.GeneralName(gid), sub, why == null, () =>
+                items.Add((gid, why, why == null, () =>
                 {
                     if (ready >= max) { Toast.Show(T("ui.sortie.boardMax", max), bad: true); return; }
                     pick(gid);
@@ -1922,6 +1957,13 @@ namespace Game.Unity.Screens
                 },
                 Side = (T("ui.defBoard.move"), () => { _moving = c.GeneralId; Redraw(); }),
                 Height = 560f,
+                OnChanged = () =>
+                {
+                    // 카드에서 부대를 바꾸거나 치료함 (R-189): 출진판 사본을 그 장수 군단으로 새로
+                    int at = _board.IndexOf(c);
+                    if (at >= 0) { var n = Fresh(c.GeneralId); n.BoardRow = c.BoardRow; n.BoardCol = c.BoardCol; n.Commander = c.Commander; _board[at] = n; }
+                    Redraw();
+                },
             }, c);
         }
 

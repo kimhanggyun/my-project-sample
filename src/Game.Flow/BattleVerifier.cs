@@ -123,6 +123,14 @@ namespace Game.Flow
                 return verdict;
             }
             report = _flow.ApplyResult(state, plan, result);
+            // 깃발전 수비 남은 병력 (R-193): 수비 부대 "D1_슬롯" → 남은 인원 (수비가 이기면 깃발 사본에 반영)
+            if (defense != null && CrowdSorties.IsFlagStep(s.StepId) && result.Corps != null)
+            {
+                verdict.DefenseLeft = new Dictionary<string, long>();
+                foreach (var c in result.Corps)
+                    if (c.Team != StoryFlow.PlayerTeam && c.Units != null)
+                        foreach (var u in c.Units) if (u.UnitId != null) verdict.DefenseLeft[u.UnitId] = u.RemainingTroops;
+            }
             if (hired != null)
             {
                 hired.StepId = s.StepId;

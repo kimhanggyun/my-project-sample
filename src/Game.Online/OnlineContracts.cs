@@ -514,6 +514,8 @@ namespace Game.Online
         public List<BoardTrap> Traps { get; set; } = new List<BoardTrap>();
         /// <summary>매복 지점 (R-188, 놓은 차례 = 번호 1 · 2 · 3, 최대 boardAmbushMax): 함정과 같은 전장 좌표. 자리의 AmbushPoint가 가리킨다.</summary>
         public List<BoardPoint> AmbushPoints { get; set; } = new List<BoardPoint>();
+        /// <summary>수비 총대장 장수 id (R-192, 2026-12-06 사용자 "총대장 부여가 안 되네"): 그 깃발 장수여야. null · 없는 장수 = 첫 장수 (예전과 같음).</summary>
+        public string Commander { get; set; }
     }
 
     /// <summary>수비판 지점 (매복 지점, R-188): 전장 좌표.</summary>
@@ -544,6 +546,11 @@ namespace Game.Online
         public DefenseBoard Board { get; set; }
         /// <summary>맵 바꾸기 (R-187, null = 그대로): 지금과 다르면 mapChangeHours마다 한 번 · 함정 · 매복 지점은 지워짐.</summary>
         public string MapId { get; set; }
+        /// <summary>
+        /// 파견 장수 진형 바꾸기 (R-191, 2026-12-06 사용자 "진형만 풀자"): 장수 id → 진형 id. 깃발 수비 사본(Defense.Corps)의 그 장수 진형만 바뀐다 (병종 · 인원은 그대로).
+        /// Board가 null이고 이것만 있으면 판은 그대로 두고 진형만. null = 진형 그대로.
+        /// </summary>
+        public Dictionary<string, string> Formations { get; set; }
     }
 
     public sealed class DefenseCorps
@@ -562,6 +569,8 @@ namespace Game.Online
         /// <summary>주인이 그 병종 계열에 입힌 갑옷 · 말 색 (겉모습만, R-111). 예전 스냅샷은 null = 기본 모습.</summary>
         public string Armor { get; set; }
         public string Horse { get; set; }
+        /// <summary>가득 찬 인원 (R-193: 수비가 이긴 깃발전 손실로 UnitJson의 병력이 줄면 처음 인원을 여기에). 0 = 줄어든 적 없음 (UnitJson 병력이 가득).</summary>
+        public long FullTroops { get; set; }
     }
 
     /// <summary>수비 편성 등록: 내 지역에, 내 서버 세이브의 편성(상황, null = 기본)으로.</summary>
@@ -968,6 +977,8 @@ namespace Game.Online
         public string Winner { get; set; }
         /// <summary>반영한 뒤의 세이브 (Valid일 때). 기기는 이것을 받아 쓴다.</summary>
         public CloudSave Save { get; set; }
+        /// <summary>깃발전 수비 남은 병력 (R-193): 수비 부대 id("D1_슬롯") → 남은 인원. 수비가 이기면 깃발 수비 사본에 반영. 깃발전이 아니면 null.</summary>
+        public Dictionary<string, long> DefenseLeft { get; set; }
     }
 
     /// <summary>기기 행동 종류 (verification R-41). 새 행동은 종류를 더하고 처리기를 등록한다.</summary>
@@ -990,6 +1001,10 @@ namespace Game.Online
         public const string UnitConscript = "unit.conscript";
         public const string UnitRecruit = "unit.recruit";
         public const string UnitHeal = "unit.heal";
+        /// <summary>장수 바로 치료 (R-189): GeneralId, 경상 · 중상을 엽전(남은 시간 올림 × campaign.json injury.healGoldPerHourLeft)으로. 시각 = 행동 시각.</summary>
+        public const string GeneralHeal = "general.heal";
+        /// <summary>깃발 수비 충원 (R-194): FlagKey · Count(채울 인원) — 곡식 = 징병 값 × Count. 서버는 그 깃발의 모자란 인원과 같아야 받고, 받으면 깃발 수비를 가득 채운다.</summary>
+        public const string FlagRefill = "flag.refill";
         public const string UnitCreate = "unit.create";
         public const string UnitDisband = "unit.disband";
         /// <summary>병사 해산 (R-177): UnitId · Count명을 내보낸다 (병력에서, 부상병은 그대로). 장수 부대는 남는 병력이 모자랄 때만 줄어듦.</summary>
@@ -1107,6 +1122,8 @@ namespace Game.Online
         public string Terrain { get; set; }
         /// <summary>진형 id (unit.assign · unit.formation, R-174).</summary>
         public string Formation { get; set; }
+        /// <summary>깃발 키 (flag.refill, R-194).</summary>
+        public string FlagKey { get; set; }
         /// <summary>행동한 시각 (서버 시각 기준 unix 초, 0 = 지금, R-42).</summary>
         public long DoneAtUnixSeconds { get; set; }
     }

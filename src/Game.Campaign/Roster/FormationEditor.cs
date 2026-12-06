@@ -40,7 +40,7 @@ namespace Game.Campaign.Roster
         public int MaxPicks => Army.Rank(_defs, _state).Slots;
 
         /// <summary>지금 사본의 문제 (없으면 저장 가능).</summary>
-        public List<string> Errors() => CorpsValidator.Validate(_defs, _state, Draft);
+        public List<string> Errors() => CorpsValidator.Validate(_defs, _state, Draft, board: true); // 판 저장 = 출전 불가 · 병력 0도 둠 (R-190)
 
         /// <summary>문제가 없으면 저장된 편성을 사본으로 바꾸고 true.</summary>
         public bool Apply()
