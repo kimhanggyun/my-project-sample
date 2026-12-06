@@ -34,6 +34,10 @@ namespace Game.Territory
         public bool IsMap(string id) { if (id == null) return false; foreach (var m in Maps) if (m == id) return true; return false; }
         /// <summary>수비판 함정 최대 수 (R-167).</summary>
         public int BoardTrapsMax { get; private set; } = 4;
+        /// <summary>수비판 매복 지점 최대 수 (R-188, 함정과 따로).</summary>
+        public int BoardAmbushMax { get; private set; } = 3;
+        /// <summary>깃발 맵을 다시 바꿀 수 있기까지 (초, R-187).</summary>
+        public long MapChangeSeconds { get; private set; } = 86400;
         /// <summary>한 주인이 하루(UTC)에 잃는 깃발 최대 (0 = 끝 없음, R-168).</summary>
         public int DailyLossCap { get; private set; }
         /// <summary>공격자 계급 − 깃발 주인 계급이 이보다 크면 칠 수 없음 (0 = 끝 없음, R-168).</summary>
@@ -73,6 +77,8 @@ namespace Game.Territory
                 SiegeWindowSeconds = (o.Value<long?>("siegeWindowMinutes") ?? 30) * 60,
                 Battle = JsonUtil.RequireObject(o, "battle", File),
                 BoardTrapsMax = (int)(o.Value<long?>("boardTrapsMax") ?? 4),
+                BoardAmbushMax = (int)(o.Value<long?>("boardAmbushMax") ?? 3),
+                MapChangeSeconds = (o.Value<long?>("mapChangeHours") ?? 24) * 3600,
                 DailyLossCap = (int)(o.Value<long?>("dailyLossCap") ?? 0),
                 RankGapMax = (int)(o.Value<long?>("rankGapMax") ?? 0),
                 RiverBufferM = o.Value<long?>("riverBufferM") ?? 0,

@@ -106,7 +106,7 @@ namespace Game.Unity.UI
         {
             var sr = content != null ? content.GetComponentInParent<ScrollRect>() : null;
             if (sr == null) return;
-            var m = sr.gameObject.GetComponent<ScrollMemory>() ?? sr.gameObject.AddComponent<ScrollMemory>();
+            var m = sr.gameObject.GetComponent<ScrollMemory>(); if (m == null) m = sr.gameObject.AddComponent<ScrollMemory>();
             m.Key = key;
         }
 

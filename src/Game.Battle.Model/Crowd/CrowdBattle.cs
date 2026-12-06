@@ -154,6 +154,8 @@ namespace Game.Battle.Model.Crowd
         public string SiegeTask;
         /// <summary>시작 행동 (CrowdUnitSpec.Behavior), 없으면 null.</summary>
         public string StartBehavior;
+        /// <summary>요격 (R-167): 깃발전 수비라도 깃발에 묶이지 않고 가까운 적 부대를 찾아감 (위임 AI).</summary>
+        public bool Intercept;
         /// <summary>장수 회복 누적 (체력 1 미만 조각, R-144).</summary>
         public Fix GeneralRegenAcc;
         /// <summary>지형 길 (R-133): 못 가는 땅을 돌아가는 맵 칸 길 (목표 칸 · 찾은 틱), 이번 틱 향하는 곳 (병사가 막히면 여기로).</summary>
@@ -271,8 +273,11 @@ namespace Game.Battle.Model.Crowd
         public int? Might, Intellect;
         /// <summary>바깥 이름 (캠페인 군단 id 등, 결과를 돌려줄 때). 규칙은 읽지 않음.</summary>
         public string Key;
+        /// <summary>시작 자리 덮어쓰기 (전장 좌표, R-188 매복 지점): 있으면 칸 자리 대신 여기서 시작. 칸은 그대로 (칸 간격 계산 · 이름).</summary>
+        public Vec? StartAt;
 
-        public static class Behaviors { public const string Hold = "hold", Advance = "advance", Delegate = "delegate"; }
+        /// <summary>intercept 요격 (R-167): 위임처럼 AI가 지휘하되 깃발전 수비라도 깃발에 묶이지 않고 가까운 적 부대를 찾아감.</summary>
+        public static class Behaviors { public const string Hold = "hold", Advance = "advance", Delegate = "delegate", Intercept = "intercept"; }
 
         public static readonly string[] RowIds = { "front", "middle", "back" };
         public static readonly string[] ColIds = { "left", "center", "right" };
@@ -394,6 +399,7 @@ namespace Game.Battle.Model.Crowd
             string allyKey = Terrain.Flipped ? "teamB" : "teamA", enemyKey = Terrain.Flipped ? "teamA" : "teamB";
             if (Terrain.Map.Spawns.TryGetValue(allyKey, out var sa)) allyAt = SpawnPoint(sa) + new Vec(Fix.Zero, rules.GridRowPitch);
             if (Terrain.Map.Spawns.TryGetValue(enemyKey, out var sb)) enemyAt = SpawnPoint(sb) - new Vec(Fix.Zero, rules.GridRowPitch);
+            _teamFront[Ally] = allyAt; _teamFront[Enemy] = enemyAt;
             if (setup.AllyUnits != null && setup.AllyUnits.Count > 0) MakeGrid(Ally, setup.AllyUnits, troops, allyAt, new Vec(Fix.Zero, Fix.OneValue));
             else MakeTeam(Ally, setup.AllyCorps, setup.AllyCount, setup.AllyFormation, setup.AllyTroops, troops, allyAt.Y, new Vec(Fix.Zero, Fix.OneValue));
             if (setup.EnemyUnits != null && setup.EnemyUnits.Count > 0) MakeGrid(Enemy, setup.EnemyUnits, troops, enemyAt, new Vec(Fix.Zero, -Fix.OneValue));
@@ -417,6 +423,7 @@ namespace Game.Battle.Model.Crowd
             foreach (var a in Armies)
             {
                 if (a.StartBehavior == CrowdUnitSpec.Behaviors.Delegate) a.Delegated = true;
+                else if (a.StartBehavior == CrowdUnitSpec.Behaviors.Intercept) a.Delegated = a.Intercept = true;
                 else if (a.StartBehavior == CrowdUnitSpec.Behaviors.Advance) OrderAdvance(a.Id);
             }
             SetupField(setup); // 깃발 · 함정 · 매복 (R-163 · R-165), 여기서부터 명령 기록 (R-166)
@@ -544,6 +551,21 @@ namespace Game.Battle.Model.Crowd
             Terrain.Flipped ? Terrain.CellSize * sp.Y + Terrain.CellSize / 2 : Terrain.CellSize * (Fix.FromInt(Terrain.Map.Height) - sp.Y) - Terrain.CellSize / 2);
 
         private Fix _gridColPitch, _gridRowPitch;
+        private readonly Vec[] _teamFront = new Vec[2];
+        /// <summary>총대장이 매복 지점에서 시작할 때 깃발 자리 (그 총대장의 칸 가운데), 아니면 null.</summary>
+        internal Vec? FlagHome;
+
+        /// <summary>
+        /// 그 편 3×3 칸의 가운데 (전장 좌표): 줄 0 = 앞, 칸 1 = 가운데. 부대가 있는 칸은 그 부대가 여기서 시작한다 (매복 지점이 아니면).
+        /// 화면의 수비진형 · 출진판이 실제 시작 자리를 그릴 때 쓴다.
+        /// </summary>
+        public Vec GridCellCenter(int team, int row, int col)
+        {
+            Fix cp = _gridColPitch > Fix.Zero ? _gridColPitch : Rules.GridColPitch, rp = _gridRowPitch > Fix.Zero ? _gridRowPitch : Rules.GridRowPitch;
+            var f = _teamFront[team == Ally ? Ally : Enemy];
+            Fix back = rp * System.Math.Max(0, System.Math.Min(2, row));
+            return new Vec(f.X + cp * (System.Math.Max(0, System.Math.Min(2, col)) - 1), team == Ally ? f.Y - back : f.Y + back);
+        }
 
         /// <summary>
         /// 3×3 칸 배치에 필요한 칸 간격 (R-157, 전장 크기는 맵 크기): 칸 간격 = 데이터 간격과 (가장 넓은 부대 폭 + 3칸) 중 큰 것,
@@ -588,6 +610,8 @@ namespace Game.Battle.Model.Crowd
             int cmd = sorted.FindIndex(u => u.Commander);
             if (cmd < 0) cmd = 0;
             var mid = front.X;
+            var made = new List<CrowdArmy>(sorted.Count);
+            var cells = new List<Vec>(sorted.Count);
             for (int k = 0; k < sorted.Count; k++)
             {
                 var u = sorted[k];
@@ -599,7 +623,28 @@ namespace Game.Battle.Model.Crowd
                 a.Key = u.Key;
                 a.Ambush = u.Ambush;
                 Fix back = _gridRowPitch * row;
-                a.Center = new Vec(mid + _gridColPitch * (col - 1), team == Ally ? frontY - back : frontY + back);
+                made.Add(a);
+                cells.Add(new Vec(mid + _gridColPitch * (col - 1), team == Ally ? frontY - back : frontY + back));
+            }
+            // 뒷줄이 전장 밖이면 편 전체를 안으로 (2026-12-06 수비진형 캡처: 깊은 진형은 줄 간격이 넓어 맨 뒷줄이 맵 위 밖에서 시작했음).
+            // 매복 지점에서 시작하는 부대는 빼고 잰다. 칸 자리(GridCellCenter)도 같이 옮김.
+            Fix edge = Fix.FromInt(2), shift = Fix.Zero;
+            for (int k = 0; k < made.Count; k++)
+            {
+                if (sorted[k].StartAt.HasValue) continue;
+                if (team == Ally) shift = Fix.Max(shift, edge - (cells[k].Y - made[k].HalfDepth));
+                else shift = Fix.Max(shift, cells[k].Y + made[k].HalfDepth + edge - Rules.FieldDepth);
+            }
+            if (team != Ally) shift = -shift;
+            if (shift != Fix.Zero) _teamFront[team] = new Vec(_teamFront[team].X, _teamFront[team].Y + shift);
+            for (int k = 0; k < made.Count; k++)
+            {
+                var u = sorted[k];
+                var a = made[k];
+                a.Center = new Vec(cells[k].X, cells[k].Y + shift);
+                if (u.StartAt.HasValue && k == cmd) FlagHome = a.Center; // 총대장이 매복 지점으로 가도 깃발은 그 칸에 (R-188)
+                if (u.StartAt.HasValue) // 매복 지점 (R-188): 전장 안으로
+                    a.Center = new Vec(Fix.Clamp(u.StartAt.Value.X, Fix.Zero, Rules.FieldWidth), Fix.Clamp(u.StartAt.Value.Y, Fix.Zero, Rules.FieldDepth));
                 foreach (var s in a.Soldiers) s.Pos = a.SlotWorld(s.Slot);
             }
         }

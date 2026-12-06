@@ -40,14 +40,16 @@ namespace Game.Flow
         private static DefenseBoard Trim(DefenseBoard b, List<string> generals)
         {
             if (b == null) return null;
-            var n = new DefenseBoard { Traps = new List<BoardTrap>(b.Traps ?? new List<BoardTrap>()) };
+            var n = new DefenseBoard { Traps = new List<BoardTrap>(b.Traps ?? new List<BoardTrap>()), AmbushPoints = new List<BoardPoint>(b.AmbushPoints ?? new List<BoardPoint>()) };
             foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>()) if (generals.Contains(p.GeneralId)) n.Places.Add(p);
             return n;
         }
 
         /// <summary>
         /// 수비판 저장 (R-167): 내 깃발이고 공격받는 중이 아니어야. 자리는 그 깃발 장수만 · 3 × 3 칸 · 칸 겹치지 않음 · 아는 자세,
-        /// 함정은 boardTrapsMax개까지 · pit · slow, 자리는 0 ~ 200칸. 되면 수비 판 + 1 (진행 중이던 공격은 다시 준비).
+        /// 함정은 boardTrapsMax개까지 · pit · slow, 자리는 0 ~ 200칸. 매복 지점(R-188)은 boardAmbushMax개까지 · 같은 자리 범위,
+        /// 자리의 매복 지점 번호는 0 ~ 지점 수이고 지점 하나에 한 부대. 되면 수비 판 + 1 (진행 중이던 공격은 다시 준비).
+        /// 맵 바꾸기 (R-187): req.MapId가 지금과 다르면 아는 맵 · 바꾼 지 mapChangeHours 지남이어야 하고, 함정 · 매복 지점 · 매복은 지워진다 (새 맵에 안 맞음).
         /// </summary>
         public static PlantResponse SetBoard(TerritoryDefs territory, string accountId, Dictionary<string, TerritoryOwner> owners, FlagBoardRequest req, long now)
         {
@@ -72,8 +74,29 @@ namespace Game.Flow
             foreach (var t in traps)
                 if (t == null || (t.Kind != Game.Battle.Model.Crowd.CrowdTrapKinds.Pit && t.Kind != Game.Battle.Model.Crowd.CrowdTrapKinds.Slow) || t.X < lo || t.Y < lo || t.X > hi || t.Y > hi)
                     return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            // 매복 지점 (R-188)
+            var points = b.AmbushPoints ?? new List<BoardPoint>();
+            if (points.Count > fd.BoardAmbushMax) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            foreach (var pt in points)
+                if (pt == null || pt.X < lo || pt.Y < lo || pt.X > hi || pt.Y > hi) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            var taken = new HashSet<int>();
+            foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>())
+                if (p.AmbushPoint < 0 || p.AmbushPoint > points.Count || (p.AmbushPoint > 0 && !taken.Add(p.AmbushPoint)))
+                    return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+            // 맵 바꾸기 (R-187)
+            string map = CrowdSorties.MapOf(fd, flag);
+            bool newMap = req.MapId != null && req.MapId != map;
+            if (newMap)
+            {
+                if (!fd.IsMap(req.MapId)) return new PlantResponse { Ok = false, Reason = PlantReasons.BadBoard };
+                if (flag.MapChangedAtUnixSeconds > 0 && now < flag.MapChangedAtUnixSeconds + fd.MapChangeSeconds) return new PlantResponse { Ok = false, Reason = PlantReasons.MapCooldown };
+            }
             if (flag.Defense == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlag };
-            flag.Defense.Board = new DefenseBoard { Places = new List<Game.Battle.Model.Crowd.CrowdBoardPlace>(b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>()), Traps = new List<BoardTrap>(traps) };
+            var places = new List<Game.Battle.Model.Crowd.CrowdBoardPlace>();
+            foreach (var p in b.Places ?? new List<Game.Battle.Model.Crowd.CrowdBoardPlace>())
+                places.Add(new Game.Battle.Model.Crowd.CrowdBoardPlace { GeneralId = p.GeneralId, Row = p.Row, Col = p.Col, Stance = p.Stance, Ambush = !newMap && p.Ambush, AmbushPoint = newMap ? 0 : p.AmbushPoint });
+            flag.Defense.Board = new DefenseBoard { Places = places, Traps = newMap ? new List<BoardTrap>() : new List<BoardTrap>(traps), AmbushPoints = newMap ? new List<BoardPoint>() : new List<BoardPoint>(points) };
+            if (newMap) { flag.MapId = req.MapId; flag.MapChangedAtUnixSeconds = now; }
             flag.Defense.Version++;
             flag.Defense.RegisteredAtUnixSeconds = now;
             return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };

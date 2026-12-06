@@ -459,5 +459,90 @@ namespace Game.Tests.Battle
             var again = CrowdBattle.Replay(Rules(), S(), Defs.TroopTypes, Defs.TroopCounters, Defs.Skills, b.Commands, b.Tick);
             Assert.Equal(Hash(b), Hash(again));
         }
+
+        // ---- R-167 수비 자세 (2026-12-06: 위임 · 수비 · 요격) ----
+
+        [Fact]
+        public void DefenderStancesGuardHoldIntercept()
+        {
+            // 공격 부대는 멀리 서 있음 (깃발 둘레 밖): 위임 · 수비는 제자리, 요격만 찾아감
+            var ally = new List<CrowdUnitSpec> { U(1, 1, commander: true) };
+            var enemy = new List<CrowdUnitSpec> { U(1, 1, commander: true), U(0, 0), U(0, 1), U(0, 2) };
+            enemy[0].Behavior = CrowdUnitSpec.Behaviors.Hold;
+            enemy[1].Behavior = CrowdUnitSpec.Behaviors.Delegate;   // 위임
+            enemy[2].Behavior = CrowdUnitSpec.Behaviors.Hold;       // 수비
+            enemy[3].Behavior = CrowdUnitSpec.Behaviors.Intercept;  // 요격
+            var b = Make(Setup(ally, enemy, flag: true));
+            CrowdArmy At(string place) => b.Armies.First(a => a.Team == CrowdBattle.Enemy && a.Place == place);
+            var guard = At("front_left"); var hold = At("front_center"); var intercept = At("front_right");
+            var start = new Dictionary<int, Vec> { [guard.Id] = guard.Center, [hold.Id] = hold.Center, [intercept.Id] = intercept.Center };
+            var foe = b.Commander(CrowdBattle.Ally);
+            Assert.True((foe.Centroid() - b.FlagPos.Value).Length > b.Rules.FlagGuardRange, "attacker starts outside the guard ring");
+            Fix d0 = (intercept.Centroid() - foe.Centroid()).Length;
+            for (int t = 0; t < 150 && !b.IsOver; t++) b.Step();
+            Fix moved(CrowdArmy a) => (a.Center - start[a.Id]).Length;
+            _out.WriteLine($"guard {moved(guard)} hold {moved(hold)} intercept {moved(intercept)} gap {d0} -> {(intercept.Centroid() - foe.Centroid()).Length}");
+            Assert.True(intercept.Delegated && intercept.Intercept);
+            Assert.True(moved(intercept) > Fix.FromInt(8), "intercept leaves the flag for the nearest enemy");
+            Assert.True((intercept.Centroid() - foe.Centroid()).Length < d0 - Fix.FromInt(8));
+            Assert.True(moved(guard) < Fix.FromInt(3), "guard stays home while no enemy is near the flag");
+            Assert.True(moved(hold) < Fix.FromInt(3), "hold never moves on its own");
+        }
+
+        // ---- R-188 매복 지점 ----
+
+        [Fact]
+        public void AmbushingDefenderStartsAtPointAndWaitsUntilRevealed()
+        {
+            // 숲 맵 수비 쪽 가장자리의 숲 칸 (둘레 3칸도 숲)
+            var terrain = Terrain("crowd_forest");
+            var cover = Rules().CoverTerrains;
+            bool Cov(Vec v) => v.X > Fix.Zero && v.Y > Fix.Zero && v.X < terrain.Width && v.Y < terrain.Depth && cover.Contains(terrain.TerrainAt(v));
+            Vec? spot = null;
+            for (int y = 92; y > 55 && spot == null; y--)
+                foreach (int x in new[] { 4, 5, 6, 7, 8, 9, 10, 52, 53, 54, 55, 56, 50, 49, 48 })
+                {
+                    var v = new Vec(Fix.FromInt(x), Fix.FromInt(y));
+                    if (Cov(v) && Cov(v + new Vec(Fix.FromInt(3), Fix.Zero)) && Cov(v - new Vec(Fix.FromInt(3), Fix.Zero)) && Cov(v + new Vec(Fix.Zero, Fix.FromInt(3))) && Cov(v - new Vec(Fix.Zero, Fix.FromInt(3)))) { spot = v; break; }
+                }
+            Assert.True(spot.HasValue, "forest map has an edge cover spot on the defender half");
+            var b = Make(Setup(new List<CrowdUnitSpec> { U(1, 1, commander: true) },
+                new List<CrowdUnitSpec> { U(1, 1, commander: true), new CrowdUnitSpec { Row = 0, Col = 0, Troop = "infantry", Count = 30, Behavior = CrowdUnitSpec.Behaviors.Delegate, Ambush = true, StartAt = spot } },
+                "crowd_forest", flag: true));
+            var h = b.Armies.First(a => a.Team == CrowdBattle.Enemy && !a.IsCommander);
+            Assert.True((h.Center - spot.Value).Length < Fix.FromInt(2), $"starts at the point ({h.Center} vs {spot})");
+            Assert.True(h.Hidden, "starts hidden (cover)");
+            // 공격 부대가 깃발 둘레 (위임이면 나가 칠 거리)에 와도 숨은 동안은 기다림
+            var w = b.Commander(CrowdBattle.Ally);
+            var flag = b.FlagPos.Value;
+            var near = flag - new Vec(Fix.Zero, Fix.FromInt(10));
+            if ((near - spot.Value).Length <= b.Rules.AmbushRevealRange * 3) return; // 맵이 바뀌어 가까우면 이 확인은 건너뜀
+            var c0 = h.Center;
+            for (int t = 0; t < 40; t++) { Teleport(w, near); b.Step(); }
+            Assert.True(h.Hidden);
+            Assert.True((h.Center - c0).Length < Fix.FromInt(1), "waits while hidden");
+        }
+
+        // ---- R-157 고침: 깊은 진형 3줄도 전장 안에서 시작 ----
+
+        [Fact]
+        public void DeepFormationThreeRowsStartInsideTheField()
+        {
+            // 두꺼운 진형 400명 = 줄 간격이 넓어짐 → 예전엔 수비 맨 뒷줄이 맵 위 밖에서 시작 (2026-12-06 수비진형 캡처)
+            List<CrowdUnitSpec> Rows(bool commanderFront) => Enumerable.Range(0, 3).Select(r => new CrowdUnitSpec { Row = r, Col = 1, Troop = "infantry", Formation = CrowdFormations.Thicker, Count = 400, Commander = commanderFront && r == 0 }).ToList();
+            var b = Make(Setup(Rows(true), Rows(true), "crowd_plain", flag: true));
+            foreach (var a in b.Armies)
+            {
+                Fix lo = a.Soldiers.Min(s => s.Pos.Y), hi = a.Soldiers.Max(s => s.Pos.Y);
+                _out.WriteLine($"{a.Team} {a.Place} center {a.Center.Y} y {lo}..{hi}");
+                Assert.True(lo >= Fix.Zero && hi <= b.Rules.FieldDepth, $"{a.Team} {a.Place} y {lo}..{hi} inside 0..{b.Rules.FieldDepth}");
+            }
+            // 칸 자리(수비진형 · 출진판 그림)도 같이 옮겨짐
+            foreach (var a in b.Armies.Where(x => x.Place.EndsWith("center")))
+            {
+                int row = System.Array.IndexOf(CrowdUnitSpec.RowIds, a.Place.Substring(0, a.Place.IndexOf('_')));
+                Assert.Equal(b.GridCellCenter(a.Team, row, 1), a.Center);
+            }
+        }
     }
 }

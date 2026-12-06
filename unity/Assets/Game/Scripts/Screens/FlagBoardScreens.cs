@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Battle.Model.Crowd;
+using Game.Battle.Model.Geometry;
 using Game.Foundation.Math;
 using Game.Online;
 using Game.Territory;
@@ -66,18 +67,24 @@ namespace Game.Unity.Screens
         }
     }
 
+
     /// <summary>
-    /// 수비판 (R-167, 2026-11-28 사용자): 내 깃발의 수비를 미리 짠다 — 주인은 오프라인이고 AI가 이대로 싸운다.
-    /// 위 = 전장 미리보기 (위가 깃발 쪽) 위에 함정 (누르면 놓기 · 다시 누르면 빼기, 최대 boardTrapsMax), 아래 = 장수마다 칸 (3 × 3) · 자세 · 매복.
-    /// [저장] = 서버에 (판 + 1).
+    /// 수비진형 (R-167 · R-187 · R-188, 2026-12-06 사용자 묶음 — 예전 "수비판"): 내 깃발의 수비를 미리 짠다 (주인은 오프라인 — AI가 이대로 싸움).
+    /// 큰 전장 맵 한 장 (위 = 깃발 쪽) 위에 수비 3×3 칸 (실제 시작 자리, 칸은 그대로) · 함정 · 매복 지점. 칩 = 장수 n/9 · 함정 n/max · 매복 지점 n/max.
+    /// [장수 자리]: 칸을 누르면 부대 판 (공용) — 자세 위임 · 수비 · 요격, 매복 끔 · 1 · 2 · 3, [자리 옮기기].
+    /// [함정]: 구덩이 · 마름쇠 · 매복 지점 (우리 쪽 절반의 숲 · 풀, 놓은 차례로 번호) — 맵을 누르면 놓고 다시 누르면 뺌.
+    /// [맵 바꾸기] (R-187): mapChangeHours마다 한 번, 공짜, 함정 · 매복 지점이 지워짐. [저장] = 서버에 (판 + 1).
     /// </summary>
     public sealed class FlagBoardScreen : GameScreen
     {
+        public const string Point = "point";
         private readonly TerritoryOwner _flag;
         private readonly DefenseBoard _board;
-        private string _trapKind = CrowdTrapKinds.Pit;
-        private RectTransform _mapBox;
-        private Fix _fieldW, _fieldD;
+        private FieldBox _field;
+        private static bool _trapMode;
+        private static string _tool = CrowdTrapKinds.Pit;
+        /// <summary>옮기는 중인 장수 (다음에 누른 칸으로), 다시 그린 뒤 열어 둘 부대 판.</summary>
+        private static string _moving, _sheetFor;
 
         public FlagBoardScreen(TerritoryOwner flag, DefenseBoard draft = null)
         {
@@ -86,12 +93,19 @@ namespace Game.Unity.Screens
             _board = new DefenseBoard();
             if (src != null)
             {
-                foreach (var p in src.Places) _board.Places.Add(new CrowdBoardPlace { GeneralId = p.GeneralId, Row = p.Row, Col = p.Col, Stance = p.Stance, Ambush = p.Ambush });
+                foreach (var p in src.Places)
+                {
+                    // 매복은 매복 지점으로만 (R-188): 지점이 없는 예전 매복은 끔
+                    bool amb = p.Ambush && p.AmbushPoint > 0;
+                    _board.Places.Add(new CrowdBoardPlace { GeneralId = p.GeneralId, Row = p.Row, Col = p.Col, Stance = p.Stance, Ambush = amb, AmbushPoint = amb ? p.AmbushPoint : 0 });
+                }
                 foreach (var t in src.Traps) _board.Traps.Add(new BoardTrap { Kind = t.Kind, X = t.X, Y = t.Y });
+                if (src.AmbushPoints != null) foreach (var t in src.AmbushPoints) _board.AmbushPoints.Add(new BoardPoint { X = t.X, Y = t.Y });
             }
+            if (draft == null) { _moving = null; _sheetFor = null; }
         }
 
-        private CrowdBoardPlace PlaceOf(string gid, int index)
+        private CrowdBoardPlace PlaceOf(string gid)
         {
             var p = _board.Places.Find(x => x.GeneralId == gid);
             if (p != null) return p;
@@ -112,306 +126,327 @@ namespace Game.Unity.Screens
             var fd = ctx.Territory?.Flags;
             string map = Game.Flow.CrowdSorties.MapOf(fd, _flag);
             var (_, body, footer, _) = Ui.TitledPage(Root, T("ui.defBoard.title"), () => App.ShowMain("territory"), 120);
-            var list = body; // 페이지 몸통이 이미 스크롤 목록 (2026-11-28 캡처: 안에 목록을 또 넣으면 빈 화면)
-
-            // ===== 2026-12-03 사용자 "수비판도 너무 구려. 다시 손봐" → 새로 짬 =====
-            // 1) 전장 · 함정: 왼쪽 큰 전장 그림 (위 = 깃발, 아래 = 적이 오는 쪽) · 오른쪽 함정 도구 (고르기 · 남은 개수 점 · 모두 빼기)
-            int max = fd?.BoardTrapsMax ?? 4;
-            var mapCard = Ui.Card(list, "Map", 18, 12);
-            Head(mapCard, T("ui.defBoard.mapTitle"), FlagMaps.Name(ctx, map));
-            const float MapH = 640f;
-            var mid = Ui.Row(mapCard, "Mid", MapH, 22);
-            var mh = mid.GetComponent<HorizontalLayoutGroup>();
-            mh.childForceExpandWidth = false; mh.childAlignment = TextAnchor.UpperLeft;
-            var holder = Ui.Rect(mid, "MapHolder");
-            float mapW = 384f;
-            Game.Data.Defs.MapDef md = null;
-            try { md = Game.Data.Defs.MapDef.Load(ctx.Data, map); mapW = MapH * md.Width / md.Height; } catch (System.Exception) { }
-            Ui.Size(holder, MapH, mapW + 12f).flexibleWidth = 0;
-            var frame = Ui.Background(holder, new Color(0.16f, 0.13f, 0.10f)); frame.sprite = UiShapes.Rounded(14); frame.type = Image.Type.Sliced;
-            _mapBox = Ui.Rect(holder, "MapBox");
-            Ui.Fill(_mapBox); _mapBox.offsetMin = new Vector2(6f, 6f); _mapBox.offsetMax = new Vector2(-6f, -6f);
-            var raw = _mapBox.gameObject.AddComponent<RawImage>();
-            if (md != null)
-            {
-                try
-                {
-                    raw.texture = Game.Unity.Battle3D.FieldTexture.Preview(md);
-                    var rules = CrowdRules.Load(ctx.Data);
-                    var cs = CrowdTerrain.CellSizeFor(md, rules.MapFieldWidth);
-                    _fieldW = cs * md.Width; _fieldD = cs * md.Height;
-                }
-                catch (System.Exception) { md = null; }
-            }
-            if (md == null) { raw.color = new Color(0.45f, 0.58f, 0.3f); _fieldW = Fix.FromInt(60); _fieldD = Fix.FromInt(100); }
-            var tap = _mapBox.gameObject.AddComponent<TapCatcher>();
-            tap.OnTap = OnMapTap;
-            // 위 깃발 · 아래 적 알약
-            MapPill(_mapBox, true, "⚑ " + T("ui.defBoard.flagSide"), new Color(0.22f, 0.45f, 0.26f));
-            MapPill(_mapBox, false, T("ui.defBoard.enemySide"), new Color(0.55f, 0.18f, 0.15f));
-            foreach (var t in _board.Traps) TrapDot(t);
-            // 오른쪽 도구
-            var tools = Ui.Rect(mid, "Tools");
-            Ui.Size(tools, MapH, -1, -1, 1);
-            Ui.Column(tools, 14, 0).childAlignment = TextAnchor.UpperLeft;
-            var th = Ui.Label(tools, T("ui.defBoard.traps"), 26, TextAnchor.MiddleLeft);
-            th.fontStyle = FontStyle.Bold; Ui.Size(th, 40);
-            // 남은 개수: 점 max개 (놓은 만큼 채움) + "n / max"
-            var pips = Ui.Row(tools, "Pips", 40, 10);
-            pips.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            pips.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            for (int i = 0; i < max; i++)
-            {
-                var pip = Ui.Rect(pips, "Pip");
-                Ui.Size(pip, 28, 28).flexibleWidth = 0;
-                var pi = Ui.Background(pip, i < _board.Traps.Count ? new Color(0.86f, 0.66f, 0.18f) : Palette.Track); pi.sprite = UiShapes.Circle; pi.raycastTarget = false;
-            }
-            var pc = Ui.Label(pips, _board.Traps.Count + " / " + max, 24, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Size(pc, 40, 100).flexibleWidth = 0;
-            foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow })
-            {
-                ToolPill(tools, k);
-                var desc = Ui.Label(tools, T("ui.defBoard.trapDesc." + k), 20, TextAnchor.UpperLeft, Palette.TextDim);
-                Ui.Size(desc, 56);
-            }
-            var hint = Ui.Label(tools, T("ui.defBoard.tapHint"), 22, TextAnchor.UpperLeft, Palette.TextDim);
-            Ui.Size(hint, 96);
-            Ui.Size(Ui.Rect(tools, "Gap"), 10, -1, 1, 1);
-            var clear = Ui.SecondaryButton(tools, T("ui.defBoard.clearTraps"), () => { _board.Traps.Clear(); Rebuild(); }, 64, 24);
-            Ui.SetEnabled(clear, _board.Traps.Count > 0);
-
-            // 2) 장수 자리: 한 판 (3 × 3, 위 = 깃발 쪽 · 아래 = 앞 = 적이 오는 쪽), 칸 = 초상 · 이름 · 자세. 장수를 누르면 고르고, 빈 칸을 누르면 옮김
-            var gen = Ui.Card(list, "Generals", 18, 12);
-            Head(gen, T("ui.defBoard.generals"), T("ui.defBoard.moveHint"));
             var ids = Game.Flow.TerritoryFlags.GeneralsOf(_flag);
             _board.Places.RemoveAll(p => !ids.Contains(p.GeneralId));
-            for (int i = 0; i < ids.Count; i++) PlaceOf(ids[i], i);
-            if (_sel == null || !ids.Contains(_sel)) _sel = ids.Count > 0 ? ids[0] : null;
-            SideTag(gen, "⚑ " + T("ui.defBoard.flagSide"), new Color(0.22f, 0.45f, 0.26f));
-            var grid = Ui.Rect(gen, "Board");
-            Ui.Size(grid, 3 * CellH + 2 * 12);
-            var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(CellW, CellH); gl.spacing = new Vector2(12, 12); gl.childAlignment = TextAnchor.MiddleCenter;
-            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 3;
-            for (int dr = 0; dr < 3; dr++)
-                for (int c = 0; c < 3; c++) BoardCell(grid, 2 - dr, c); // 아래 줄이 앞 (줄 0)
-            SideTag(gen, T("ui.defBoard.enemySide"), new Color(0.55f, 0.18f, 0.15f));
+            foreach (var id in ids) PlaceOf(id);
+            int maxTraps = fd?.BoardTrapsMax ?? 4, maxPoints = fd?.BoardAmbushMax ?? 3;
+            // 지점이 없어진 매복 정리
+            foreach (var p in _board.Places) if (p.AmbushPoint > _board.AmbushPoints.Count) { p.AmbushPoint = 0; p.Ambush = false; }
 
-            // 3) 고른 장수: 초상 · 이름 · 자리 · 병력, 자세 · 매복 (고른 것 = 초록)
-            var sel = _board.Places.Find(x => x.GeneralId == _sel);
-            if (sel != null) Detail(list, sel);
+            // 칩 줄: 장수 n/9 · 함정 n/max · 매복 지점 n/max
+            var chips = Ui.Row(body, "Chips", 48, 10);
+            chips.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            chips.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            FlagViews.Chip(chips, T("ui.defBoard.chipGenerals", ids.Count), FlagViews.MineGreen, 44, 21);
+            FlagViews.Chip(chips, T("ui.defBoard.chipTraps", _board.Traps.Count, maxTraps), FlagViews.ChipGray, 44, 21);
+            FlagViews.Chip(chips, T("ui.defBoard.chipPoints", _board.AmbushPoints.Count, maxPoints), FlagViews.ChipGray, 44, 21);
+
+            // 모드 [장수 자리] [함정]
+            Ui.MinorTabs(body, new List<(string, string)> { ("generals", T("ui.defBoard.modeGenerals")), ("traps", T("ui.defBoard.modeTraps")) }, _trapMode ? "traps" : "generals",
+                id => { _trapMode = id == "traps"; _moving = null; Rebuild(); });
+            if (_trapMode)
+            {
+                var tools = Ui.Row(body, "Tools", 76, 10);
+                foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point }) ToolPill(tools, k);
+                var hint = Ui.Label(body, T("ui.defBoard.toolDesc." + _tool), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                Ui.Size(hint, 36);
+            }
+            else
+            {
+                var hint = Ui.Label(body, _moving != null ? Ui.Colored(T("ui.defBoard.moveNow", Ctx.GeneralName(_moving)), Palette.Good) : T("ui.defBoard.cellHint"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                Ui.Size(hint, 36);
+            }
+
+            // 큰 전장 맵 (위 = 깃발 쪽)
+            var field = FlagField.Of(ctx, map, FlagField.DefenderSpecs(ctx, _board.Places));
+            float w = GameApp.ReferenceWidth - 72f;
+            var holder = Ui.Rect(body, "MapHolder");
+            _field = FieldBox.Make(holder, field, w);
+            Ui.Size(holder, _field.Height, w);
+            var lerp = _field.Box.GetComponent<LayoutElement>(); if (lerp != null) lerp.ignoreLayout = true;
+            var br = _field.Box; br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 1f); br.sizeDelta = new Vector2(w, _field.Height); br.anchoredPosition = Vector2.zero;
+            DrawBoard(ids, field);
+            _field.OnTap(OnMapTap);
+            // 위 깃발 · 아래 적 알약 · 왼쪽 위 [맵 바꾸기]
+            MapPill(_field.Box, true, "▲ " + T("ui.defBoard.flagSide"), FlagViews.MineGreen);
+            MapPill(_field.Box, false, T("ui.defBoard.enemySide"), FlagViews.EnemyRed);
+            MapButton(fd);
+
+            // 파견 부대 (누르면 부대 판)
+            var gh = Ui.Row(body, "UnitsHead", 44, 10);
+            gh.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var ght = Ui.Label(gh, T("ui.terr.unitsOut", ids.Count), 26, TextAnchor.MiddleLeft);
+            ght.fontStyle = FontStyle.Bold;
+            var row = Ui.HScrollRow(body, "Generals", SortiePrep.CardH + 14f, 14, 4);
+            foreach (var gid in ids)
+            {
+                string id = gid;
+                var comp = Game.Flow.TerritoryFlags.CorpsOf(ctx.State, id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id };
+                var p = _board.Places.Find(x => x.GeneralId == id);
+                var card = SortiePrep.CorpsCard(ctx, row, comp, tag: p == null ? null : StanceTag(p), tagColor: p == null ? default : FlagViews.StanceColor(p.Stance));
+                var b = card.gameObject.AddComponent<Button>();
+                b.targetGraphic = card.GetComponent<Image>();
+                b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); OpenSheet(id); });
+            }
 
             var save = Ui.PrimaryButton(footer, T("ui.defBoard.save"), Save, 96, 30);
             Ui.Size(save, flexibleWidth: 1);
             Ui.SetPrimaryEnabled(save, Ctx.OnlineEnabled);
+
+            if (_sheetFor != null) { string s = _sheetFor; _sheetFor = null; Ui.KeepSheet(); OpenSheet(s); }
         }
 
-        /// <summary>고른 장수 (화면을 다시 그려도 남음).</summary>
-        private static string _sel;
-        private const float CellW = 230f, CellH = 200f;
+        private string StanceTag(CrowdBoardPlace p) => T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + T("ui.defBoard.ambushTag", p.AmbushPoint) : "");
 
-        /// <summary>카드 머리 줄: 굵은 제목 + 오른쪽 흐린 글.</summary>
-        private static void Head(RectTransform card, string title, string right)
+        /// <summary>3×3 칸 (실제 시작 자리) · 함정 · 매복 지점 · 칸 → 지점 점선.</summary>
+        private void DrawBoard(List<string> ids, FlagField f)
         {
-            var h = Ui.Row(card, "Head", 48, 10);
-            h.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var t = Ui.Label(h, title, 28, TextAnchor.MiddleLeft);
-            t.fontStyle = FontStyle.Bold;
-            Ui.Size(t, 48, -1, -1, 1);
-            var r = Ui.Label(h, right, 22, TextAnchor.MiddleRight, Palette.TextDim);
-            r.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(r, 48, r.preferredWidth + 4).flexibleWidth = 0;
+            var (pw, ph) = f.Pitch(CrowdBattle.Enemy);
+            float sx = _field.Width / (float)f.W.ToDisplayDouble();
+            float cw = Mathf.Clamp((float)pw.ToDisplayDouble() * sx * 0.94f, 120f, 260f), chh = Mathf.Clamp((float)ph.ToDisplayDouble() * sx * 0.94f, 84f, 130f);
+            string commander = ids.Count > 0 ? ids[0] : null; // 수비 총대장 = 첫 장수 (StoryFlow.AddDefense)
+            // 점선 먼저 (칸 · 지점 아래로)
+            foreach (var p in _board.Places)
+                if (p.AmbushPoint > 0 && p.AmbushPoint <= _board.AmbushPoints.Count)
+                {
+                    var pt = _board.AmbushPoints[p.AmbushPoint - 1];
+                    _field.Dots(_field.Pos(f.Cell(CrowdBattle.Enemy, p.Row, p.Col)), _field.Pos(new Vec(pt.X, pt.Y)), new Color(1f, 1f, 1f, 0.9f));
+                }
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++)
+                {
+                    int row = r, col = c;
+                    var p = _board.Places.Find(x => x.Row == row && x.Col == col);
+                    var cell = _field.At(_field.Pos(f.Cell(CrowdBattle.Enemy, row, col)), new Vector2(cw, chh), "Cell" + row + col);
+                    bool moving = p != null && p.GeneralId == _moving;
+                    var bg = Ui.Background(cell, p != null ? new Color(Palette.PictureBack.r, Palette.PictureBack.g, Palette.PictureBack.b, 0.94f) : new Color(1f, 1f, 1f, _trapMode ? 0.10f : 0.22f));
+                    bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
+                    var ring = Ui.Fill(Ui.Rect(cell, "Ring")).gameObject.AddComponent<Image>();
+                    ring.sprite = UiKit.Ring(14, moving ? 5 : 2); ring.type = Image.Type.Sliced; ring.fillCenter = false; ring.raycastTarget = false;
+                    ring.color = moving ? Palette.Good : p != null ? new Color(0.16f, 0.13f, 0.10f, 0.9f) : new Color(1f, 1f, 1f, 0.6f);
+                    if (p == null)
+                    {
+                        if (_moving != null) { var l = Ui.Label(cell, "+", 40, TextAnchor.MiddleCenter, Color.white); l.raycastTarget = false; Ui.Fill(l.rectTransform); }
+                        continue;
+                    }
+                    float pic = Mathf.Min(chh - 16f, cw * 0.42f);
+                    var pr = Ui.Rect(cell, "Pic");
+                    pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0f, 0.5f); pr.sizeDelta = new Vector2(pic, pic); pr.anchoredPosition = new Vector2(8f, 0f);
+                    new Portrait(pr, pic, true).Show(p.GeneralId, Ctx.GeneralName(p.GeneralId), Palette.Ally);
+                    var nm = Ui.Label(cell, (p.GeneralId == commander ? "★ " : "") + Ctx.GeneralName(p.GeneralId), 20, TextAnchor.UpperLeft, new Color(0.16f, 0.12f, 0.08f));
+                    nm.fontStyle = FontStyle.Bold; nm.raycastTarget = false; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    nm.rectTransform.anchorMin = new Vector2(0f, 0.5f); nm.rectTransform.anchorMax = Vector2.one;
+                    nm.rectTransform.offsetMin = new Vector2(pic + 14f, 0f); nm.rectTransform.offsetMax = new Vector2(-4f, -6f);
+                    // 꼬리표: 자세 (위임 초록 · 수비 회색 · 요격 붉은 갈색) + 매복 n
+                    var tags = Ui.Rect(cell, "Tags");
+                    tags.anchorMin = new Vector2(0f, 0f); tags.anchorMax = new Vector2(1f, 0.5f);
+                    tags.offsetMin = new Vector2(pic + 14f, 6f); tags.offsetMax = new Vector2(-4f, -2f);
+                    var th = tags.gameObject.AddComponent<HorizontalLayoutGroup>();
+                    th.spacing = 4; th.childAlignment = TextAnchor.MiddleLeft; th.childControlWidth = th.childControlHeight = true; th.childForceExpandWidth = th.childForceExpandHeight = false;
+                    FlagViews.Chip(tags, T("ui.defBoard.stance." + p.Stance), FlagViews.StanceColor(p.Stance), 30, 17);
+                    if (p.AmbushPoint > 0) FlagViews.Chip(tags, T("ui.defBoard.ambushTag", p.AmbushPoint), new Color(0.20f, 0.30f, 0.18f), 30, 17);
+                }
+            float ts = 44f;
+            foreach (var t in _board.Traps) FlagViews.TrapIcon(_field.At(_field.Pos(new Vec(t.X, t.Y)), new Vector2(ts, ts), "Trap"), t.Kind, ts);
+            for (int i = 0; i < _board.AmbushPoints.Count; i++)
+            {
+                var pt = _board.AmbushPoints[i];
+                bool used = _board.Places.Exists(x => x.AmbushPoint == i + 1);
+                FlagViews.PointIcon(_field.At(_field.Pos(new Vec(pt.X, pt.Y)), new Vector2(ts + 6f, ts + 6f), "Point"), i + 1, used, ts + 6f);
+            }
         }
 
-        /// <summary>판 위 · 아래 가운데 알약 (깃발 쪽 · 적이 오는 쪽).</summary>
-        private static void SideTag(RectTransform card, string text, Color color)
+        /// <summary>맵 위 왼쪽 위 [맵 바꾸기] (R-187): 바꾼 지 mapChangeHours 안이면 남은 시간 (누르면 알림).</summary>
+        private void MapButton(FlagDefs fd)
         {
-            var row = Ui.Rect(card, "Side");
-            Ui.Size(row, 40);
-            var pill = Ui.Rect(row, "Pill");
-            var l = Ui.Label(pill, text, 20, TextAnchor.MiddleCenter, Color.white);
-            l.fontStyle = FontStyle.Bold; l.horizontalOverflow = HorizontalWrapMode.Overflow; l.raycastTarget = false;
-            pill.anchorMin = pill.anchorMax = new Vector2(0.5f, 0.5f);
-            pill.sizeDelta = new Vector2(l.preferredWidth + 36f, 38f);
-            var b = Ui.Background(pill, color); b.sprite = UiShapes.Rounded(19); b.type = Image.Type.Sliced; b.raycastTarget = false;
-            l.transform.SetAsLastSibling(); Ui.Fill(l.rectTransform);
+            long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
+            long ready = _flag.MapChangedAtUnixSeconds > 0 ? _flag.MapChangedAtUnixSeconds + (fd?.MapChangeSeconds ?? 86400) : 0;
+            long left = ready - now;
+            string label = left > 0 ? T("ui.defBoard.mapWait", Wait(left)) : "⇄ " + T("ui.defBoard.changeMap");
+            var b = Ui.Button(_field.Box, label, () => { if (left > 0) Toast.Show(T("ui.defBoard.mapWaitToast", Wait(left)), bad: true); else PickMap(fd); }, 56, new Color(0.10f, 0.10f, 0.12f, 0.85f), 21);
+            b.GetComponentInChildren<Text>().color = left > 0 ? new Color(1f, 1f, 1f, 0.55f) : Color.white;
+            var le = b.GetComponent<LayoutElement>(); if (le != null) le.ignoreLayout = true;
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(b.GetComponentInChildren<Text>().preferredWidth + 36f, 56f); rt.anchoredPosition = new Vector2(10f, -10f);
         }
 
-        /// <summary>전장 그림 위(깃발) · 아래(적) 알약.</summary>
+        private string Wait(long secs) => secs >= 3600 ? T("ui.defBoard.hours", (secs + 3599) / 3600) : T("ui.defBoard.minutes", System.Math.Max(1, (secs + 59) / 60));
+
+        private void PickMap(FlagDefs fd)
+        {
+            string cur = Game.Flow.CrowdSorties.MapOf(fd, _flag);
+            var items = new List<(string, string, bool, System.Action)>();
+            foreach (var m in fd?.Maps ?? new List<string>())
+            {
+                string id = m;
+                items.Add((FlagMaps.Name(Ctx, id), id == cur ? "✓" : T("situation." + TestBattleTabView.CategoryOf(id)), id != cur, () =>
+                {
+                    Ui.Confirm(Root, T("ui.defBoard.changeMap"), T("ui.defBoard.mapAsk", FlagMaps.Name(Ctx, id), (fd?.MapChangeSeconds ?? 86400) / 3600), T("ui.defBoard.changeMap"), () => ChangeMap(id), (T("ui.common.cancel"), () => { }));
+                }));
+            }
+            Ui.PickMenu(Root, (RectTransform)_field.Box, 460, items.ToArray());
+        }
+
+        /// <summary>맵 바꾸기 (R-187): 지금 판(장수 자리 · 자세)과 함께 보냄 — 서버가 함정 · 매복 지점 · 매복을 지움.</summary>
+        private void ChangeMap(string mapId)
+        {
+            var end = Loading.Begin();
+            Ctx.SetFlagBoard(new FlagBoardRequest { FlagKey = _flag.RegionId, Board = _board, MapId = mapId }, r =>
+            {
+                end();
+                if (r == null) { Toast.Show(T("ui.hire.failed"), bad: true); return; }
+                if (!r.Ok) { Toast.Show(T("ui.terr.plant." + r.Reason), bad: true); return; }
+                if (r.Flag != null && TerritoryTabView.Owners != null) TerritoryTabView.Owners[r.Flag.RegionId] = r.Flag;
+                Toast.Show(T("ui.defBoard.mapChanged", FlagMaps.Name(Ctx, mapId)));
+                App.Show(new FlagBoardScreen(r.Flag ?? _flag));
+            });
+        }
+
+        /// <summary>판 알약: 위 = 오른쪽 위 구석 (깃발 쪽, 맨 뒷줄 칸을 가리지 않게 · 왼쪽 위는 [맵 바꾸기]), 아래 = 가운데 (적이 오는 쪽).</summary>
         private static void MapPill(RectTransform box, bool top, string text, Color color)
         {
             var pill = Ui.Rect(box, top ? "FlagSide" : "EnemySide");
             var l = Ui.Label(pill, text, 18, TextAnchor.MiddleCenter, Color.white);
             l.fontStyle = FontStyle.Bold; l.horizontalOverflow = HorizontalWrapMode.Overflow; l.raycastTarget = false;
-            pill.anchorMin = pill.anchorMax = pill.pivot = new Vector2(0.5f, top ? 1f : 0f);
+            pill.anchorMin = pill.anchorMax = pill.pivot = new Vector2(top ? 1f : 0.5f, top ? 1f : 0f);
             pill.sizeDelta = new Vector2(l.preferredWidth + 28f, 34f);
-            pill.anchoredPosition = new Vector2(0f, top ? -8f : 8f);
+            pill.anchoredPosition = new Vector2(top ? -10f : 0f, top ? -8f : 8f);
             var b = Ui.Background(pill, new Color(color.r, color.g, color.b, 0.9f)); b.sprite = UiShapes.Rounded(17); b.type = Image.Type.Sliced; b.raycastTarget = false;
             l.transform.SetAsLastSibling(); Ui.Fill(l.rectTransform);
         }
 
-        /// <summary>함정 도구 알약: 함정 그림 + 이름, 고른 것 = 초록.</summary>
+        /// <summary>함정 도구 알약: 그림 + 이름 + 남은 수, 고른 것 = 초록.</summary>
         private void ToolPill(RectTransform parent, string kind)
         {
-            bool on = _trapKind == kind;
+            bool on = _tool == kind;
             var pill = Ui.Rect(parent, "Tool_" + kind);
-            Ui.Size(pill, 76);
+            Ui.Size(pill, 76, -1, -1, 1);
             var bg = Ui.Background(pill, on ? Palette.Good : Palette.Button); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
             var row = Ui.Rect(pill, "Row");
-            Ui.Fill(row); row.offsetMin = new Vector2(16f, 0f); row.offsetMax = new Vector2(-12f, 0f);
+            Ui.Fill(row); row.offsetMin = new Vector2(12f, 0f); row.offsetMax = new Vector2(-10f, 0f);
             var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 14; h.childAlignment = TextAnchor.MiddleLeft; h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+            h.spacing = 10; h.childAlignment = TextAnchor.MiddleCenter; h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
             var ic = Ui.Rect(row, "Icon");
-            Ui.Size(ic, 46, 46).flexibleWidth = 0;
-            TrapIcon(ic, kind, 46f);
-            var l = Ui.Label(row, T("ui.test.traps." + kind), 26, TextAnchor.MiddleLeft, on ? Ui.OnAccent : Palette.Text);
-            l.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; l.raycastTarget = false;
-            Ui.Size(l, 76, -1, -1, 1);
+            Ui.Size(ic, 44, 44).flexibleWidth = 0;
+            if (kind == Point) FlagViews.PointIcon(ic, 1, true, 44f); else FlagViews.TrapIcon(ic, kind, 44f);
+            var l = Ui.Label(row, T(kind == Point ? "ui.defBoard.tool.point" : "ui.test.traps." + kind), 24, TextAnchor.MiddleLeft, on ? Ui.OnAccent : Palette.Text);
+            l.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; l.raycastTarget = false; l.horizontalOverflow = HorizontalWrapMode.Overflow;
             var b = pill.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _trapKind = kind; Rebuild(); });
-        }
-
-        /// <summary>함정 그림 (도구 · 전장 위 같은 꼴): 구덩이 = 흙빛 둥근 구멍, 마름쇠 = 쇳빛 별. 흰 테두리.</summary>
-        private static void TrapIcon(RectTransform at, string kind, float size)
-        {
-            bool pit = kind == CrowdTrapKinds.Pit;
-            var ring = Ui.Background(Ui.Fill(Ui.Rect(at, "Edge")), Color.white); ring.sprite = UiShapes.Circle; ring.raycastTarget = false;
-            var body = Ui.Fill(Ui.Rect(at, "Body")); body.offsetMin = new Vector2(3f, 3f); body.offsetMax = new Vector2(-3f, -3f);
-            var bi = Ui.Background(body, pit ? new Color(0.42f, 0.28f, 0.14f) : new Color(0.42f, 0.45f, 0.50f)); bi.sprite = UiShapes.Circle; bi.raycastTarget = false;
-            if (pit)
-            {
-                var hole = Ui.Rect(at, "Hole");
-                hole.anchorMin = hole.anchorMax = new Vector2(0.5f, 0.5f); hole.sizeDelta = new Vector2(size * 0.5f, size * 0.36f);
-                var hi = Ui.Background(hole, new Color(0.10f, 0.06f, 0.03f)); hi.sprite = UiShapes.Circle; hi.raycastTarget = false;
-            }
-            else
-            {
-                var s = Ui.Label(at, "✱", Mathf.RoundToInt(size * 0.62f), TextAnchor.MiddleCenter, new Color(0.92f, 0.93f, 0.95f));
-                s.fontStyle = FontStyle.Bold; s.raycastTarget = false; Ui.Fill(s.rectTransform);
-            }
-        }
-
-        /// <summary>판 칸: 장수가 있으면 초상 · 이름 · 자세(+ 매복), 고른 장수 = 초록 테두리. 빈 칸 = 옅은 판 + 자리 이름.</summary>
-        private void BoardCell(RectTransform grid, int row, int col)
-        {
-            var p = _board.Places.Find(x => x.Row == row && x.Col == col);
-            bool picked = p != null && p.GeneralId == _sel;
-            var cell = Ui.Rect(grid, "Cell" + row + col);
-            var bg = Ui.Background(cell, p != null ? Palette.PictureBack : new Color(Palette.Track.r, Palette.Track.g, Palette.Track.b, 0.55f));
-            bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
-            if (row == 0) // 앞 줄 = 적이 오는 쪽: 아래 가장자리 붉은 띠
-            {
-                var edge = Ui.Rect(cell, "Front");
-                edge.anchorMin = new Vector2(0.1f, 0f); edge.anchorMax = new Vector2(0.9f, 0f); edge.pivot = new Vector2(0.5f, 0f);
-                edge.sizeDelta = new Vector2(0f, 5f); edge.anchoredPosition = new Vector2(0f, 4f);
-                var ei = Ui.Background(edge, new Color(0.75f, 0.25f, 0.2f, 0.6f)); ei.sprite = UiShapes.Rounded(3); ei.type = Image.Type.Sliced; ei.raycastTarget = false;
-            }
-            if (p == null)
-            {
-                var l = Ui.Label(cell, T("ui.board.spot." + row + col), 20, TextAnchor.MiddleCenter, Palette.TextDim);
-                l.raycastTarget = false; Ui.Fill(l.rectTransform);
-            }
-            else
-            {
-                var pic = Ui.Rect(cell, "Pic");
-                pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f); pic.sizeDelta = new Vector2(104f, 104f); pic.anchoredPosition = new Vector2(0f, -12f);
-                new Portrait(pic, 104, true).Show(p.GeneralId, Ctx.GeneralName(p.GeneralId), Palette.Ally);
-                var n = Ui.Label(cell, Ctx.GeneralName(p.GeneralId), 22, TextAnchor.MiddleCenter, picked ? Palette.Good : Palette.Text);
-                n.fontStyle = FontStyle.Bold; n.raycastTarget = false; n.horizontalOverflow = HorizontalWrapMode.Overflow;
-                n.rectTransform.anchorMin = new Vector2(0f, 0f); n.rectTransform.anchorMax = new Vector2(1f, 0f); n.rectTransform.pivot = new Vector2(0.5f, 0f);
-                n.rectTransform.sizeDelta = new Vector2(0f, 30f); n.rectTransform.anchoredPosition = new Vector2(0f, 46f);
-                var s = Ui.Label(cell, T("ui.defBoard.stance." + p.Stance) + (p.Ambush ? " · " + T("ui.test.ambushShort") : ""), 18, TextAnchor.MiddleCenter, Palette.TextDim);
-                s.raycastTarget = false; s.horizontalOverflow = HorizontalWrapMode.Overflow;
-                s.rectTransform.anchorMin = new Vector2(0f, 0f); s.rectTransform.anchorMax = new Vector2(1f, 0f); s.rectTransform.pivot = new Vector2(0.5f, 0f);
-                s.rectTransform.sizeDelta = new Vector2(0f, 26f); s.rectTransform.anchoredPosition = new Vector2(0f, 16f);
-            }
-            if (picked)
-            {
-                var ring = Ui.Fill(Ui.Rect(cell, "Picked"));
-                var ri = ring.gameObject.AddComponent<Image>();
-                ri.sprite = UiKit.Ring(16, 5); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.color = Palette.Good; ri.raycastTarget = false;
-            }
-            var b = cell.gameObject.AddComponent<Button>();
-            b.targetGraphic = bg;
-            b.onClick.AddListener(() =>
-            {
-                Sfx.Play("click", 0.5f);
-                if (p != null) { _sel = p.GeneralId; Rebuild(); return; }      // 장수를 누르면 고름
-                var me = _board.Places.Find(x => x.GeneralId == _sel);         // 빈 칸 = 고른 장수를 옮김
-                if (me == null) return;
-                me.Row = row; me.Col = col;
-                Rebuild();
-            });
-        }
-
-        /// <summary>고른 장수 카드: 초상 · 이름 · 자리 · 데려간 병력, 자세 (셋) · 매복 (둘) — 고른 것 = 초록.</summary>
-        private void Detail(RectTransform list, CrowdBoardPlace p)
-        {
-            var card = Ui.Card(list, "Picked", 18, 12);
-            var top = Ui.Row(card, "Top", 120, 18);
-            top.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            top.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var pic = Ui.Rect(top, "Pic");
-            Ui.Size(pic, 116, 116).flexibleWidth = 0;
-            new Portrait(pic, 116, true).Show(p.GeneralId, Ctx.GeneralName(p.GeneralId), Palette.Ally);
-            var col = Ui.Rect(top, "Col");
-            Ui.Size(col, 120, -1, -1, 1);
-            Ui.Column(col, 4, 0).childAlignment = TextAnchor.MiddleLeft;
-            var n = Ui.Label(col, Ctx.GeneralName(p.GeneralId), 32, TextAnchor.MiddleLeft);
-            n.fontStyle = FontStyle.Bold; Ui.Size(n, 46);
-            Ui.Size(Ui.Label(col, T("ui.board.spot." + p.Row + p.Col) + "  ·  " + T("ui.defBoard.troops", Ui.Compact(FlagArmyCards.TroopsOf(Ctx, p.GeneralId), 1000)), 22, TextAnchor.MiddleLeft, Palette.TextDim), 34);
-            Seg(card, T("ui.defBoard.stance"), CrowdStances.All, v => T("ui.defBoard.stance." + v), v => p.Stance == v, v => { p.Stance = v; Rebuild(); });
-            Seg(card, T("ui.test.ambush"), new[] { "off", "on" }, v => T("ui.test.ambush." + v), v => p.Ambush == (v == "on"), v => { p.Ambush = v == "on"; Rebuild(); });
-        }
-
-        /// <summary>골라 쓰는 줄 (공통 모양): 왼쪽 이름 + 같은 너비 단추들, 고른 것 = 초록 · 흰 글.</summary>
-        private static void Seg(RectTransform card, string label, IEnumerable<string> values, System.Func<string, string> name, System.Func<string, bool> on, System.Action<string> pick)
-        {
-            var row = Ui.Row(card, "Seg", 66, 10);
-            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var l = Ui.Label(row, label, 24, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Size(l, 66, 110).flexibleWidth = 0;
-            foreach (var v0 in values)
-            {
-                string v = v0;
-                bool sel = on(v);
-                var b = Ui.Button(row, name(v), () => pick(v), 66, sel ? Palette.Good : Palette.Button, 24);
-                Ui.Size(b, flexibleWidth: 1);
-                var t = b.GetComponentInChildren<Text>();
-                if (t != null) { t.color = sel ? Ui.OnAccent : Palette.Text; t.fontStyle = sel ? FontStyle.Bold : FontStyle.Normal; }
-            }
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _tool = kind; Rebuild(); });
         }
 
         private void Rebuild() => App.Show(new FlagBoardScreen(_flag, _board));
 
-        private void TrapDot(BoardTrap t)
+        private void OnMapTap(Vector2 local)
         {
-            if (_fieldW <= Fix.Zero || _fieldD <= Fix.Zero) return;
-            float u = (float)(t.X / _fieldW).ToDisplayDouble(), v = (float)(t.Y / _fieldD).ToDisplayDouble();
-            var dot = Ui.Rect(_mapBox, "Trap");
-            dot.anchorMin = dot.anchorMax = new Vector2(u, v);
-            dot.sizeDelta = new Vector2(40f, 40f);
-            TrapIcon(dot, t.Kind, 40f);
-        }
-
-        private void OnMapTap(Vector2 screen)
-        {
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_mapBox, screen, null, out var local)) return;
-            var r = _mapBox.rect;
-            float u = Mathf.Clamp01((local.x - r.xMin) / r.width), v = Mathf.Clamp01((local.y - r.yMin) / r.height);
-            var x = Fix.FromDecimal((decimal)System.Math.Round(u * (float)_fieldW.ToDisplayDouble(), 1));
-            var y = Fix.FromDecimal((decimal)System.Math.Round(v * (float)_fieldD.ToDisplayDouble(), 1));
-            // 가까운 함정을 누르면 빼기
-            var near = _board.Traps.Find(t => (Abs(t.X - x) + Abs(t.Y - y)) < Fix.FromInt(3));
-            if (near != null) { _board.Traps.Remove(near); Rebuild(); return; }
-            int max = Ctx.Territory?.Flags?.BoardTrapsMax ?? 4;
-            if (_board.Traps.Count >= max) { Toast.Show(T("ui.defBoard.trapsFull", max), bad: true); return; }
-            _board.Traps.Add(new BoardTrap { Kind = _trapKind, X = x, Y = y });
+            var f = _field.F;
+            var at = _field.FromLocal(local);
+            if (!_trapMode)
+            {
+                // 장수 자리: 누른 자리에서 가장 가까운 칸
+                int best = -1; float bd = float.MaxValue;
+                for (int i = 0; i < 9; i++)
+                {
+                    float d = Vector2.Distance(_field.Pos(f.Cell(CrowdBattle.Enemy, i / 3, i % 3)), local);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                var (pw, _) = f.Pitch(CrowdBattle.Enemy);
+                if (best < 0 || bd > Mathf.Max(90f, (float)pw.ToDisplayDouble() * _field.Width / (float)f.W.ToDisplayDouble() * 0.6f)) { _moving = null; Rebuild(); return; }
+                int row = best / 3, col = best % 3;
+                var p = _board.Places.Find(x => x.Row == row && x.Col == col);
+                if (_moving != null)
+                {
+                    var me = _board.Places.Find(x => x.GeneralId == _moving);
+                    _moving = null;
+                    if (me != null && me != p)
+                    {
+                        if (p != null) { p.Row = me.Row; p.Col = me.Col; } // 장수가 있으면 맞바꿈
+                        me.Row = row; me.Col = col;
+                    }
+                    Sfx.Play("click", 0.5f);
+                    Rebuild();
+                    return;
+                }
+                if (p != null) { Sfx.Play("click", 0.5f); OpenSheet(p.GeneralId); }
+                return;
+            }
+            Fix near = Fix.FromInt(3);
+            // 함정 · 매복 지점: 가까운 것을 누르면 빼기
+            int pi = _board.AmbushPoints.FindIndex(t => Abs(t.X - at.X) + Abs(t.Y - at.Y) < near);
+            if (pi >= 0) { RemovePoint(pi); Rebuild(); return; }
+            var tn = _board.Traps.Find(t => Abs(t.X - at.X) + Abs(t.Y - at.Y) < near);
+            if (tn != null) { _board.Traps.Remove(tn); Rebuild(); return; }
+            var fd = Ctx.Territory?.Flags;
+            if (_tool == Point)
+            {
+                int max = fd?.BoardAmbushMax ?? 3;
+                if (_board.AmbushPoints.Count >= max) { Toast.Show(T("ui.defBoard.pointsFull", max), bad: true); return; }
+                if (!f.DefenderHalf(at) || !f.Cover(Ctx, at)) { Toast.Show(T("ui.defBoard.pointBad"), bad: true); return; }
+                _board.AmbushPoints.Add(new BoardPoint { X = at.X, Y = at.Y });
+            }
+            else
+            {
+                int max = fd?.BoardTrapsMax ?? 4;
+                if (_board.Traps.Count >= max) { Toast.Show(T("ui.defBoard.trapsFull", max), bad: true); return; }
+                _board.Traps.Add(new BoardTrap { Kind = _tool, X = at.X, Y = at.Y });
+            }
+            Sfx.Play("click", 0.5f);
             Rebuild();
         }
 
+        /// <summary>매복 지점 빼기 (R-188): 그 지점 부대는 끔, 뒤 번호는 하나씩 당김 (1부터 다시).</summary>
+        private void RemovePoint(int index)
+        {
+            _board.AmbushPoints.RemoveAt(index);
+            foreach (var p in _board.Places)
+            {
+                if (p.AmbushPoint == index + 1) { p.AmbushPoint = 0; p.Ambush = false; }
+                else if (p.AmbushPoint > index + 1) p.AmbushPoint--;
+            }
+        }
+
         private static Fix Abs(Fix f) => f < Fix.Zero ? -f : f;
+
+        /// <summary>부대 판 (공용) + 수비 칸: 자세 (위임 · 수비 · 요격 + 한 줄 설명) · 매복 (끔 · 1 · 2 · 3) · [자리 옮기기].</summary>
+        private void OpenSheet(string gid)
+        {
+            var p = _board.Places.Find(x => x.GeneralId == gid);
+            if (p == null) return;
+            var ids = Game.Flow.TerritoryFlags.GeneralsOf(_flag);
+            var comp = Game.Flow.TerritoryFlags.CorpsOf(Ctx.State, gid) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = gid };
+            void Again() { _sheetFor = gid; Rebuild(); }
+            CorpsSheet.Open(Ctx, Root, new CorpsSheetSpec
+            {
+                Title = T("ui.defBoard.sheetTitle", T("ui.board.spot." + p.Row + p.Col)),
+                GeneralId = gid,
+                Commander = ids.Count > 0 && ids[0] == gid,
+                Height = 760f,
+                Side = (T("ui.defBoard.move"), () => { _moving = gid; _trapMode = false; Rebuild(); }),
+                Extra = (card, close) =>
+                {
+                    FlagViews.Seg(card, T("ui.defBoard.stance"), CrowdStances.All, v => T("ui.defBoard.stance." + v), v => p.Stance == v, v => { p.Stance = v; close(); Again(); });
+                    var d = Ui.Label(card, T("ui.defBoard.stanceDesc." + p.Stance), 21, TextAnchor.MiddleLeft, Palette.TextDim);
+                    Ui.Size(d, 34);
+                    int n = _board.AmbushPoints.Count;
+                    FlagViews.Seg(card, T("ui.test.ambush"), new[] { "0", "1", "2", "3" }, v => v == "0" ? T("ui.defBoard.ambushOff") : v, v => p.AmbushPoint.ToString() == v,
+                        v =>
+                        {
+                            int k = int.Parse(v);
+                            if (k > 0)
+                            {
+                                // 지점 하나에 한 부대: 쓰던 부대와 맞바꿈
+                                var other = _board.Places.Find(x => x != p && x.AmbushPoint == k);
+                                if (other != null) { other.AmbushPoint = p.AmbushPoint; other.Ambush = other.AmbushPoint > 0; }
+                            }
+                            p.AmbushPoint = k; p.Ambush = k > 0;
+                            close(); Again();
+                        },
+                        v => v == "0" || int.Parse(v) <= n, v => Toast.Show(T("ui.defBoard.ambushNoPoint", v), bad: true));
+                },
+            }, comp);
+        }
 
         private void Save()
         {
@@ -425,13 +460,6 @@ namespace Game.Unity.Screens
                 TerritoryTabView.Notice = T("ui.defBoard.saved");
                 App.ShowMain("territory");
             });
-        }
-
-        /// <summary>그림 위 누름 (함정 놓기).</summary>
-        private sealed class TapCatcher : MonoBehaviour, IPointerClickHandler
-        {
-            public System.Action<Vector2> OnTap;
-            public void OnPointerClick(PointerEventData e) { if (!e.dragging) OnTap?.Invoke(e.position); }
         }
     }
 }

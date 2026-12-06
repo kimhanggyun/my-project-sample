@@ -144,7 +144,7 @@ namespace Game.Unity.UI
         public static VerticalLayoutGroup Column(RectTransform rt, int spacing = 16, int padding = 0)
         {
             // 이미 세로 줄이면 그것을 다시 씀 (스크롤 몸통 등 — 두 번 붙이면 null이라 화면이 깨졌음: 2026-12-04 폰 공성 준비 화면)
-            var g = rt.GetComponent<VerticalLayoutGroup>() ?? rt.gameObject.AddComponent<VerticalLayoutGroup>();
+            var g = rt.GetComponent<VerticalLayoutGroup>(); if (g == null) g = rt.gameObject.AddComponent<VerticalLayoutGroup>();
             g.spacing = spacing;
             g.padding = new RectOffset(padding, padding, padding, padding);
             g.childControlWidth = true;
@@ -258,7 +258,7 @@ namespace Game.Unity.UI
         /// <summary>못 누르는 단추는 통째로 흐리게 (2026-12-06 사용자 "안 되면 비활성 표시를 눈에 띄게" — 색만 바꾸면 켜진 것과 구별이 안 됐음).</summary>
         public static void Fade(Button b, bool enabled)
         {
-            var cg = b.GetComponent<CanvasGroup>() ?? b.gameObject.AddComponent<CanvasGroup>();
+            var cg = b.GetComponent<CanvasGroup>(); if (cg == null) cg = b.gameObject.AddComponent<CanvasGroup>();
             cg.alpha = enabled ? 1f : 0.38f;
         }
 

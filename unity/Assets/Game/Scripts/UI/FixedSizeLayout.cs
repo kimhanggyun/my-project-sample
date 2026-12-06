@@ -17,7 +17,7 @@ namespace Game.Unity.UI
             var g = group.GetComponent<HorizontalOrVerticalLayoutGroup>();
             if (g == null) return;
             g.childForceExpandWidth = false;
-            var f = group.GetComponent<FixedSizeLayout>() ?? group.gameObject.AddComponent<FixedSizeLayout>();
+            var f = group.GetComponent<FixedSizeLayout>(); if (f == null) f = group.gameObject.AddComponent<FixedSizeLayout>();
             f.Apply();
         }
 
@@ -27,7 +27,7 @@ namespace Game.Unity.UI
         {
             foreach (Transform child in transform)
             {
-                var le = child.GetComponent<LayoutElement>() ?? child.gameObject.AddComponent<LayoutElement>();
+                var le = child.GetComponent<LayoutElement>(); if (le == null) le = child.gameObject.AddComponent<LayoutElement>();
                 if (le.ignoreLayout) continue;
                 if (le.flexibleWidth < 0f) le.flexibleWidth = 1f; // 정하지 않은 것은 예전처럼 채운다
             }

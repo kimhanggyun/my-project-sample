@@ -165,7 +165,7 @@ namespace Game.Battle.Model.Crowd
             {
                 FlagDefender = setup.FlagDefender;
                 var cmd = Commander(FlagDefender);
-                FlagPos = cmd.General != null ? cmd.General.Pos : cmd.Center;
+                FlagPos = FlagHome ?? (cmd.General != null ? cmd.General.Pos : cmd.Center); // 매복 지점 총대장 = 칸 자리 (R-188)
             }
             if (setup.Traps != null)
                 foreach (var t in setup.Traps) Traps.Add(new CrowdTrap { Team = t.Team, Kind = t.Kind, Pos = new Vec(t.X, t.Y) });
@@ -195,6 +195,8 @@ namespace Game.Battle.Model.Crowd
             bool attackingBest = a.Order == CrowdOrders.Attack && a.OrderTarget == best;
             if (a.Team == FlagDefender)
             {
+                if (a.Hidden) return true;      // 매복 중: 드러날 때까지 기다림 (R-188)
+                if (a.Intercept) return false;  // 요격: 깃발에 묶이지 않고 가까운 적 부대를 찾아감 (위임 AI, R-167)
                 bool threat = best >= 0 && (dBest <= r.FlagAiEngageRange || (Armies[best].Centroid() - flag).Length <= r.FlagGuardRange);
                 if (threat) { if (!attackingBest) OrderAttack(a.Id, best); return true; }
                 var home = _home != null && a.Id < _home.Length ? _home[a.Id] : a.Center;
