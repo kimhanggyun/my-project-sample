@@ -128,6 +128,11 @@ namespace Game.Unity.Screens
             var card = Ui.Rect(row, comp.GeneralId);
             Ui.Size(card, CardH, CardW).flexibleWidth = 0;
             var bg = Ui.Background(card, Palette.Card); bg.sprite = UiShapes.Rounded(16); bg.type = UnityEngine.UI.Image.Type.Sliced;
+            // 장수 + 부대 = 한 묶음 테두리 (2026-12-06 사용자: 같은 색 판 위에서는 장수와 부대가 위아래로 따로 있는 것처럼 보임)
+            var edge = Ui.Fill(Ui.Rect(card, "Edge"));
+            var ei = edge.gameObject.AddComponent<UnityEngine.UI.Image>();
+            ei.sprite = UiKit.Ring(16, 3); ei.type = UnityEngine.UI.Image.Type.Sliced; ei.fillCenter = false; ei.raycastTarget = false;
+            ei.color = new Color(Palette.Line.r, Palette.Line.g, Palette.Line.b, 0.28f);
             if (comp.Commander) { var ol = card.gameObject.AddComponent<UnityEngine.UI.Outline>(); ol.effectColor = new Color(0.85f, 0.66f, 0.2f); ol.effectDistance = new Vector2(3f, -3f); }
             // 위: 초상 · 이름 · 꼬리표
             var pic = Ui.Rect(card, "Pic");

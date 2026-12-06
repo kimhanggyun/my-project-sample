@@ -377,7 +377,8 @@ namespace Game.Unity.Screens
                 var owners = new Dictionary<string, TerritoryOwner>();
                 foreach (var o in res.Owners) owners[o.RegionId] = o;
                 // 주변만 받으므로 옮긴 곳의 깃발이 새로 올 수 있다: 보이는 깃발 목록이 바뀌었으면 다시 그린다 (같으면 그대로 — 끝없이 다시 그리지 않게)
-                bool changed = !first && (owners.Count != Owners.Count || !owners.Keys.All(Owners.ContainsKey));
+                // 같은 자리의 깃발 주인 · 반지름 · 맵 · 보호가 바뀌어도 다시 (2026-12-06: 깃발을 뺏고 와도 지도는 옛 주인 색으로 남았음)
+                bool changed = !first && (owners.Count != Owners.Count || !owners.Keys.All(Owners.ContainsKey) || owners.Values.Any(o => Look(o) != Look(Owners[o.RegionId])));
                 Owners = owners;
                 if (changed) NamesFetched = false; // 새로 보인 깃발 주인 이름도 받고 (아래에서) 다시 그린다
                 if (!NamesFetched)
@@ -412,6 +413,10 @@ namespace Game.Unity.Screens
             };
             if (_viewAt != null) app.Context.LoadTerritoryAround(_viewAt, _viewRadiusM, onLoaded); else app.Context.LoadTerritory(onLoaded);
         }
+
+        /// <summary>지도에 보이는 깃발 모습 (주인 · 연합 · 반지름 · 맵 · 보호 · 공성전 · 장수 수): 바뀌면 지도를 다시 그린다. 수입은 늘 늘어나므로 넣지 않는다.</summary>
+        private static string Look(TerritoryOwner o) =>
+            o.OwnerAccountId + "|" + o.OwnerAllianceId + "|" + o.RadiusM + "|" + o.MapId + "|" + o.ProtectedUntilUnixSeconds + "|" + o.SiegeAttackerId + "|" + (o.GeneralIds?.Count ?? 0) + "|" + (o.Defense?.Version ?? 0);
 
         /// <summary>깃발 수비 스냅샷의 병력 합.</summary>
         private static long Troops(TerritoryOwner o)

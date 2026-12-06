@@ -45,7 +45,10 @@ namespace Game.Unity.Screens
             _animate = animate;
         }
 
-        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false) { FlagMap = FlagMap });
+        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false) { FlagMap = FlagMap, RejectReason = RejectReason });
+
+        /// <summary>서버가 받지 않은 까닭 (진단용, 거절일 때 띠에 작게).</summary>
+        public string RejectReason { get; set; }
 
         public override void Build()
         {
@@ -154,13 +157,14 @@ namespace Game.Unity.Screens
             var col = SortiePrep.Band(hero, 96f);
             if (_plan.Step.IsTerritory)
             {
-                var a = Ui.Label(col, (won ? "⚑ " : "") + T(won ? "ui.result.flagSwap" : "ui.result.flagHold"), 26, TextAnchor.MiddleLeft, won ? new Color(0.72f, 0.92f, 0.7f) : Color.white);
+                bool refused = _onlineOutcome == SyncOutcomes.Rejected; // 서버가 받지 않았으면 깃발은 그대로 (2026-12-06: 거절인데 "꽂았다"로 나왔음)
+                var a = Ui.Label(col, (won && !refused ? "⚑ " : "") + T(refused ? "ui.result.flagRefused" : won ? "ui.result.flagSwap" : "ui.result.flagHold"), 26, TextAnchor.MiddleLeft, won && !refused ? new Color(0.72f, 0.92f, 0.7f) : Color.white);
                 a.fontStyle = FontStyle.Bold; a.horizontalOverflow = HorizontalWrapMode.Overflow; a.raycastTarget = false;
                 Ui.Size(a, 36);
             }
             if (_onlineOutcome != null)
             {
-                var o = Ui.Label(col, T("ui.online." + _onlineOutcome), 20, TextAnchor.MiddleLeft, _onlineOutcome == SyncOutcomes.Rejected ? new Color(1f, 0.55f, 0.5f) : new Color(1f, 1f, 1f, 0.6f));
+                var o = Ui.Label(col, T("ui.online." + _onlineOutcome) + (_onlineOutcome == SyncOutcomes.Rejected && !string.IsNullOrEmpty(RejectReason) ? " (" + RejectReason + ")" : ""), 20, TextAnchor.MiddleLeft, _onlineOutcome == SyncOutcomes.Rejected ? new Color(1f, 0.55f, 0.5f) : new Color(1f, 1f, 1f, 0.6f));
                 o.horizontalOverflow = HorizontalWrapMode.Overflow; o.raycastTarget = false;
                 Ui.Size(o, 28);
             }

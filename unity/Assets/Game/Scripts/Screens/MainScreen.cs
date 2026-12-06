@@ -405,6 +405,10 @@ namespace Game.Unity.Screens
 
         private static long Stat(GameContext ctx, GeneralState g, string id) => CorpsValidator.EffectiveStat(ctx.Defs, g, id).FloorToLong();
 
+        /// <summary>한 번에 보이는 장수 카드 수 (2026-12-06 사용자 "장수가 1천 명 가까이 되면?": 다 만들면 처음 열 때 멈춤 → 도감처럼 [더 보기]).</summary>
+        private const int PageSize = 40;
+        private static int _shown = PageSize;
+
         public void Build(GameApp app, RectTransform root)
         {
             var ctx = app.Context;
@@ -422,7 +426,7 @@ namespace Game.Unity.Screens
                 foreach (var s in Game.Flow.GeneralSorts.All)
                 {
                     string by = s;
-                    items.Add((ctx.T("ui.generals.sort." + by), by == _sort ? "✓" : null, true, () => { _sort = by; Ui.Clear(root); Build(app, root); }));
+                    items.Add((ctx.T("ui.generals.sort." + by), by == _sort ? "✓" : null, true, () => { _sort = by; _shown = PageSize; Ui.Clear(root); Build(app, root); }));
                 }
                 Ui.PickMenu(root, sortRt, 300, items.ToArray());
             });
@@ -436,8 +440,11 @@ namespace Game.Unity.Screens
             g.constraintCount = 2;
             g.childAlignment = TextAnchor.UpperCenter;
 
-            foreach (var gs in Game.Flow.GeneralRoster.Sorted(ctx.Defs, ctx.State.Generals, _sort))
+            var sorted = Game.Flow.GeneralRoster.Sorted(ctx.Defs, ctx.State.Generals, _sort);
+            int count = 0;
+            foreach (var gs in sorted)
             {
+                if (count++ >= _shown) break;
                 var gen = gs;
                 string id = gen.GeneralId;
                 ctx.Defs.Generals.TryGetValue(id, out var gdef);
@@ -463,6 +470,9 @@ namespace Game.Unity.Screens
                         ("might", ctx.T("stat.might"), d.Might.ToString()),
                         ("intellect", ctx.T("stat.intellect"), d.Intellect.ToString())));
             }
+            int total = ctx.State.Generals.Count;
+            if (total > _shown)
+                Ui.SecondaryButton(list, ctx.T("ui.codex.more", System.Math.Min(_shown, total).ToString("N0"), total.ToString("N0")), () => { _shown += PageSize; Ui.Clear(root); Build(app, root); }, 80, 26);
         }
 
         /// <summary>상태 띠 색: 경상 노랑 / 중상 주황 / 포로 빨강.</summary>

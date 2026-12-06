@@ -192,7 +192,8 @@ namespace Game.Server.Tests
             s.WithTerritory(g, TerritoryScope.All(), o =>
             {
                 o["flag:37566000,126978000"] = new TerritoryOwner { RegionId = "flag:37566000,126978000", OwnerAccountId = "a", CollectedUnixSeconds = 1 };
-                o["flag:37900000,126978000"] = new TerritoryOwner { RegionId = "flag:37900000,126978000", OwnerAccountId = "b", CollectedUnixSeconds = 1 };
+                o["flag:37900000,126978000"] = new TerritoryOwner { RegionId = "flag:37900000,126978000", OwnerAccountId = "b", CollectedUnixSeconds = 1,
+                    Defense = new TerritoryDefense { Board = new DefenseBoard { Traps = { new BoardTrap { Kind = "pit", X = Game.Foundation.Math.Fix.FromInt(30), Y = Game.Foundation.Math.Fix.FromInt(62) } } } } }; // 함정 자리 (Fix) 그대로
                 o["dev_zone_a1"] = new TerritoryOwner { RegionId = "dev_zone_a1", OwnerAccountId = "a" };
                 return 0;
             });
@@ -210,6 +211,8 @@ namespace Game.Server.Tests
             Assert.Equal(99, all["flag:37566000,126978000"].CollectedUnixSeconds);
             Assert.False(all.ContainsKey("dev_zone_a1"));
             Assert.True(all.ContainsKey("flag:37900000,126978000"));
+            Assert.Equal(Game.Foundation.Math.Fix.FromInt(30), all["flag:37900000,126978000"].Defense.Board.Traps[0].X); // 예전에는 0 (Fix를 {"Raw":n}로 쓰고 못 읽음)
+            Assert.Equal(Game.Foundation.Math.Fix.FromInt(62), all["flag:37900000,126978000"].Defense.Board.Traps[0].Y);
             Assert.Single(s.MailOf(g, "a"));
             Assert.Single(s.WithTerritory(g, TerritoryScope.IncomeDue(10), o => o.Keys.ToList())); // b만 (a는 99)
 

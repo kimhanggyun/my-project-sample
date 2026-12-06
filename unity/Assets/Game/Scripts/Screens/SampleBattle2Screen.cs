@@ -43,6 +43,9 @@ namespace Game.Unity.Screens
         private RectTransform _pauseBars;
         private RectTransform _panel;
         private float _accumulator, _tickSeconds;
+        /// <summary>한 프레임에 전투 계산에 쓰는 시간 한도 (ms). 넘으면 그 프레임은 그만 (끊김 대신 조금 느리게).</summary>
+        private const double StepBudgetMs = 14.0;
+        private readonly System.Diagnostics.Stopwatch _stepClock = new System.Diagnostics.Stopwatch();
         private bool _running;
         private bool _paused;
         private int _speed;
@@ -1072,16 +1075,19 @@ namespace Game.Unity.Screens
             }
             if (stepping)
             {
-                _accumulator += deltaTime * Speeds[_speed];
+                // 한 프레임에 계산은 시간 한도까지만 (2026-12-06 폰 영상: ×4에서 한 프레임에 8틱을 몰아 돌려 0.27초마다 한 번 그려짐 = 뚝뚝 끊김).
+                // 한도를 넘으면 남은 시간은 버린다 — 느린 폰은 ×4가 조금 느리게 가지만 화면은 매 프레임 부드럽게
+                _accumulator += Mathf.Min(deltaTime, 0.1f) * Speeds[_speed];
                 int steps = 0;
-                while (_accumulator >= _tickSeconds && steps < 8 && !_battle.IsOver)
+                _stepClock.Restart();
+                while (_accumulator >= _tickSeconds && !_battle.IsOver && (steps == 0 || _stepClock.Elapsed.TotalMilliseconds < StepBudgetMs))
                 {
                     if (IsReplay) _nextCommand = Playback.IssueDue(_battle, _nextCommand);
                     _battle.Step();
                     _accumulator -= _tickSeconds;
                     steps++;
                 }
-                if (steps >= 8) _accumulator = 0f;
+                if (_accumulator >= _tickSeconds) _accumulator = _tickSeconds * 0.99f; // 못 따라간 몫은 버림 (다음 프레임에 몰리지 않게)
                 if (steps > 0) UpdateTexts();
             }
             if (_battle.IsOver && Started && _result == null) ShowResult();

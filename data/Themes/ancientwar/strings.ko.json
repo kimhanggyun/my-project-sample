@@ -1386,6 +1386,7 @@
   "ui.result.lose": "패배",
   "ui.result.flagSwap": "상대 깃발을 뽑고 내 깃발을 꽂았다",
   "ui.result.flagHold": "깃발을 빼앗지 못했다 · 보호 시간 뒤 다시",
+  "ui.result.flagRefused": "서버가 인정하지 않아 깃발은 그대로다",
   "ui.result.refund": "용병이 배신했다 · 고용비 {0} 돌려받음",
   "ui.result.tip.supply": "곡식이 떨어졌다 — 곡식을 더 챙겨 출진",
   "ui.result.tip.commander": "총대장 군단이 먼저 무너졌다 — 총대장을 뒤에 두거나 장수를 키우자",

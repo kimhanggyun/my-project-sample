@@ -70,7 +70,9 @@ namespace Game.Flow
             foreach (var o in owners.Values)
             {
                 var copy = new TerritoryOwner { RegionId = o.RegionId, OwnerAccountId = o.OwnerAccountId, SinceUnixSeconds = o.SinceUnixSeconds, CollectedUnixSeconds = o.CollectedUnixSeconds, Defense = o.Defense,
-                    GeneralId = o.GeneralId, GeneralIds = o.GeneralIds == null ? null : new List<string>(o.GeneralIds), RadiusM = o.RadiusM, ProtectedUntilUnixSeconds = o.ProtectedUntilUnixSeconds };
+                    GeneralId = o.GeneralId, GeneralIds = o.GeneralIds == null ? null : new List<string>(o.GeneralIds), RadiusM = o.RadiusM, ProtectedUntilUnixSeconds = o.ProtectedUntilUnixSeconds,
+                    // 깃발전 맵 · 주인 계급 · 하루 잃은 수 · 공성전 준비도 (2026-12-06: 맵이 빠져 기기는 평원, 서버는 깃발 맵으로 다시 돌려 공성전이 늘 거절됐음)
+                    MapId = o.MapId, OwnerRank = o.OwnerRank, LossDay = o.LossDay, LossCount = o.LossCount, SiegeAttackerId = o.SiegeAttackerId, SiegeStartedAtUnixSeconds = o.SiegeStartedAtUnixSeconds };
                 var al = allianceOf?.Invoke(o.OwnerAccountId);
                 copy.OwnerAllianceId = al?.Id;
                 copy.OwnerAllianceName = al?.Name;

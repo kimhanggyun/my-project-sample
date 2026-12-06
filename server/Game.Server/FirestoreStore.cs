@@ -83,9 +83,25 @@ namespace Game.Server
             r.DeleteAsync().GetAwaiter().GetResult();
         }
 
-        private static string J(object o) => JsonConvert.SerializeObject(o);
+        /// <summary>문서 원문 JSON. Fix는 원값 숫자로 (2026-12-06: 기본 직렬화는 {"Raw":n}을 쓰고 읽을 때 0이 되어 수비판 함정이 모두 (0,0)이었음 — 예전 문서의 {"Raw":n}도 읽는다).</summary>
+        private static readonly JsonSerializerSettings DocJson = new JsonSerializerSettings { Converters = { new FixDocConverter() } };
+        private static string J(object o) => JsonConvert.SerializeObject(o, DocJson);
         private static T FromJ<T>(DocumentSnapshot s, string field = "j") where T : class =>
-            s != null && s.Exists && s.TryGetValue<string>(field, out var j) && j != null ? JsonConvert.DeserializeObject<T>(j) : null;
+            s != null && s.Exists && s.TryGetValue<string>(field, out var j) && j != null ? JsonConvert.DeserializeObject<T>(j, DocJson) : null;
+
+        private sealed class FixDocConverter : JsonConverter<Game.Foundation.Math.Fix>
+        {
+            public override void WriteJson(JsonWriter writer, Game.Foundation.Math.Fix value, JsonSerializer serializer) => writer.WriteValue(value.Raw);
+            public override Game.Foundation.Math.Fix ReadJson(JsonReader reader, Type objectType, Game.Foundation.Math.Fix existingValue, bool hasExistingValue, JsonSerializer serializer)
+            {
+                if (reader.TokenType == JsonToken.StartObject)
+                {
+                    var o = Newtonsoft.Json.Linq.JObject.Load(reader);
+                    return Game.Foundation.Math.Fix.FromRaw(o.Value<long?>("Raw") ?? 0);
+                }
+                return reader.TokenType == JsonToken.Null ? default : Game.Foundation.Math.Fix.FromRaw(Convert.ToInt64(reader.Value));
+            }
+        }
         private static string Str(DocumentSnapshot s, string field) => s != null && s.Exists && s.TryGetValue<string>(field, out var v) ? v : null;
 
         /// <summary>문서 id에 못 쓰는 '/'를 바꾼다.</summary>
