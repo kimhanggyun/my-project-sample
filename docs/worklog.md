@@ -287,3 +287,7 @@
 ## 2026-12-06 (데스크탑) 폰: 배포 뒤에도 unit.assign badAction
 - 원인: 기기는 화면을 열 때 StoryFlow.Tick으로 부상병 회복(R-61) · 장수 부상 회복을 하지만 기록하지 않고, 서버 행동 재현은 유지비만 행동 시각까지 처리. 공병 398 + 부상 130 → 기기 528, 서버 398 → 늘린 인원 거절.
 - 고침: PlayerActionRunner.Apply가 행동 시각까지 StoryFlow.CatchUp(부상 · 부상병 회복 · 석방)을 기기 · 서버 같이 처리. 테스트 GeneralUnitTests.ActionCatchesUpRecovery. verification v2.43.
+
+## 2026-12-06 (데스크탑) 충원 = 통솔 한도까지 · 수비진형 3×3 고정
+- 사용자 "통솔에 따라 부대 인원 제한이 있으니 동일하게 충원": RefillNeed · CheckRefill · Refill · TroopsOf에 DefinitionSet, 가득 = 장수 사본 통솔 한도 (GeneralUnits.CapOf). 줄어든 부대 먼저 처음 인원까지, 남는 인원은 첫 부대. verification v2.44.
+- 사용자 "진형 바꿀 때마다 3x3 크기가 왔다갔다": 수비진형 판 칸을 실제 시작 자리(진형 깊이로 간격이 바뀜) 대신 고정 (지도 폭 3등분 · 줄 간격 122, 앞줄 = 맵 깊이 70%).

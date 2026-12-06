@@ -193,25 +193,26 @@ namespace Game.Unity.Screens
 
         private string StanceTag(CrowdBoardPlace p) => T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + T("ui.defBoard.ambushTag", p.AmbushPoint) : "");
 
-        private float _cw, _chh, _cx, _cp;
+        private float _cw, _chh, _cx, _cp, _fy, _rp;
 
         /// <summary>
-        /// 칸 크기 · 자리: 세로는 실제 시작 자리, 가로는 실제 칸 간격이 지도 밖으로 나가면 지도 안에 들게 줄임 (2026-12-06 사용자 "부대 2개 이상되니 3x3 위치가 이상":
-        /// 큰 부대가 들면 칸 간격이 넓어져 왼쪽 · 오른쪽 칸이 지도 밖으로 잘렸음).
+        /// 칸 크기 · 자리 = 고정 (2026-12-06 사용자 "진형 바꿀 때마다 3x3 크기가 왔다갔다"): 실제 시작 자리는 진형 깊이 · 부대 크기에 따라 간격이 바뀌어
+        /// 진형을 바꿀 때마다 칸이 커지고 뒷줄이 지도 밖으로 나갔음. 판은 자리를 고르는 칸이므로 지도 폭 3등분 · 같은 줄 간격, 앞줄은 수비 쪽 기본 앞줄 (맵 깊이 70%),
+        /// 뒷줄이 지도 위로 나가면 내림.
         /// </summary>
         private void Layout(FlagField f)
         {
-            var (pw, ph) = f.Pitch(CrowdBattle.Enemy);
-            float sx = _field.Width / (float)f.W.ToDisplayDouble();
-            _chh = Mathf.Clamp((float)ph.ToDisplayDouble() * sx * 0.94f, 76f, 130f);
-            _cp = Mathf.Min((float)pw.ToDisplayDouble() * sx, (_field.Width - 12f) / 3f);
-            _cw = Mathf.Min(Mathf.Clamp(_cp * 0.94f, 120f, 260f), _cp - 6f);
-            float half = _cp + _cw / 2f + 6f;
-            _cx = Mathf.Clamp(_field.Pos(f.Cell(CrowdBattle.Enemy, 0, 1)).x, half, _field.Width - half);
+            _cp = (_field.Width - 12f) / 3f;
+            _cw = Mathf.Min(_cp - 8f, 260f);
+            _chh = 110f;
+            _rp = _chh + 12f;
+            _cx = _field.Width / 2f;
+            float front = _field.Pos(new Vec(f.W / 2, f.D * Fix.FromRatio(7, 10))).y;
+            _fy = Mathf.Min(front, _field.Height - 6f - _chh / 2f - 2f * _rp);
         }
 
-        /// <summary>칸 가운데 (판 위 좌표).</summary>
-        private Vector2 CellPos(FlagField f, int row, int col) => new Vector2(_cx + _cp * (col - 1), _field.Pos(f.Cell(CrowdBattle.Enemy, row, col)).y);
+        /// <summary>칸 가운데 (판 위 좌표). 줄 0 = 앞 (아래), 줄 2 = 깃발 쪽 (위).</summary>
+        private Vector2 CellPos(FlagField f, int row, int col) => new Vector2(_cx + _cp * (col - 1), _fy + _rp * row);
 
         /// <summary>수비 총대장 (R-192): 판에서 고른 장수가 이 깃발에 있으면 그 장수, 아니면 첫 장수.</summary>
         private string Chief(List<string> ids) => _board.Commander != null && ids.Contains(_board.Commander) ? _board.Commander : ids.Count > 0 ? ids[0] : null;

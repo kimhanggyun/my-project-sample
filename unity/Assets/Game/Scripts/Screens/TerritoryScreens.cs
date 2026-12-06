@@ -667,8 +667,8 @@ namespace Game.Unity.Screens
                 string id = gid;
                 var comp = ctx.State.FindCorps(id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id }; // 모든 군단에서 (R-175)
                 var p = places?.Find(x => x.GeneralId == id);
-                var (fn, ff) = TerritoryFlags.TroopsOf(flag, id); // 깃발 병력 (수비 복사본, R-193: 수비전에서 줄어듦)
-                string troopsText = fn < ff ? Ui.Colored(fn.ToString("N0"), Palette.Bad) + "<size=20> / " + ff.ToString("N0") + "</size>" : fn.ToString("N0");
+                var (fn, ff) = TerritoryFlags.TroopsOf(ctx.Defs, flag, id); // 깃발 병력 (수비 복사본, R-193: 수비전에서 줄어듦 · R-194: 통솔 한도까지 충원)
+                string troopsText = fn < ff ? fn.ToString("N0") + "<size=20> / " + ff.ToString("N0") + "</size>" : fn.ToString("N0"); // 지금 / 통솔 한도 (R-194)
                 var card = SortiePrep.CorpsCard(ctx, row, comp, troopsText: troopsText, tag: p == null ? null : ctx.T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + ctx.T("ui.defBoard.ambushTag", p.AmbushPoint) : ""),
                     tagColor: p == null ? default : FlagViews.StanceColor(p.Stance), rightPad: 72f); // 이름이 − 단추 밑으로 가지 않게
                 CornerBadge(card, "−", Palette.Bad, () =>
@@ -986,10 +986,10 @@ namespace Game.Unity.Screens
         private static void RefillOne(GameApp app, RectTransform root, TerritoryOwner flag)
         {
             var ctx = app.Context;
-            long need = TerritoryFlags.RefillNeed(flag);
+            long need = TerritoryFlags.RefillNeed(ctx.Defs, flag);
             if (need <= 0) { Toast(root, ctx.T("ui.flagCard.refillFull")); return; }
             long tn = 0, tf = 0;
-            foreach (var g in TerritoryFlags.GeneralsOf(flag)) { var (n1, f1) = TerritoryFlags.TroopsOf(flag, g); tn += n1; tf += f1; }
+            foreach (var g in TerritoryFlags.GeneralsOf(flag)) { var (n1, f1) = TerritoryFlags.TroopsOf(ctx.Defs, flag, g); tn += n1; tf += f1; }
             long cost = new TroopService(ctx.Defs).ConscriptCost(need);
             string key = flag.RegionId;
             Ui.ActionPopup(ctx, root, new Ui.ActionSpec

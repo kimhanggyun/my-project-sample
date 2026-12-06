@@ -63,62 +63,93 @@ namespace Game.Flow
             return changed;
         }
 
-        /// <summary>장수마다 수비 병력 (지금, 가득) — R-193 화면 표시용. 깃발에 없는 장수면 (0, 0).</summary>
-        public static (long now, long full) TroopsOf(TerritoryOwner flag, string generalId)
+        /// <summary>수비 장수 사본 (GeneralJson). 못 읽으면 null.</summary>
+        private static GeneralState ReadGeneral(DefenseCorps dc)
+        {
+            try { return OnlineJson.Read<GeneralState>(dc?.GeneralJson); } catch (Exception) { return null; }
+        }
+
+        /// <summary>수비 군단의 가득 인원 (R-194 고침, 2026-12-06 사용자 "통솔에 따라 부대 인원 제한이 있으니 동일하게"): 그 장수 사본의 통솔 한도. 지금이 더 많으면 지금.</summary>
+        private static long FullOf(DefinitionSet defs, DefenseCorps dc, long now) => Math.Max(now, GeneralUnits.CapOf(defs, ReadGeneral(dc)));
+
+        private static long NowOf(DefenseCorps dc)
+        {
+            long n = 0;
+            foreach (var du in dc.Units ?? new List<DefenseUnit>()) n += ReadUnit(du)?.Troops ?? 0;
+            return n;
+        }
+
+        /// <summary>장수마다 수비 병력 (지금, 가득 = 통솔 한도) — 화면 표시용. 깃발에 없는 장수면 (0, 0).</summary>
+        public static (long now, long full) TroopsOf(DefinitionSet defs, TerritoryOwner flag, string generalId)
         {
             long now = 0, full = 0;
             foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
             {
-                GeneralState g = null;
-                try { g = OnlineJson.Read<GeneralState>(dc.GeneralJson); } catch (Exception) { }
-                if (g?.GeneralId != generalId) continue;
-                foreach (var du in dc.Units ?? new List<DefenseUnit>())
-                {
-                    long t = ReadUnit(du)?.Troops ?? 0;
-                    now += t;
-                    full += Math.Max(t, du.FullTroops);
-                }
+                if (ReadGeneral(dc)?.GeneralId != generalId) continue;
+                long n = NowOf(dc);
+                now += n;
+                full += FullOf(defs, dc, n);
             }
             return (now, full);
         }
 
-        /// <summary>깃발 수비의 모자란 인원 (R-194) = 부대마다 가득 − 지금의 합.</summary>
-        public static long RefillNeed(TerritoryOwner flag)
+        /// <summary>깃발 수비의 모자란 인원 (R-194) = 군단마다 통솔 한도 − 지금의 합 (수비전 손실 R-193 + 처음부터 한도에 못 미친 인원).</summary>
+        public static long RefillNeed(DefinitionSet defs, TerritoryOwner flag)
         {
             long need = 0;
             foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
-                foreach (var du in dc.Units ?? new List<DefenseUnit>())
-                    if (du.FullTroops > 0) need += Math.Max(0, du.FullTroops - (ReadUnit(du)?.Troops ?? du.FullTroops));
+            {
+                long n = NowOf(dc);
+                need += FullOf(defs, dc, n) - n;
+            }
             return need;
         }
 
         /// <summary>
         /// 충원 검사 (R-194, 행동 flag.refill의 서버 검사): 내 깃발 · 공격받는 중 아님 · 모자란 인원 &gt; 0 · count = 모자란 인원. 되면 null, 아니면 까닭.
         /// </summary>
-        public static string CheckRefill(TerritoryDefs territory, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, string flagKey, long count, long now)
+        public static string CheckRefill(TerritoryDefs territory, DefinitionSet defs, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, string flagKey, long count, long now)
         {
             if (flagKey == null || owners == null || !owners.TryGetValue(flagKey, out var flag) || flag == null) return PlantReasons.NoFlag;
             if (flag.OwnerAccountId != accountId) return PlantReasons.NotMine;
             if (territory?.Flags != null && SiegeActive(territory.Flags, flag, now)) return PlantReasons.UnderSiege;
-            long need = RefillNeed(flag);
+            long need = RefillNeed(defs, flag);
             if (need <= 0 || count != need) return PlantReasons.BadBoard;
             return null;
         }
 
-        /// <summary>충원 (R-194): 줄어든 부대를 가득 인원으로 되돌리고 FullTroops를 지움, 수비 판 + 1. 바뀐 것이 없으면 false.</summary>
-        public static bool Refill(TerritoryOwner flag)
+        /// <summary>
+        /// 충원 (R-194): 군단마다 통솔 한도까지 — 먼저 수비전에서 줄어든 부대를 처음 인원(FullTroops)까지, 남는 인원은 그 군단 첫 부대에. FullTroops는 지움, 수비 판 + 1.
+        /// 바뀐 것이 없으면 false.
+        /// </summary>
+        public static bool Refill(DefinitionSet defs, TerritoryOwner flag)
         {
             var d = flag?.Defense;
             if (d?.Corps == null) return false;
             bool changed = false;
             foreach (var dc in d.Corps)
-                foreach (var du in dc.Units ?? new List<DefenseUnit>())
+            {
+                var units = dc.Units ?? new List<DefenseUnit>();
+                long n = NowOf(dc), add = FullOf(defs, dc, n) - n;
+                var states = new List<UnitState>();
+                var before = new List<long>();
+                foreach (var du in units) { var u0 = ReadUnit(du); states.Add(u0); before.Add(u0?.Troops ?? 0); }
+                for (int i = 0; i < units.Count && add > 0; i++)
                 {
-                    if (du.FullTroops <= 0) continue;
-                    var u = ReadUnit(du);
-                    if (u != null && u.Troops < du.FullTroops) { u.Troops = du.FullTroops; du.UnitJson = OnlineJson.Write(u); changed = true; }
-                    du.FullTroops = 0;
+                    var u = states[i];
+                    if (u == null || units[i].FullTroops <= u.Troops) continue;
+                    long k = Math.Min(add, units[i].FullTroops - u.Troops);
+                    u.Troops += k; add -= k;
                 }
+                int first = states.FindIndex(x => x != null);
+                if (add > 0 && first >= 0) states[first].Troops += add;
+                for (int i = 0; i < units.Count; i++)
+                {
+                    if (states[i] == null) continue;
+                    if (states[i].Troops != before[i]) { units[i].UnitJson = OnlineJson.Write(states[i]); changed = true; }
+                    units[i].FullTroops = 0;
+                }
+            }
             if (changed) d.Version++;
             return changed;
         }

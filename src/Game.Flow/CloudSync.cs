@@ -339,7 +339,7 @@ namespace Game.Flow
             bool ServerCheck(PlayerAction x)
             {
                 if (!receipts.Check(x)) return false;
-                if (x?.Kind == ActionKinds.FlagRefill) return x.FlagKey != null && refills.Add(x.FlagKey) && TerritoryFlags.CheckRefill(TerritoryData, _owners, AccountId, x.FlagKey, x.Count, Now) == null;
+                if (x?.Kind == ActionKinds.FlagRefill) return x.FlagKey != null && refills.Add(x.FlagKey) && TerritoryFlags.CheckRefill(TerritoryData, _defs, _owners, AccountId, x.FlagKey, x.Count, Now) == null;
                 if (x?.Kind != ActionKinds.MailClaim) return true;
                 var m = _mail.Find(y => y.Id == x.MailId);
                 return m != null && m.Resource == x.PayWith && m.Amount == x.Count && claimed.Add(m.Id);
@@ -349,7 +349,7 @@ namespace Game.Flow
             {
                 Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
                 _mail.RemoveAll(m => claimed.Contains(m.Id));
-                foreach (var key in refills) if (_owners.TryGetValue(key, out var rf)) TerritoryFlags.Refill(rf);
+                foreach (var key in refills) if (_owners.TryGetValue(key, out var rf)) TerritoryFlags.Refill(_defs, rf);
             }
             v.Save = Copy(_save);
             done?.Invoke(v);

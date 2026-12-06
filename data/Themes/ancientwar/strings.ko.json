@@ -1757,7 +1757,7 @@
   "ui.flagCard.troops": "병력",
   "ui.flagCard.refill": "충원",
   "ui.flagCard.refillTitle": "깃발 충원",
-  "ui.flagCard.refillSub": "수비전에서 줄어든 병력을 처음 인원까지 채웁니다 (곡식 = 징병 값)",
+  "ui.flagCard.refillSub": "깃발 부대를 장수 통솔 한도까지 채웁니다 (곡식 = 징병 값)",
   "ui.flagCard.refillGo": "충원 확정",
   "ui.flagCard.refillFull": "병력이 가득합니다",
   "ui.flagCard.refillDone": "깃발 병력을 충원했습니다",
