@@ -19,8 +19,10 @@ namespace Game.Unity.UI
 
         /// <summary>장수 id → 등급 id (GameContext가 정함). 없으면 테두리 없음.</summary>
         public static System.Func<string, string> GradeOf;
-        /// <summary>장수 id → 3D로 찍은 초상 (GameContext가 정함). 그린 그림이 없을 때.</summary>
-        public static System.Func<string, Sprite> Render;
+        /// <summary>장수 id → 이미 찍어 둔 3D 초상 (없으면 null, GameContext가 정함). 그린 그림이 없을 때.</summary>
+        public static System.Func<string, Sprite> Rendered;
+        /// <summary>3D 초상 찍기를 줄에 세운다 (프레임마다 몇 장씩, 찍히면 콜백 — 장수가 많은 목록을 열 때 한꺼번에 찍어 멈추지 않게, 2026-12-06).</summary>
+        public static System.Action<string, System.Action<Sprite>> RenderLater;
 
         private readonly float _size;
         private readonly Image _back;
@@ -79,12 +81,24 @@ namespace Game.Unity.UI
             if (_shownId == generalId) return;
             _shownId = generalId;
             var sprite = string.IsNullOrEmpty(generalId) ? null : Resources.Load<Sprite>(Folder + generalId);
-            if (sprite == null && !string.IsNullOrEmpty(generalId) && Render != null) sprite = Render(generalId); // 3D 초상
+            if (sprite == null && !string.IsNullOrEmpty(generalId) && Rendered != null) sprite = Rendered(generalId); // 찍어 둔 3D 초상
+            bool later = sprite == null && !string.IsNullOrEmpty(generalId) && RenderLater != null;
             if (sprite == null) sprite = Resources.Load<Sprite>(Folder + DefaultId); // 그림이 없는 장수 = 기본 그림 (2026-12-03 사용자: 글자 대신)
+            SetPicture(sprite, name);
+            Dress(string.IsNullOrEmpty(generalId) ? null : GradeOf?.Invoke(generalId));
+            // 아직 안 찍은 3D 초상: 기본 그림을 먼저 두고, 찍히면 바꾼다 (그사이 다른 장수로 바뀌었거나 화면이 닫혔으면 그대로)
+            if (later)
+            {
+                string want = generalId;
+                RenderLater(want, s => { if (s != null && _picture != null && _shownId == want) SetPicture(s, name); });
+            }
+        }
+
+        private void SetPicture(Sprite sprite, string name)
+        {
             _picture.sprite = sprite;
             _picture.gameObject.SetActive(sprite != null);
             _letter.text = sprite == null && !string.IsNullOrEmpty(name) ? name.Substring(0, 1) : "";
-            Dress(string.IsNullOrEmpty(generalId) ? null : GradeOf?.Invoke(generalId));
         }
 
         // ---------------- 등급 테두리 · 효과 ----------------

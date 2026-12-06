@@ -19,7 +19,53 @@ namespace Game.Unity.UI
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
         private static readonly HashSet<string> Failed = new HashSet<string>();
 
-        /// <summary>그 장수의 초상. 장수 정의가 없거나 찍을 수 없으면 null (기본 그림).</summary>
+        /// <summary>이미 찍어 둔 초상 (없으면 null — 찍지 않는다).</summary>
+        public static Sprite Kept(string generalId) => generalId != null && Cache.TryGetValue(generalId, out var s) ? s : null;
+
+        /// <summary>찍을 줄: 장수 id → 찍히면 부를 것들 (같은 장수는 한 번만 찍는다).</summary>
+        private static readonly List<string> Queue = new List<string>();
+        private static readonly Dictionary<string, List<System.Action<Sprite>>> Waiting = new Dictionary<string, List<System.Action<Sprite>>>();
+        private static GameContext _queueCtx;
+        /// <summary>한 프레임에 찍는 데 쓰는 시간 한도 (ms). 적어도 한 장은 찍는다.</summary>
+        private const double FrameBudgetMs = 8.0;
+        private static readonly System.Diagnostics.Stopwatch Clock = new System.Diagnostics.Stopwatch();
+
+        /// <summary>
+        /// 줄에 세운다 (2026-12-06 사용자 "장수가 1천 명 가까이 되면?": 목록을 열 때 처음 보는 초상을 한꺼번에 찍어 멈추던 것 → 프레임마다 나눠).
+        /// 이미 있으면 바로 부르고, 찍을 수 없는 장수면 null로 부른다. 줄은 <see cref="Pump"/>가 비운다.
+        /// </summary>
+        public static void Request(GameContext ctx, string generalId, System.Action<Sprite> done)
+        {
+            if (ctx == null || string.IsNullOrEmpty(generalId) || Failed.Contains(generalId)) { done?.Invoke(null); return; }
+            var kept = Kept(generalId);
+            if (kept != null) { done?.Invoke(kept); return; }
+            _queueCtx = ctx;
+            if (!Waiting.TryGetValue(generalId, out var list)) { Waiting[generalId] = list = new List<System.Action<Sprite>>(); Queue.Add(generalId); }
+            if (done != null) list.Add(done);
+        }
+
+        /// <summary>매 프레임 (GameApp): 시간 한도 안에서 줄 앞부터 찍고 기다리던 곳에 알린다.</summary>
+        public static void Pump()
+        {
+            if (Queue.Count == 0 || _queueCtx == null) return;
+            Clock.Restart();
+            int n = 0;
+            while (Queue.Count > 0 && (n == 0 || Clock.Elapsed.TotalMilliseconds < FrameBudgetMs))
+            {
+                string id = Queue[0];
+                Queue.RemoveAt(0);
+                var s = For(_queueCtx, id);
+                n++;
+                if (!Waiting.TryGetValue(id, out var list)) continue;
+                Waiting.Remove(id);
+                foreach (var cb in list)
+                {
+                    try { cb(s); } catch (System.Exception e) { Debug.LogWarning("초상 바꾸기 실패: " + e.Message); }
+                }
+            }
+        }
+
+        /// <summary>그 장수의 초상 (바로 찍음). 장수 정의가 없거나 찍을 수 없으면 null (기본 그림).</summary>
         public static Sprite For(GameContext ctx, string generalId)
         {
             if (ctx == null || string.IsNullOrEmpty(generalId) || Failed.Contains(generalId)) return null;

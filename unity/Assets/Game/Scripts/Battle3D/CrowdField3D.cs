@@ -268,7 +268,7 @@ namespace Game.Unity.Battle3D
             }
             if (Rig.Overview && _border == null)
             {
-                _border = Ring("FieldBorder", new Color(0.28f, 0.18f, 0.10f), 0.5f); // Ring이 지금 배율을 곱함
+                _border = Ring("FieldBorder", new Color(0.28f, 0.18f, 0.10f), 0.2f); // Ring이 지금 배율을 곱함 (0.5 → 0.2: 2026-12-06 사용자 "테두리가 너무 커")
                 const int seg = 24;
                 var pts = new List<Vector3>();
                 void Edge(Vector3 a, Vector3 b) { for (int i = 0; i < seg; i++) { var p = Vector3.Lerp(a, b, i / (float)seg); pts.Add(new Vector3(p.x, Ground.GroundHeight(p.x, p.z) + 0.2f, p.z)); } }
@@ -915,8 +915,8 @@ namespace Game.Unity.Battle3D
                 {
                     if (!_battle.Standing(a) || (a.Team != CrowdBattle.Ally && a.Hidden)) continue;
                     bool mine = a.Team == CrowdBattle.Ally;
-                    var line = mine ? Pooled(_viewAlly, va++, "ViewAlly", new Color(0.35f, 0.62f, 1f, 0.95f), 0.7f) : Pooled(_viewEnemy, ve++, "ViewEnemy", new Color(1f, 0.35f, 0.3f, 0.95f), 0.7f);
-                    Circle(line, ShownCenter(a, alpha), RadiusOf(a) + 0.6f);
+                    var line = mine ? Pooled(_viewAlly, va++, "ViewAlly", new Color(0.35f, 0.62f, 1f, 0.95f), 0.25f) : Pooled(_viewEnemy, ve++, "ViewEnemy", new Color(1f, 0.35f, 0.3f, 0.95f), 0.25f); // 0.7 → 0.25 (2026-12-06 "너무 커")
+                    Circle(line, ShownCenter(a, alpha), RadiusOf(a) + 0.3f);
                 }
             for (int i = va; i < _viewAlly.Count; i++) _viewAlly[i].gameObject.SetActive(false);
             for (int i = ve; i < _viewEnemy.Count; i++) _viewEnemy[i].gameObject.SetActive(false);

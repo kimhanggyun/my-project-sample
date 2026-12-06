@@ -33,6 +33,20 @@ namespace Game.Tests.Campaign
             return o;
         }
 
+        [Fact(DisplayName = "R-168 지도 목록에도 깃발 맵 · 주인 계급이 온다 (빠지면 기기는 평원, 서버는 깃발 맵으로 다시 돌려 공성전이 늘 거절됨)")]
+        public void ViewKeepsFlagMap()
+        {
+            var o = Rival(map: "crowd_forest");
+            o.OwnerRank = 7; o.LossDay = 3; o.LossCount = 2; o.SiegeAttackerId = "me"; o.SiegeStartedAtUnixSeconds = Now;
+            var owners = new Dictionary<string, TerritoryOwner> { [o.RegionId] = o };
+            var v = TerritoryLedger.View(Defs, owners, "me", Now).Owners.Single();
+            Assert.Equal("crowd_forest", v.MapId);
+            Assert.Equal("crowd_forest", CrowdSorties.MapOf(Flags, v));
+            Assert.Equal(7, v.OwnerRank);
+            Assert.Equal(2, v.LossCount);
+            Assert.Equal("me", v.SiegeAttackerId);
+        }
+
         [Fact(DisplayName = "R-168 꽂을 때 맵: 고른 맵 (flags.json maps), 모르는 맵 · 없으면 첫째 (평원) · 주인 계급 기록")]
         public void PlantPicksMap()
         {

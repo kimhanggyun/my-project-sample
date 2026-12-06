@@ -59,7 +59,11 @@ namespace Game.Unity.Screens
             var report = ctx.Flow.ApplyResult(ctx.State, plan, result);
             ctx.Save();
             if (!ctx.OnlineEnabled) { app.Show(new ResultScreen(plan, result, report) { FlagMap = flagMap }); return; }
-            ctx.SubmitCrowdBattle(plan, battle, action, Loading.Wrap<SyncResult>(r => app.Show(new ResultScreen(plan, result, report, r?.Outcome) { FlagMap = flagMap })));
+            ctx.SubmitCrowdBattle(plan, battle, action, Loading.Wrap<SyncResult>(r =>
+            {
+                if (r?.RejectReason != null) UnityEngine.Debug.LogWarning("전투 거절: " + r.RejectReason);
+                app.Show(new ResultScreen(plan, result, report, r?.Outcome) { FlagMap = flagMap, RejectReason = r?.RejectReason });
+            }));
         }
     }
 }
