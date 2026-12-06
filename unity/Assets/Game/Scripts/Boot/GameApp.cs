@@ -305,6 +305,10 @@ namespace Game.Unity.Boot
                 var input = es.AddComponent<InputSystemUIInputModule>();
                 input.AssignDefaultActions();
             }
+            // 끌기로 보는 거리 = 손가락 약 2mm (2026-12-06 사용자: 내 깃발 판의 [−]이 눌렸다 안 눌렸다 함).
+            // 기본 10px은 고해상도 폰에서 0.6mm라, 스크롤 줄(부대 카드 가로 줄 등) 안의 단추를 누를 때 손가락이 조금만 움직여도 끌기가 되어 누름이 없어졌다
+            var evs = FindAnyObjectByType<EventSystem>();
+            if (evs != null) evs.pixelDragThreshold = Mathf.Max(10, Mathf.RoundToInt((Screen.dpi > 0 ? Screen.dpi : 320f) * 0.08f));
         }
     }
 }

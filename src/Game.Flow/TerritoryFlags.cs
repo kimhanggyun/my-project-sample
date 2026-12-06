@@ -55,7 +55,7 @@ namespace Game.Flow
             if (fd == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlags };
             if (req?.FlagKey == null || !owners.TryGetValue(req.FlagKey, out var flag) || !FlagDefs.IsFlagKey(req.FlagKey)) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlag };
             if (flag.OwnerAccountId != accountId) return new PlantResponse { Ok = false, Reason = PlantReasons.NotMine };
-            if (flag.SiegeAttackerId != null) return new PlantResponse { Ok = false, Reason = PlantReasons.UnderSiege };
+            if (SiegeActive(fd, flag, now)) return new PlantResponse { Ok = false, Reason = PlantReasons.UnderSiege };
             var b = req.Board ?? new DefenseBoard();
             var on = GeneralsOf(flag);
             var cells = new HashSet<int>();
@@ -258,7 +258,7 @@ namespace Game.Flow
             if (territory?.Flags == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlags };
             if (req?.FlagKey == null || !FlagDefs.IsFlagKey(req.FlagKey) || !owners.TryGetValue(req.FlagKey, out var flag)) return new PlantResponse { Ok = false, Reason = PlantReasons.NoFlag };
             if (flag.OwnerAccountId != accountId) return new PlantResponse { Ok = false, Reason = PlantReasons.NotMine };
-            if (flag.SiegeAttackerId != null) return new PlantResponse { Ok = false, Reason = PlantReasons.UnderSiege };
+            if (SiegeActive(territory.Flags, flag, now)) return new PlantResponse { Ok = false, Reason = PlantReasons.UnderSiege };
             var add = RequestGenerals(req);
             string why = CheckGenerals(state, accountId, owners, add);
             if (why != null) return new PlantResponse { Ok = false, Reason = why };
@@ -386,6 +386,13 @@ namespace Game.Flow
         /// 공성전 준비 시작 (territory-v2.md 2.3, R-113): <see cref="CheckSiege"/>를 지나면 서버 시각으로 준비 시작을 기록하고 수비자에게 알림 우편.
         /// 다른 공격자가 준비 · 공격 시간 안이면 busy. 같은 공격자가 다시 부르면 기록 그대로 (알림 다시 안 보냄).
         /// </summary>
+        /// <summary>
+        /// 공성전이 지금 살아 있나 (준비 + 공격 시간 안). 기록은 전투가 서버에 반영될 때만 지워지므로, 거절 · 그만둔 공격은 기록만 남는다 —
+        /// 시간이 지난 기록은 없는 것으로 본다 (2026-12-06 사용자: 오래전 공격한 적 깃발 아래 "공격받는 중"이 계속 떴음).
+        /// </summary>
+        public static bool SiegeActive(FlagDefs fd, TerritoryOwner o, long now) =>
+            o?.SiegeAttackerId != null && (fd == null || now <= o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds + fd.SiegeWindowSeconds);
+
         public static SiegeResponse StartSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Dictionary<string, TerritoryOwner> owners,
             SiegeRequest req, long now, Action<string, Mail> sendMail)
         {
@@ -393,7 +400,7 @@ namespace Game.Flow
             if (err != null) return new SiegeResponse { Reason = SiegeReasons.BadTarget, Message = err };
             var fd = territory.Flags;
             var o = owners[req.FlagKey];
-            bool active = o.SiegeAttackerId != null && now <= o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds + fd.SiegeWindowSeconds;
+            bool active = SiegeActive(fd, o, now);
             if (active && o.SiegeAttackerId != accountId) return new SiegeResponse { Reason = SiegeReasons.Busy };
             if (!active)
             {

@@ -78,6 +78,18 @@ namespace Game.Unity.Screens
         public System.Action<CrowdBattle, string> Finish;
         /// <summary>부대 이름 (영지: 캠페인 장수 이름). 없으면 성향 이름.</summary>
         public System.Func<CrowdArmy, string> NameOf;
+        /// <summary>부대 장수 id (캠페인 장수). 있으면 전투 장수도 초상과 같은 차림 (2026-12-06 사용자). 없으면 성향 기본 차림.</summary>
+        public System.Func<CrowdArmy, string> GeneralIdOf;
+
+        /// <summary>장수 겉모습: 성향 기본(말 · 장수꾸미기) 위에 그 장수의 초상 차림. 우리 편 = 초상 색, 적 = 차림만 같고 적 색.</summary>
+        private SoldierLook GeneralLook(CrowdArmy a)
+        {
+            bool ally = a.Team == CrowdBattle.Ally;
+            var look = ally ? DevLooks.ResolveGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander) : SoldierLook.ForGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander);
+            string gid = GeneralIdOf?.Invoke(a);
+            if (gid != null) Game.Unity.Battle3D.GeneralLooks.DressBattle(Ctx, gid, look, ally);
+            return ally ? look : look.WithTeamColors("enemy");
+        }
         /// <summary>출진 전투 (이야기 · 깃발전): [다시] 없음, [닫기] = 물러나기, 끝나면 Finish.</summary>
         private bool Territory => Finish != null;
         private bool _finished;
@@ -178,7 +190,7 @@ namespace Game.Unity.Screens
             App.SetBackdrop(false);
             _field = new CrowdField3D(_battle) {
                 LookFor = a => a.Team == CrowdBattle.Ally ? DevLooks.Resolve(Ctx, a.Troop.Id) : SoldierLook.Resolve(Ctx, a.Troop.Id, null, null).WithTeamColors("enemy"), // 적 = 기본 차림 + 적 기본 색 (진홍 · 검은 테)
-                GeneralLookFor = a => a.Team == CrowdBattle.Ally ? DevLooks.ResolveGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander) : SoldierLook.ForGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander).WithTeamColors("enemy"),
+                GeneralLookFor = GeneralLook,
             };
             _fieldArea = Ui.Rect(Root, "Field");
             Ui.Size(_fieldArea, flexibleHeight: 1);
@@ -959,7 +971,7 @@ namespace Game.Unity.Screens
             _battle = NewBattle(CrowdRules.Load(Ctx.Data));
             _field = new CrowdField3D(_battle) {
                 LookFor = a => a.Team == CrowdBattle.Ally ? DevLooks.Resolve(Ctx, a.Troop.Id) : SoldierLook.Resolve(Ctx, a.Troop.Id, null, null).WithTeamColors("enemy"), // 적 = 기본 차림 + 적 기본 색 (진홍 · 검은 테)
-                GeneralLookFor = a => a.Team == CrowdBattle.Ally ? DevLooks.ResolveGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander) : SoldierLook.ForGeneral(Ctx, a.GeneralInfo.Preset, a.IsCommander).WithTeamColors("enemy"),
+                GeneralLookFor = GeneralLook,
             };
             _hud?.Destroy();
             _hud = new CrowdHud(_battle, _field, _fieldArea, TagName);

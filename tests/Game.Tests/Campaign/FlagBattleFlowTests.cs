@@ -45,6 +45,11 @@ namespace Game.Tests.Campaign
             Assert.Equal(7, v.OwnerRank);
             Assert.Equal(2, v.LossCount);
             Assert.Equal("me", v.SiegeAttackerId);
+            // 공격 시간이 지난 공성전 기록은 목록에 없다 (거절 · 그만둔 공격의 기록이 남아 "공격받는 중"이 계속 뜨던 것)
+            long later = Now + Flags.SiegePrepSeconds + Flags.SiegeWindowSeconds + 1;
+            Assert.Null(TerritoryLedger.View(Defs, owners, "me", later).Owners.Single().SiegeAttackerId);
+            Assert.False(TerritoryFlags.SiegeActive(Flags, o, later));
+            Assert.True(TerritoryFlags.SiegeActive(Flags, o, Now));
         }
 
         [Fact(DisplayName = "R-168 꽂을 때 맵: 고른 맵 (flags.json maps), 모르는 맵 · 없으면 첫째 (평원) · 주인 계급 기록")]
@@ -267,7 +272,7 @@ namespace Game.Tests.Campaign
             Assert.Single(flag.Defense.Board.Places);
             Assert.Single(flag.Defense.Board.Traps);
             // 공격받는 중엔 못 바꿈
-            flag.SiegeAttackerId = "x";
+            flag.SiegeAttackerId = "x"; flag.SiegeStartedAtUnixSeconds = Now; // 지금 살아 있는 공성전
             Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board()), Now).Reason);
         }
     }

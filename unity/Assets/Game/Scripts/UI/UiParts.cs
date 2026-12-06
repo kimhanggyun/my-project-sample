@@ -33,6 +33,7 @@ namespace Game.Unity.UI
             if (b.targetGraphic != null) b.targetGraphic.color = on ? UiKit.Spec("button.primary").Col("color", Palette.ButtonActive) : Palette.ButtonDisabled;
             var t = b.GetComponentInChildren<Text>();
             if (t != null) t.color = on ? OnAccent : Palette.TextDim;
+            Fade(b, on);
         }
 
         /// <summary>보조 버튼: 한지색 바탕 + 먹 글자 (게스트로 시작·닫기·모집).</summary>
