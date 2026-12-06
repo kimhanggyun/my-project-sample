@@ -97,6 +97,45 @@ namespace Game.Battle.Model.Crowd
         public bool Blocks(CrowdTroop troop, int col, int row)
         {
             if (_closed.Count > 0 && !troop.GatePass && _closed.Contains(row * Map.Width + col)) return true; // 닫힌 성문 (지키는 쪽은 지나감, R-153)
+            if (col < 0 || row < 0 || col >= Map.Width || row >= Map.Height) return BlocksByRule(troop, col, row);
+            return CellsOf(troop).Blocked[row * Map.Width + col];
+        }
+
+        // ---- 병종별 칸 표 (2026-12-06 속도): 맵 · 지형 규칙은 전투 중 안 바뀌므로 병종마다 한 번 계산해 둔다 (닫힌 성문은 따로) ----
+
+        private sealed class TroopCells { public CrowdTroop Troop; public bool[] Blocked; public bool AnyBlocked; public Fix[] Speed; }
+        private readonly Dictionary<CrowdTroop, TroopCells> _troopCells = new Dictionary<CrowdTroop, TroopCells>();
+        private TroopCells _lastCells; // 바로 전에 쓴 병종 (한 객체로 바꿔 끼우므로 여러 스레드가 같이 읽어도 짝이 어긋나지 않음)
+
+        private TroopCells CellsOf(CrowdTroop troop)
+        {
+            var last = _lastCells;
+            if (last != null && ReferenceEquals(last.Troop, troop)) return last;
+            TroopCells t;
+            lock (_troopCells)
+            {
+                if (!_troopCells.TryGetValue(troop, out t))
+                {
+                    if (_troopCells.Count >= 64) _troopCells.Clear(); // 여러 전투가 한 지형을 같이 쓰면 (시험) 끝없이 늘지 않게
+                    int w = Map.Width, h = Map.Height;
+                    t = new TroopCells { Troop = troop, Blocked = new bool[w * h], Speed = new Fix[w * h] };
+                    for (int r = 0; r < h; r++)
+                        for (int c = 0; c < w; c++)
+                        {
+                            t.Blocked[r * w + c] = BlocksByRule(troop, c, r);
+                            t.Speed[r * w + c] = Fix.OneValue / Cost(troop, c, r);
+                        }
+                    t.AnyBlocked = System.Array.IndexOf(t.Blocked, true) >= 0;
+                    _troopCells[troop] = t;
+                }
+            }
+            _lastCells = t;
+            return t;
+        }
+
+        /// <summary>지형 규칙만으로 못 들어감 (닫힌 성문 빼고).</summary>
+        private bool BlocksByRule(CrowdTroop troop, int col, int row)
+        {
             if (!_rules.TryGetValue(Map.TerrainAt(col, row), out var rule)) return false;
             if (rule.Water) return !troop.Has(TerrainRuleDef.NavalTag);
             foreach (var t in rule.Impassable)
@@ -140,9 +179,13 @@ namespace Game.Battle.Model.Crowd
                 var r = new bool[n];
                 for (int i = 0; i < n; i++)
                     r[i] = _rules.TryGetValue(Map.TerrainAt(i % w, i / w), out var rule) && rule.Connects != null && rule.Connects.Count > 0;
+                _anyRestricted = System.Array.IndexOf(r, true) >= 0;
                 return _restricted = r;
             }
         }
+        private bool _anyRestricted;
+        /// <summary>connects가 있는 지형 칸이 하나라도 있음 (없으면 Links는 늘 참).</summary>
+        private bool AnyRestricted { get { _ = Restricted; return _anyRestricted; } }
 
         /// <summary>
         /// 공격 쪽 자리 (R-143 고침, 2026-11-23 캡처 45 "성벽 위로 올라감"): target이 connects가 있는 지형(성벽 위)이고 병사가 그 지형 위에 있지 않으면
@@ -217,7 +260,7 @@ namespace Game.Battle.Model.Crowd
         }
 
         /// <summary>걸음 배수 = 1 ÷ 이동 비용 (숲에 든 기병은 0.4배).</summary>
-        public Fix SpeedFactor(CrowdTroop troop, Vec p) { CellOf(p, out int c, out int r); return Fix.OneValue / Cost(troop, c, r); }
+        public Fix SpeedFactor(CrowdTroop troop, Vec p) { CellOf(p, out int c, out int r); return CellsOf(troop).Speed[r * Map.Width + c]; }
 
         /// <summary>그 자리 지형의 병종 전투 보정 %p (병종 태그마다 표의 값을 더함, battle.md 2.16.1).</summary>
         public Fix CombatPp(CrowdTroop troop, Vec p)
@@ -302,12 +345,19 @@ namespace Game.Battle.Model.Crowd
             var d = to - from;
             Fix len = d.Length;
             int steps = (int)(len / (CellSize / 2)).FloorToLong() + 1;
+            // 2026-12-06 속도 (같은 결과): 이 병종이 못 가는 칸 · 닫힌 성문 · 성벽 위 같은 칸이 맵에 없으면 늘 곧게 갈 수 있음.
+            // 아니면 걸음마다 칸을 한 번만 계산 (예전엔 Blocks · CellIndex가 따로 세 번)
+            var cells = CellsOf(troop);
+            bool gates = _closed.Count > 0 && !troop.GatePass;
+            if (!cells.AnyBlocked && !gates && !AnyRestricted) return true;
+            int w = Map.Width;
             int prev = CellIndex(from);
             for (int k = 0; k <= steps; k++)
             {
                 var p = from + d * Fix.FromRatio(k, steps);
-                if (Blocks(troop, p)) return false;
-                int cell = CellIndex(p);
+                CellOf(p, out int c, out int r);
+                int cell = r * w + c;
+                if ((gates && _closed.Contains(cell)) || cells.Blocked[cell]) return false;
                 if (!Links(prev, cell)) return false; // 땅 ↔ 성벽 위 (R-142)
                 prev = cell;
             }

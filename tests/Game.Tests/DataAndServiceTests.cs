@@ -64,6 +64,22 @@ namespace Game.Tests
 
         [Fact(DisplayName = "10진이라 0.4가 정확하다: 1,000 × 0.4 = 400")]
         public void DecimalExact() => Assert.Equal(400, (Fix.Parse("0.4") * 1000).FloorToLong());
+
+        [Fact(DisplayName = "제곱근: 시작값을 줄여도 예전(n에서 시작한 뉴턴법)과 같은 값 (전투 결과가 바뀌지 않게)")]
+        public void SqrtSameAsBefore()
+        {
+            static long Old(long n)
+            {
+                if (n < 2) return n;
+                long x = n, y = (x + 1) / 2;
+                while (y < x) { x = y; y = (x + n / x) / 2; }
+                return x;
+            }
+            void Check(long raw) => Assert.Equal(Old(raw * Fix.One), Fix.Sqrt(Fix.FromRaw(raw)).Raw);
+            for (long raw = 0; raw <= 300000; raw++) Check(raw);
+            for (long raw = 300000; raw < 400_000_000_000L; raw = raw * 3 / 2 + 7) { Check(raw - 1); Check(raw); Check(raw + 1); }
+            for (long k = 1; k < 3_000_000; k = k * 5 / 4 + 1) { long sq = k * k; if (sq % Fix.One == 0) { Check(sq / Fix.One - 1); Check(sq / Fix.One); } }
+        }
     }
 
     public class SaveTests
