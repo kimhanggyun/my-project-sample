@@ -56,6 +56,33 @@ namespace Game.Tests.Campaign
             Assert.False(GeneralUnits.Auto(Kit.D, s, "general_a"));
         }
 
+        [Fact(DisplayName = "R-42 · R-61 행동 시각까지 시간 경과: 기기가 화면 Tick으로 부상병을 회복한 뒤 한 부대 정하기를 회복 전 서버 세이브도 같은 시각으로 받는다 (2026-12-06 폰: 서버 badAction unit.assign)")]
+        public void ActionCatchesUpRecovery()
+        {
+            var server = Kit.Veteran();
+            var cav = server.FindUnit("cavalry");
+            const long T0 = 1_800_000_000, T1 = T0 + 60;
+            cav.Wounded = 500; cav.WoundedRecoverAtUnixSeconds = T0;
+            long before = GeneralUnits.Left(server, "general_a", "cavalry");
+            long count = before + 1;
+            Assert.True(count <= GeneralUnits.Cap(Kit.D, server, "general_a"));
+            var device = SaveJson.Read(SaveJson.Write(server));
+            StoryFlow.CatchUp(Kit.D, Kit.D.ResolveFlags(), device, T1); // 기기: 화면을 열 때 회복
+            Assert.Equal(before + 500, GeneralUnits.Left(device, "general_a", "cavalry"));
+            var act = PlayerActionRunner.AssignUnit("general_a", "cavalry", count);
+            act.DoneAtUnixSeconds = T1;
+            var runner = new PlayerActionRunner(Kit.D);
+            Assert.True(runner.Apply(device, act));
+            Assert.True(runner.Apply(server, act)); // 서버: 행동 시각까지 회복한 뒤 같은 검사
+            Assert.Equal(SaveJson.Write(device), SaveJson.Write(server));
+            // 회복 시각 전이면 서버도 기기도 거절
+            var early = SaveJson.Read(SaveJson.Write(Kit.Veteran()));
+            early.FindUnit("cavalry").Wounded = 500; early.FindUnit("cavalry").WoundedRecoverAtUnixSeconds = T0;
+            var act2 = PlayerActionRunner.AssignUnit("general_a", "cavalry", count);
+            act2.DoneAtUnixSeconds = T0 - 1;
+            Assert.False(runner.Apply(early, act2));
+        }
+
         [Fact(DisplayName = "R-174 자동 편성: 남은 인원이 가장 많은 병종을 통솔 한도까지, 진형은 그 병종에 어울리는 배운 진형 (suits)")]
         public void Auto()
         {

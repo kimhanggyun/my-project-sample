@@ -30,10 +30,12 @@ namespace Game.Flow
         private readonly Dictionary<string, IPlayerActionHandler> _handlers = new Dictionary<string, IPlayerActionHandler>(StringComparer.Ordinal);
 
         private readonly DefinitionSet _defs;
+        private readonly Game.Data.Rules.RuleFlags _flags;
 
         public PlayerActionRunner(DefinitionSet defs)
         {
             _defs = defs;
+            _flags = defs.ResolveFlags();
             var troops = new TroopService(defs);
             var books = new SkillBookService(defs);
             Register(new Handler(ActionKinds.FormationSave, (s, a) =>
@@ -220,7 +222,11 @@ namespace Game.Flow
         public bool Apply(CampaignState state, PlayerAction action)
         {
             if (state == null || action?.Kind == null || !_handlers.TryGetValue(action.Kind, out var h)) return false;
-            if (action.DoneAtUnixSeconds > 0) Upkeep.Settle(_defs, state, action.DoneAtUnixSeconds, start: true); // 유지비 (R-176): 행동 시각까지, 기기 · 서버 같은 시각
+            if (action.DoneAtUnixSeconds > 0)
+            {
+                Upkeep.Settle(_defs, state, action.DoneAtUnixSeconds, start: true); // 유지비 (R-176): 행동 시각까지, 기기 · 서버 같은 시각
+                StoryFlow.CatchUp(_defs, _flags, state, action.DoneAtUnixSeconds); // 부상 · 부상병 회복 · 석방도 행동 시각까지 (R-42: 기기 화면 Tick만 회복하면 서버와 어긋남)
+            }
             return h.Apply(state, action);
         }
 

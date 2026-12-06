@@ -163,11 +163,23 @@ namespace Game.Flow
         /// <summary>시간 경과 처리: 장수 부상 회복, 부상병 자연 회복(R-61), 구출 기한 지난 장수 석방. 화면을 열 때마다 부른다.</summary>
         public void Tick(CampaignState state)
         {
-            Injuries.Recover(state);
             long now = _time.UtcNow.ToUnixTimeSeconds();
+            Injuries.Recover(state);
             Upkeep.Settle(_defs, state, now, start: false); // 유지비 · 이탈 (R-176)
-            foreach (var u in state.Units) CasualtyService.RecoverDue(u, now);
-            Captivity.ReleaseExpired(state);
+            CatchUp(_defs, _campaignFlags, state, now);
+        }
+
+        /// <summary>
+        /// 시각 at까지의 시간 경과 (유지비 빼고): 장수 부상 회복 · 부상병 자연 회복(R-61) · 구출 기한 지난 장수 석방.
+        /// 기기는 화면을 열 때마다(Tick), 행동은 그 행동 시각에 기기 · 서버가 같이 (R-42, 2026-12-06: 기기만 회복해 서버가 unit.assign을 거절하던 것).
+        /// 이미 지난 것만 처리하므로 여러 번 불러도 같다.
+        /// </summary>
+        public static void CatchUp(DefinitionSet defs, RuleFlags flags, CampaignState state, long at)
+        {
+            var clock = new ManualTimeProvider(System.DateTimeOffset.FromUnixTimeSeconds(at));
+            new InjuryService(defs, flags, clock).Recover(state);
+            foreach (var u in state.Units) CasualtyService.RecoverDue(u, at);
+            new CaptivityService(defs, flags, clock).ReleaseExpired(state);
         }
 
         /// <summary>출진 준비: 상태는 바꾸지 않는다. 문제(편성·군량·해금)는 Errors로 돌려준다.</summary>

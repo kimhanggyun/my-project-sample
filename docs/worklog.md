@@ -283,3 +283,7 @@
 - 수비가 이겨도 깃발 수비 사본 인원이 줆 (서버 재현 BattleVerdict.DefenseLeft → TerritoryFlags.ApplyLosses, 처음 인원 FullTroops, 판 + 1). 공격 승은 반영 없음.
 - 깃발 카드 생산 아래 병력 지금 / 처음 + [충원] (징수 위, 가득 · 공격받는 중 흐림). 행동 flag.refill: 곡식 = 징병 값 × 모자란 인원, 서버 검사(CheckRefill) 뒤 저장되면 Refill. 깃발 판 파견 부대 카드 인원 = 깃발 사본.
 - 테스트 FlagBattleFlowTests.DefenseLossAndRefill, ServerReplaysCrowdBattle에 DefenseLeft 검사. verification v2.42. 서버 배포 전에는 옛 서버가 flag.refill을 모름.
+
+## 2026-12-06 (데스크탑) 폰: 배포 뒤에도 unit.assign badAction
+- 원인: 기기는 화면을 열 때 StoryFlow.Tick으로 부상병 회복(R-61) · 장수 부상 회복을 하지만 기록하지 않고, 서버 행동 재현은 유지비만 행동 시각까지 처리. 공병 398 + 부상 130 → 기기 528, 서버 398 → 늘린 인원 거절.
+- 고침: PlayerActionRunner.Apply가 행동 시각까지 StoryFlow.CatchUp(부상 · 부상병 회복 · 석방)을 기기 · 서버 같이 처리. 테스트 GeneralUnitTests.ActionCatchesUpRecovery. verification v2.43.
