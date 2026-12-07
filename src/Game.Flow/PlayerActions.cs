@@ -85,11 +85,20 @@ namespace Game.Flow
             // 장수 바로 치료 (R-189, 2026-12-06 사용자 "중상 치료는 불가한가?"): 남은 시간은 행동 시각 기준 — 기기 · 서버 같은 비용
             Register(new Handler(ActionKinds.GeneralHeal, (s, a) => a.GeneralId != null && a.DoneAtUnixSeconds > 0
                 && new InjuryService(defs, defs.ResolveFlags(), new Game.Foundation.Time.ManualTimeProvider(DateTimeOffset.FromUnixTimeSeconds(a.DoneAtUnixSeconds))).HealNow(s, a.GeneralId, Economy.ResourceIds.Gold)));
-            // 깃발 수비 충원 (R-194): 곡식 = 징병 값 × 채울 인원. 깃발 쪽(모자란 인원과 같은지 · 가득 채우기)은 서버 검사 · 반영 (ActionVerifier serverCheck)
-            Register(new Handler(ActionKinds.FlagRefill, (s, a) =>
+            // 깃발 병력 옮기기 (R-194 · R-195, 2026-12-06 사용자 "보충은 내 병력내에서, 줄이면 집 예비로"): 곡식 없음. 기기 = 집 병종 묶음만 (+ = 남는 예비에서 뺌, − = 더함).
+            // 깃발 쪽(내 깃발 · FromHome · 한도)은 서버 검사 · 반영 (ActionVerifier serverCheck)
+            Register(new Handler(ActionKinds.FlagTroops, (s, a) =>
             {
-                if (a.FlagKey == null || a.Count <= 0) return false;
-                return new Economy.Wallet(s.Wallet).TrySpend(Economy.ResourceIds.Supply, troops.ConscriptCost(a.Count));
+                if (a.FlagKey == null || a.GeneralId == null || a.Count == 0) return false;
+                var home = s.FindUnit(a.UnitId);
+                if (home == null) return false;
+                if (a.Count > 0)
+                {
+                    if (Game.Campaign.Roster.GeneralUnits.Left(s, a.GeneralId, a.UnitId) < a.Count) return false;
+                    home.Troops -= a.Count;
+                }
+                else home.Troops += -a.Count;
+                return true;
             }));
             Register(new Handler(ActionKinds.UnitCreate, (s, a) => troops.Create(s, a.TroopType) != null));
             Register(new Handler(ActionKinds.UnitDisband, (s, a) => troops.Disband(s, a.UnitId)));
@@ -273,7 +282,9 @@ namespace Game.Flow
         public static PlayerAction Recruit(string unitId, long count) => new PlayerAction { Kind = ActionKinds.UnitRecruit, UnitId = unitId, Count = count };
         /// <summary>장수 바로 치료 (R-189). 시각은 보낼 때 찍힘 (GameContext.Do).</summary>
         /// <summary>깃발 수비 충원 (R-194): 모자란 인원만큼 곡식.</summary>
-        public static PlayerAction FlagRefill(string flagKey, long count) => new PlayerAction { Kind = ActionKinds.FlagRefill, FlagKey = flagKey, Count = count };
+        /// <summary>깃발 병력 옮기기 (R-195): count &gt; 0 = 집 예비 → 깃발 (충원), &lt; 0 = 깃발 → 집.</summary>
+        public static PlayerAction FlagTroops(string flagKey, string generalId, string unitId, long count) =>
+            new PlayerAction { Kind = ActionKinds.FlagTroops, FlagKey = flagKey, GeneralId = generalId, UnitId = unitId, Count = count };
 
         public static PlayerAction HealGeneral(string generalId, long nowUnixSeconds = 0) => new PlayerAction { Kind = ActionKinds.GeneralHeal, GeneralId = generalId, DoneAtUnixSeconds = nowUnixSeconds };
         public static PlayerAction Heal(string unitId, long count, string payWith) => new PlayerAction { Kind = ActionKinds.UnitHeal, UnitId = unitId, Count = count, PayWith = payWith };

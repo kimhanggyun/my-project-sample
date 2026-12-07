@@ -308,11 +308,19 @@ namespace Game.Flow
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
             var v = BattleVerifier.VerifySave(_defs, _source, _save, s, Now, out var json, out var at, out var hired, FindListing, AccountId, _hireLog,
                 region => TerritoryLedger.DefenseOf(_owners, region), region => CrowdSorties.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));
+            // 깃발을 빼앗으면 공격 장수 병사가 그 깃발로 (R-195, 참고 서버와 같음): 세이브를 저장하기 전에 집에서 뺀다
+            TerritoryDefense garrison = null;
+            if (v.Valid && flagKey != null && v.Winner == StoryFlow.PlayerTeam && !FlagActions.IsRemove(s.FlagAction))
+            {
+                var won = SaveJson.Read(json);
+                garrison = TerritoryFlags.CaptureGarrison(_defs, won, TerritoryFlags.AttackerGeneral(s, won));
+                if (garrison != null) json = SaveJson.Write(won);
+            }
             if (v.Valid) Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
             if (v.Valid && flagKey != null)
             {
                 var after = SaveJson.Read(json);
-                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction), v.DefenseLeft);
+                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction), v.DefenseLeft, garrison);
             }
             else if (v.Valid && TerritoryBattles.Captures(s, v)) TerritoryLedger.Capture(TerritoryData, _owners, TerritoryBattles.RegionOf(s.StepId), AccountId, at, SendMail);
             if (v.Valid && hired != null)
@@ -335,11 +343,11 @@ namespace Game.Flow
             // 우편 받기: 내 우편함에 같은 자원·양으로 있어야 (참고 서버와 같은 검사)
             var claimed = new HashSet<string>(StringComparer.Ordinal);
             var receipts = new ReceiptCheck(true, _usedReceipts); // 기기 안 가짜 서버: 가짜 영수증만 (R-64)
-            var refills = new HashSet<string>(StringComparer.Ordinal); // 깃발 수비 충원 (R-194, 참고 서버와 같은 검사)
+            var moves = new TerritoryFlags.TroopMoves(); // 깃발 병력 옮기기 (R-195, 참고 서버와 같은 검사)
             bool ServerCheck(PlayerAction x)
             {
                 if (!receipts.Check(x)) return false;
-                if (x?.Kind == ActionKinds.FlagRefill) return x.FlagKey != null && refills.Add(x.FlagKey) && TerritoryFlags.CheckRefill(TerritoryData, _defs, _owners, AccountId, x.FlagKey, x.Count, Now) == null;
+                if (x?.Kind == ActionKinds.FlagTroops) return moves.Check(TerritoryData, _defs, _owners, AccountId, x, Now);
                 if (x?.Kind != ActionKinds.MailClaim) return true;
                 var m = _mail.Find(y => y.Id == x.MailId);
                 return m != null && m.Resource == x.PayWith && m.Amount == x.Count && claimed.Add(m.Id);
@@ -349,7 +357,7 @@ namespace Game.Flow
             {
                 Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
                 _mail.RemoveAll(m => claimed.Contains(m.Id));
-                foreach (var key in refills) if (_owners.TryGetValue(key, out var rf)) TerritoryFlags.Refill(_defs, rf);
+                foreach (var key in moves.Flags) moves.Apply(_defs, _owners, key);
             }
             v.Save = Copy(_save);
             done?.Invoke(v);
@@ -508,7 +516,20 @@ namespace Game.Flow
         public void PlantFlag(PlantRequest req, Action<PlantResponse> done)
         {
             LoadSave(_ => { });
-            done?.Invoke(TerritoryFlags.Plant(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, a => AllianceBook.Of(_alliances, a)?.Id, _owners, req, Now));
+            if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = Copy(_save) }); return; }
+            var state = SaveJson.Read(_save.Json);
+            var r = TerritoryFlags.Plant(TerritoryData, _defs, state, AccountId, a => AllianceBook.Of(_alliances, a)?.Id, _owners, req, Now);
+            if (r.Ok) r.Save = KeepIfChanged(state); // 병사가 집을 떠남 (R-195)
+            done?.Invoke(r);
+        }
+
+        /// <summary>깃발 파견 · 회수로 바뀐 세이브를 판 + 1로 저장하고 사본을 돌려준다 (R-195). 바뀐 것이 없으면 null.</summary>
+        private CloudSave KeepIfChanged(CampaignState state)
+        {
+            string json = SaveJson.Write(state);
+            if (json == SaveJson.Write(SaveJson.Read(_save.Json))) return null;
+            Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = Now });
+            return Copy(_save);
         }
 
         /// <summary>공성전 준비 시작 (R-113): 서버와 같은 코드 · 서버 시각.</summary>
@@ -530,7 +551,11 @@ namespace Game.Flow
         public void RecallFlag(RecallRequest req, Action<RecallResponse> done)
         {
             LoadSave(_ => { });
-            done?.Invoke(TerritoryFlags.Recall(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, _owners, req, Now, (who, m) => SendMail(who, m)));
+            if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave }); return; }
+            var state = SaveJson.Read(_save.Json);
+            var r = TerritoryFlags.Recall(TerritoryData, _defs, state, AccountId, _owners, req, Now, (who, m) => SendMail(who, m));
+            if (r.Ok) r.Save = KeepIfChanged(state); // 남은 병사가 집으로 (R-195)
+            done?.Invoke(r);
         }
 
         /// <summary>수비판 저장 (R-167).</summary>

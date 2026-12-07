@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Battle.Model.Crowd;
 using Game.Battle.Model.Geometry;
 using Game.Campaign.Roster;
+using Game.Economy;
 using Game.Flow;
 using Game.Foundation.Math;
 using Game.Online;
@@ -322,7 +323,9 @@ namespace Game.Unity.Screens
         /// 카드 = 왼쪽 세로 미니맵 (깃발의 맵 + 수비 배치, 내 깃발이면 오른쪽 위 [수비진형]) · 오른쪽 위에서 아래로 매복 · 함정 칩 / 생산 /시간 (곡식 · 엽전 두 줄) / 창고 (두 줄) + [거두기].
         /// 적: 미니맵 수비 쪽 절반 회색 + "?" · 매복 · 함정 · 장수 "?" · 생산 · 창고는 보임. 연합: 다 보이고 [거두기] 없음.
         /// </summary>
-        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null, System.Action onRefill = null)
+        /// <param name="supplyNeed">공격 준비 (적 카드, 2026-12-06 사용자): 있으면 오른쪽 빈 곳에 셋째 열 (얇은 구분선) = 승리 조건 · 패배 조건 · 30분 뒤 · 필요 곡식 N / 가진 곡식 (모자라면 빨강) + ⓘ.</param>
+        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null, System.Action onRefill = null,
+            long? supplyNeed = null)
         {
             var ctx = app.Context;
             var fd = ctx.Territory?.Flags;
@@ -387,8 +390,10 @@ namespace Game.Unity.Screens
                 mc.sizeDelta = new Vector2(Mathf.Min(MiniW - 12f, mc.GetComponentInChildren<Text>().preferredWidth + 24f), 36f);
             }
 
+            bool rules = kind == Kind.Enemy && supplyNeed.HasValue;
+            float rightW = rules ? 270f : -1f, rightFlex = rules ? 0f : 1f; // 셋째 열이 있으면 정보 열은 내용 너비만
             var right = Ui.Rect(card, "Info");
-            Ui.Size(right, miniH, -1, -1, 1);
+            Ui.Size(right, miniH, rightW, -1, rightFlex);
             Ui.Column(right, 8, 0).childAlignment = TextAnchor.UpperLeft;
             // 매복 · 함정 칩
             int traps = board?.Traps?.Count ?? 0, ambush = 0;
@@ -402,12 +407,13 @@ namespace Game.Unity.Screens
             Head(right, ctx.T("ui.flagCard.produce"));
             if (fd != null) foreach (var kv in fd.IncomePerHour) Ui.Size(Icons.Value(ctx, right, kv.Key, Ui.Compact(kv.Value, 1000), 36f, 26), 40);
             float rh = 44f + 40f + (fd != null ? fd.IncomePerHour.Count * 48f : 0f) + 40f + 96f; // 칩 · 생산 · 창고 높이 (카드 높이 맞춤)
-            // 병력 + [충원] (R-194, 2026-12-06 사용자: 징수 위 · 가득이면 비활성): 수비 복사본 지금 / 통솔 한도
+            // 병력 + [충원] (R-194 · R-195, 2026-12-06 사용자: 징수 위 · 내 병력 안에서): 깃발 병력 지금 / 통솔 한도. 채울 것(한도 · 집 예비)이 없으면 비활성
             if (kind == Kind.Mine && onRefill != null)
             {
                 long tn = 0, tf = 0;
                 foreach (var g in ids) { var (n1, f1) = TerritoryFlags.TroopsOf(ctx.Defs, o, g); tn += n1; tf += f1; }
-                bool full = TerritoryFlags.RefillNeed(ctx.Defs, o) <= 0;
+                bool full = tn >= tf;
+                bool canFill = TerritoryFlags.RefillPlan(ctx.Defs, ctx.State, o).Count > 0;
                 Head(right, ctx.T("ui.flagCard.troops"));
                 var trow = Ui.Row(right, "Troops", 76, 10);
                 trow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
@@ -417,10 +423,18 @@ namespace Game.Unity.Screens
                 Ui.Size(tv, 76, -1, -1, 1);
                 var refill = Ui.PrimaryButton(trow, ctx.T("ui.flagCard.refill"), onRefill, 76, 26);
                 Ui.Size(refill, 76, 150).flexibleWidth = 0;
-                Ui.SetPrimaryEnabled(refill, !full && !UnderAttack(ctx, o));
+                Ui.SetPrimaryEnabled(refill, canFill && !UnderAttack(ctx, o));
                 rh += 40f + 84f;
+                if (TerritoryFlags.HasCopyCorps(o))
+                {
+                    // 예전 사본 깃발 (R-195 전 파견): 인원을 바꿀 수 없음 — 회수 뒤 다시 보내면 집 병력으로
+                    var copyHint = Ui.Label(right, ctx.T("ui.flagCard.copyHint"), 19, TextAnchor.UpperLeft, Palette.TextDim);
+                    copyHint.raycastTarget = false;
+                    Ui.Size(copyHint, 52);
+                    rh += 58f;
+                }
             }
-            if (rh > miniH) { Ui.Size(card, rh + 28f); Ui.Size(right, rh, -1, -1, 1); }
+            if (rh > miniH) { Ui.Size(card, rh + 28f); Ui.Size(right, rh, rightW, -1, rightFlex); }
             // 창고 + [거두기]
             Head(right, ctx.T("ui.flagCard.store")); // 깃발을 뺏겨도 창고는 이전 주인에게 (TerritoryLedger.Capture) — "빼앗음"이라 쓰지 않음
             var store = o.Pending ?? (fd != null ? fd.Accrued(o.CollectedUnixSeconds > 0 ? o.CollectedUnixSeconds : o.SinceUnixSeconds, now) : null);
@@ -443,6 +457,53 @@ namespace Game.Unity.Screens
                 var collect = Ui.PrimaryButton(srow, ctx.T("ui.flagCard.collect"), onCollect, 76, 26);
                 Ui.Size(collect, 76, 150).flexibleWidth = 0;
                 Ui.SetPrimaryEnabled(collect, any);
+            }
+            if (rules) RulesColumn(ctx, card, Mathf.Max(miniH, rh), supplyNeed.Value);
+        }
+
+        /// <summary>
+        /// 적 깃발 카드 셋째 열 (공격 준비, 2026-12-06 사용자 "미니맵은 미니맵이고, 우측 빈 곳에"): 얇은 구분선 | 승리 조건 · 패배 조건 · "지면 30분 뒤 다시 공격" ·
+        /// 필요 곡식 N / 가진 곡식 (모자라면 빨강) + ⓘ (따로 있던 조건 카드 · 가져갈 곡식 카드 대신).
+        /// </summary>
+        private static void RulesColumn(GameContext ctx, RectTransform card, float h, long need)
+        {
+            var div = Ui.Rect(card, "Divider");
+            Ui.Size(div, h, 2, -1, 0);
+            Ui.Background(div, new Color(0.16f, 0.13f, 0.10f, 0.22f)).raycastTarget = false;
+            var col = Ui.Rect(card, "Rules");
+            Ui.Size(col, h, -1, -1, 1);
+            Ui.Column(col, 6, 0).childAlignment = TextAnchor.UpperLeft;
+            Line(ctx.T("ui.rules.win"), MineGreen, ctx.T("ui.rules.winWhat"));
+            Line(ctx.T("ui.rules.lose"), EnemyRed, ctx.T("ui.rules.loseWhat"));
+            if (ctx.Territory?.Flags != null)
+            {
+                var retry = Ui.Label(col, ctx.T("ui.rules.retry", ctx.Territory.Flags.ProtectSeconds / 60), 20, TextAnchor.UpperLeft, Palette.TextDim);
+                retry.raycastTarget = false;
+                Ui.Size(retry, 56);
+            }
+            // 필요 곡식 + ⓘ
+            var head = Ui.Row(col, "SupplyHead", 40, 8);
+            head.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var hl = Ui.Label(head, ctx.T("ui.sortie.supplyNeed"), 21, TextAnchor.MiddleLeft, Palette.TextDim);
+            hl.fontStyle = FontStyle.Bold; hl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(hl, 40, hl.preferredWidth + 4).flexibleWidth = 0;
+            string tip = ctx.T("ui.sortie.info.supply");
+            var info = Ui.SmallInfo(head, anchor => Ui.TextTip((RectTransform)anchor.GetComponentInParent<Canvas>().rootCanvas.transform, anchor, tip), 34);
+            Ui.Size(info, 34, 34).flexibleWidth = 0;
+            long owned = ctx.Resource(ResourceIds.Supply);
+            bool shortOf = owned < need;
+            Ui.Size(Icons.Value(ctx, col, ResourceIds.Supply, Ui.Compact(need, 1000) + Ui.Colored(" / " + Ui.Compact(owned, 1000), shortOf ? Palette.Bad : Palette.TextDim), 36f, 26, shortOf ? Palette.Bad : Palette.Text), 42);
+
+            void Line(string chip, Color color, string what)
+            {
+                var r = Ui.Row(col, "Line", 44, 10);
+                r.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+                r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                Chip(r, chip, color, 38, 19);
+                var w = Ui.Label(r, what, 22, TextAnchor.MiddleLeft);
+                w.fontStyle = FontStyle.Bold; w.raycastTarget = false;
+                Ui.Size(w, 44, -1, -1, 1);
             }
         }
 

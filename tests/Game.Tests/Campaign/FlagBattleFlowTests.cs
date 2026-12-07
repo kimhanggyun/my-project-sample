@@ -419,61 +419,115 @@ namespace Game.Tests.Campaign
             Assert.Null(flag.Defense.Board.Commander);
         }
 
-        [Fact(DisplayName = "R-193 · R-194 수비 손실 · 충원: 수비가 이기면 남은 병력으로 줄고 (판 + 1), 충원 = 통솔 한도까지 모자란 인원과 같은 수 · 곡식 징병 값, 서버 검사 뒤 한도까지 (줄어든 부대 먼저)")]
-        public void DefenseLossAndRefill()
+        [Fact(DisplayName = "R-193 수비 손실: 수비가 이기면 남은 병력으로 깃발만 줄고 (판 + 1, 가득 = 통솔 한도 그대로), 늘리는 값은 무시")]
+        public void DefenseLoss()
         {
-            var state = Kit.Veteran();
             var flag = Rival("me", general: "general_a");
             var owners = new Dictionary<string, TerritoryOwner> { [flag.RegionId] = flag };
             long cap = GeneralUnits.Cap(Kit.D, Kit.Veteran(), "general_a");
             var (now0, full0) = TerritoryFlags.TroopsOf(Kit.D, flag, "general_a");
             Assert.True(now0 > 0);
             Assert.Equal(Math.Max(now0, cap), full0); // 가득 = 통솔 한도 (2026-12-06 사용자)
-            long gap0 = full0 - now0;
-            Assert.Equal(gap0, TerritoryFlags.RefillNeed(Kit.D, flag));
-            var units = flag.Defense.Corps[0].Units;
             var left = new Dictionary<string, long>();
             long lost = 0;
-            foreach (var du in units)
+            foreach (var du in flag.Defense.Corps[0].Units)
             {
                 long t = OnlineJson.Read<UnitState>(du.UnitJson).Troops;
                 left["D1_" + du.Slot] = t / 2;
                 lost += t - t / 2;
             }
-            // 공격이 지면 (수비 승) 손실 반영 · 판 + 1
             long ver = flag.Defense.Version;
             TerritoryFlags.AfterSiege(Defs, Kit.D, owners, flag.RegionId, false, "rival", Kit.Veteran(), "general_b", Now + 10, (w, m) => { }, null, false, left);
             Assert.Equal(ver + 1, flag.Defense.Version);
-            var (now1, full1) = TerritoryFlags.TroopsOf(Kit.D, flag, "general_a");
-            Assert.Equal(now0 - lost, now1);
-            Assert.Equal(full0, full1);
-            long need = gap0 + lost;
-            Assert.Equal(need, TerritoryFlags.RefillNeed(Kit.D, flag));
-            // 늘리는 값은 무시 (남은 > 지금)
+            Assert.Equal((now0 - lost, full0), TerritoryFlags.TroopsOf(Kit.D, flag, "general_a"));
             Assert.False(TerritoryFlags.ApplyLosses(flag, left.ToDictionary(kv => kv.Key, kv => kv.Value * 10)));
-            // 충원 검사: 남 · 틀린 수
-            Assert.Equal(PlantReasons.NotMine, TerritoryFlags.CheckRefill(Defs, Kit.D, owners, "rival", flag.RegionId, need, Now + 20));
-            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.CheckRefill(Defs, Kit.D, owners, "me", flag.RegionId, need - 1, Now + 20));
-            Assert.Null(TerritoryFlags.CheckRefill(Defs, Kit.D, owners, "me", flag.RegionId, need, Now + 20));
-            // 행동: 곡식 = 징병 값 × 인원, 모자라면 거절
-            var runner = new PlayerActionRunner(Kit.D);
+        }
+
+        [Fact(DisplayName = "R-195 파견 = 집을 떠남: 꽂으면 그 장수 병사가 집 병력에서 빠지고 장수 부대는 빔 · 추가 파견은 원래 군단 그대로 · 수비 손실은 깃발만 · 회수하면 남은 병사가 돌아옴")]
+        public void DispatchLeavesHome()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var gu = GeneralUnits.Of(state, "general_a");
+            string uid = gu.UnitId;
+            long troops = gu.Troops, home0 = state.FindUnit(uid).Troops;
+            Assert.True(troops > 0);
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            Assert.True(flag.Defense.Corps[0].FromHome);
+            Assert.Equal(home0 - troops, state.FindUnit(uid).Troops);
+            Assert.Equal(0, GeneralUnits.Of(state, "general_a").Troops);
+            Assert.Null(TerritoryFlags.CorpsOf(state, "general_a")?.Picks.Find(p => p.Troops > 0));
+            Assert.Equal((uid, troops), (TerritoryFlags.UnitOn(flag, "general_a").unitId, TerritoryFlags.UnitOn(flag, "general_a").now));
+            // 추가 파견: general_a 군단은 그대로 (다시 찍지 않음), general_b 병사도 집을 떠남
+            var a1 = flag.Defense.Corps[0];
+            var gb = GeneralUnits.Of(state, "general_b");
+            long homeB = state.FindUnit(gb.UnitId).Troops;
+            Assert.True(TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { FlagKey = flag.RegionId, GeneralId = "general_b" }, Now + 5).Ok);
+            Assert.Same(a1, flag.Defense.Corps[0]);
+            Assert.True(flag.Defense.Corps[1].FromHome);
+            Assert.Equal(homeB - gb.Troops, state.FindUnit(gb.UnitId).Troops);
+            long homeAfter = state.FindUnit(uid).Troops;
+            // 수비전 손실: 깃발만 (집은 그대로)
+            var left = new Dictionary<string, long>();
+            foreach (var du in a1.Units) left["D1_" + du.Slot] = OnlineJson.Read<UnitState>(du.UnitJson).Troops / 2;
+            TerritoryFlags.AfterSiege(Defs, Kit.D, owners, flag.RegionId, false, "rival", Kit.Veteran(), "general_c", Now + 10, (w, m) => { }, null, false, left);
+            long n1 = TerritoryFlags.UnitOn(flag, "general_a").now;
+            Assert.True(n1 < troops);
+            Assert.Equal(homeAfter, state.FindUnit(uid).Troops);
+            // general_a 회수: 남은 n1명이 집으로, 장수 부대 = n1 (같은 묶음), 깃발에는 general_b 군단만 (그대로)
+            var b1 = flag.Defense.Corps[1];
+            var rec = TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId, GeneralIds = new List<string> { "general_a" } }, Now + 20, (w, m) => { });
+            Assert.True(rec.Ok);
+            Assert.Same(b1, Assert.Single(flag.Defense.Corps));
+            Assert.Equal(homeAfter + n1, state.FindUnit(uid).Troops);
+            Assert.Equal((uid, n1), (GeneralUnits.Of(state, "general_a").UnitId, GeneralUnits.Of(state, "general_a").Troops));
+            // 예전 사본 군단(FromHome 아님)은 회수해도 집 병력이 그대로
+            b1.FromHome = false;
+            long homeB2 = state.FindUnit(gb.UnitId).Troops;
+            Assert.Null(TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId }, Now + 30, (w, m) => { }).Flag);
+            Assert.Equal(homeB2, state.FindUnit(gb.UnitId).Troops);
+        }
+
+        [Fact(DisplayName = "R-194 · R-195 깃발 병력 옮기기 (flag.troops): + = 집 예비에서 (곡식 없음, 남는 예비까지), − = 집으로, 서버 = 내 깃발 · FromHome · 같은 묶음 · 1 ≤ 결과 ≤ 통솔 한도, 반영하면 판 + 1")]
+        public void FlagTroopsMove()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            string key = flag.RegionId;
+            var (uid, _, n) = TerritoryFlags.UnitOn(flag, "general_a");
+            long cap = GeneralUnits.CapOf(Kit.D, state.FindGeneral("general_a"));
+            long reserve = GeneralUnits.Left(state, "general_a", uid);
             long supply = state.Wallet[Game.Economy.ResourceIds.Supply];
-            Assert.True(runner.Apply(state, PlayerActionRunner.FlagRefill(flag.RegionId, need)));
-            Assert.Equal(supply - new TroopService(Kit.D).ConscriptCost(need), state.Wallet[Game.Economy.ResourceIds.Supply]);
-            state.Wallet[Game.Economy.ResourceIds.Supply] = 0;
-            Assert.False(runner.Apply(state, PlayerActionRunner.FlagRefill(flag.RegionId, need)));
-            // 반영 = 한도까지 · 줄어든 부대는 처음 인원 이상 · 판 + 1, 다시 하면 바뀜 없음 · 한도면 검사 거절
-            Assert.True(TerritoryFlags.Refill(Kit.D, flag));
-            Assert.Equal(ver + 2, flag.Defense.Version);
-            Assert.Equal((full0, full0), TerritoryFlags.TroopsOf(Kit.D, flag, "general_a"));
-            foreach (var du in units)
-            {
-                Assert.True(OnlineJson.Read<UnitState>(du.UnitJson).Troops >= left["D1_" + du.Slot] * 2);
-                Assert.Equal(0, du.FullTroops);
-            }
-            Assert.Equal(0, TerritoryFlags.RefillNeed(Kit.D, flag));
-            Assert.False(TerritoryFlags.Refill(Kit.D, flag));
-            Assert.Equal(PlantReasons.BadBoard, TerritoryFlags.CheckRefill(Defs, Kit.D, owners, "me", flag.RegionId, 0, Now + 30));
+            var runner = new PlayerActionRunner(Kit.D);
+            PlayerAction Move(long d, string unit = null, string gid = "general_a") => PlayerActionRunner.FlagTroops(key, gid, unit ?? uid, d);
+            // [충원] 계획 = min(한도 − 지금, 집 예비)
+            long expect = Math.Min(cap - n, reserve);
+            var plan = TerritoryFlags.RefillPlan(Kit.D, state, flag);
+            if (expect > 0) Assert.Equal(("general_a", uid, expect), Assert.Single(plan)); else Assert.Empty(plan);
+            // 기기: − = 집으로, + = 남는 예비까지 (곡식 없음)
+            Assert.True(runner.Apply(state, Move(-10)));
+            Assert.Equal(reserve + 10, GeneralUnits.Left(state, "general_a", uid));
+            Assert.False(runner.Apply(state, Move(reserve + 11)));
+            Assert.True(runner.Apply(state, Move(4)));
+            Assert.Equal(reserve + 6, GeneralUnits.Left(state, "general_a", uid));
+            Assert.Equal(supply, state.Wallet[Game.Economy.ResourceIds.Supply]);
+            // 서버 검사
+            Assert.False(new TerritoryFlags.TroopMoves().Check(Defs, Kit.D, owners, "rival", Move(-10), Now)); // 남의 깃발
+            Assert.False(new TerritoryFlags.TroopMoves().Check(Defs, Kit.D, owners, "me", Move(-10, "nope"), Now)); // 다른 묶음
+            Assert.False(new TerritoryFlags.TroopMoves().Check(Defs, Kit.D, owners, "me", Move(-n), Now)); // 0명
+            Assert.False(new TerritoryFlags.TroopMoves().Check(Defs, Kit.D, owners, "me", Move(cap - n + 1), Now)); // 한도 넘음
+            var moves = new TerritoryFlags.TroopMoves();
+            Assert.True(moves.Check(Defs, Kit.D, owners, "me", Move(-10), Now));
+            Assert.True(moves.Check(Defs, Kit.D, owners, "me", Move(4), Now));
+            Assert.False(moves.Check(Defs, Kit.D, owners, "me", Move(-(n - 6)), Now)); // 앞 행동을 이어서 봄: 0명
+            long ver = flag.Defense.Version;
+            Assert.True(moves.Apply(Kit.D, owners, key));
+            Assert.Equal(n - 6, TerritoryFlags.UnitOn(flag, "general_a").now);
+            Assert.Equal(ver + 1, flag.Defense.Version);
+            // 예전 사본 군단은 바꿀 수 없음
+            flag.Defense.Corps[0].FromHome = false;
+            Assert.False(new TerritoryFlags.TroopMoves().Check(Defs, Kit.D, owners, "me", Move(-1), Now));
         }
 
         [Fact(DisplayName = "R-167 · R-188 수비진형 → 깃발전: 위임 = AI(깃발 지킴) · 수비 = 제자리 · 요격 = 가까운 적 찾아감, 매복 지점 = 그 자리에서 숨어 시작")]

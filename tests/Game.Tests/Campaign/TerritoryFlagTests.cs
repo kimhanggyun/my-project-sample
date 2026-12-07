@@ -63,7 +63,7 @@ namespace Game.Tests.Campaign
             var rules = new HireRules(Kit.D);
             var gen = new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 1, PayWith = "gold" };
             Assert.Equal(HireReasons.OnFlag, rules.Register(state, gen, 0, busy).Reason);
-            owners.Remove(plant.Flag.RegionId); // 회수 (깃발이 거두어짐)
+            Assert.True(TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = plant.Flag.RegionId }, Now + 10, (w, m) => { }).Ok); // 회수 (깃발이 거두어지고 병사는 집으로, R-195)
             Assert.True(rules.Register(state, gen, 0, TerritoryFlags.GeneralsOnFlags(owners, "me")).Ok);
         }
 
