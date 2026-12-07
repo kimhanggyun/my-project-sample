@@ -27,8 +27,14 @@ namespace Game.Unity.Screens
         private static float _lastAt = -1e9f;
         private const float LocationFreshSeconds = 600f;
         internal static Dictionary<string, TerritoryOwner> Owners;
-        /// <summary>다시 그린 뒤 열어 둘 내 깃발 판 (장수 한 명 복귀 뒤 — 2026-12-06 사용자: [−] 누를 때마다 판이 닫혀 연속으로 빼기 불편).</summary>
-        private static string _reopenFlag;
+        /// <summary>
+        /// 열려 있는 내 깃발 판 (지도): 화면을 몇 번 다시 그려도 그 판을 다시 연다 — 복귀 · 추가 파견 · 징수 · 충원 뒤에도 그대로.
+        /// 한 번만 다시 열면 뒤따르는 다시 그리기 (주변 깃발 · 이름 받기)가 판을 지웠다 (2026-12-07 사용자 "회수했는데 판이 닫히면 어떻게 하냐 · 추가해도 · 징수 눌러도").
+        /// 잊는 때: 바깥을 눌러 닫음 · 다른 판이나 화면으로 넘어감 · 깃발이 없어짐 · 다른 탭.
+        /// </summary>
+        private static string _sheetFlag;
+        /// <summary>다른 탭으로 갈 때: 열려 있던 판을 잊는다 (돌아왔을 때 다시 뜨지 않게).</summary>
+        internal static void ForgetSheet() => _sheetFlag = null;
         internal static string Notice;
         internal static bool NamesFetched;
         /// <summary>줌 단계: 0 가까이 · 1 중간(칸 대표) · 2 멀리(세력도).</summary>
@@ -79,6 +85,7 @@ namespace Game.Unity.Screens
             Ui.Size(page, flexibleHeight: 1);
             if (Seg == "flags")
             {
+                _sheetFlag = null;
                 BuildFlagList(app, root, page);
                 return;
             }
@@ -261,11 +268,11 @@ namespace Game.Unity.Screens
                     foreach (var o in Owners.Values)
                         if (Shown(o) && FlagDefs.TryParseKey(o.RegionId, out var fc) && (Pos(fc) - lp).sqrMagnitude <= 44f * 44f)
                         {
-                            if (o.OwnerAccountId == ctx.AccountId) OpenFlagSheet(app, root, o, Last != null && Last.Ok ? (GeoPoint?)tapPoint : null);
+                            if (o.OwnerAccountId == ctx.AccountId) OpenFlagSheet(app, root, o);
                             else OpenOtherFlagSheet(app, root, o, here, myAlliance != null && o.OwnerAllianceId == myAlliance);
                             return;
                         }
-                    // 내 깃발 원(땅) 안을 눌렀나 → 가장 가까운 내 깃발 판 (그 자리에 깃발 더 꽂기도, 2026-11-15 사용자)
+                    // 내 깃발 원(땅) 안을 눌렀나 → 가장 가까운 내 깃발 판 (그 자리에 깃발 더 꽂기는 없앰 — 2026-12-07 사용자)
                     TerritoryOwner mine = null; float best = float.MaxValue;
                     foreach (var o in Owners.Values)
                     {
@@ -273,7 +280,7 @@ namespace Game.Unity.Screens
                         float d2 = (Pos(mc) - lp).sqrMagnitude, r = o.RadiusM * ppm;
                         if (d2 <= r * r && d2 < best) { best = d2; mine = o; }
                     }
-                    if (mine != null) { OpenFlagSheet(app, root, mine, Last != null && Last.Ok ? (GeoPoint?)tapPoint : null); return; }
+                    if (mine != null) { OpenFlagSheet(app, root, mine); return; }
                 }
                 if (Last == null || !Last.Ok)
                 {
@@ -364,15 +371,19 @@ namespace Game.Unity.Screens
 
             if (Notice != null) { Toast(map, Notice); Notice = null; }
             // 장수 한 명 복귀 뒤: 그 깃발 판을 다시 연다 (깃발을 거뒀으면 없음)
-            if (_reopenFlag != null)
+            if (_sheetFlag != null)
             {
-                string key = _reopenFlag; _reopenFlag = null;
-                if (Owners != null && Owners.TryGetValue(key, out var again) && again.OwnerAccountId == ctx.AccountId) OpenFlagSheet(app, root, again);
+                if (Owners != null && Owners.TryGetValue(_sheetFlag, out var again) && again.OwnerAccountId == ctx.AccountId)
+                {
+                    Ui.KeepSheet(); // 같은 판 — 올라오는 움직임 없이 그 자리에
+                    OpenFlagSheet(app, root, again);
+                }
+                else _sheetFlag = null;
             }
             if (!ctx.OnlineEnabled) { Toast(map, ctx.T("ui.territory.needOnline")); return; }
             string loc = Last != null && Last.Ok ? Last.Point.ToString() : null;
 
-            // 지도가 전부 (2026-11-15 사용자): 파란 원 안 = 깃발 꽂기, 내 깃발 · 그 땅 = 장수 회수 · 수입 · 더 꽂기, 남의 깃발 = 정보 · 공격. 아래 칸 없음 (알림은 토스트)
+            // 지도가 전부 (2026-11-15 사용자): 파란 원 안 = 깃발 꽂기, 내 깃발 · 그 땅 = 장수 회수 · 수입 (더 꽂기는 2026-12-07 없앰), 남의 깃발 = 정보 · 공격. 아래 칸 없음 (알림은 토스트)
             if (Owners == null) Toast(map, ctx.T(loc != null ? "ui.terr.tapHint" : "ui.terr.tapHintNoLoc"));
             // 보는 곳 주변만 받는다 (db.md 8.1): 화면 대각선 반 × 1.2. 옮기거나 확대하면 화면을 다시 그리며 새 범위로 받는다
             float halfW = ViewMeters[Zoom] / 2f, halfH = halfW * MapHeight / widthPx;
@@ -564,7 +575,7 @@ namespace Game.Unity.Screens
                     if (r != null && r.Ok) _plantPick.Clear();
                     if (r == null || !r.Ok) Fail(ctx, r == null ? ctx.T("ui.hire.failed") : ctx.T("ui.terr.plant." + r.Reason)); // 안 됐으면 오류 창
                     else Notice = reinforce ? ctx.T("ui.terr.reinforced") : ctx.T("ui.terr.plant." + r.Reason);
-                    if (reinforce && Seg == "map") _reopenFlag = reinforceKey; // 추가 파견 뒤 (되든 안 되든) 그 깃발 판으로 돌아간다 (2026-12-07 사용자: 창이 닫혀 결과를 알 수 없었음)
+                    if (reinforce && Seg == "map") _sheetFlag = reinforceKey; // 추가 파견 뒤 (되든 안 되든) 그 깃발 판으로 돌아간다 (2026-12-07 사용자: 창이 닫혀 결과를 알 수 없었음)
                     NamesFetched = false;
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                 });
@@ -616,38 +627,30 @@ namespace Game.Unity.Screens
             Refresh();
         }
 
-        /// <summary>내 깃발 판 (R-109, 2026-12-06 깃발 카드 공용): 깃발 카드 · 파견 부대 카드 가로 줄 (− 복귀 · + 파견) · [⚑ 이 자리에 깃발 더 꽂기].</summary>
-        private static void OpenFlagSheet(GameApp app, RectTransform root, TerritoryOwner flag, GeoPoint? plantAt = null)
+        /// <summary>내 깃발 판 (R-109, 2026-12-06 깃발 카드 공용): 깃발 카드 · 파견 부대 카드 가로 줄 (− 복귀 · + 파견) · 맨 아래 [전군 충원]. [깃발 꽂기]는 없다 (2026-12-07 사용자 "아예 없애기").</summary>
+        private static void OpenFlagSheet(GameApp app, RectTransform root, TerritoryOwner flag)
         {
-            var ctx = app.Context;
-            var fd = ctx.Territory?.Flags;
-            long radius = TerritoryFlags.RadiusOf(ctx.Defs, ctx.State);
-            bool canPlant = plantAt != null && Last != null && Last.Ok && fd != null && (ctx.IsMaster || fd.Within(Last.Point, fd.CellOf(plantAt.Value), radius)) && FlagDefs.KeyOf(fd.CellOf(plantAt.Value)) != flag.RegionId;
-            var (content, close) = Ui.BottomSheet(root, null, 1010 + 96); // 맨 아래 단추 줄 ([전군 충원] · [깃발 꽂기])까지
+            // 이 판은 화면을 다시 그려도 열려 있다 (_sheetFlag): 사용자가 닫거나 (바깥 누름) 다른 판 · 화면으로 넘어갈 때만 잊는다
+            _sheetFlag = flag.RegionId;
+            var (content, shut) = Ui.BottomSheet(root, null, 1010 + 96); // 맨 아래 단추 줄 ([전군 충원])까지
+            System.Action close = () => { _sheetFlag = null; shut(); };
+            content.parent.parent.GetComponent<Button>().onClick.AddListener(() => _sheetFlag = null); // 바깥(어두운 곳)을 눌러 닫음
             Ui.Column(content, 12, 0);
-            System.Action plantMore = null;
-            if (canPlant)
-            {
-                // 내 땅 안의 다른 자리에 깃발 더 꽂기 (내 원과는 겹쳐도 된다, R-96)
-                var at = plantAt.Value; var me = Last.Point;
-                plantMore = () => { close(); OpenPlantSheet(app, root, me, at, radius); };
-            }
-            FlagBody(app, root, content, flag, close, false, plantMore);
+            FlagBody(app, root, content, flag, close, false);
         }
 
         /// <summary>
         /// 깃발 카드 내용 (판 · 내 깃발 목록 같은 모양, 2026-12-06 공용 깃발 카드): 깃발 카드 (제목 · 미니맵 · [수비진형] · 매복 · 함정 · 생산 /시간 · 창고 [거두기])
         /// · 파견 부대 = 우리 부대 카드 가로 줄, 카드마다 − (복귀), 끝에 + (장수 추가 파견). 마지막 장수 복귀 = 깃발 거두기 (확인). head = 목록 (제목 줄에 지도 아이콘).
         /// </summary>
-        /// <param name="onPlantMore">있으면 맨 아래 줄 [전군 충원] 오른쪽에 [깃발 꽂기] (지도의 판에서 내 땅의 다른 자리를 눌렀을 때).</param>
-        private static void FlagBody(GameApp app, RectTransform root, Transform parent, TerritoryOwner flag, System.Action close, bool head, System.Action onPlantMore = null)
+        private static void FlagBody(GameApp app, RectTransform root, Transform parent, TerritoryOwner flag, System.Action close, bool head)
         {
             var ctx = app.Context;
             var ids = TerritoryFlags.GeneralsOf(flag);
             long radius = TerritoryFlags.RadiusOf(ctx.Defs, ctx.State);
             string flagKey = flag.RegionId;
             bool attacked = FlagViews.UnderAttack(ctx, flag);
-            FlagViews.FlagCard(app, root, parent, flag, FlagViews.Kind.Mine, close, () => { close?.Invoke(); CollectOne(app, root, flagKey); },
+            FlagViews.FlagCard(app, root, parent, flag, FlagViews.Kind.Mine, close, () => CollectOne(app, root, flagKey), // 판은 닫지 않는다 (징수 뒤에도 그대로 — 2026-12-07 사용자)
                 head ? (System.Action)(() => ShowOnMap(app, flag)) : null);
             // 파견 부대: 머리 줄 + 우리 부대 카드(공통, 출진 화면과 같은 카드) 가로 줄, 카드마다 − (복귀), 끝에 + (파견)
             var gh = Ui.Row(parent, "UnitsHead", 44, 10);
@@ -670,8 +673,8 @@ namespace Game.Unity.Screens
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
                     if (ids.Count <= 1)
-                        Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => { close?.Invoke(); Recall(app, root, flagKey, null, reopen: !head); }, (ctx.T("ui.common.cancel"), () => { }));
-                    else { close?.Invoke(); Recall(app, root, flagKey, new List<string> { id }, reopen: !head); } // 한 명만 = (지도의) 판을 다시 열어 이어서 뺄 수 있게 (안 됐을 때도) · 내 깃발 목록은 그 자리에 다시 그려짐
+                        Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => Recall(app, root, flagKey, null), (ctx.T("ui.common.cancel"), () => { }));
+                    else Recall(app, root, flagKey, new List<string> { id }); // 판은 닫지 않는다: 지도의 판은 다시 그려도 열려 있고 (_sheetFlag, 안 됐을 때도) 마지막 장수면 깃발이 없어져 닫힌다 · 내 깃발 목록은 그 자리에 다시 그려짐
                 });
             }
             // + 카드 (장수 추가 파견, R-115 — 보낸 뒤 원래 장수를 복귀하면 바꾸기)
@@ -679,7 +682,7 @@ namespace Game.Unity.Screens
                 var here0 = Last != null && Last.Ok ? Last.Point : default;
                 AddCard(row, ctx.T("ui.terr.dispatch"), !attacked ? (System.Action)(() => { close?.Invoke(); OpenPlantSheet(app, root, here0, here0, radius, flagKey); }) : null, SortiePrep.CardH, 200);
             }
-            // 맨 아래 줄 (2026-12-07 사용자: 충원은 징수 위가 아니라 깃발 꽂기 왼쪽 · 이름 [전군 충원] · 병력 줄과 설명은 없앰): [전군 충원] → 창에서 인원을 끌어 정함.
+            // 맨 아래 줄 (2026-12-07 사용자: 충원은 징수 위가 아니라 맨 아래 · 이름 [전군 충원] · [깃발 꽂기]는 없앰 · 병력 줄과 설명은 없앰): [전군 충원] → 창에서 인원을 끌어 정함.
             // 채울 것이 없으면(한도까지 참 · 집 예비 없음 · 예전 사본 깃발 · 공격받는 중) 흐리게
             {
                 var foot = Ui.Row(parent, "Foot", 80, 14);
@@ -687,23 +690,9 @@ namespace Game.Unity.Screens
                 fh.childControlWidth = true; fh.childForceExpandWidth = true;
                 long room = 0;
                 foreach (long a in TerritoryFlags.RefillFull(TerritoryFlags.RefillRows(ctx.Defs, ctx.State, flag))) room += a;
-                var fill = Ui.SecondaryButton(foot, ctx.T("ui.flagCard.refillAll"), () => OpenRefill(app, root, flag, close, head), 80, 26);
+                var fill = Ui.SecondaryButton(foot, ctx.T("ui.flagCard.refillAll"), () => OpenRefill(app, root, flag), 80, 26);
                 Ui.Size(fill, 80, 0).flexibleWidth = 1;
                 if (room <= 0 || attacked) { fill.interactable = false; Ui.Fade(fill, false); }
-                if (onPlantMore != null)
-                {
-                    // 깃발 아이콘 (2026-12-06 사용자)
-                    var more = Ui.SecondaryButton(foot, ctx.T("ui.terr.plantMore"), onPlantMore, 80, 26);
-                    Ui.Size(more, 80, 0).flexibleWidth = 1;
-                    var label = more.GetComponentInChildren<Text>();
-                    var lr = label.rectTransform;
-                    lr.offsetMin = new Vector2(lr.offsetMin.x + 40f, lr.offsetMin.y);
-                    var ic = Ui.Rect(more.transform, "FlagIcon");
-                    ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 0.5f);
-                    ic.sizeDelta = new Vector2(40f, 40f);
-                    ic.anchoredPosition = new Vector2(-label.preferredWidth / 2f - 6f, 0f);
-                    var ii = Ui.Background(ic, FlagViews.MineGreen); ii.sprite = SegmentArt.Icon("ico.flag"); ii.preserveAspect = true; ii.raycastTarget = false;
-                }
             }
         }
 
@@ -753,7 +742,7 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>장수 복귀 (which = null이면 모두 → 깃발 거둠). 거두며 나온 수입은 바로 받는다.</summary>
-        private static void Recall(GameApp app, RectTransform root, string flagKey, List<string> which, bool reopen = false)
+        private static void Recall(GameApp app, RectTransform root, string flagKey, List<string> which)
         {
             var ctx = app.Context;
             var end = Loading.Begin(); // 공통 로딩 (H5): 회수 → 수입 받기 → 장부 다시 받기까지
@@ -763,7 +752,6 @@ namespace Game.Unity.Screens
                 if (r == null || !r.Ok)
                 {
                     Fail(ctx, r == null ? ctx.T("ui.hire.failed") : ctx.T("ui.terr.recall." + r.Reason));
-                    if (reopen) _reopenFlag = flagKey; // 안 됐어도 판은 그대로 (2026-12-07 사용자: 빼기가 거절되면 창만 닫혔음)
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                     return;
                 }
@@ -772,7 +760,6 @@ namespace Game.Unity.Screens
                 {
                     string got = sum == null ? null : MailScreen.Amounts(ctx, sum);
                     Notice = r.Flag == null ? (got != null ? ctx.T("ui.terr.recall.removedGot", got) : ctx.T("ui.terr.recall.removed")) : ctx.T("ui.terr.recall.ok");
-                    if (reopen && r.Flag != null) _reopenFlag = flagKey;
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                 });
             });
@@ -1007,8 +994,7 @@ namespace Game.Unity.Screens
         /// 맨 위 [전체] 막대 = 모든 장수를 같은 비율로 (처음 = 채울 수 있는 만큼 전부), 그 아래 집 예비 (병종마다 남는 수), 장수마다 막대 (지금 ~ 채울 수 있는 끝).
         /// 같은 병종을 여러 장수가 쓰는데 예비가 모자라면 모자란 만큼에 비례해 나눈다 (TerritoryFlags.RefillFull). [충원] = 장수마다 행동 flag.troops(+), 서버가 같은 규칙으로 검사.
         /// </summary>
-        /// <param name="closeSheet">깃발 판 닫기 (지도의 판에서 열었을 때 — 충원 뒤 판을 다시 연다). 내 깃발 목록이면 null.</param>
-        private static void OpenRefill(GameApp app, RectTransform root, TerritoryOwner flag, System.Action closeSheet, bool head)
+        private static void OpenRefill(GameApp app, RectTransform root, TerritoryOwner flag)
         {
             var ctx = app.Context;
             var rows = TerritoryFlags.RefillRows(ctx.Defs, ctx.State, flag);
@@ -1124,8 +1110,6 @@ namespace Game.Unity.Screens
                     bool done = true;
                     for (int i = 0; i < rows.Count; i++)
                         if (add[i] > 0) done &= ctx.Do(PlayerActionRunner.FlagTroops(key, rows[i].GeneralId, rows[i].UnitId, add[i]));
-                    closeSheet?.Invoke();
-                    if (!head) _reopenFlag = key; // 지도의 판은 충원 뒤 다시 연다
                     var end = Loading.Begin();
                     ctx.Flush(r =>
                     {
