@@ -716,18 +716,22 @@ namespace Game.Unity.Screens
         internal static bool Pass(bool ok) => Mode == 0 || (Mode == 1) == ok;
 
         /// <summary>라디오 단추 줄 ○ 전체 ● 편성 가능 ○ 편성 불가 (2026-12-06 사용자 "라디오 버튼으로"): 고른 것 = 초록 고리 + 점.</summary>
-        internal static void Radios(GameContext ctx, RectTransform parent, System.Action changed, bool sortie = false)
+        internal static void Radios(GameContext ctx, RectTransform parent, System.Action changed, bool sortie = false) =>
+            Radios(ctx, parent, sortie ? new[] { "ui.filter.all", "ui.filter.sortieOk", "ui.filter.sortieNo" } : new[] { "ui.filter.all", "ui.filter.ok", "ui.filter.no" },
+                Mode, k => { Mode = k; changed(); });
+
+        /// <summary>같은 라디오 줄, 고른 값은 부르는 쪽이 따로 가짐 (깃발 꽂기 · 추가 파견 판의 [전체 · 파견 가능 · 파견 불가] — 2026-12-07 사용자 "이거 사용 가능할 것 같지 않나").</summary>
+        internal static void Radios(GameContext ctx, RectTransform parent, string[] keys, int mode, System.Action<int> pick)
         {
             var row = Ui.Row(parent, "Filter", 56, 28);
             var h = row.GetComponent<HorizontalLayoutGroup>();
             h.childForceExpandWidth = false;
             h.childAlignment = TextAnchor.MiddleLeft;
-            string[] keys = sortie ? new[] { "ui.filter.all", "ui.filter.sortieOk", "ui.filter.sortieNo" } : new[] { "ui.filter.all", "ui.filter.ok", "ui.filter.no" };
             var green = new Color(0.20f, 0.42f, 0.25f);
             for (int i = 0; i < keys.Length; i++)
             {
                 int k = i;
-                bool on = Mode == k;
+                bool on = mode == k;
                 var opt = Ui.Rect(row, "Radio");
                 var oh = opt.gameObject.AddComponent<HorizontalLayoutGroup>();
                 oh.spacing = 10; oh.childAlignment = TextAnchor.MiddleLeft;
@@ -751,7 +755,7 @@ namespace Game.Unity.Screens
                 Ui.Size(t, 56, t.preferredWidth + 6).flexibleWidth = 0;
                 var b = opt.gameObject.AddComponent<Button>();
                 b.targetGraphic = hit; b.transition = Selectable.Transition.None;
-                b.onClick.AddListener(() => { if (Mode == k) return; Sfx.Play("click", 0.5f); Mode = k; changed(); });
+                b.onClick.AddListener(() => { if (mode == k) return; Sfx.Play("click", 0.5f); pick(k); });
             }
         }
     }

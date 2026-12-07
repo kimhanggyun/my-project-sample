@@ -488,6 +488,21 @@ namespace Game.Tests.Campaign
             Assert.Equal(homeB2, state.FindUnit(gb.UnitId).Troops);
         }
 
+        [Fact(DisplayName = "R-109 보낼 수 있나 (기기가 고르는 판에서 미리 흐리게): 군단이 있어도 집에 남은 병력이 0이면 못 보냄 — 꽂기 거절 (notInFormation)과 같은 답")]
+        public void CanSendMatchesPlant()
+        {
+            var state = Kit.Veteran();
+            Assert.True(TerritoryDefenses.CanSend(Kit.D, state, new[] { "general_a" }));
+            Assert.False(TerritoryDefenses.CanSend(Kit.D, state, new string[0]));
+            Assert.False(TerritoryDefenses.CanSend(Kit.D, state, new[] { "no_such_general" }));
+            // 그 군단의 병종 묶음이 비면 (모두 깃발에 나갔거나 잃음) 군단은 남아 있어도 못 보낸다
+            foreach (var p in TerritoryFlags.CorpsOf(state, "general_a").Picks) state.FindUnit(p.UnitId).Troops = 0;
+            Assert.False(TerritoryDefenses.CanSend(Kit.D, state, new[] { "general_a" }));
+            var no = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, new Dictionary<string, TerritoryOwner>(), new PlantRequest { Location = Here, GeneralId = "general_a" }, Now);
+            Assert.False(no.Ok);
+            Assert.Equal(PlantReasons.NotInFormation, no.Reason);
+        }
+
         [Fact(DisplayName = "R-194 전군 충원 나누기: 모두 채움 = 한도까지 · 같은 묶음 예비가 모자라면 모자란 만큼에 비례 (나머지는 앞 장수부터) · 전체 막대 = 같은 비율 (합 = 고른 수) · 한 줄의 여유 = 한도와 남은 예비 가운데 작은 쪽")]
         public void RefillAllSplit()
         {

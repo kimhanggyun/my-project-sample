@@ -44,11 +44,34 @@ namespace Game.Flow
             return SnapshotOf(defs, owner, list.Count == 0 ? null : list, out error);
         }
 
+        /// <summary>
+        /// 그 장수들을 깃발에 보낼 수 있나 — 스냅샷이 되는가 (꽂기 · 추가 파견이 notInFormation으로 거절되지 않는가). 스냅샷과 같은 검사, 사본은 만들지 않는다.
+        /// 기기가 고르는 판에서 못 보낼 장수를 미리 흐리게 하려고 (2026-12-07 사용자 "조건이 안 되면 회색 처리" — 군단은 있는데 집에 남은 병력이 0인 장수가 골라졌음).
+        /// </summary>
+        public static bool CanSend(DefinitionSet defs, CampaignState owner, IReadOnlyList<string> generalIds)
+        {
+            var list = new List<CorpsComposition>();
+            foreach (var id in generalIds ?? new List<string>())
+            {
+                var c = TerritoryFlags.CorpsOf(owner, id);
+                if (c == null) return false;
+                list.Add(c);
+            }
+            return list.Count > 0 && Sendable(defs, owner, list) != null;
+        }
+
+        /// <summary>보낼 편성 (출진용으로 줄인 사본, 검사 통과). 못 보내면 null.</summary>
+        private static List<CorpsComposition> Sendable(DefinitionSet defs, CampaignState owner, List<CorpsComposition> source)
+        {
+            var comps = owner == null || source == null ? null : Army.ForSortie(defs, owner, source);
+            return comps == null || comps.Count == 0 || CorpsValidator.Validate(defs, owner, comps).Count > 0 ? null : comps;
+        }
+
         private static TerritoryDefense SnapshotOf(DefinitionSet defs, CampaignState owner, List<CorpsComposition> source, out string error)
         {
             error = null;
-            var comps = owner == null || source == null ? null : Army.ForSortie(defs, owner, source);
-            if (comps == null || comps.Count == 0 || CorpsValidator.Validate(defs, owner, comps).Count > 0) { error = BadFormation; return null; }
+            var comps = Sendable(defs, owner, source);
+            if (comps == null) { error = BadFormation; return null; }
             var d = new TerritoryDefense();
             foreach (var c in comps)
             {
