@@ -160,7 +160,7 @@ namespace Game.Unity.Screens
                     // 아이콘 · 밑줄 탭 (부품 꾸미기 tabs.bottom, ui-kit.md 4.3)
                     var items = new List<(string, string)>();
                     foreach (var t in rowTabs) items.Add((t.Id, T(t.NameKey)));
-                    var cells = UiKit.TabStrip(bar, items, null, id => { Toast.Hide(); var e = rowTabs.Find(x => x.Id == id); if (e != null) Select(e); }, "tabs.bottom", "iconText", h - 16, width, 6,
+                    var cells = UiKit.TabStrip(bar, items, null, id => { Toast.Hide(); TerritoryTabView.ForgetSheet(); var e = rowTabs.Find(x => x.Id == id); if (e != null) Select(e); }, "tabs.bottom", "iconText", h - 16, width, 6,
                         id => UiKit.TabIcons.TryGetValue(id, out var ic) ? ic : null);
                     foreach (var t in rowTabs)
                     {
@@ -177,7 +177,7 @@ namespace Game.Unity.Screens
                 foreach (var t in rowTabs)
                 {
                     var tab = t;
-                    var b = Ui.Button(bar, T(t.NameKey), () => { Toast.Hide(); Select(tab); }, h - 16, fontSize: small ? 22 : 28);
+                    var b = Ui.Button(bar, T(t.NameKey), () => { Toast.Hide(); TerritoryTabView.ForgetSheet(); Select(tab); }, h - 16, fontSize: small ? 22 : 28);
                     Ui.Size(b, width: width);
                     if (t.Status != MainTabEntry.Active) b.GetComponentInChildren<Text>().color = Palette.TextDim;
                     _tabButtons[t.Id] = b;
