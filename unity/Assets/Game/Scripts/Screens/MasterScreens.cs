@@ -121,7 +121,7 @@ namespace Game.Unity.Screens
                 ctx.CreateAlt(n, r =>
                 {
                     end();
-                    if (r == null || !r.Ok) { Toast.Show(ctx.T("ui.alt.err." + (r?.Reason ?? "failed")), bad: true); return; }
+                    if (r == null || !r.Ok) { Toast.Error(ctx, ctx.T("ui.alt.err." + (r?.Reason ?? "failed"))); return; }
                     Toast.Show(ctx.T("ui.alt.created", r.Alt.Nickname));
                     app.ShowMain("master");
                 });

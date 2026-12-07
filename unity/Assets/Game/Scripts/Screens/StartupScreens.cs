@@ -121,7 +121,7 @@ namespace Game.Unity.Screens
                 label.text = before;
                 pressed.interactable = true;
                 foreach (var (b, o) in _buttons) if (b != pressed) Dim(b, !o.IsActive);
-                Toast.Show(T("ui.signIn.failed"), bad: true);
+                Toast.Error(Ctx, T("ui.signIn.failed"));
             });
         }
     }

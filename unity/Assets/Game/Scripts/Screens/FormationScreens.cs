@@ -1200,8 +1200,8 @@ namespace Game.Unity.Screens
             ctx.SetFlagBoard(req, r =>
             {
                 end();
-                if (r == null) { Toast.Show(ctx.T("ui.hire.failed"), bad: true); done(false); return; }
-                if (!r.Ok) { Toast.Show(ctx.T("ui.terr.plant." + r.Reason), bad: true); done(false); return; }
+                if (r == null) { Toast.Error(ctx, ctx.T("ui.hire.failed")); done(false); return; }
+                if (!r.Ok) { Toast.Error(ctx, ctx.T("ui.terr.plant." + r.Reason)); done(false); return; }
                 if (r.Flag != null && TerritoryTabView.Owners != null) TerritoryTabView.Owners[r.Flag.RegionId] = r.Flag;
                 done(true);
             });

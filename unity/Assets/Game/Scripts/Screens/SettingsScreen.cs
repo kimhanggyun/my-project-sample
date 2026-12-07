@@ -51,7 +51,8 @@ namespace Game.Unity.Screens
             {
                 if (Root == null) return;
                 if (r != null && r.Ok) Replace(new SettingsScreen());
-                else App.Show(new NicknameScreen(r == null ? T("ui.hire.failed") : T("ui.nickname." + r.Reason)));
+                else if (r == null) Toast.Error(Ctx, T("ui.hire.failed")); // 서버에 닿지 않음 = 오류 창 (이름이 안 되는 까닭은 입력 칸 옆에)
+                else App.Show(new NicknameScreen(T("ui.nickname." + r.Reason)));
             })));
         }
     }
@@ -200,7 +201,7 @@ namespace Game.Unity.Screens
             }));
         }
 
-        private void LinkGoogle() => LinkFlow.Run(App, Ctx, () => Root, reason => new SettingsScreen(T("ui.settings.link." + reason)));
+        private void LinkGoogle() => LinkFlow.Run(App, Ctx, () => Root, reason => new SettingsScreen(reason == null ? null : T("ui.settings.link." + reason)));
 
         /// <summary>계정 삭제 확인 창: 사라지는 것 · 7일 유예 · "삭제"를 입력해야 [삭제] 켜짐 (R-102).</summary>
         private void DeleteDialog()
@@ -230,7 +231,7 @@ namespace Game.Unity.Screens
                 var end = Loading.Begin(); // 삭제 요청 → 로그아웃까지 한 번에 (H5)
                 Ctx.RequestAccountDeletion(r =>
                 {
-                    if (r == null || !r.Ok) { end(); Replace(new SettingsScreen(T("ui.hire.failed"), bad: true)); return; }
+                    if (r == null || !r.Ok) { end(); Toast.Error(Ctx, T("ui.hire.failed")); Replace(new SettingsScreen()); return; }
                     Ctx.LogOut(true, _ => { end(); App.Reboot(); }); // 토큰까지 지워야 다시 시작할 때 /me가 삭제를 취소하지 않는다 (7일 안에 직접 로그인해야 취소)
                 });
             }, 96, Palette.Danger, 28);
@@ -471,7 +472,7 @@ namespace Game.Unity.Screens
             Ui.Tag(login, T(guest ? "ui.settings.guest" : "ui.settings.linked"), guest ? Palette.TextDim : Palette.Good, 22, 48);
             if (guest) Ui.Size(Ui.Label(login, T("ui.settings.guestNote"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 56, -1, -1, 1);
             if (guest && Ctx.OnlineEnabled)
-                Ui.Button(acc, T("ui.settings.linkGoogleFirst"), () => LinkFlow.Run(App, Ctx, () => Root, r => new ProfileScreen(T("ui.settings.link." + r))), 80, Palette.Good, 26)
+                Ui.Button(acc, T("ui.settings.linkGoogleFirst"), () => LinkFlow.Run(App, Ctx, () => Root, r => new ProfileScreen(r == null ? null : T("ui.settings.link." + r))), 80, Palette.Good, 26)
                     .GetComponentInChildren<Text>().color = Ui.OnAccent;
             if (Ctx.AccountId != null)
             {
@@ -521,7 +522,14 @@ namespace Game.Unity.Screens
         {
             ctx.LinkGoogle(Loading.Wrap<string>(reason =>
             {
-                if (reason != Game.Online.LinkReasons.Taken) { app.Show(result(reason)); return; }
+                if (reason != Game.Online.LinkReasons.Taken)
+                {
+                    // 안 됐으면 오류 창 (2026-12-07), 화면은 알림 없이 다시 (result(null))
+                    bool ok = reason == Game.Online.LinkReasons.Ok;
+                    if (!ok) Toast.Error(ctx, ctx.T("ui.settings.link." + reason));
+                    app.Show(result(ok ? reason : null));
+                    return;
+                }
                 Ui.Confirm(root(), ctx.T("ui.settings.switch.title"), ctx.T("ui.settings.switch.body"), ctx.T("ui.settings.switch.yes"),
                     () => ctx.SwitchToGoogle(Loading.Wrap(() => app.Reboot())), (ctx.T("ui.common.cancel"), () => { }));
             }));

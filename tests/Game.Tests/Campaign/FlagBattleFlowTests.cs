@@ -488,6 +488,46 @@ namespace Game.Tests.Campaign
             Assert.Equal(homeB2, state.FindUnit(gb.UnitId).Troops);
         }
 
+        [Fact(DisplayName = "R-194 전군 충원 나누기: 모두 채움 = 한도까지 · 같은 묶음 예비가 모자라면 모자란 만큼에 비례 (나머지는 앞 장수부터) · 전체 막대 = 같은 비율 (합 = 고른 수) · 한 줄의 여유 = 한도와 남은 예비 가운데 작은 쪽")]
+        public void RefillAllSplit()
+        {
+            var rows = new List<TerritoryFlags.RefillRow>
+            {
+                new TerritoryFlags.RefillRow { GeneralId = "a", UnitId = "pike", TroopType = "pikeman", Now = 12300, Cap = 15454, Pool = 6212 },
+                new TerritoryFlags.RefillRow { GeneralId = "b", UnitId = "pike", TroopType = "pikeman", Now = 4000, Cap = 9000, Pool = 6212 },
+                new TerritoryFlags.RefillRow { GeneralId = "c", UnitId = "inf", TroopType = "infantry", Now = 10000, Cap = 13257, Pool = 6643 },
+            };
+            // 장창병: 모자란 3,154 + 5,000 = 8,154 > 예비 6,212 → 비례 (2,402 · 3,809) + 나머지 1명은 앞 장수, 보병: 예비가 넉넉 → 한도까지
+            var full = TerritoryFlags.RefillFull(rows);
+            Assert.Equal(new long[] { 2403, 3809, 3257 }, full);
+            Assert.Equal(6212, full[0] + full[1]);
+            // 전체 막대: 0 = 아무것도, 모두 = full, 가운데 = 같은 비율 · 합은 고른 수 그대로
+            Assert.Equal(new long[] { 0, 0, 0 }, TerritoryFlags.RefillSplit(full, 0));
+            Assert.Equal(full, TerritoryFlags.RefillSplit(full, 99999));
+            var half = TerritoryFlags.RefillSplit(full, 4735);
+            Assert.Equal(4735, half[0] + half[1] + half[2]);
+            for (int i = 0; i < 3; i++) Assert.InRange(half[i], full[i] / 2 - 1, full[i] / 2 + 2);
+            // 한 줄을 손으로: b가 3,809명을 쓰고 있으면 a는 예비 6,212 − 3,809 = 2,403까지, b를 비우면 한도(3,154)까지
+            Assert.Equal(2403, TerritoryFlags.RefillRoom(rows, full, 0));
+            Assert.Equal(3154, TerritoryFlags.RefillRoom(rows, new long[] { 0, 0, 0 }, 0));
+            Assert.Equal(3257, TerritoryFlags.RefillRoom(rows, full, 2));
+            // 깃발에서: 한도까지 찬 장수는 줄에 없고, 예전 사본 군단도 없다
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            var (uid, _, n) = TerritoryFlags.UnitOn(flag, "general_a");
+            var live = TerritoryFlags.RefillRows(Kit.D, state, flag);
+            long cap = GeneralUnits.Cap(Kit.D, state, "general_a");
+            if (n < cap)
+            {
+                var row = Assert.Single(live);
+                Assert.Equal((uid, n, cap, GeneralUnits.Left(state, "general_a", uid)), (row.UnitId, row.Now, row.Cap, row.Pool));
+            }
+            else Assert.Empty(live);
+            flag.Defense.Corps[0].FromHome = false;
+            Assert.Empty(TerritoryFlags.RefillRows(Kit.D, state, flag));
+        }
+
         [Fact(DisplayName = "R-194 · R-195 깃발 병력 옮기기 (flag.troops): + = 집 예비에서 (곡식 없음, 남는 예비까지), − = 집으로, 서버 = 내 깃발 · FromHome · 같은 묶음 · 1 ≤ 결과 ≤ 통솔 한도, 반영하면 판 + 1")]
         public void FlagTroopsMove()
         {

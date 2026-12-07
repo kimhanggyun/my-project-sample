@@ -391,7 +391,7 @@ namespace Game.Unity.Screens
                 Ctx.RegisterHire(req, Loading.Wrap<HireListingResponse>(r =>
                 {
                     if (r != null && r.Ok) { App.ShowMain("hiring"); return; }
-                    Toast.Show(r == null ? T("ui.hire.failed") : T("ui.hire.result." + r.Reason), true); // 결과는 토스트 (2026-11-20)
+                    Toast.Error(Ctx, r == null ? T("ui.hire.failed") : T("ui.hire.result." + r.Reason)); // 안 됐으면 오류 창 (2026-12-07)
                 }));
             });
             Ui.SetEnabled(submit, blocked == null);
@@ -604,7 +604,7 @@ namespace Game.Unity.Screens
                 Ctx.CheckIn(r =>
                 {
                     _lastAttendance = r;
-                    if (r == null) { end(); Replace(new AttendanceScreen(T("ui.hire.failed"), true, true)); return; }
+                    if (r == null) { end(); Toast.Error(Ctx, T("ui.hire.failed")); Replace(new AttendanceScreen(null, false, true)); return; }
                     Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum => // 복귀 선물(R-176)도 같이
                     {
                         end();

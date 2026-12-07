@@ -317,8 +317,8 @@ namespace Game.Unity.Screens
             Ctx.SetFlagBoard(new FlagBoardRequest { FlagKey = _flag.RegionId, Board = _board, MapId = mapId }, r =>
             {
                 end();
-                if (r == null) { Toast.Show(T("ui.hire.failed"), bad: true); return; }
-                if (!r.Ok) { Toast.Show(T("ui.terr.plant." + r.Reason), bad: true); return; }
+                if (r == null) { Toast.Error(Ctx, T("ui.hire.failed")); return; }
+                if (!r.Ok) { Toast.Error(Ctx, T("ui.terr.plant." + r.Reason)); return; }
                 if (r.Flag != null && TerritoryTabView.Owners != null) TerritoryTabView.Owners[r.Flag.RegionId] = r.Flag;
                 Toast.Show(T("ui.defBoard.mapChanged", FlagMaps.Name(Ctx, mapId)));
                 App.Show(new FlagBoardScreen(r.Flag ?? _flag));
@@ -483,8 +483,8 @@ namespace Game.Unity.Screens
             Ctx.SetFlagBoard(new FlagBoardRequest { FlagKey = _flag.RegionId, Board = _board }, r =>
             {
                 end();
-                if (r == null) { Toast.Show(T("ui.hire.failed"), bad: true); return; }
-                if (!r.Ok) { Toast.Show(T("ui.terr.plant." + r.Reason), bad: true); return; }
+                if (r == null) { Toast.Error(Ctx, T("ui.hire.failed")); return; }
+                if (!r.Ok) { Toast.Error(Ctx, T("ui.terr.plant." + r.Reason)); return; }
                 if (r.Flag != null && TerritoryTabView.Owners != null) TerritoryTabView.Owners[r.Flag.RegionId] = r.Flag;
                 TerritoryTabView.Notice = T("ui.defBoard.saved");
                 App.ShowMain("territory");

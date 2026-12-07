@@ -324,7 +324,7 @@ namespace Game.Unity.Screens
         /// 적: 미니맵 수비 쪽 절반 회색 + "?" · 매복 · 함정 · 장수 "?" · 생산 · 창고는 보임. 연합: 다 보이고 [거두기] 없음.
         /// </summary>
         /// <param name="supplyNeed">공격 준비 (적 카드, 2026-12-06 사용자): 있으면 오른쪽 빈 곳에 셋째 열 (얇은 구분선) = 승리 조건 · 패배 조건 · 30분 뒤 · 필요 곡식 N / 가진 곡식 (모자라면 빨강) + ⓘ.</param>
-        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null, System.Action onRefill = null,
+        public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null,
             long? supplyNeed = null)
         {
             var ctx = app.Context;
@@ -407,33 +407,6 @@ namespace Game.Unity.Screens
             Head(right, ctx.T("ui.flagCard.produce"));
             if (fd != null) foreach (var kv in fd.IncomePerHour) Ui.Size(Icons.Value(ctx, right, kv.Key, Ui.Compact(kv.Value, 1000), 36f, 26), 40);
             float rh = 44f + 40f + (fd != null ? fd.IncomePerHour.Count * 48f : 0f) + 40f + 96f; // 칩 · 생산 · 창고 높이 (카드 높이 맞춤)
-            // 병력 + [충원] (R-194 · R-195, 2026-12-06 사용자: 징수 위 · 내 병력 안에서): 깃발 병력 지금 / 통솔 한도. 채울 것(한도 · 집 예비)이 없으면 비활성
-            if (kind == Kind.Mine && onRefill != null)
-            {
-                long tn = 0, tf = 0;
-                foreach (var g in ids) { var (n1, f1) = TerritoryFlags.TroopsOf(ctx.Defs, o, g); tn += n1; tf += f1; }
-                bool full = tn >= tf;
-                bool canFill = TerritoryFlags.RefillPlan(ctx.Defs, ctx.State, o).Count > 0;
-                Head(right, ctx.T("ui.flagCard.troops"));
-                var trow = Ui.Row(right, "Troops", 76, 10);
-                trow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                trow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                var tv = Ui.Label(trow, tn.ToString("N0") + " / " + tf.ToString("N0"), 26, TextAnchor.MiddleLeft, full ? Palette.Good : Palette.Text);
-                tv.fontStyle = FontStyle.Bold; tv.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(tv, 76, -1, -1, 1);
-                var refill = Ui.PrimaryButton(trow, ctx.T("ui.flagCard.refill"), onRefill, 76, 26);
-                Ui.Size(refill, 76, 150).flexibleWidth = 0;
-                Ui.SetPrimaryEnabled(refill, canFill && !UnderAttack(ctx, o));
-                rh += 40f + 84f;
-                if (TerritoryFlags.HasCopyCorps(o))
-                {
-                    // 예전 사본 깃발 (R-195 전 파견): 인원을 바꿀 수 없음 — 회수 뒤 다시 보내면 집 병력으로
-                    var copyHint = Ui.Label(right, ctx.T("ui.flagCard.copyHint"), 19, TextAnchor.UpperLeft, Palette.TextDim);
-                    copyHint.raycastTarget = false;
-                    Ui.Size(copyHint, 52);
-                    rh += 58f;
-                }
-            }
             if (rh > miniH) { Ui.Size(card, rh + 28f); Ui.Size(right, rh, rightW, -1, rightFlex); }
             // 창고 + [거두기]
             Head(right, ctx.T("ui.flagCard.store")); // 깃발을 뺏겨도 창고는 이전 주인에게 (TerritoryLedger.Capture) — "빼앗음"이라 쓰지 않음
