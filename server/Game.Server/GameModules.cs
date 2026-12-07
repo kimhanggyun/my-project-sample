@@ -346,7 +346,7 @@ namespace Game.Server
 
         public HireListingResponse RegisterHire(string accountId, HireListingRequest req)
         {
-            var state = FromJson(LoadOrCreate(accountId).Json);
+            var state = StateNow(accountId);
             string source = req?.Kind == HireKinds.General ? req.GeneralId : req?.UnitId;
             int existing = _store.Listings(Code, req?.Kind).FindAll(l => l.OwnerAccountId == accountId && l.SourceId != source).Count;
             var onFlags = _store.WithTerritory(Code, TerritoryScope.Owner(accountId), owners => TerritoryFlags.GeneralsOnFlags(owners, accountId)); // 깃발에 나간 닉네임 장수는 등록 불가 (R-110)
@@ -552,7 +552,7 @@ namespace Game.Server
 
         public DefenseResponse RegisterDefense(string accountId, DefenseRequest req)
         {
-            var d = TerritoryDefenses.Snapshot(_defs, FromJson(LoadOrCreate(accountId).Json), req?.Situation, out var error);
+            var d = TerritoryDefenses.Snapshot(_defs, StateNow(accountId), req?.Situation, out var error);
             if (d == null) return new DefenseResponse { Ok = false, Reason = error };
             var r = _store.WithTerritory(Code, TerritoryScope.Keys(req.RegionId), owners => TerritoryLedger.RegisterDefense(owners, req.RegionId, accountId, d, Now));
             return r == null ? new DefenseResponse { Ok = false, Reason = TerritoryDefenses.NotOwner } : new DefenseResponse { Ok = true, Reason = "ok", Defense = r };
@@ -573,6 +573,7 @@ namespace Game.Server
                 if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = cur };
                 var state = FromJson(cur.Json);
                 string j0 = ToJson(state), key = req?.FlagKey;
+                _actions.CatchUp(state, Now); // 부상 회복 등 시간 경과를 먼저 (R-42) — 기기는 화면에서 이미 회복해 보인다
                 var old = key != null && owners.TryGetValue(key, out var o0) ? OnlineJson.Read<TerritoryOwner>(OnlineJson.Write(o0)) : null;
                 var r = TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master);
                 if (!r.Ok) return r;
@@ -589,9 +590,20 @@ namespace Game.Server
             });
         }
 
-        public SiegeResponse StartSiege(string accountId, SiegeRequest req)
+        /// <summary>
+        /// 검사용으로 읽은 내 세이브 (저장하지 않음): 서버 시각까지 시간 경과를 먼저 (R-42 — 기기는 화면에서 이미 회복해 보이므로,
+        /// 서버가 옛 부상 상태로 검사하면 기기에서 되는 것이 거절된다).
+        /// </summary>
+        private CampaignState StateNow(string accountId)
         {
             var state = FromJson(LoadOrCreate(accountId).Json);
+            _actions.CatchUp(state, Now);
+            return state;
+        }
+
+        public SiegeResponse StartSiege(string accountId, SiegeRequest req)
+        {
+            var state = StateNow(accountId);
             var pushes = new List<PushMessage>();
             var res = _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.StartSiege(_territory, _defs, state, accountId, owners, req, Now, (who, m) =>
             {
@@ -621,9 +633,10 @@ namespace Game.Server
             return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners =>
             {
                 var cur = _store.GetSave(Code, accountId);
-                if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave };
+                if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave, Save = cur };
                 var state = FromJson(cur.Json);
                 string j0 = ToJson(state);
+                _actions.CatchUp(state, Now); // 시간 경과를 먼저 (R-42)
                 var r = TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m));
                 if (!r.Ok) return r;
                 string j1 = ToJson(state);

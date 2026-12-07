@@ -731,12 +731,29 @@ namespace Game.Unity.Boot
         /// 깃발 꽂기 · 추가 파견 (R-96 · R-115). 병사가 집을 떠나므로 (R-195) 남은 기록을 먼저 올리고 그 판(BaseRevision)으로 보낸다.
         /// 서버가 병사를 뺀 세이브를 돌려주면 그것으로 바꾼다.
         /// </summary>
-        public void PlantFlag(PlantRequest request, Action<PlantResponse> done) =>
+        public void PlantFlag(PlantRequest request, Action<PlantResponse> done) => PlantFlag(request, done, true);
+
+        private void PlantFlag(PlantRequest request, Action<PlantResponse> done, bool retry) =>
             Flush(_ =>
             {
                 if (request != null) request.BaseRevision = OnlineEnabled ? Link.Revision : 0;
-                Online.PlantFlag(request, r => { if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save); done?.Invoke(r); });
+                Online.PlantFlag(request, r =>
+                {
+                    if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save);
+                    else if (retry && StaleAdopted(r?.Reason == PlantReasons.StaleSave, r?.Save)) { PlantFlag(request, done, false); return; }
+                    done?.Invoke(r);
+                });
             });
+
+        /// <summary>
+        /// 깃발 파견 · 회수가 "기기 판이 서버와 다름"으로 거절됐다 (R-195): 올릴 기록이 없으면 서버가 돌려준 지금 세이브로 바꾸고 true — 부른 쪽이 한 번 더 보낸다.
+        /// </summary>
+        private bool StaleAdopted(bool stale, CloudSave save)
+        {
+            if (!stale || !OnlineEnabled || save?.Json == null || Link.Journal.Count > 0) return false;
+            AdoptSave(save);
+            return true;
+        }
 
         /// <summary>서버가 깃발 파견 · 회수로 바꿔 저장한 세이브로 바꾼다 (R-195). null이면 그대로.</summary>
         private void AdoptSave(CloudSave save)
@@ -761,11 +778,18 @@ namespace Game.Unity.Boot
         public void CancelSiege(string flagKey, Action<bool?> done) => Online.CancelSiege(flagKey, done);
 
         /// <summary>깃발에서 장수 회수 (R-109): 남은 병사가 집으로 (R-195) — 꽂기처럼 기록을 먼저 올리고, 돌려받은 세이브로 바꾼다.</summary>
-        public void RecallFlag(RecallRequest request, Action<RecallResponse> done) =>
+        public void RecallFlag(RecallRequest request, Action<RecallResponse> done) => RecallFlag(request, done, true);
+
+        private void RecallFlag(RecallRequest request, Action<RecallResponse> done, bool retry) =>
             Flush(_ =>
             {
                 if (request != null) request.BaseRevision = OnlineEnabled ? Link.Revision : 0;
-                Online.RecallFlag(request, r => { if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save); done?.Invoke(r); });
+                Online.RecallFlag(request, r =>
+                {
+                    if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save);
+                    else if (retry && StaleAdopted(r?.Reason == RecallReasons.StaleSave, r?.Save)) { RecallFlag(request, done, false); return; }
+                    done?.Invoke(r);
+                });
             });
         /// <summary>내 깃발 수비판 저장 (R-167).</summary>
         public void SetFlagBoard(FlagBoardRequest request, Action<PlantResponse> done) => Online.SetFlagBoard(request, done);

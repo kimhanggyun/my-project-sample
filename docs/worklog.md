@@ -302,3 +302,11 @@
 - 적 깃발 카드 셋째 열 (승리 · 패배 · 30분 · 필요 곡식 + ⓘ, 모자라면 빨강), 따로 있던 조건 카드 · 가져갈 곡식 카드 지움. ⓘ 글 고침 ([−][+] 없음).
 - 테스트: FlagBattleFlowTests.DefenseLoss · DispatchLeavesHome · FlagTroopsMove, 서버 ServerTests.DispatchWritesSave. Game.Tests 385 통과 / 6 건너뜀, Server.Tests 56 통과 / 7 건너뜀. verification v2.45.
 - 남은 것: 깃발에 나간 병사의 유지비 (지금은 집 병력만 셈), 예전 사본 깃발 자동 바꾸기 없음 (회수 뒤 다시 보내기).
+
+## 2026-12-07 (데스크탑) 고침: 추가 파견 거절 (부상이 끝난 장수) · 깃발 판이 닫힘
+- 폰 확인: 추가 파견이 안 되고 [−]를 누르면 깃발 판이 닫힘. 폰 세이브에 부상 기간이 끝난 장수(주인공 포함 3명)가 아직 seriousInjury — 기기는 화면 Tick으로 회복해 보이지만 서버는 세이브 그대로 검사해 generalBusy (R-42, #352와 같은 종류).
+- 서버 · 가짜 서버: 깃발 꽂기 · 추가 파견 · 회수는 서버 시각까지 시간 경과(PlayerActionRunner.CatchUp = 유지비 + 부상 · 부상병 회복 · 석방)를 먼저 하고 그 세이브를 저장. 공성전 준비 · 수비 등록 · 고용 등록 검사도 같은 시각으로 봄 (StateNow, 저장 안 함).
+- 회수 staleSave도 지금 세이브를 돌려줌. 기기: staleSave면 (올릴 기록이 없을 때) 그 세이브로 바꾸고 한 번 더 보냄. 문구 ui.terr.plant.staleSave · ui.terr.recall.staleSave.
+- 화면: 추가 파견 뒤(되든 안 되든) · 회수가 거절됐을 때도 지도의 깃발 판을 다시 연다.
+- 테스트: ServerTests.DispatchCatchesUpInjury. Game.Tests 385 통과 / 6 건너뜀, Server.Tests 57 통과 / 7 건너뜀. verification v2.46.
+- 서버 응답을 직접 보지는 못함 (gcloud 없음) — 폰 세이브로 규칙을 돌려 재현한 것. 서버 배포 + 새 빌드 뒤 폰에서 다시 확인 필요.
