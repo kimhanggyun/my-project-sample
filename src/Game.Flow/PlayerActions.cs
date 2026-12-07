@@ -231,12 +231,20 @@ namespace Game.Flow
         public bool Apply(CampaignState state, PlayerAction action)
         {
             if (state == null || action?.Kind == null || !_handlers.TryGetValue(action.Kind, out var h)) return false;
-            if (action.DoneAtUnixSeconds > 0)
-            {
-                Upkeep.Settle(_defs, state, action.DoneAtUnixSeconds, start: true); // 유지비 (R-176): 행동 시각까지, 기기 · 서버 같은 시각
-                StoryFlow.CatchUp(_defs, _flags, state, action.DoneAtUnixSeconds); // 부상 · 부상병 회복 · 석방도 행동 시각까지 (R-42: 기기 화면 Tick만 회복하면 서버와 어긋남)
-            }
+            if (action.DoneAtUnixSeconds > 0) CatchUp(state, action.DoneAtUnixSeconds);
             return h.Apply(state, action);
+        }
+
+        /// <summary>
+        /// 시각 at까지의 시간 경과를 먼저 (R-42): 유지비 (R-176) · 장수 부상 회복 · 부상병 회복 · 석방. 행동은 그 행동 시각에 기기 · 서버가 같이,
+        /// 서버가 세이브를 보고 검사하는 요청(깃발 꽂기 · 추가 파견 · 회수 등)은 서버 시각에 — 기기 화면 Tick만 회복하면 서버와 어긋난다
+        /// (2026-12-07: 부상이 끝난 장수를 서버가 아직 부상으로 보고 추가 파견을 거절하던 것).
+        /// </summary>
+        public void CatchUp(CampaignState state, long at)
+        {
+            if (state == null || at <= 0) return;
+            Upkeep.Settle(_defs, state, at, start: true);
+            StoryFlow.CatchUp(_defs, _flags, state, at);
         }
 
         /// <summary>

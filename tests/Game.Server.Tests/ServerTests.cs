@@ -324,6 +324,40 @@ namespace Game.Server.Tests
             Assert.Equal(gu.Troops, Game.Campaign.Roster.GeneralUnits.Of(back, gid).Troops);
         }
 
+        [Fact(DisplayName = "R-42 깃발 꽂기 · 회수도 서버 시각까지 부상 회복을 먼저: 부상 기간이 끝난 장수(세이브에는 아직 부상)를 보내면 되고 저장한 세이브에서는 회복돼 있다 · 낡은 판 회수는 지금 세이브를 돌려줌 · 아직 부상 중이면 generalBusy")]
+        public async Task DispatchCatchesUpInjury()
+        {
+            const string here = "37.2512,127.2601";
+            var game = ServerSetup.DefaultGame;
+            // 첫 장수를 부상으로 바꾼 세이브를 올린 계정 (until = 부상이 끝나는 시각)
+            async Task<(HttpClient c, string gid, long revision)> Hurt(long until)
+            {
+                var c = await SignedIn();
+                var cloud = await Read<CloudSave>(await c.GetAsync(Save));
+                var state = SaveJson.Read(cloud.Json);
+                string gid = state.CompositionsFor(null)[0].GeneralId;
+                state.FindGeneral(gid).Status = Game.Campaign.Roster.GeneralStatus.SeriousInjury;
+                state.FindGeneral(gid).StatusUntilUnixSeconds = until;
+                var up = await Read<SavePutResponse>(await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = cloud.Revision, Json = SaveJson.Write(state) })));
+                Assert.True(up.Ok);
+                Assert.Equal(Game.Campaign.Roster.GeneralStatus.SeriousInjury, SaveJson.Read(up.Current.Json).FindGeneral(gid).Status);
+                return (c, gid, up.Current.Revision);
+            }
+            // 부상 기간이 이미 끝났지만 세이브에는 아직 부상 (기기는 화면에서 회복해 보인다): 꽂기가 되고, 저장한 세이브에서는 회복
+            var (me, gid, rev) = await Hurt(Clock.ToUnixTimeSeconds() - 60);
+            var plant = await Read<PlantResponse>(await me.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, GeneralId = gid, BaseRevision = rev })));
+            Assert.True(plant.Ok, plant.Reason);
+            Assert.Equal(Game.Campaign.Roster.GeneralStatus.Available, SaveJson.Read(plant.Save.Json).FindGeneral(gid).Status);
+            // 회수가 낡은 판이면 지금 세이브를 돌려준다 (기기가 그것으로 바꾸고 다시 보냄)
+            var stale = await Read<RecallResponse>(await me.PostAsync(OnlineRoutes.TerritoryRecall(game), Body(new RecallRequest { FlagKey = plant.Flag.RegionId, BaseRevision = plant.Save.Revision + 3 })));
+            Assert.Equal(RecallReasons.StaleSave, stale.Reason);
+            Assert.Equal(plant.Save.Revision, stale.Save.Revision);
+            // 아직 부상 중인 장수는 그대로 거절
+            var (other, gid2, rev2) = await Hurt(Clock.ToUnixTimeSeconds() + 86400);
+            var no = await Read<PlantResponse>(await other.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = "37.2912,127.3001", GeneralId = gid2, BaseRevision = rev2 })));
+            Assert.Equal(PlantReasons.GeneralBusy, no.Reason);
+        }
+
         [Fact(DisplayName = "R-113 공성전 준비: 서버가 시작 시각 기록, 수비자 우편에 알림, 다른 공격자는 busy, 준비 중 취소하면 알림도 사라짐, 준비 없이 낸 공성전은 거절")]
         public async Task SiegePrepFlow()
         {

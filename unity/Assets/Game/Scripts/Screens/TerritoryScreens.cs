@@ -563,6 +563,7 @@ namespace Game.Unity.Screens
                 {
                     if (r != null && r.Ok) _plantPick.Clear();
                     Notice = r == null ? ctx.T("ui.hire.failed") : reinforce && r.Ok ? ctx.T("ui.terr.reinforced") : ctx.T("ui.terr.plant." + r.Reason);
+                    if (reinforce && Seg == "map") _reopenFlag = reinforceKey; // 추가 파견 뒤 (되든 안 되든) 그 깃발 판으로 돌아간다 (2026-12-07 사용자: 창이 닫혀 결과를 알 수 없었음)
                     NamesFetched = false;
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                 });
@@ -674,8 +675,8 @@ namespace Game.Unity.Screens
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
                     if (ids.Count <= 1)
-                        Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => { close?.Invoke(); Recall(app, root, flagKey, null); }, (ctx.T("ui.common.cancel"), () => { }));
-                    else { close?.Invoke(); Recall(app, root, flagKey, new List<string> { id }, reopen: !head); } // 한 명만 = (지도의) 판을 다시 열어 이어서 뺄 수 있게 · 내 깃발 목록은 그 자리에 다시 그려짐
+                        Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => { close?.Invoke(); Recall(app, root, flagKey, null, reopen: !head); }, (ctx.T("ui.common.cancel"), () => { }));
+                    else { close?.Invoke(); Recall(app, root, flagKey, new List<string> { id }, reopen: !head); } // 한 명만 = (지도의) 판을 다시 열어 이어서 뺄 수 있게 (안 됐을 때도) · 내 깃발 목록은 그 자리에 다시 그려짐
                 });
             }
             // + 카드 (장수 추가 파견, R-115 — 보낸 뒤 원래 장수를 복귀하면 바꾸기)
@@ -741,6 +742,7 @@ namespace Game.Unity.Screens
                 if (r == null || !r.Ok)
                 {
                     Notice = r == null ? ctx.T("ui.hire.failed") : ctx.T("ui.terr.recall." + r.Reason);
+                    if (reopen) _reopenFlag = flagKey; // 안 됐어도 판은 그대로 (2026-12-07 사용자: 빼기가 거절되면 창만 닫혔음)
                     Reload(app, root, end); // 바뀐 깃발 · 수입을 다시 받아 그린다
                     return;
                 }

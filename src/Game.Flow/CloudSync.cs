@@ -416,7 +416,7 @@ namespace Game.Flow
             LoadSave(_ => { });
             string source = req?.Kind == HireKinds.General ? req.GeneralId : req?.UnitId;
             int existing = _market.FindAll(l => l.OwnerAccountId == AccountId && l.Kind == req?.Kind && l.SourceId != source).Count;
-            var r = _hire.Register(SaveJson.Read(_save.Json), req, existing, TerritoryFlags.GeneralsOnFlags(_owners, AccountId));
+            var r = _hire.Register(StateNow(), req, existing, TerritoryFlags.GeneralsOnFlags(_owners, AccountId));
             if (r.Ok)
             {
                 var old = _market.Find(l => l.OwnerAccountId == AccountId && l.Kind == r.Listing.Kind && l.SourceId == r.Listing.SourceId);
@@ -506,7 +506,7 @@ namespace Game.Flow
         public void RegisterDefense(DefenseRequest req, Action<DefenseResponse> done)
         {
             LoadSave(_ => { });
-            var d = TerritoryDefenses.Snapshot(_defs, SaveJson.Read(_save.Json), req?.Situation, out var error);
+            var d = TerritoryDefenses.Snapshot(_defs, StateNow(), req?.Situation, out var error);
             if (d == null) { done?.Invoke(new DefenseResponse { Ok = false, Reason = error }); return; }
             var r = TerritoryLedger.RegisterDefense(_owners, req.RegionId, AccountId, d, Now);
             done?.Invoke(r == null ? new DefenseResponse { Ok = false, Reason = TerritoryDefenses.NotOwner } : new DefenseResponse { Ok = true, Reason = "ok", Defense = r });
@@ -517,10 +517,18 @@ namespace Game.Flow
         {
             LoadSave(_ => { });
             if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = Copy(_save) }); return; }
-            var state = SaveJson.Read(_save.Json);
+            var state = StateNow();
             var r = TerritoryFlags.Plant(TerritoryData, _defs, state, AccountId, a => AllianceBook.Of(_alliances, a)?.Id, _owners, req, Now);
             if (r.Ok) r.Save = KeepIfChanged(state); // 병사가 집을 떠남 (R-195)
             done?.Invoke(r);
+        }
+
+        /// <summary>검사 · 깃발 파견용으로 읽은 내 세이브: 서버 시각까지 시간 경과(부상 회복 등)를 먼저 (R-42, 서버와 같게).</summary>
+        private CampaignState StateNow()
+        {
+            var state = SaveJson.Read(_save.Json);
+            _actions.CatchUp(state, Now);
+            return state;
         }
 
         /// <summary>깃발 파견 · 회수로 바뀐 세이브를 판 + 1로 저장하고 사본을 돌려준다 (R-195). 바뀐 것이 없으면 null.</summary>
@@ -536,7 +544,7 @@ namespace Game.Flow
         public void StartSiege(SiegeRequest req, Action<SiegeResponse> done)
         {
             LoadSave(_ => { });
-            done?.Invoke(TerritoryFlags.StartSiege(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, _owners, req, Now, SendMail));
+            done?.Invoke(TerritoryFlags.StartSiege(TerritoryData, _defs, StateNow(), AccountId, _owners, req, Now, SendMail));
         }
 
         public void CancelSiege(string flagKey, Action<bool?> done) =>
@@ -551,8 +559,8 @@ namespace Game.Flow
         public void RecallFlag(RecallRequest req, Action<RecallResponse> done)
         {
             LoadSave(_ => { });
-            if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave }); return; }
-            var state = SaveJson.Read(_save.Json);
+            if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave, Save = Copy(_save) }); return; }
+            var state = StateNow();
             var r = TerritoryFlags.Recall(TerritoryData, _defs, state, AccountId, _owners, req, Now, (who, m) => SendMail(who, m));
             if (r.Ok) r.Save = KeepIfChanged(state); // 남은 병사가 집으로 (R-195)
             done?.Invoke(r);
