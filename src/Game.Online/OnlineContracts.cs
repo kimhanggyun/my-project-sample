@@ -559,6 +559,11 @@ namespace Game.Online
         public string GeneralJson { get; set; }
         public string Formation { get; set; }
         public List<DefenseUnit> Units { get; set; } = new List<DefenseUnit>();
+        /// <summary>
+        /// 병사가 집을 떠나 깃발에 있다 (R-195, 2026-12-06 사용자 "파견하면 집을 떠나는 방식"): 파견 때 주인 세이브의 병력에서 뺐고, 회수하면 남은 인원이 돌아간다.
+        /// 충원 · 줄이기(행동 flag.troops)는 이 군단만. false = 예전 사본 깃발 (집 병력은 그대로, 인원을 바꿀 수 없음 — 회수 뒤 다시 파견하면 새 규칙).
+        /// </summary>
+        public bool FromHome { get; set; }
     }
 
     public sealed class DefenseUnit
@@ -569,7 +574,7 @@ namespace Game.Online
         /// <summary>주인이 그 병종 계열에 입힌 갑옷 · 말 색 (겉모습만, R-111). 예전 스냅샷은 null = 기본 모습.</summary>
         public string Armor { get; set; }
         public string Horse { get; set; }
-        /// <summary>가득 찬 인원 (R-193: 수비가 이긴 깃발전 손실로 UnitJson의 병력이 줄면 처음 인원을 여기에). 0 = 줄어든 적 없음 (UnitJson 병력이 가득).</summary>
+        /// <summary>예전 기록 (곡식 충원 R-194 v2.43~v2.44가 쓰던 처음 인원). 이제 쓰지 않는다 — 충원은 집 예비에서 통솔 한도까지 (R-195). 예전 깃발 JSON을 읽기 위해 둠.</summary>
         public long FullTroops { get; set; }
     }
 
@@ -601,6 +606,8 @@ namespace Game.Online
         public string FlagKey { get; set; }
         /// <summary>깃발전 전장 (R-168, flags.json maps 중 하나). 없거나 모르는 맵이면 기본 맵.</summary>
         public string MapId { get; set; }
+        /// <summary>기기가 아는 세이브 판 (R-195): 파견하면 서버가 내 세이브에서 병사를 빼고 저장하므로, 0이 아니면 서버 세이브 판과 같아야 한다 (아니면 staleSave).</summary>
+        public long BaseRevision { get; set; }
     }
 
     public static class PlantReasons
@@ -626,6 +633,8 @@ namespace Game.Online
         public const string BadBoard = "badBoard";
         /// <summary>맵 바꾸기 (R-187): 바꾼 지 mapChangeHours가 안 지났다.</summary>
         public const string MapCooldown = "mapCooldown";
+        /// <summary>파견 · 회수 (R-195): 기기 세이브 판이 서버와 다르다 (먼저 올리고 다시).</summary>
+        public const string StaleSave = "staleSave";
     }
 
     /// <summary>깃발에서 장수 회수 (R-109): 깃발 키, 회수할 장수들 (null = 모두). 모두 회수하면 깃발이 사라진다.</summary>
@@ -639,6 +648,8 @@ namespace Game.Online
     {
         public string FlagKey { get; set; }
         public List<string> GeneralIds { get; set; }
+        /// <summary>기기가 아는 세이브 판 (R-195, 꽂기와 같음): 회수하면 서버가 남은 병사를 내 세이브로 돌려 저장한다.</summary>
+        public long BaseRevision { get; set; }
     }
 
     /// <summary>푸시 알림 종류 (R-119, 기기 설정 화면의 세 칸과 같다).</summary>
@@ -705,6 +716,8 @@ namespace Game.Online
         public const string NoFlag = "noFlag";
         public const string NotMine = "notMine";
         public const string NotOnFlag = "notOnFlag";
+        /// <summary>기기 세이브 판이 서버와 다르다 (R-195).</summary>
+        public const string StaleSave = "staleSave";
     }
 
     public sealed class RecallResponse
@@ -716,6 +729,8 @@ namespace Game.Online
         public TerritoryOwner Flag { get; set; }
         /// <summary>깃발이 사라지며 보낸 쌓인 수입 우편.</summary>
         public List<Mail> Mail { get; set; } = new List<Mail>();
+        /// <summary>돌아온 병사를 더해 저장한 내 세이브 (R-195). 기기는 이것으로 바꾼다. 바뀐 것이 없으면 null.</summary>
+        public CloudSave Save { get; set; }
     }
 
     public sealed class PlantResponse
@@ -727,6 +742,8 @@ namespace Game.Online
         public TerritoryOwner Flag { get; set; }
         /// <summary>Reason = siege · protected일 때 그 깃발 키.</summary>
         public string AttackKey { get; set; }
+        /// <summary>파견한 병사를 빼고 저장한 내 세이브 (R-195) · staleSave면 지금 서버 세이브. 기기는 이것으로 바꾼다. 없으면 null.</summary>
+        public CloudSave Save { get; set; }
     }
 
     public sealed class TerritoryResponse
@@ -1003,8 +1020,11 @@ namespace Game.Online
         public const string UnitHeal = "unit.heal";
         /// <summary>장수 바로 치료 (R-189): GeneralId, 경상 · 중상을 엽전(남은 시간 올림 × campaign.json injury.healGoldPerHourLeft)으로. 시각 = 행동 시각.</summary>
         public const string GeneralHeal = "general.heal";
-        /// <summary>깃발 수비 충원 (R-194): FlagKey · Count(채울 인원) — 곡식 = 징병 값 × Count. 서버는 그 깃발의 모자란 인원과 같아야 받고, 받으면 깃발 수비를 가득 채운다.</summary>
-        public const string FlagRefill = "flag.refill";
+        /// <summary>
+        /// 깃발 병력 옮기기 (R-194 · R-195): FlagKey · GeneralId · UnitId(집 병종 묶음) · Count = 깃발로 보낼 인원(+, 충원) 또는 집으로 돌릴 인원(−, 줄이기). 곡식은 들지 않는다.
+        /// 기기 = 집 병력만 바꿈 (+면 남는 예비에서 뺌, −면 더함). 서버는 그 깃발 군단(내 것 · 공격받는 중 아님 · FromHome · 같은 묶음 · 결과 1 ≤ 인원 ≤ 통솔 한도)을 보고, 세이브가 저장되면 깃발 인원을 바꾼다.
+        /// </summary>
+        public const string FlagTroops = "flag.troops";
         public const string UnitCreate = "unit.create";
         public const string UnitDisband = "unit.disband";
         /// <summary>병사 해산 (R-177): UnitId · Count명을 내보낸다 (병력에서, 부상병은 그대로). 장수 부대는 남는 병력이 모자랄 때만 줄어듦.</summary>

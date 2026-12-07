@@ -291,6 +291,39 @@ namespace Game.Server.Tests
             Assert.Equal(HttpStatusCode.Forbidden, seed.StatusCode);
         }
 
+        [Fact(DisplayName = "R-195 파견 = 집을 떠남 (서버): 꽂으면 서버가 내 세이브에서 그 장수 병사를 빼고 저장 (판 + 1, Save로 돌려줌), 기기 판이 다르면 staleSave, 회수하면 남은 병사가 돌아온 세이브")]
+        public async Task DispatchWritesSave()
+        {
+            var me = await SignedIn();
+            const string here = "37.2012,127.2101";
+            var game = ServerSetup.DefaultGame;
+            var cloud = await Read<CloudSave>(await me.GetAsync(Save));
+            var state = SaveJson.Read(cloud.Json);
+            string gid = state.CompositionsFor(null)[0].GeneralId;
+            var gu = Game.Campaign.Roster.GeneralUnits.Of(state, gid);
+            long home0 = state.FindUnit(gu.UnitId).Troops;
+            // 낡은 판 = staleSave (깃발 없음)
+            var stale = await Read<PlantResponse>(await me.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, GeneralId = gid, BaseRevision = cloud.Revision + 5 })));
+            Assert.Equal(PlantReasons.StaleSave, stale.Reason);
+            Assert.Equal(cloud.Revision, stale.Save.Revision);
+            // 꽂기: 판 + 1, 병사가 빠진 세이브
+            var plant = await Read<PlantResponse>(await me.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, GeneralId = gid, BaseRevision = cloud.Revision })));
+            Assert.True(plant.Ok, plant.Reason);
+            Assert.Equal(cloud.Revision + 1, plant.Save.Revision);
+            var after = SaveJson.Read(plant.Save.Json);
+            Assert.Equal(home0 - gu.Troops, after.FindUnit(gu.UnitId).Troops);
+            Assert.Equal(0, Game.Campaign.Roster.GeneralUnits.Of(after, gid).Troops);
+            Assert.True(plant.Flag.Defense.Corps[0].FromHome);
+            Assert.Equal(plant.Save.Revision, (await Read<CloudSave>(await me.GetAsync(Save))).Revision);
+            // 회수: 병사가 돌아옴
+            var rec = await Read<RecallResponse>(await me.PostAsync(OnlineRoutes.TerritoryRecall(game), Body(new RecallRequest { FlagKey = plant.Flag.RegionId, BaseRevision = plant.Save.Revision })));
+            Assert.True(rec.Ok, rec.Reason);
+            var back = SaveJson.Read(rec.Save.Json);
+            Assert.Equal(plant.Save.Revision + 1, rec.Save.Revision);
+            Assert.Equal(home0, back.FindUnit(gu.UnitId).Troops);
+            Assert.Equal(gu.Troops, Game.Campaign.Roster.GeneralUnits.Of(back, gid).Troops);
+        }
+
         [Fact(DisplayName = "R-113 공성전 준비: 서버가 시작 시각 기록, 수비자 우편에 알림, 다른 공격자는 busy, 준비 중 취소하면 알림도 사라짐, 준비 없이 낸 공성전은 거절")]
         public async Task SiegePrepFlow()
         {

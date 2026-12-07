@@ -38,8 +38,8 @@ namespace Game.Flow
 
         /// <summary>남은 장수의 자리만 남긴 수비판 (회수 뒤).</summary>
         /// <summary>
-        /// 수비가 이긴 깃발전의 손실 (R-193): 수비 부대("D" + 사본 차례 + "_" + 슬롯)마다 남은 인원으로 줄인다 (늘리지는 않음). 처음 줄 때 가득 인원을 FullTroops에 적음.
-        /// 하나라도 바뀌면 수비 판 + 1 (그 뒤 공격은 줄어든 병력과 싸움).
+        /// 수비가 이긴 깃발전의 손실 (R-193): 수비 부대("D" + 군단 차례 + "_" + 슬롯)마다 남은 인원으로 줄인다 (늘리지는 않음). 병사는 집을 떠나 있으므로(R-195) 깃발만 줄고
+        /// 주인 세이브는 건드리지 않는다. 하나라도 바뀌면 수비 판 + 1 (그 뒤 공격은 줄어든 병력과 싸움).
         /// </summary>
         public static bool ApplyLosses(TerritoryOwner flag, Dictionary<string, long> left)
         {
@@ -54,7 +54,6 @@ namespace Game.Flow
                     if (u == null) continue;
                     rest = Math.Max(0, Math.Min(u.Troops, rest));
                     if (rest == u.Troops) continue;
-                    if (du.FullTroops <= 0) du.FullTroops = u.Troops;
                     u.Troops = rest;
                     du.UnitJson = OnlineJson.Write(u);
                     changed = true;
@@ -93,65 +92,207 @@ namespace Game.Flow
             return (now, full);
         }
 
-        /// <summary>깃발 수비의 모자란 인원 (R-194) = 군단마다 통솔 한도 − 지금의 합 (수비전 손실 R-193 + 처음부터 한도에 못 미친 인원).</summary>
-        public static long RefillNeed(DefinitionSet defs, TerritoryOwner flag)
+        /// <summary>그 장수의 깃발 군단 (없으면 null).</summary>
+        public static DefenseCorps CorpsOn(TerritoryOwner flag, string generalId)
         {
-            long need = 0;
-            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
+            if (generalId == null) return null;
+            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>()) if (ReadGeneral(dc)?.GeneralId == generalId) return dc;
+            return null;
+        }
+
+        /// <summary>깃발 군단의 집 병종 묶음 (첫 부대의 UnitId) · 병종 · 그 묶음 인원 (R-195, 화면 · 행동용). 없으면 (null, null, 0).</summary>
+        public static (string unitId, string troopType, long now) UnitOn(TerritoryOwner flag, string generalId)
+        {
+            var dc = CorpsOn(flag, generalId);
+            string uid = null, type = null;
+            long n = 0;
+            foreach (var du in dc?.Units ?? new List<DefenseUnit>())
             {
-                long n = NowOf(dc);
-                need += FullOf(defs, dc, n) - n;
+                var u = ReadUnit(du);
+                if (u == null) continue;
+                if (uid == null) { uid = u.UnitId; type = u.TroopType; }
+                if (u.UnitId == uid) n += u.Troops;
             }
-            return need;
+            return (uid, type, n);
         }
 
         /// <summary>
-        /// 충원 검사 (R-194, 행동 flag.refill의 서버 검사): 내 깃발 · 공격받는 중 아님 · 모자란 인원 &gt; 0 · count = 모자란 인원. 되면 null, 아니면 까닭.
+        /// [충원] 계획 (R-194 · R-195, 화면용): FromHome 군단마다 min(통솔 한도 − 지금, 집에 남는 예비) — 같은 묶음을 여러 장수가 나눠 쓰면 앞 장수부터.
+        /// (장수, 집 묶음, 더할 인원) 목록, 0명은 뺀다. 예전 사본 군단은 들지 않는다.
         /// </summary>
-        public static string CheckRefill(TerritoryDefs territory, DefinitionSet defs, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, string flagKey, long count, long now)
+        public static List<(string generalId, string unitId, long add)> RefillPlan(DefinitionSet defs, CampaignState state, TerritoryOwner flag)
         {
+            var list = new List<(string, string, long)>();
+            var taken = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
+            {
+                var g = ReadGeneral(dc);
+                if (!dc.FromHome || g?.GeneralId == null || state == null) continue;
+                var (uid, _, n) = UnitOn(flag, g.GeneralId);
+                if (uid == null) continue;
+                taken.TryGetValue(uid, out long before);
+                long add = Math.Min(GeneralUnits.CapOf(defs, g) - n, GeneralUnits.Left(state, g.GeneralId, uid) - before);
+                if (add <= 0) continue;
+                taken[uid] = before + add;
+                list.Add((g.GeneralId, uid, add));
+            }
+            return list;
+        }
+
+        /// <summary>예전 사본 군단(FromHome 아님)이 있는 깃발 (R-195 전 파견): 인원을 바꿀 수 없고, 회수 뒤 다시 보내면 새 규칙.</summary>
+        public static bool HasCopyCorps(TerritoryOwner flag) => flag?.Defense?.Corps != null && flag.Defense.Corps.Exists(dc => !dc.FromHome);
+
+        /// <summary>
+        /// 파견 = 집을 떠남 (R-195, 2026-12-06 사용자): 그 장수들의 깃발 군단을 FromHome으로 하고, 부대 인원만큼 집 병종 묶음에서 뺀다 (집에 모자라면 깃발 쪽을 있는 만큼으로).
+        /// 장수 부대는 비운다 (진형은 그대로 — 돌아오면 다시 채움). 집에 없는 묶음(용병 등)은 그대로 둔다. 이미 FromHome인 군단은 건너뜀.
+        /// </summary>
+        public static void LeaveHome(CampaignState state, TerritoryOwner flag, ICollection<string> generalIds)
+        {
+            if (state == null || flag?.Defense?.Corps == null || generalIds == null) return;
+            foreach (var dc in flag.Defense.Corps)
+            {
+                string gid = ReadGeneral(dc)?.GeneralId;
+                if (gid == null || dc.FromHome || !generalIds.Contains(gid)) continue;
+                dc.FromHome = true;
+                foreach (var du in dc.Units ?? new List<DefenseUnit>())
+                {
+                    var u = ReadUnit(du);
+                    var home = u == null ? null : state.FindUnit(u.UnitId);
+                    if (home == null) continue;
+                    long take = Math.Max(0, Math.Min(home.Troops, u.Troops));
+                    home.Troops -= take;
+                    if (take != u.Troops) { u.Troops = take; du.UnitJson = OnlineJson.Write(u); }
+                }
+                if (dc.Units != null && dc.Units.Exists(du => (ReadUnit(du)?.Troops ?? 1) > 0)) dc.Units.RemoveAll(du => (ReadUnit(du)?.Troops ?? 1) <= 0);
+                GeneralUnits.SendOut(state, gid);
+            }
+        }
+
+        /// <summary>
+        /// 회수 = 돌아옴 (R-195): FromHome 군단의 남은 인원을 집 병종 묶음에 더하고 (묶음이 없어졌으면 그 병종 묶음을 다시 만듦) 장수 부대를 그 인원 · 깃발 진형으로.
+        /// 예전 사본 군단(FromHome 아님)은 아무것도 하지 않는다 (집 병력이 줄지 않았으므로).
+        /// </summary>
+        public static void ComeHome(DefinitionSet defs, CampaignState state, DefenseCorps dc)
+        {
+            if (state == null || dc == null || !dc.FromHome) return;
+            string gid = ReadGeneral(dc)?.GeneralId, uid = null;
+            long back = 0;
+            foreach (var du in dc.Units ?? new List<DefenseUnit>())
+            {
+                var u = ReadUnit(du);
+                if (u == null || u.Troops <= 0) continue;
+                var home = state.FindUnit(u.UnitId) ?? (u.TroopType != null ? Army.EnsurePool(defs, state, u.TroopType) : null);
+                if (home == null) continue;
+                home.Troops += u.Troops;
+                if (uid == null || home.UnitId == uid) { uid = home.UnitId; back += u.Troops; }
+            }
+            if (gid != null) GeneralUnits.ComeBack(defs, state, gid, uid, back, dc.Formation);
+        }
+
+        /// <summary>
+        /// 깃발 병력 옮기기 검사 (R-194 · R-195, 행동 flag.troops의 서버 검사): 내 깃발 · 공격받는 중 아님 · 그 장수 군단이 FromHome · 같은 집 묶음 · delta ≠ 0 ·
+        /// 결과 1 ≤ 인원 ≤ 통솔 한도(그 장수 사본). before = 같은 묶음에서 앞 행동까지 반영한 인원 (null이면 지금 깃발 인원). 되면 null과 결과 인원, 아니면 까닭.
+        /// </summary>
+        public static string CheckTroops(TerritoryDefs territory, DefinitionSet defs, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId,
+            string flagKey, string generalId, string unitId, long delta, long? before, long now, out long after)
+        {
+            after = 0;
             if (flagKey == null || owners == null || !owners.TryGetValue(flagKey, out var flag) || flag == null) return PlantReasons.NoFlag;
             if (flag.OwnerAccountId != accountId) return PlantReasons.NotMine;
             if (territory?.Flags != null && SiegeActive(territory.Flags, flag, now)) return PlantReasons.UnderSiege;
-            long need = RefillNeed(defs, flag);
-            if (need <= 0 || count != need) return PlantReasons.BadBoard;
+            var dc = CorpsOn(flag, generalId);
+            var (uid, _, n) = UnitOn(flag, generalId);
+            if (dc == null || !dc.FromHome || uid == null || uid != unitId || delta == 0) return PlantReasons.BadBoard;
+            after = (before ?? n) + delta;
+            if (after < 1 || after > GeneralUnits.CapOf(defs, ReadGeneral(dc))) return PlantReasons.BadBoard;
             return null;
         }
 
         /// <summary>
-        /// 충원 (R-194): 군단마다 통솔 한도까지 — 먼저 수비전에서 줄어든 부대를 처음 인원(FullTroops)까지, 남는 인원은 그 군단 첫 부대에. FullTroops는 지움, 수비 판 + 1.
+        /// 깃발 병력 옮기기 반영 (R-195, 세이브가 저장된 뒤): 그 장수 군단의 집 묶음 인원을 total로 — 진형 칸에 다시 나눈다 (Army.Layout, 파견 때와 같은 배치). 수비 판 + 1.
         /// 바뀐 것이 없으면 false.
         /// </summary>
-        public static bool Refill(DefinitionSet defs, TerritoryOwner flag)
+        public static bool SetTroops(DefinitionSet defs, TerritoryOwner flag, string generalId, long total)
         {
-            var d = flag?.Defense;
-            if (d?.Corps == null) return false;
-            bool changed = false;
-            foreach (var dc in d.Corps)
+            var dc = CorpsOn(flag, generalId);
+            var (uid, _, n) = UnitOn(flag, generalId);
+            if (dc == null || uid == null || total < 1 || total == n) return false;
+            var order = new List<string>();
+            var first = new Dictionary<string, DefenseUnit>();
+            var sums = new Dictionary<string, long>();
+            var types = new Dictionary<string, string>();
+            foreach (var du in dc.Units)
             {
-                var units = dc.Units ?? new List<DefenseUnit>();
-                long n = NowOf(dc), add = FullOf(defs, dc, n) - n;
-                var states = new List<UnitState>();
-                var before = new List<long>();
-                foreach (var du in units) { var u0 = ReadUnit(du); states.Add(u0); before.Add(u0?.Troops ?? 0); }
-                for (int i = 0; i < units.Count && add > 0; i++)
-                {
-                    var u = states[i];
-                    if (u == null || units[i].FullTroops <= u.Troops) continue;
-                    long k = Math.Min(add, units[i].FullTroops - u.Troops);
-                    u.Troops += k; add -= k;
-                }
-                int first = states.FindIndex(x => x != null);
-                if (add > 0 && first >= 0) states[first].Troops += add;
-                for (int i = 0; i < units.Count; i++)
-                {
-                    if (states[i] == null) continue;
-                    if (states[i].Troops != before[i]) { units[i].UnitJson = OnlineJson.Write(states[i]); changed = true; }
-                    units[i].FullTroops = 0;
-                }
+                var u = ReadUnit(du);
+                if (u?.UnitId == null) continue;
+                if (!first.ContainsKey(u.UnitId)) { first[u.UnitId] = du; sums[u.UnitId] = 0; types[u.UnitId] = u.TroopType; order.Add(u.UnitId); }
+                sums[u.UnitId] += u.Troops;
             }
-            if (changed) d.Version++;
-            return changed;
+            sums[uid] = total;
+            var picks = new List<(string unitId, string troopType, long troops)>();
+            foreach (var id in order) picks.Add((id, types[id], sums[id]));
+            var units = new List<DefenseUnit>();
+            foreach (var st in Army.Layout(defs, picks))
+            {
+                var t = first[st.UnitId];
+                var u = ReadUnit(t);
+                u.Troops = st.Troops;
+                units.Add(new DefenseUnit { Slot = st.Slot, UnitJson = OnlineJson.Write(u), Armor = t.Armor, Horse = t.Horse });
+            }
+            if (units.Count == 0) return false;
+            dc.Units = units;
+            flag.Defense.Version++;
+            return true;
+        }
+
+        /// <summary>
+        /// 한 묶음의 행동 flag.troops (R-195): 서버 검사(Check)는 같은 깃발 군단의 앞 행동을 이어서 보고, 세이브가 저장된 뒤 Apply로 깃발마다 옮긴 인원을 반영한다.
+        /// 참고 서버 · 기기 안 가짜 서버가 같이 쓴다.
+        /// </summary>
+        public sealed class TroopMoves
+        {
+            private readonly Dictionary<string, Dictionary<string, (long delta, long after)>> _byFlag = new Dictionary<string, Dictionary<string, (long, long)>>(StringComparer.Ordinal);
+
+            /// <summary>옮긴 깃발 키들.</summary>
+            public IEnumerable<string> Flags => new List<string>(_byFlag.Keys);
+
+            /// <summary>그 행동을 받을 수 있으면 기록하고 true.</summary>
+            public bool Check(TerritoryDefs territory, DefinitionSet defs, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, PlayerAction a, long now)
+            {
+                if (a?.FlagKey == null || a.GeneralId == null) return false;
+                _byFlag.TryGetValue(a.FlagKey, out var gens);
+                long? before = gens != null && gens.TryGetValue(a.GeneralId, out var prev) ? prev.after : (long?)null;
+                if (CheckTroops(territory, defs, owners, accountId, a.FlagKey, a.GeneralId, a.UnitId, a.Count, before, now, out long after) != null) return false;
+                if (gens == null) _byFlag[a.FlagKey] = gens = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+                long sum = gens.TryGetValue(a.GeneralId, out var p) ? p.delta : 0;
+                gens[a.GeneralId] = (sum + a.Count, after);
+                return true;
+            }
+
+            /// <summary>그 깃발에 옮긴 인원을 반영 (지금 깃발 인원 + 옮긴 합, 1명 아래로는 안 내려감). 바뀌면 true.</summary>
+            public bool Apply(DefinitionSet defs, IDictionary<string, TerritoryOwner> owners, string flagKey)
+            {
+                if (!_byFlag.TryGetValue(flagKey ?? "", out var gens) || !owners.TryGetValue(flagKey, out var flag) || flag == null) return false;
+                bool changed = false;
+                foreach (var kv in gens)
+                {
+                    long n = UnitOn(flag, kv.Key).now;
+                    changed |= SetTroops(defs, flag, kv.Key, Math.Max(1, n + kv.Value.delta));
+                }
+                return changed;
+            }
+        }
+
+        /// <summary>
+        /// 깃발을 빼앗은 공격 장수의 수비 (R-195): 그 장수 군단 스냅샷을 만들고 병사가 집을 떠난다 (공격자 세이브에서 뺌).
+        /// 공격자 세이브를 저장하기 전에 부르고, 만든 수비를 AfterSiege(garrison)에 넘긴다. 못 만들면 null (세이브는 그대로).
+        /// </summary>
+        public static TerritoryDefense CaptureGarrison(DefinitionSet defs, CampaignState attacker, string generalId)
+        {
+            var d = TerritoryDefenses.SnapshotGeneral(defs, attacker, generalId, out _);
+            if (d == null) return null;
+            LeaveHome(attacker, new TerritoryOwner { Defense = d }, new List<string> { generalId });
+            return d;
         }
 
         private static UnitState ReadUnit(DefenseUnit du)
@@ -482,7 +623,7 @@ namespace Game.Flow
 
         /// <summary>
         /// 추가 파견 (R-115, 2026-11-16 사용자): 내 깃발에 장수를 더 보낸다. 장수 검사는 꽂기와 같고(R-109), 위치는 보지 않는다 (회수처럼).
-        /// 공격받는 중(공성전 기록이 있음)이면 거절. 수비 = 원래 장수 + 새 장수 군단 스냅샷 (판 + 1). 추가 파견 뒤 회수 = 장수 바꾸기.
+        /// 공격받는 중(공성전 기록이 있음)이면 거절. 수비 = 원래 군단 그대로 + 새 장수 군단 스냅샷 (판 + 1), 새 장수 병사는 집을 떠난다 (R-195, state가 바뀜). 추가 파견 뒤 회수 = 장수 바꾸기.
         /// </summary>
         public static PlantResponse Reinforce(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId,
             Dictionary<string, TerritoryOwner> owners, PlantRequest req, long now)
@@ -496,8 +637,10 @@ namespace Game.Flow
             if (why != null) return new PlantResponse { Ok = false, Reason = why };
             var all = GeneralsOf(flag);
             all.AddRange(add);
-            var d = TerritoryDefenses.SnapshotGenerals(defs, state, all, out _);
+            var d = TerritoryDefenses.SnapshotGenerals(defs, state, add, out _);
             if (d == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NotInFormation };
+            // 원래 장수 군단은 그대로 (R-195: 다시 찍지 않음 — 그 병사는 이미 집에 없다), 새 장수 군단만 뒤에
+            if (flag.Defense?.Corps != null) d.Corps.InsertRange(0, flag.Defense.Corps);
             d.Version = (flag.Defense?.Version ?? 0) + 1;
             d.RegisteredAtUnixSeconds = now;
             d.OwnerAccountId = accountId;
@@ -505,6 +648,7 @@ namespace Game.Flow
             flag.Defense = d;
             flag.GeneralIds = all;
             flag.GeneralId = all[0];
+            LeaveHome(state, flag, add);
             return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };
         }
 
@@ -544,6 +688,7 @@ namespace Game.Flow
 
         /// <summary>
         /// 꽂기 (R-96): 검사를 통과하면 그 칸에 깃발 (수비 = 그 장수 군단의 스냅샷, R-48 방식). 되면 깃발, 아니면 null과 까닭.
+        /// 병사는 집을 떠난다 (R-195): state의 병종 묶음 · 장수 부대가 바뀌므로 부른 쪽(서버)이 그 세이브를 저장한다.
         /// </summary>
         /// <param name="master">마스터 계정이면 꽂기 범위를 보지 않음 (R-180).</param>
         public static PlantResponse Plant(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Func<string, string> allianceOf,
@@ -567,12 +712,13 @@ namespace Game.Flow
             };
             CopyLosses(owners, accountId, flag);
             owners[check.FlagKey] = flag;
+            LeaveHome(state, flag, gids);
             return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };
         }
 
         /// <summary>
-        /// 장수 회수 (R-109): 내 깃발에서 고른 장수들을 돌려받는다 (null · 빈 목록 = 모두). 남은 장수가 있으면 수비 = 남은 장수 군단 스냅샷(판 + 1),
-        /// 모두 회수하면 깃발을 거둔다 — 쌓인 수입을 우편으로 보내고 장부에서 지운다.
+        /// 장수 회수 (R-109): 내 깃발에서 고른 장수들을 돌려받는다 (null · 빈 목록 = 모두). 남은 장수가 있으면 수비 = 남은 장수 군단 그대로(판 + 1),
+        /// 모두 회수하면 깃발을 거둔다 — 쌓인 수입을 우편으로 보내고 장부에서 지운다. 회수한 군단의 남은 병사는 집으로 (R-195, state가 바뀜).
         /// </summary>
         public static RecallResponse Recall(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Dictionary<string, TerritoryOwner> owners,
             RecallRequest req, long now, Action<string, Mail> sendMail)
@@ -583,10 +729,18 @@ namespace Game.Flow
             var take = req.GeneralIds == null || req.GeneralIds.Count == 0 ? new List<string>(on) : new List<string>(req.GeneralIds);
             foreach (var id in take) if (!on.Contains(id)) return new RecallResponse { Ok = false, Reason = RecallReasons.NotOnFlag };
             var left = on.FindAll(id => !take.Contains(id));
+            foreach (var dc in flag.Defense?.Corps ?? new List<DefenseCorps>())
+                if (take.Contains(ReadGeneral(dc)?.GeneralId ?? "")) ComeHome(defs, state, dc);
             if (left.Count == 0)
                 return new RecallResponse { Ok = true, Reason = RecallReasons.Ok, Flag = null, Mail = TerritoryLedger.Release(territory, owners, req.FlagKey, now, sendMail) };
-            var d = TerritoryDefenses.SnapshotGenerals(defs, state, left, out _);
-            if (d != null) { d.Version = (flag.Defense?.Version ?? 0) + 1; d.RegisteredAtUnixSeconds = now; d.OwnerAccountId = accountId; d.Board = Trim(flag.Defense?.Board, left); flag.Defense = d; }
+            var d = flag.Defense;
+            if (d?.Corps != null)
+            {
+                d.Corps = d.Corps.FindAll(dc => left.Contains(ReadGeneral(dc)?.GeneralId ?? ""));
+                d.Version++;
+                d.RegisteredAtUnixSeconds = now;
+                d.Board = Trim(d.Board, left);
+            }
             flag.GeneralIds = left;
             flag.GeneralId = left[0];
             return new RecallResponse { Ok = true, Reason = RecallReasons.Ok, Flag = flag };
@@ -682,7 +836,7 @@ namespace Game.Flow
         /// </summary>
         public static void AfterSiege(TerritoryDefs territory, DefinitionSet defs, Dictionary<string, TerritoryOwner> owners, string flagKey, bool attackerWon,
             string attackerId, CampaignState attackerState, string attackerGeneralId, long at, Action<string, Mail> sendMail, Action<string, string> takeAlert = null, bool remove = false,
-            Dictionary<string, long> defenseLeft = null)
+            Dictionary<string, long> defenseLeft = null, TerritoryDefense garrison = null)
         {
             if (territory?.Flags == null || !owners.TryGetValue(flagKey ?? "", out var old)) return;
             EndSiege(old, takeAlert); // 준비 기록 · 수비자 알림 정리 (R-113)
@@ -707,7 +861,8 @@ namespace Game.Flow
             flag.GeneralIds = attackerGeneralId == null ? null : new List<string> { attackerGeneralId };
             flag.RadiusM = RadiusOf(defs, attackerState);
             flag.ProtectedUntilUnixSeconds = until;
-            var d = TerritoryDefenses.SnapshotGeneral(defs, attackerState, attackerGeneralId, out _);
+            // 수비 = 공격 장수 군단 (R-195: 서버가 세이브 저장 전에 CaptureGarrison으로 만들고 병사를 집에서 뺌). 없으면 예전처럼 사본
+            var d = garrison ?? TerritoryDefenses.SnapshotGeneral(defs, attackerState, attackerGeneralId, out _);
             if (d != null) { d.Version = 1; d.RegisteredAtUnixSeconds = at; d.OwnerAccountId = attackerId; }
             flag.Defense = d;
         }

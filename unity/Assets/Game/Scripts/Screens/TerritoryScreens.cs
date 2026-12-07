@@ -980,28 +980,29 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>
-        /// 충원 (R-194, 2026-12-06 사용자 "줄어들게 + 수동 충원", "곡식으로"): 깃발 수비 복사본의 줄어든 병력을 처음 인원까지, 곡식 = 징병 값 × 모자란 인원.
-        /// 기기에서 행동(flag.refill)으로 곡식을 쓰고, 서버가 같은 규칙으로 검사(내 깃발 · 공격받는 중 아님 · 인원 = 모자란 인원) 뒤 깃발을 채운다. 다시 받아 그림.
+        /// 충원 (R-194 · R-195, 2026-12-06 사용자 "수비진형에서 보충은 내 병력내에서"): 깃발 군단마다 통솔 한도까지, 집에 남는 예비 병력에서 옮긴다 (곡식 없음 — 모병 · 징병은 군대 › 병력).
+        /// 장수마다 행동 flag.troops(+), 서버가 같은 규칙으로 검사(내 깃발 · 공격받는 중 아님 · 한도) 뒤 깃발을 채운다. 다시 받아 그림.
         /// </summary>
         private static void RefillOne(GameApp app, RectTransform root, TerritoryOwner flag)
         {
             var ctx = app.Context;
-            long need = TerritoryFlags.RefillNeed(ctx.Defs, flag);
-            if (need <= 0) { Toast(root, ctx.T("ui.flagCard.refillFull")); return; }
-            long tn = 0, tf = 0;
-            foreach (var g in TerritoryFlags.GeneralsOf(flag)) { var (n1, f1) = TerritoryFlags.TroopsOf(ctx.Defs, flag, g); tn += n1; tf += f1; }
-            long cost = new TroopService(ctx.Defs).ConscriptCost(need);
+            var plan = TerritoryFlags.RefillPlan(ctx.Defs, ctx.State, flag);
+            if (plan.Count == 0) { Toast(root, ctx.T(TerritoryFlags.HasCopyCorps(flag) ? "ui.flagCard.copyHint" : "ui.flagCard.refillNone")); return; }
+            long tn = 0, add = 0;
+            foreach (var g in TerritoryFlags.GeneralsOf(flag)) tn += TerritoryFlags.TroopsOf(ctx.Defs, flag, g).now;
+            foreach (var p in plan) add += p.add;
             string key = flag.RegionId;
             Ui.ActionPopup(ctx, root, new Ui.ActionSpec
             {
                 Title = ctx.T("ui.flagCard.refillTitle"),
                 Sub = ctx.T("ui.flagCard.refillSub"),
-                Lines = (m, a) => new List<(string, string)> { (ctx.T("ui.troops.row.troops"), tn.ToString("N0") + " → " + tf.ToString("N0")) },
-                Cost = (m, a) => (ResourceIds.Supply, cost),
+                Lines = (m, a) => new List<(string, string)> { (ctx.T("ui.troops.row.troops"), tn.ToString("N0") + " → " + (tn + add).ToString("N0")) },
                 Primary = ctx.T("ui.flagCard.refillGo"),
                 OnOk = (m, a) =>
                 {
-                    if (!ctx.Do(PlayerActionRunner.FlagRefill(key, need))) { Toast(root, ctx.T("ui.hire.failed"), true); return; }
+                    bool done = true;
+                    foreach (var p in plan) done &= ctx.Do(PlayerActionRunner.FlagTroops(key, p.generalId, p.unitId, p.add));
+                    if (!done) { Toast(root, ctx.T("ui.hire.failed"), true); return; }
                     var end = Loading.Begin();
                     ctx.Flush(r =>
                     {
@@ -1644,9 +1645,9 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 공격 준비 (2026-12-06 사용자 묶음, R-186): 적 깃발 카드 (공용, 수비 정보 "?") · 승패 조건 줄 · 아군 편성 [편성 ›] [용병 ›] · 군단 알약 · 출진판 (3×3, 맵 아래 절반) · 가져갈 곡식 · [관찰자 시점] [위임] [공격 개시].
-    /// 출진판 = 고른 군단 편성의 사본: 군단 알약을 누르면 그 군단 편성을 다시 불러옴 (군단 편성은 안 바뀜). 칸을 누르면 공용 부대 판 (바꾸기 · 빼기 · ★ · 자리 옮기기).
-    /// 파견 중 · 부상 · 포로 · 병력 없음은 흐리게 + 꼬리표, 출진 때 빠진다. 다른 군단 장수도 넣을 수 있다. 판은 전투 시작 · 군단 다시 누름까지 남는다.
+    /// 공격 준비 (2026-12-06 사용자 묶음, R-186): 적 깃발 카드 (공용, 수비 정보 "?", 오른쪽 열 = 승패 조건 · 필요 곡식) · 아군 편성 [편성 ›] [용병 ›] · 군단 알약 · 출진 편성 · [관찰자 시점] [위임] [공격 개시].
+    /// 출진 편성 = 군대 › 군단 판 그대로 (2026-12-06 사용자: 라디오 전체 · 출진 가능 · 출진 불가 · 장수 줄 · 3×3 판 ▲ 방향 · [자동 편성]) — 고른 군단 편성의 사본만 고친다 (저장 · 되돌리기 · 전용 지형 없음).
+    /// 군단 알약을 누르면 그 군단 편성을 다시 불러옴 (군단 편성은 안 바뀜). 파견 중 · 부상 · 포로 · 병력 없음은 흐리게 + 띠, 출진 때 빠진다. 판은 전투 시작 · 군단 다시 누름까지 남는다.
     /// </summary>
     public sealed class TerritorySortieScreen : GameScreen
     {
@@ -1660,9 +1661,11 @@ namespace Game.Unity.Screens
         private string StepId => TerritoryBattles.StepIdOf(_regionId);
 
         // ---- 출진판 (앱이 켜져 있는 동안, 전투를 시작하거나 군단을 다시 누를 때까지) ----
-        private static string _boardFor, _boardArmy, _moving;
-        private static List<Game.Campaign.Roster.CorpsComposition> _board;
-        private static readonly int[] CellOrder = { 1, 0, 2, 4, 3, 5, 7, 6, 8 };
+        private static string _boardFor, _boardArmy;
+        /// <summary>출진 편성 사본 (군단 판 편집기, 저장하지 않음) · 만든 때의 세이브 (서버 세이브로 바뀌면 사본을 옮겨 다시 만듦).</summary>
+        private static Game.Campaign.Roster.FormationEditor _ed;
+        private static Game.Campaign.CampaignState _edState;
+        private static List<Game.Campaign.Roster.CorpsComposition> _board => _ed?.Draft;
 
         public override void Build()
         {
@@ -1672,12 +1675,14 @@ namespace Game.Unity.Screens
             if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out fo);
             Ui.TitleBar(header, fo?.OwnerAccountId != null ? T("ui.sortie.siegeOf", Ctx.DisplayName(fo.OwnerAccountId)) : T(step.NameKey), () => App.ShowMain("territory"));
             bool flagBattle = FlagDefs.IsFlagKey(_regionId);
-            if (_board == null || _boardFor != _regionId) { _boardFor = _regionId; _moving = null; LoadArmy(Ctx.State.ArmyFor(step.BattleType)); }
+            if (_ed == null || _boardFor != _regionId) { _boardFor = _regionId; LoadArmy(Ctx.State.ArmyFor(step.BattleType)); }
+            else if (_edState != Ctx.State) Rebind();
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
-            // 1) 적 깃발 카드 (공용, 수비 정보 "?") + 승패 조건 줄
-            if (flagBattle && fo != null) FlagViews.FlagCard(App, Root, body, fo, FlagViews.Kind.Enemy, null);
-            FlagViews.RulesRow(Ctx, body, true);
+            // 1) 적 깃발 카드 (공용, 수비 정보 "?"): 오른쪽 열 = 승패 조건 · 30분 · 필요 곡식 (2026-12-06 사용자). 깃발이 아니면 승패 조건 줄
+            bool card = flagBattle && fo != null;
+            if (card) FlagViews.FlagCard(App, Root, body, fo, FlagViews.Kind.Enemy, null, supplyNeed: plan.SupplyTaken);
+            else FlagViews.RulesRow(Ctx, body, true);
 
             // 2) 아군 편성: 머리 줄 = 제목 + [편성 ›] [용병 ›] 작은 단추
             var ah = Ui.Row(body, "AlliesHead", 60, 10);
@@ -1692,9 +1697,9 @@ namespace Game.Unity.Screens
             var pills = new List<(string, string)>();
             foreach (var k in Ctx.State.ArmyKeys())
                 if (Ctx.State.CompositionsFor(k).Count > 0) pills.Add((k ?? "", T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k))));
-            if (pills.Count > 0) Ui.MinorTabs(body, pills, _boardArmy ?? "", id => { Sfx.Play("click", 0.5f); _moving = null; LoadArmy(id == "" ? null : id); Redraw(); }, fill: false);
+            if (pills.Count > 0) Ui.MinorTabs(body, pills, _boardArmy ?? "", id => { Sfx.Play("click", 0.5f); LoadArmy(id == "" ? null : id); Redraw(); }, fill: false);
 
-            // 3) 출진판: 머리 줄 (출진판 · 보낼 수 있음 n/max) + 맵 아래 절반 위 3×3
+            // 3) 출진 편성: 머리 줄 (출진 편성 · 보낼 수 있음 n/max) + 군단 판 (공용)
             int max = Game.Campaign.Roster.Army.Rank(Ctx.Defs, Ctx.State).Corps;
             int ready = 0;
             foreach (var c in _board) if (Why(c) == null) ready++;
@@ -1706,9 +1711,7 @@ namespace Game.Unity.Screens
             var can = Ui.Label(bh, T("ui.terr.armyCanSend", System.Math.Min(ready, max), max), 24, TextAnchor.MiddleRight, ready > max ? Palette.Bad : Palette.TextDim);
             can.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Size(can, 48, can.preferredWidth + 6).flexibleWidth = 0;
-            string mapId = flagBattle ? CrowdSorties.MapOf(Ctx.Territory?.Flags, fo) : step.Map;
-            DrawBoard(body, mapId);
-            Ui.Size(Ui.Label(body, _moving != null ? Ui.Colored(T("ui.defBoard.moveNow", Ctx.GeneralName(_moving)), Palette.Good) : T("ui.sortie.boardHint"), 21, TextAnchor.MiddleLeft, Palette.TextDim), 34);
+            FormationTabView.SortieBoard(App, Root, body, _ed, Redraw);
             if (plan.Setup != null)
             {
                 int corps = plan.Compositions?.Count ?? 0;
@@ -1723,10 +1726,11 @@ namespace Game.Unity.Screens
             if (_hired != null && _defense?.OwnerAccountId != null && me != null && me.LearnedSkills.Contains("counterIntrigue") && _hired.GeneralOwners.ContainsValue(_defense.OwnerAccountId))
                 Ui.Label(body, Ui.Colored(T("ui.merc.hint"), Palette.Bad), 22);
 
-            // 4) 가져갈 곡식
-            var sortie = Ui.Card(body, "Sortie", 18, 6);
-            SortiePrep.Info(Ctx, sortie, "ui.sortie.info.supply");
+            // 4) 필요 곡식: 깃발 카드 오른쪽 열에 (2026-12-06 사용자). 깃발이 아니면 따로
+            if (!card)
             {
+                var sortie = Ui.Card(body, "Sortie", 18, 6);
+                SortiePrep.Info(Ctx, sortie, "ui.sortie.info.supply");
                 var sr = Ui.Row(sortie, "Supply", 52, 12);
                 sr.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
                 sr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
@@ -1754,28 +1758,23 @@ namespace Game.Unity.Screens
 
         private void Redraw() => App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
 
-        /// <summary>그 군단 편성을 출진판에 사본으로 (칸 없는 부대는 앞줄 가운데부터 빈 칸, 총대장 하나).</summary>
+        /// <summary>그 군단 편성을 출진 편성 사본으로 (군단 판 편집기, 저장하지 않음 — R-186). 칸 없는 부대는 군단 판이 기본 자리부터 채운다.</summary>
         private void LoadArmy(string key)
         {
             _boardArmy = key ?? "";
-            _board = new List<Game.Campaign.Roster.CorpsComposition>();
-            var used = new HashSet<int>();
-            var later = new List<Game.Campaign.Roster.CorpsComposition>();
-            foreach (var c in Ctx.State.CompositionsFor(key))
-            {
-                var copy = Copy(c);
-                if (copy.BoardRow.HasValue && copy.BoardCol.HasValue && copy.BoardRow >= 0 && copy.BoardRow <= 2 && copy.BoardCol >= 0 && copy.BoardCol <= 2 && used.Add(copy.BoardRow.Value * 3 + copy.BoardCol.Value)) _board.Add(copy);
-                else later.Add(copy);
-            }
-            foreach (var c in later)
-            {
-                int cell = -1;
-                foreach (int k in CellOrder) if (!used.Contains(k)) { cell = k; break; }
-                if (cell < 0) break;
-                used.Add(cell); c.BoardRow = cell / 3; c.BoardCol = cell % 3;
-                _board.Add(c);
-            }
-            if (_board.Count > 0 && !_board.Exists(x => x.Commander)) _board[0].Commander = true;
+            _ed = new Game.Campaign.Roster.FormationEditor(Ctx.Defs, Ctx.State, key);
+            _edState = Ctx.State;
+            if (_ed.Draft.Count > 0 && !_ed.Draft.Exists(x => x.Commander)) _ed.Draft[0].Commander = true;
+        }
+
+        /// <summary>세이브가 서버 것으로 바뀌었으면 (Adopt) 고친 사본을 새 세이브의 편집기로 옮긴다.</summary>
+        private void Rebind()
+        {
+            var keep = _ed.Draft.ConvertAll(Copy);
+            _ed = new Game.Campaign.Roster.FormationEditor(Ctx.Defs, Ctx.State, _boardArmy == "" ? null : _boardArmy);
+            _ed.Draft.Clear();
+            _ed.Draft.AddRange(keep);
+            _edState = Ctx.State;
         }
 
         private static Game.Campaign.Roster.CorpsComposition Copy(Game.Campaign.Roster.CorpsComposition c)
@@ -1797,174 +1796,6 @@ namespace Game.Unity.Screens
             foreach (var p in c.Picks) troops += p.Troops;
             if (troops <= 0) return T("ui.sortie.noTroops");
             return null;
-        }
-
-        /// <summary>
-        /// 출진판 그림: 깃발 맵의 아래 절반 (공격 쪽, 위 = 적 깃발 쪽 = 앞) 위에 3×3 칸 (실제 시작 자리). 부대 칸 = 초상 · 이름 · 인원 (못 나가면 흐리게 + 꼬리표).
-        /// 칸을 누르면 부대 판, 빈 칸 = 장수 넣기, 옮기는 중이면 그 칸으로 (장수가 있으면 맞바꿈).
-        /// </summary>
-        private void DrawBoard(RectTransform body, string mapId)
-        {
-            var specs = new List<CrowdUnitSpec>();
-            foreach (var c in _board) specs.Add(FlagField.SpecOf(Ctx, c, c.BoardRow ?? 0, c.BoardCol ?? 1));
-            var f = FlagField.Of(Ctx, mapId, null, specs);
-            float w = GameApp.ReferenceWidth - 72f;
-            var holder = Ui.Rect(body, "BoardHolder");
-            var fb = FieldBox.Make(holder, f, w, 0f, 0.5f, "Board");
-            Ui.Size(holder, fb.Height, w);
-            var le = fb.Box.GetComponent<LayoutElement>(); if (le != null) le.ignoreLayout = true;
-            var br = fb.Box; br.anchorMin = br.anchorMax = br.pivot = new Vector2(0.5f, 1f); br.sizeDelta = new Vector2(w, fb.Height); br.anchoredPosition = Vector2.zero;
-            var shade = Ui.Background(Ui.Fill(Ui.Rect(fb.Box, "Shade")), new Color(0f, 0f, 0f, 0.18f)); shade.raycastTarget = false;
-            var (pw, ph) = f.Pitch(CrowdBattle.Ally);
-            float sx = w / (float)f.W.ToDisplayDouble();
-            float cw = Mathf.Clamp((float)pw.ToDisplayDouble() * sx * 0.94f, 150f, 300f), chh = Mathf.Clamp((float)ph.ToDisplayDouble() * sx * 0.94f, 96f, 150f);
-            var pos = new Vector2[9];
-            for (int i = 0; i < 9; i++)
-            {
-                var p = fb.Pos(f.Cell(CrowdBattle.Ally, i / 3, i % 3));
-                pos[i] = new Vector2(Mathf.Clamp(p.x, cw / 2f, w - cw / 2f), Mathf.Clamp(p.y, chh / 2f + 4f, fb.Height - chh / 2f - 44f));
-            }
-            for (int i = 0; i < 9; i++)
-            {
-                int row = i / 3, col = i % 3;
-                var c = _board.Find(x => x.BoardRow == row && x.BoardCol == col);
-                var cell = fb.At(pos[i], new Vector2(cw, chh), "Cell" + row + col);
-                string why = c == null ? null : Why(c);
-                bool moving = c != null && c.GeneralId == _moving;
-                var bg = Ui.Background(cell, c != null ? new Color(Palette.PictureBack.r, Palette.PictureBack.g, Palette.PictureBack.b, 0.95f) : new Color(1f, 1f, 1f, 0.18f));
-                bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
-                var ring = Ui.Fill(Ui.Rect(cell, "Ring")).gameObject.AddComponent<Image>();
-                ring.sprite = UiKit.Ring(14, moving || (c != null && c.Commander) ? 5 : 2); ring.type = Image.Type.Sliced; ring.fillCenter = false; ring.raycastTarget = false;
-                ring.color = moving ? Palette.Good : c != null && c.Commander ? new Color(0.85f, 0.66f, 0.2f) : c != null ? new Color(0.16f, 0.13f, 0.10f, 0.9f) : new Color(1f, 1f, 1f, 0.6f);
-                if (c == null)
-                {
-                    var l = Ui.Label(cell, "+", 44, TextAnchor.MiddleCenter, Color.white); l.raycastTarget = false; Ui.Fill(l.rectTransform);
-                    continue;
-                }
-                var inner = Ui.Fill(Ui.Rect(cell, "Inner"));
-                if (why != null) inner.gameObject.AddComponent<CanvasGroup>().alpha = 0.42f; // 파견 중 · 부상 · 병력 없음 = 흐리게
-                float pic = Mathf.Min(chh - 16f, cw * 0.40f);
-                var pr = Ui.Rect(inner, "Pic");
-                pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0f, 0.5f); pr.sizeDelta = new Vector2(pic, pic); pr.anchoredPosition = new Vector2(8f, 0f);
-                new Portrait(pr, pic, true).Show(c.GeneralId, Ctx.GeneralName(c.GeneralId), Palette.Ally);
-                var nm = Ui.Label(inner, (c.Commander ? "★ " : "") + Ctx.GeneralName(c.GeneralId), 21, TextAnchor.UpperLeft, new Color(0.16f, 0.12f, 0.08f));
-                nm.fontStyle = FontStyle.Bold; nm.raycastTarget = false; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-                nm.rectTransform.anchorMin = new Vector2(0f, 0.5f); nm.rectTransform.anchorMax = Vector2.one;
-                nm.rectTransform.offsetMin = new Vector2(pic + 14f, 0f); nm.rectTransform.offsetMax = new Vector2(-4f, -8f);
-                long troops = 0; foreach (var p in c.Picks) troops += p.Troops;
-                var tr = Ui.Label(inner, Ui.Compact(troops, 1000), 20, TextAnchor.LowerLeft, new Color(0.30f, 0.25f, 0.18f));
-                tr.raycastTarget = false;
-                tr.rectTransform.anchorMin = Vector2.zero; tr.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-                tr.rectTransform.offsetMin = new Vector2(pic + 14f, 8f); tr.rectTransform.offsetMax = new Vector2(-4f, 0f);
-                if (why != null) // 꼬리표 (흐리지 않게 칸 위에)
-                {
-                    var tag = FlagViews.Chip(cell, why, Palette.Danger, 32, 18);
-                    var tle = tag.GetComponent<LayoutElement>(); if (tle != null) tle.ignoreLayout = true;
-                    tag.anchorMin = tag.anchorMax = tag.pivot = new Vector2(1f, 0f);
-                    tag.sizeDelta = new Vector2(tag.GetComponentInChildren<Text>().preferredWidth + 24f, 32f); tag.anchoredPosition = new Vector2(-6f, 6f);
-                }
-            }
-            // 위 = 적 깃발 쪽 (앞)
-            var pill = FlagViews.Chip(fb.Box, T("ui.sortie.enemySide"), new Color(FlagViews.EnemyRed.r, FlagViews.EnemyRed.g, FlagViews.EnemyRed.b, 0.9f), 34, 18);
-            var ple = pill.GetComponent<LayoutElement>(); if (ple != null) ple.ignoreLayout = true;
-            pill.anchorMin = pill.anchorMax = pill.pivot = new Vector2(0.5f, 1f);
-            pill.sizeDelta = new Vector2(pill.GetComponentInChildren<Text>().preferredWidth + 28f, 34f); pill.anchoredPosition = new Vector2(0f, -6f);
-            fb.OnTap(local =>
-            {
-                int best = -1; float bd = float.MaxValue;
-                for (int i = 0; i < 9; i++) { float d = Vector2.Distance(pos[i], local); if (d < bd) { bd = d; best = i; } }
-                if (best < 0 || bd > Mathf.Max(cw, chh)) { if (_moving != null) { _moving = null; Redraw(); } return; }
-                Sfx.Play("click", 0.5f);
-                int row = best / 3, col = best % 3;
-                var c = _board.Find(x => x.BoardRow == row && x.BoardCol == col);
-                if (_moving != null)
-                {
-                    var me = _board.Find(x => x.GeneralId == _moving);
-                    _moving = null;
-                    if (me != null && me != c)
-                    {
-                        if (c != null) { c.BoardRow = me.BoardRow; c.BoardCol = me.BoardCol; } // 장수가 있으면 맞바꿈
-                        me.BoardRow = row; me.BoardCol = col;
-                    }
-                    Redraw();
-                    return;
-                }
-                if (c != null) CellSheet(c);
-                else
-                {
-                    var items = Candidates(gid => { var n = Fresh(gid); n.BoardRow = row; n.BoardCol = col; if (_board.Count == 0) n.Commander = true; _board.Add(n); Redraw(); }, null);
-                    if (!items.Exists(x => x.Item3)) { Toast.Show(T("ui.formation.noFreeGeneral"), bad: true); return; } // 고르기 판은 편성 가능만 보임
-                    GeneralPicker.Open(Ctx, Root, T("ui.army.pickTitle", T("ui.board.spot." + row + col)), items); // 공용 장수 고르기 판 (같은 카드)
-                }
-            });
-        }
-
-        /// <summary>그 장수의 출진판 부대 (그 장수가 든 군단 편성의 사본, 없으면 자기 부대).</summary>
-        private Game.Campaign.Roster.CorpsComposition Fresh(string gid)
-        {
-            var src = TerritoryFlags.CorpsOf(Ctx.State, gid);
-            var n = src != null ? Copy(src) : new Game.Campaign.Roster.CorpsComposition { GeneralId = gid };
-            n.Commander = false;
-            return n;
-        }
-
-        /// <summary>넣을 수 있는 장수 (판에 없는 내 장수 모두 — 다른 군단 장수도 빌림). 못 나가는 장수는 까닭과 함께 흐리게.</summary>
-        private List<(string, string, bool, System.Action)> Candidates(System.Action<string> pick, Game.Campaign.Roster.CorpsComposition replacing)
-        {
-            int max = Game.Campaign.Roster.Army.Rank(Ctx.Defs, Ctx.State).Corps;
-            int ready = 0;
-            foreach (var c in _board) if (c != replacing && Why(c) == null) ready++;
-            var items = new List<(string, string, bool, System.Action)>();
-            foreach (var gs in Game.Flow.GeneralRoster.MineFirst(Ctx.State.Generals))
-            {
-                string gid = gs.GeneralId;
-                if (_board.Exists(x => x.GeneralId == gid)) continue;
-                var n = Fresh(gid);
-                string why = Why(n);
-                long troops = 0; string tt = null;
-                foreach (var p in n.Picks) { troops += p.Troops; if (tt == null) tt = Ctx.State.FindUnit(p.UnitId)?.TroopType; }
-                string sub = why ?? (tt != null ? FormationTabView.TroopName(Ctx, tt) + " " + Ui.Compact(troops, 1000) : "");
-                items.Add((gid, why, why == null, () =>
-                {
-                    if (ready >= max) { Toast.Show(T("ui.sortie.boardMax", max), bad: true); return; }
-                    pick(gid);
-                }));
-            }
-            return items;
-        }
-
-        /// <summary>출진판 칸 부대 판 (공용): 장수 바꾸기 · ★ 총대장 · 빼기 · 자리 옮기기. 군단 편성은 안 바뀜.</summary>
-        private void CellSheet(Game.Campaign.Roster.CorpsComposition c)
-        {
-            CorpsSheet.Open(Ctx, Root, new CorpsSheetSpec
-            {
-                Title = T("ui.sortie.boardSpot", T("ui.board.spot." + c.BoardRow + c.BoardCol)),
-                GeneralId = c.GeneralId,
-                Tag = Why(c),
-                Commander = c.Commander,
-                OnCommander = () => { foreach (var x in _board) x.Commander = x == c; Redraw(); },
-                ChangeItems = () => Candidates(gid =>
-                {
-                    var n = Fresh(gid); n.BoardRow = c.BoardRow; n.BoardCol = c.BoardCol; n.Commander = c.Commander;
-                    _board[_board.IndexOf(c)] = n;
-                    Redraw();
-                }, c),
-                OnRemove = () =>
-                {
-                    _board.Remove(c);
-                    if (c.Commander && _board.Count > 0) _board[0].Commander = true;
-                    Redraw();
-                },
-                Side = (T("ui.defBoard.move"), () => { _moving = c.GeneralId; Redraw(); }),
-                Height = 560f,
-                OnChanged = () =>
-                {
-                    // 카드에서 부대를 바꾸거나 치료함 (R-189): 출진판 사본을 그 장수 군단으로 새로
-                    int at = _board.IndexOf(c);
-                    if (at >= 0) { var n = Fresh(c.GeneralId); n.BoardRow = c.BoardRow; n.BoardCol = c.BoardCol; n.Commander = c.Commander; _board[at] = n; }
-                    Redraw();
-                },
-            }, c);
         }
 
         private HiredForces _hired;
@@ -2014,7 +1845,7 @@ namespace Game.Unity.Screens
                 Redraw();
                 return;
             }
-            _board = null; // 출진판은 전투를 시작하면 끝 (다음 공격은 군단 편성부터)
+            _ed = null; // 출진 편성은 전투를 시작하면 끝 (다음 공격은 군단 편성부터)
             FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)
         }
 

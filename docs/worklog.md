@@ -291,3 +291,14 @@
 ## 2026-12-06 (데스크탑) 충원 = 통솔 한도까지 · 수비진형 3×3 고정
 - 사용자 "통솔에 따라 부대 인원 제한이 있으니 동일하게 충원": RefillNeed · CheckRefill · Refill · TroopsOf에 DefinitionSet, 가득 = 장수 사본 통솔 한도 (GeneralUnits.CapOf). 줄어든 부대 먼저 처음 인원까지, 남는 인원은 첫 부대. verification v2.44.
 - 사용자 "진형 바꿀 때마다 3x3 크기가 왔다갔다": 수비진형 판 칸을 실제 시작 자리(진형 깊이로 간격이 바뀜) 대신 고정 (지도 폭 3등분 · 줄 간격 122, 앞줄 = 맵 깊이 70%).
+
+## 2026-12-07 (데스크탑) 파견 = 집을 떠남 (R-195) · 출진 편성 = 군단 판 · 적 깃발 카드 조건 열
+
+- R-195: 꽂기 · 추가 파견 · 깃발 빼앗음 = 그 장수 병사가 집 병종 묶음에서 빠짐 (DefenseCorps.FromHome, 장수 부대는 비움). 회수 = 남은 병사가 집으로 + 장수 부대 = 그 인원. 추가 파견 · 일부 회수는 남은 군단을 다시 찍지 않음.
+- 서버 PlantFlag · RecallFlag: 깃발 장부와 세이브를 한 묶음에서 바꿔 저장 (판 + 1, 응답 Save). 요청 BaseRevision이 다르면 staleSave. 깃발전 승리 = 저장 전에 CaptureGarrison. 기기 = 기록 먼저 올리고 보낸 뒤 Save로 바꿈 (온라인일 때만).
+- R-194 다시 씀: flag.refill(곡식) 없앰 → flag.troops (+ 집 예비 → 깃발, − 깃발 → 집, 곡식 없음). 서버 검사 TerritoryFlags.TroopMoves (한 묶음 안 이어서 봄), 저장 뒤 Army.Layout으로 다시 나눔. 깃발 카드 [충원] = RefillPlan, 부대 카드 슬라이더 = 깃발 인원 (부대 탭 띠 "깃발에 n명"). 예전 사본 깃발은 바꿀 수 없음 (안내).
+- R-193: 손실은 깃발만 (FullTroops는 안 씀, 예전 JSON 읽기용으로 둠).
+- 출진판 → 군단 판 공용 (FormationTabView.Board / SortieBoard, 편집 사본 = FormationEditor, 저장 없음, [자동 편성]만, 라디오 전체 · 출진 가능 · 출진 불가). 예전 맵 위 출진판 · 칸 판 코드 지움.
+- 적 깃발 카드 셋째 열 (승리 · 패배 · 30분 · 필요 곡식 + ⓘ, 모자라면 빨강), 따로 있던 조건 카드 · 가져갈 곡식 카드 지움. ⓘ 글 고침 ([−][+] 없음).
+- 테스트: FlagBattleFlowTests.DefenseLoss · DispatchLeavesHome · FlagTroopsMove, 서버 ServerTests.DispatchWritesSave. Game.Tests 385 통과 / 6 건너뜀, Server.Tests 56 통과 / 7 건너뜀. verification v2.45.
+- 남은 것: 깃발에 나간 병사의 유지비 (지금은 집 병력만 셈), 예전 사본 깃발 자동 바꾸기 없음 (회수 뒤 다시 보내기).

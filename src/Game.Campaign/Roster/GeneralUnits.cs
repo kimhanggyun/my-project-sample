@@ -177,6 +177,26 @@ namespace Game.Campaign.Roster
             return changed;
         }
 
+        /// <summary>깃발 파견 (R-195): 병사가 집을 떠났으므로 그 장수 부대를 비운다 (진형은 그대로 — 돌아오면 ComeBack으로 다시 채움).</summary>
+        public static void SendOut(CampaignState state, string generalId)
+        {
+            if (state?.FindGeneral(generalId) == null) return;
+            Store(state, generalId, null, 0, Of(state, generalId)?.Formation);
+        }
+
+        /// <summary>
+        /// 깃발에서 돌아옴 (R-195): 그 장수 부대 = 돌아온 묶음 · 인원 (통솔 한도 · 남은 인원 안으로), 진형 = 깃발 진형(없으면 지금 것). 돌아온 인원이 없으면 진형만.
+        /// </summary>
+        public static void ComeBack(DefinitionSet defs, CampaignState state, string generalId, string unitId, long troops, string formation)
+        {
+            if (state?.FindGeneral(generalId) == null) return;
+            var cur = Of(state, generalId);
+            string f = formation ?? cur?.Formation;
+            if (unitId == null || troops <= 0 || state.FindUnit(unitId) == null) { Store(state, generalId, cur?.UnitId, cur?.Troops ?? 0, f); return; }
+            long n = System.Math.Min(troops, System.Math.Min(Cap(defs, state, generalId), Left(state, generalId, unitId)));
+            Store(state, generalId, unitId, n, f);
+        }
+
         /// <summary>장수 부대를 저장하고 군단 편성을 맞춘다. 인원 0 이하면 병종 없음 (진형은 그대로).</summary>
         private static void Store(CampaignState state, string generalId, string unitId, long troops, string formation)
         {

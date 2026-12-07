@@ -727,8 +727,24 @@ namespace Game.Unity.Boot
         /// <summary>내 지역에 지금 기본 편성을 수비 편성으로 등록 (서버 세이브 기준, R-48).</summary>
         public void RegisterDefense(string regionId, Action<DefenseResponse> done) => Online.RegisterDefense(new DefenseRequest { RegionId = regionId }, done);
 
-        /// <summary>깃발 꽂기 (R-96).</summary>
-        public void PlantFlag(PlantRequest request, Action<PlantResponse> done) => Online.PlantFlag(request, done);
+        /// <summary>
+        /// 깃발 꽂기 · 추가 파견 (R-96 · R-115). 병사가 집을 떠나므로 (R-195) 남은 기록을 먼저 올리고 그 판(BaseRevision)으로 보낸다.
+        /// 서버가 병사를 뺀 세이브를 돌려주면 그것으로 바꾼다.
+        /// </summary>
+        public void PlantFlag(PlantRequest request, Action<PlantResponse> done) =>
+            Flush(_ =>
+            {
+                if (request != null) request.BaseRevision = OnlineEnabled ? Link.Revision : 0;
+                Online.PlantFlag(request, r => { if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save); done?.Invoke(r); });
+            });
+
+        /// <summary>서버가 깃발 파견 · 회수로 바꿔 저장한 세이브로 바꾼다 (R-195). null이면 그대로.</summary>
+        private void AdoptSave(CloudSave save)
+        {
+            var st = save?.Json == null ? null : SaveJson.Read(save.Json);
+            if (st == null) return;
+            AdoptState(st, save.Revision);
+        }
         private const string LocationConsentKey = "prefs.locationConsent";
 
         /// <summary>영토 위치 확인에 동의했다 (이 기기, 깃발 꽂기 · 공격 때 한 번 묻는다, 위치정보 안내).</summary>
@@ -744,8 +760,13 @@ namespace Game.Unity.Boot
         public void StartSiege(SiegeRequest request, Action<SiegeResponse> done) => Online.StartSiege(request, done);
         public void CancelSiege(string flagKey, Action<bool?> done) => Online.CancelSiege(flagKey, done);
 
-        /// <summary>깃발에서 장수 회수 (R-109).</summary>
-        public void RecallFlag(RecallRequest request, Action<RecallResponse> done) => Online.RecallFlag(request, done);
+        /// <summary>깃발에서 장수 회수 (R-109): 남은 병사가 집으로 (R-195) — 꽂기처럼 기록을 먼저 올리고, 돌려받은 세이브로 바꾼다.</summary>
+        public void RecallFlag(RecallRequest request, Action<RecallResponse> done) =>
+            Flush(_ =>
+            {
+                if (request != null) request.BaseRevision = OnlineEnabled ? Link.Revision : 0;
+                Online.RecallFlag(request, r => { if (r != null && r.Ok && OnlineEnabled) AdoptSave(r.Save); done?.Invoke(r); });
+            });
         /// <summary>내 깃발 수비판 저장 (R-167).</summary>
         public void SetFlagBoard(FlagBoardRequest request, Action<PlantResponse> done) => Online.SetFlagBoard(request, done);
         /// <summary>개발 · 마스터 적 깃발 (R-169).</summary>
@@ -852,10 +873,12 @@ namespace Game.Unity.Boot
             WriteLink();
         }
 
-        private void Adopt(SyncResult r)
+        private void Adopt(SyncResult r) => AdoptState(r.State, r.Revision);
+
+        private void AdoptState(CampaignState state, long revision)
         {
-            State = r.State;
-            Link.Revision = r.Revision;
+            State = state;
+            Link.Revision = revision;
             if (Online is HttpOnlineService http) { Link.AccountId = http.AccountId; Link.Token = http.Token; }
             _formation = null;
             Save();

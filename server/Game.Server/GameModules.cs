@@ -240,6 +240,14 @@ namespace Game.Server
                 _store.HireLog(Code, accountId, Now), region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => TerritoryLedger.DefenseOf(owners, region)),
                 region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => CrowdSorties.MapOf(_territory?.Flags, owners.TryGetValue(region ?? "", out var fo) ? fo : null)));
             if (!verdict.Valid) { verdict.Save = save; return verdict; }
+            // 깃발을 빼앗으면 공격 장수 병사가 그 깃발로 (R-195): 세이브를 저장하기 전에 집에서 뺀다
+            TerritoryDefense garrison = null;
+            if (flagKey != null && verdict.Winner == StoryFlow.PlayerTeam && !FlagActions.IsRemove(s.FlagAction))
+            {
+                var won = FromJson(json);
+                garrison = TerritoryFlags.CaptureGarrison(_defs, won, TerritoryFlags.AttackerGeneral(s, won));
+                if (garrison != null) json = ToJson(won);
+            }
             var (ok, current) = _store.PutSave(Code, accountId, save.Revision, json, at);
             if (!ok) return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             if (flagKey != null)
@@ -247,7 +255,7 @@ namespace Game.Server
                 var after = FromJson(json);
                 // 하루 잃는 상한 (R-168): 잃은 주인 · 공격자의 다른 깃발도 같이
                 string loser = _store.WithTerritory(Code, TerritoryScope.Keys(flagKey), owners => owners.TryGetValue(flagKey, out var lf) ? lf.OwnerAccountId : null);
-                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction), verdict.DefenseLeft); return 0; });
+                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction), verdict.DefenseLeft, garrison); return 0; });
             }
             else if (TerritoryBattles.Captures(s, verdict))
                 _store.WithTerritory(Code, TerritoryScope.Keys(TerritoryBattles.RegionOf(s.StepId)), owners => { TerritoryLedger.Capture(_territory, owners, TerritoryBattles.RegionOf(s.StepId), accountId, at, (who, m) => _store.AddMail(Code, who, m)); return 0; });
@@ -293,14 +301,13 @@ namespace Game.Server
                 OwnerOf = tx => _store.ReceiptOf(Code, tx)?.AccountId, // 복원: 이미 반영한 계정 (R-117)
                 AccountId = accountId,
             };
-            var refills = new HashSet<string>(StringComparer.Ordinal); // 깃발 수비 충원 (R-194): 세이브가 저장되면 깃발을 채움
+            var moves = new TerritoryFlags.TroopMoves(); // 깃발 병력 옮기기 (R-195): 세이브가 저장되면 깃발 인원을 바꿈
             bool ServerCheck(PlayerAction a)
             {
                 if (!receipts.Check(a)) return false;
                 if (ActionKinds.IsDev(a?.Kind)) return Masters.Contains(accountId);
-                if (a?.Kind == ActionKinds.FlagRefill)
-                    return a.FlagKey != null && refills.Add(a.FlagKey)
-                        && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => TerritoryFlags.CheckRefill(_territory, _defs, owners, accountId, a.FlagKey, a.Count, Now)) == null;
+                if (a?.Kind == ActionKinds.FlagTroops)
+                    return a.FlagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => moves.Check(_territory, _defs, owners, accountId, a, Now));
                 if (a?.Kind != ActionKinds.MailClaim) return true;
                 var m = box.Find(x => x.Id == a.MailId);
                 return m != null && m.Resource == a.PayWith && m.Amount == a.Count && claimed.Add(m.Id);
@@ -320,7 +327,7 @@ namespace Game.Server
             }
             if (!ok) return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
-            foreach (var key in refills) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => owners.TryGetValue(key, out var rf) && TerritoryFlags.Refill(_defs, rf));
+            foreach (var key in moves.Flags) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => moves.Apply(_defs, owners, key));
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current };
         }
@@ -551,12 +558,35 @@ namespace Game.Server
             return r == null ? new DefenseResponse { Ok = false, Reason = TerritoryDefenses.NotOwner } : new DefenseResponse { Ok = true, Reason = "ok", Defense = r };
         }
 
+        /// <summary>
+        /// 깃발 꽂기 · 추가 파견 (R-96 · R-115). 병사가 집을 떠나므로 (R-195) 깃발 장부와 내 세이브를 한 묶음에서 바꾼다:
+        /// 기기 판(BaseRevision ≠ 0)이 서버와 다르면 staleSave + 지금 세이브, 되면 병사를 뺀 세이브를 저장해 Save로 돌려준다.
+        /// </summary>
         public PlantResponse PlantFlag(string accountId, PlantRequest req)
         {
-            var state = FromJson(LoadOrCreate(accountId).Json);
+            LoadOrCreate(accountId);
             var alliances = _store.ReadAlliances(Code);
             bool master = Masters.Contains(accountId); // 마스터는 꽂기 범위 밖도 (R-180)
-            return _store.WithTerritory(Code, PlantScope(accountId, req), owners => TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master));
+            return _store.WithTerritory(Code, PlantScope(accountId, req), owners =>
+            {
+                var cur = _store.GetSave(Code, accountId);
+                if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = cur };
+                var state = FromJson(cur.Json);
+                string j0 = ToJson(state), key = req?.FlagKey;
+                var old = key != null && owners.TryGetValue(key, out var o0) ? OnlineJson.Read<TerritoryOwner>(OnlineJson.Write(o0)) : null;
+                var r = TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master);
+                if (!r.Ok) return r;
+                string j1 = ToJson(state);
+                if (j1 == j0) return r;
+                var (ok, current) = _store.PutSave(Code, accountId, cur.Revision, j1, Now);
+                if (!ok)
+                {
+                    if (old != null) owners[key] = old; else if (r.Flag?.RegionId != null) owners.Remove(r.Flag.RegionId);
+                    return new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = current };
+                }
+                r.Save = current;
+                return r;
+            });
         }
 
         public SiegeResponse StartSiege(string accountId, SiegeRequest req)
@@ -584,10 +614,22 @@ namespace Game.Server
                 if (m.Kind == MailKinds.SiegeAlert && m.RegionId == flagKey) _store.TakeMail(Code, who, m.Id);
         }
 
+        /// <summary>장수 회수 (R-109): 남은 병사가 집으로 (R-195) — 꽂기처럼 깃발 장부와 내 세이브를 한 묶음에서 바꾸고, 바뀐 세이브를 Save로.</summary>
         public RecallResponse RecallFlag(string accountId, RecallRequest req)
         {
-            var state = FromJson(LoadOrCreate(accountId).Json);
-            return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners => TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m)));
+            LoadOrCreate(accountId);
+            return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners =>
+            {
+                var cur = _store.GetSave(Code, accountId);
+                if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave };
+                var state = FromJson(cur.Json);
+                string j0 = ToJson(state);
+                var r = TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m));
+                if (!r.Ok) return r;
+                string j1 = ToJson(state);
+                if (j1 != j0) { var (ok, current) = _store.PutSave(Code, accountId, cur.Revision, j1, Now); if (ok) r.Save = current; }
+                return r;
+            });
         }
 
         public PlantResponse SetFlagBoard(string accountId, FlagBoardRequest req)
