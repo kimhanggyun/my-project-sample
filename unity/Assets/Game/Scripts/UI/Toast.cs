@@ -59,6 +59,24 @@ namespace Game.Unity.UI
             _view.Restart(Seconds);
         }
 
+        private static RectTransform _error;
+
+        /// <summary>
+        /// 오류 창 (2026-12-07 사용자 "서버 통신 뒤 오류나면 오류 팝업 — 왜 안 받아 줬는지 지나가는 알림으로는 못 봤음"): 서버가 받지 않았거나 닿지 않았을 때.
+        /// 가운데 창 · [확인]을 눌러야 닫힌다. 알림 층에 붙어 화면을 다시 그려도 남는다 (로딩이 끝나면 보임). 연달아 부르면 앞의 것을 바꾼다.
+        /// 규칙상 안 되는 것(재화 부족 등)을 누른 자리에서 알릴 때는 Show(text, bad: true).
+        /// </summary>
+        public static void Error(string title, string text, string ok)
+        {
+            if (string.IsNullOrEmpty(text) || _layer == null) return;
+            if (_error != null) Object.Destroy(_error.gameObject);
+            Hide();
+            _error = (RectTransform)Ui.Confirm(_layer, title, text, ok, null).parent; // 어두운 바탕째
+        }
+
+        /// <summary>오류 창 (공통 제목 "처리하지 못했습니다" · [확인]): 서버 요청이 거절됐거나 닿지 않았을 때 모든 화면이 이것으로.</summary>
+        public static void Error(Game.Unity.Boot.GameContext ctx, string text) => Error(ctx.T("ui.fail.title"), text, ctx.T("ui.common.ok"));
+
         /// <summary>바로 숨긴다 (아래 탭을 눌러 다른 탭으로 갈 때 — 앞 탭의 안내가 다음 탭에 남지 않게).</summary>
         public static void Hide()
         {

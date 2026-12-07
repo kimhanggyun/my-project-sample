@@ -139,6 +139,85 @@ namespace Game.Flow
             return list;
         }
 
+        /// <summary>[전군 충원] 창의 한 줄 (R-194 · R-195, 화면용): 깃발에 나간 장수 하나 — 지금 인원 · 통솔 한도 · 그 집 묶음에 남는 예비.</summary>
+        public sealed class RefillRow
+        {
+            public string GeneralId, UnitId, TroopType;
+            public long Now, Cap, Pool;
+            /// <summary>한도까지 모자란 인원.</summary>
+            public long Short => Math.Max(0, Cap - Now);
+        }
+
+        /// <summary>[전군 충원] 줄들 (R-194 · R-195): FromHome 군단 가운데 한도까지 모자란 장수만, 깃발 군단 순서대로. 예전 사본 군단은 들지 않는다.</summary>
+        public static List<RefillRow> RefillRows(DefinitionSet defs, CampaignState state, TerritoryOwner flag)
+        {
+            var rows = new List<RefillRow>();
+            foreach (var dc in flag?.Defense?.Corps ?? new List<DefenseCorps>())
+            {
+                var g = ReadGeneral(dc);
+                if (!dc.FromHome || g?.GeneralId == null || state == null) continue;
+                var (uid, type, n) = UnitOn(flag, g.GeneralId);
+                if (uid == null) continue;
+                var row = new RefillRow { GeneralId = g.GeneralId, UnitId = uid, TroopType = type, Now = n, Cap = GeneralUnits.CapOf(defs, g), Pool = GeneralUnits.Left(state, g.GeneralId, uid) };
+                if (row.Short > 0) rows.Add(row);
+            }
+            return rows;
+        }
+
+        /// <summary>
+        /// 모두 채울 때 줄마다 더할 인원 (R-194): 한도까지. 같은 집 묶음을 여러 장수가 나눠 쓰는데 예비가 모자라면 모자란 만큼에 비례해 나누고, 나머지는 앞 장수부터.
+        /// </summary>
+        public static long[] RefillFull(IReadOnlyList<RefillRow> rows)
+        {
+            var add = new long[rows?.Count ?? 0];
+            var need = new Dictionary<string, long>(StringComparer.Ordinal);
+            for (int i = 0; i < add.Length; i++) { need.TryGetValue(rows[i].UnitId, out long s); need[rows[i].UnitId] = s + rows[i].Short; }
+            var left = new Dictionary<string, long>(StringComparer.Ordinal);
+            for (int i = 0; i < add.Length; i++)
+            {
+                var r = rows[i];
+                long pool = Math.Max(0, r.Pool), sum = need[r.UnitId];
+                if (!left.ContainsKey(r.UnitId)) left[r.UnitId] = Math.Min(pool, sum);
+                add[i] = sum <= pool ? r.Short : r.Short * pool / sum;
+                left[r.UnitId] -= add[i];
+            }
+            for (int i = 0; i < add.Length; i++)
+            {
+                long more = Math.Min(left[rows[i].UnitId], rows[i].Short - add[i]);
+                if (more <= 0) continue;
+                add[i] += more;
+                left[rows[i].UnitId] -= more;
+            }
+            return add;
+        }
+
+        /// <summary>전체 막대 (R-194): 모두 채울 때(<see cref="RefillFull"/>)의 합 가운데 total명만 — 줄마다 같은 비율, 나머지는 앞 줄부터. 합 = total (0 ~ 모두).</summary>
+        public static long[] RefillSplit(long[] full, long total)
+        {
+            var add = new long[full?.Length ?? 0];
+            long most = 0;
+            foreach (long f in full ?? new long[0]) most += f;
+            total = Math.Max(0, Math.Min(most, total));
+            if (most <= 0) return add;
+            long used = 0;
+            for (int i = 0; i < add.Length; i++) { add[i] = full[i] * total / most; used += add[i]; }
+            for (int i = 0; i < add.Length && used < total; i++)
+            {
+                long more = Math.Min(total - used, full[i] - add[i]);
+                add[i] += more;
+                used += more;
+            }
+            return add;
+        }
+
+        /// <summary>한 줄을 손으로 바꿀 때 그 줄에 넣을 수 있는 최대 (R-194): 한도까지 모자란 인원과, 같은 집 묶음에서 다른 줄이 쓰고 남은 예비 가운데 작은 쪽.</summary>
+        public static long RefillRoom(IReadOnlyList<RefillRow> rows, long[] add, int index)
+        {
+            long others = 0;
+            for (int i = 0; i < rows.Count; i++) if (i != index && rows[i].UnitId == rows[index].UnitId) others += add[i];
+            return Math.Max(0, Math.Min(rows[index].Short, rows[index].Pool - others));
+        }
+
         /// <summary>예전 사본 군단(FromHome 아님)이 있는 깃발 (R-195 전 파견): 인원을 바꿀 수 없고, 회수 뒤 다시 보내면 새 규칙.</summary>
         public static bool HasCopyCorps(TerritoryOwner flag) => flag?.Defense?.Corps != null && flag.Defense.Corps.Exists(dc => !dc.FromHome);
 
