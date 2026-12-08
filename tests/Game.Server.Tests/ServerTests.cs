@@ -88,6 +88,21 @@ namespace Game.Server.Tests
             Assert.Equal(Clock.ToUnixTimeSeconds(), t.UnixSeconds);
         }
 
+        [Fact(DisplayName = "틀린 요청은 500이 아니라 거절: 몸이 빈 수비 등록 = 422, 터무니없는 좌표의 영지 조회 = 서버 오류 아님 (2026-12-06 검토 7-11 · 7-12)")]
+        public async Task BadRequestsAreNotServerErrors()
+        {
+            var c = await SignedIn();
+            string game = ServerSetup.DefaultGame;
+            var empty = await c.PostAsync(OnlineRoutes.TerritoryDefense(game), new StringContent("", Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, empty.StatusCode);
+            var broken = await c.PostAsync(OnlineRoutes.TerritoryDefense(game), new StringContent("{", Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, broken.StatusCode);
+            var far = await c.GetAsync(OnlineRoutes.Territory(game) + "?at=1e15,0&r=100");
+            Assert.True((int)far.StatusCode < 500, "status " + (int)far.StatusCode);
+            var plant = await c.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = "1e25,0", GeneralId = "general_a" }));
+            Assert.True((int)plant.StatusCode < 500, "status " + (int)plant.StatusCode);
+        }
+
         [Fact(DisplayName = "클라우드 세이브: 처음엔 새 게임(Revision 1), 받은 Revision 위에만 저장, 다르면 409 + 서버 사본")]
         public async Task CloudSave()
         {

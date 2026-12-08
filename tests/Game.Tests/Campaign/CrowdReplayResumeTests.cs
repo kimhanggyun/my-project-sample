@@ -70,6 +70,24 @@ namespace Game.Tests.Campaign
             Assert.Equal(ReplayStatus.VersionChanged, service.Check(old).Status);
         }
 
+        [Fact(DisplayName = "R-42 전투 결과 반영 시각 = 출진 시각: 기기 시계가 전투 길이만큼 흐른 뒤 반영해도 출진 시각에 반영한 것 (서버)과 같은 세이브 — 부상병 회복 예약 · 장수 부상 기한")]
+        public void ApplyResultAtSortieTime()
+        {
+            var clock = Kit.Clock();
+            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
+            var plan = Plan(flow);
+            var result = CrowdSorties.Result(Play(plan), plan);
+            // 서버: 출진 시각으로 고정한 시계
+            var server = Kit.Veteran();
+            flow.ApplyResult(server, plan, result);
+            Assert.Contains(server.Units, u => u.WoundedRecoverAtUnixSeconds > 0); // 시각이 걸린 것이 있어야 뜻있는 비교
+            // 기기: 전투가 끝난 시각 (300초 뒤)에 반영 — 전에는 회복 예약 · 부상 기한이 300초 뒤로 잡혀 서버 세이브와 달랐다
+            clock.Advance(System.TimeSpan.FromSeconds(300));
+            var device = Kit.Veteran();
+            flow.ApplyResult(device, plan, result);
+            Assert.Equal(SaveJson.Write(server), SaveJson.Write(device));
+        }
+
         [Fact(DisplayName = "R-171 이어하기 (형식 2): 중간 기록 → 같은 틱까지 다시 돌려 이어 하면 안 꺼진 전투와 같은 결과 · 같은 명령 기록")]
         public void Resume()
         {

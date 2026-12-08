@@ -1967,8 +1967,7 @@ namespace Game.Unity.Screens
         private void Sortie(StepDef step, bool delegate_, bool observe = false)
         {
             _observe = observe;
-            Ctx.Flow.Tick(Ctx.State); // 출진 시각 기준 시간 경과 (서버도 같은 시각으로 맞춘다, R-61)
-            var plan = Ctx.Flow.Prepare(Ctx.State, Request(delegate_));
+            var plan = Ctx.Flow.TickAndPrepare(Ctx.State, Request(delegate_)); // 출진 시각 하나로 시간 경과 + 출진 준비 (서버도 그 시각 하나로 맞춘다, R-61 · R-42)
             if (!Ctx.Flow.Confirm(Ctx.State, plan))
             {
                 // 예전엔 아무 말 없이 같은 화면을 다시 그려 "눌러도 안 된다"로 보였음 → 까닭을 토스트로
@@ -1977,6 +1976,9 @@ namespace Game.Unity.Screens
                 Redraw();
                 return;
             }
+            // 출진 확정 (곡식 · 고용비 차감)을 바로 기기 세이브에: 전에는 전투가 끝나야 저장해서, 전투 중 앱이 꺼지면 디스크 세이브는 차감 전이고
+            // 이어하기의 결과 반영이 남은 곡식을 지갑에 더해 곡식 · 고용비가 공짜였다 (온라인 꺼짐 · 대기 동안, 2026-12-06 검토 5-3)
+            Ctx.Save();
             _ed = null; // 출진 편성은 전투를 시작하면 끝 (다음 공격은 군단 편성부터)
             FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)
         }

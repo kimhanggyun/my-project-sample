@@ -21,6 +21,10 @@ namespace Game.Tests
             Assert.Equal(-1_234_567L, P("-1.2345679,0").LatE6);
             Assert.False(GeoPoint.TryParse("91,0", out _));
             Assert.False(GeoPoint.TryParse("abc", out _));
+            // 터무니없이 큰 수도 예외 없이 거절 (전에는 OverflowException → 서버 500, 2026-12-06 검토 7-12)
+            Assert.False(GeoPoint.TryParse("1e15,0", out _));
+            Assert.False(GeoPoint.TryParse("1e25,0", out _));
+            Assert.False(GeoPoint.TryParse("0,-1e25", out _));
             Assert.Equal("37.566500,126.978000", p.ToString());
         }
 

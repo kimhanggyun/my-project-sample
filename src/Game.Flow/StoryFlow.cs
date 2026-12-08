@@ -112,6 +112,9 @@ namespace Game.Flow
         private readonly DefinitionSet _defs;
         private readonly IDataSource _source;
         private readonly ITimeProvider _time;
+        /// <summary>한 묶음의 일을 한 시각으로 (출진 시각): 있으면 시계 대신 이것 (TickAndPrepare · ApplyResult 안에서만).</summary>
+        private ITimeProvider _fixed;
+        private ITimeProvider Time => _fixed ?? _time;
         private readonly RuleFlags _campaignFlags;
         private Game.Territory.TerritoryDefs _territory;
         private bool _territoryLoaded;
@@ -157,13 +160,13 @@ namespace Game.Flow
             _campaignFlags = defs.ResolveFlags();
         }
 
-        public CaptivityService Captivity => new CaptivityService(_defs, _campaignFlags, _time);
-        public InjuryService Injuries => new InjuryService(_defs, _campaignFlags, _time);
+        public CaptivityService Captivity => new CaptivityService(_defs, _campaignFlags, Time);
+        public InjuryService Injuries => new InjuryService(_defs, _campaignFlags, Time);
 
         /// <summary>시간 경과 처리: 장수 부상 회복, 부상병 자연 회복(R-61), 구출 기한 지난 장수 석방. 화면을 열 때마다 부른다.</summary>
         public void Tick(CampaignState state)
         {
-            long now = _time.UtcNow.ToUnixTimeSeconds();
+            long now = Time.UtcNow.ToUnixTimeSeconds();
             Injuries.Recover(state);
             Upkeep.Settle(_defs, state, now, start: false); // 유지비 · 이탈 (R-176)
             CatchUp(_defs, _campaignFlags, state, now);
@@ -196,9 +199,21 @@ namespace Game.Flow
         /// <summary>스텝 데이터의 팀 이름("player"/"enemy") → 전투 팀 id.</summary>
         private static string StepTeam(string t) => t == "enemy" ? EnemyTeam : PlayerTeam;
 
+        /// <summary>
+        /// 출진: 시간 경과 (Tick) + 출진 준비를 한 시각으로 — 서버는 출진 시각 하나로 둘을 한다 (BattleVerifier).
+        /// 기기가 시계를 따로 읽으면 그 사이에 초가 넘어가 회복 · 기한이 걸릴 때 출진 준비가 서버와 달라진다 (2026-12-06 검토 5-13).
+        /// </summary>
+        public SortiePlan TickAndPrepare(CampaignState state, SortieRequest request)
+        {
+            var before = _fixed;
+            _fixed = new ManualTimeProvider(Time.UtcNow);
+            try { Tick(state); return Prepare(state, request); }
+            finally { _fixed = before; }
+        }
+
         public SortiePlan Prepare(CampaignState state, SortieRequest request)
         {
-            var plan = new SortiePlan { PreparedAtUnixSeconds = _time.UtcNow.ToUnixTimeSeconds(), Location = request.Location };
+            var plan = new SortiePlan { PreparedAtUnixSeconds = Time.UtcNow.ToUnixTimeSeconds(), Location = request.Location };
             var step = LoadStep(request.StepId);
             if (step == null) throw new System.ArgumentException("없는 스텝 '" + request.StepId + "'.");
             var map = MapDef.Load(_source, step.Map);
@@ -438,7 +453,19 @@ namespace Game.Flow
         /// 전투 결과 반영 (story.md 5장, flow.md 3장): 손실(부상·사망), 남은 군량 반환 + 승리 시 적 군량 포획(R-8), 부대 결속,
         /// 장수 부상·포로, 적 포로, 대결 전적·성장 보상, 탐색 기억, 스텝 클리어·보상, 구출.
         /// </summary>
+        /// <remarks>
+        /// 반영 시각 = 출진 시각 (plan.PreparedAtUnixSeconds, R-42): 부상병 회복 예약 · 장수 부상 기한 · 포로/구출 기한 · 숨은 보상 시각 모두.
+        /// 서버는 출진 시각으로 고정한 시계로 이것을 부르는데, 기기는 전투가 끝난 시각의 시계로 불러 전투 길이만큼 (깃발전 최대 300초) 어긋났다 (2026-12-06 검토 5-1).
+        /// </remarks>
         public BattleReport ApplyResult(CampaignState state, SortiePlan plan, BattleResult result)
+        {
+            var before = _fixed;
+            if (plan.PreparedAtUnixSeconds > 0) _fixed = new ManualTimeProvider(System.DateTimeOffset.FromUnixTimeSeconds(plan.PreparedAtUnixSeconds));
+            try { return ApplyResultNow(state, plan, result); }
+            finally { _fixed = before; }
+        }
+
+        private BattleReport ApplyResultNow(CampaignState state, SortiePlan plan, BattleResult result)
         {
             var report = new BattleReport { Won = result.Winner == PlayerTeam };
             var step = plan.Step;
@@ -456,7 +483,7 @@ namespace Game.Flow
                         if (unit == null) continue;
                         var (wounded, dead) = CasualtyService.Apply(b, plan.Setup.Flags, unit, ur.Losses);
                         GeneralUnits.Lose(state, corpsGeneral, unit.UnitId, ur.Losses); // 그 장수 부대 인원도 (R-174)
-                        if (wounded > 0) CasualtyService.ScheduleRecovery(b, unit, _time.UtcNow.ToUnixTimeSeconds());
+                        if (wounded > 0) CasualtyService.ScheduleRecovery(b, unit, Time.UtcNow.ToUnixTimeSeconds());
                         // 같은 병종 묶음의 칸들은 보고 한 줄로 모으고, 결속은 묶음마다 한 번만
                         var rep = report.Units.Find(x => x.UnitId == unit.UnitId);
                         if (rep == null)
@@ -524,7 +551,7 @@ namespace Game.Flow
             BattleRecords.Record(state, plan.PlayerCorps, result);
 
             if (report.Won) GrantBattleExp(state, plan, step, report);
-            report.Secrets.AddRange(new SecretEngine().Evaluate(new SecretContext { Defs = _defs, State = state, Step = step, Plan = plan, Result = result, Won = report.Won, NowUnixSeconds = _time.UtcNow.ToUnixTimeSeconds() }));
+            report.Secrets.AddRange(new SecretEngine().Evaluate(new SecretContext { Defs = _defs, State = state, Step = step, Plan = plan, Result = result, Won = report.Won, NowUnixSeconds = Time.UtcNow.ToUnixTimeSeconds() }));
 
             return report;
         }
