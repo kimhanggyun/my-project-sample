@@ -341,6 +341,8 @@ namespace Game.Flow
                 var a = submission.Actions[i];
                 long at = RecordTime.Resolve(a?.DoneAtUnixSeconds ?? 0, nowUnixSeconds);
                 if (!RecordTime.Allowed(floor, at, nowUnixSeconds)) return new ActionVerdict { Valid = false, Reason = VerdictReasons.BadTime, FailedIndex = i };
+                // 시각 없는 행동(0)은 받은 시각으로 실행한다: 검사만 바꾼 시각으로 하고 실행은 0으로 하면 날짜 한도 · 기간 계산이 1970년 기준이 됐다 (2026-12-06 검토 7-1). 기기는 늘 시각을 단다
+                if (a != null && a.DoneAtUnixSeconds <= 0) a.DoneAtUnixSeconds = at;
                 if ((serverCheck != null && !serverCheck(a)) || !runner.Apply(state, a)) return new ActionVerdict { Valid = false, Reason = VerdictReasons.BadAction, FailedIndex = i };
                 floor = System.Math.Max(floor, at);
             }

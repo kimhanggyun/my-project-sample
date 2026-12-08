@@ -183,7 +183,7 @@ namespace Game.Flow
             if (rate == null) return 0;
             if (rate.DailyLimit <= 0) return long.MaxValue;
             long used = 0;
-            if (s.ExchangeDay == DayOf(nowUnixSeconds)) s.ExchangeUsed.TryGetValue(rate.Key, out used);
+            if (s.ExchangeDay >= DayOf(nowUnixSeconds)) s.ExchangeUsed.TryGetValue(rate.Key, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 Exchange)
             return System.Math.Max(0, rate.DailyLimit - used);
         }
 
@@ -199,7 +199,8 @@ namespace Game.Flow
             if (rate.DailyLimit > 0)
             {
                 long day = DayOf(nowUnixSeconds);
-                if (s.ExchangeDay != day) { s.ExchangeDay = day; s.ExchangeUsed.Clear(); }
+                // 날이 앞으로 갈 때만 비운다 (자정 앞뒤 시각을 번갈아 보내 한도를 비우지 못하게 — 2026-12-06 검토 7-2)
+                if (day > s.ExchangeDay) { s.ExchangeDay = day; s.ExchangeUsed.Clear(); }
                 s.ExchangeUsed.TryGetValue(rate.Key, out var used);
                 s.ExchangeUsed[rate.Key] = used + amount;
             }

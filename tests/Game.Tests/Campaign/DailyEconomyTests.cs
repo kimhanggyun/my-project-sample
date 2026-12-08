@@ -55,6 +55,22 @@ namespace Game.Tests.Campaign
             Assert.Equal(1, eco.CheckIn(rec, tomorrow, sent.Add).Index);      // 받으면 본 차례 그대로
         }
 
+        [Fact(DisplayName = "R-112 교환 하루 한도는 시각을 되돌려도 다시 열리지 않음 (자정 앞뒤를 번갈아 보내도 거절)")]
+        public void ExchangeLimitNoRewind()
+        {
+            var eco = new DailyEconomy(Kit.D);
+            var runner = new PlayerActionRunner(Kit.D);
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            s.Wallet[ResourceIds.Gold] = 20000; s.Wallet[ResourceIds.Supply] = 0;
+            long today = T0 + 15 * 3600; // T0의 다음 날 (한국 자정 뒤)
+            Assert.True(runner.Apply(s, PlayerActionRunner.Exchange("gold", "supply", 5000, today)));
+            // 어제(T0)로 되돌린 시각: 날이 "다르면" 비우던 때는 여기서 한도가 비었다
+            Assert.False(runner.Apply(s, PlayerActionRunner.Exchange("gold", "supply", 1, T0)));
+            Assert.Equal(0, eco.LeftToday(s, eco.Rate("gold", "supply"), T0));
+            Assert.False(runner.Apply(s, PlayerActionRunner.Exchange("gold", "supply", 1, today + 10)));
+            Assert.Equal(15000L, s.Wallet["gold"]);
+        }
+
         [Fact(DisplayName = "R-112 교환: 금괴 → 엽전 · 곡식은 한 방향, 엽전 ↔ 곡식은 손실 + 하루 한도 (행동 시각의 날)")]
         public void Exchange()
         {

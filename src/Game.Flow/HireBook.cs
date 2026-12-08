@@ -146,7 +146,8 @@ namespace Game.Flow
             if (log == null) return (0, cooldowns);
             foreach (var e in log)
             {
-                if (e == null || e.AtUnixSeconds > now) continue;
+                // now보다 뒤인 기록도 센다 (쓴 것 · 대기 중): 건너뛰면 전투 시각을 앞 기록보다 조금 앞으로 달아 한도 · 대기시간을 비킬 수 있었다 (2026-12-06 검토 7-6)
+                if (e == null) continue;
                 if (now - e.AtUnixSeconds < DaySeconds) used++;
                 long until = e.AtUnixSeconds + wait;
                 if (until > now && (!cooldowns.TryGetValue(e.ListingId, out var cur) || until > cur)) cooldowns[e.ListingId] = until;

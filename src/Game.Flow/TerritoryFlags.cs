@@ -756,10 +756,13 @@ namespace Game.Flow
 
         /// <summary>
         /// 출진 편성에 깃발에 나간 장수가 있으면 까닭 (R-175: 파견 중인 부대는 군단 판에 남지만 출진에서는 빠진다). 기기 · 서버 같은 검사.
+        /// 깃발전 출진은 편성을 꼭 달고 온다 (기기 CrowdSorties.SubmissionOf): 편성이 없으면 거절 — 전에는 검사를 건너뛰고
+        /// 서버가 세이브의 기본 편성 (깃발에 나간 장수 포함)으로 출진시켰다 (2026-12-06 검토 7-7).
         /// </summary>
         public static string SortieOnFlag(BattleSubmission s, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId)
         {
-            if (s?.Compositions == null || owners == null) return null;
+            if (s?.Compositions == null) return "깃발전 출진에는 편성이 있어야 합니다.";
+            if (owners == null) return null;
             var on = GeneralsOnFlags(owners, accountId);
             foreach (var c in s.Compositions) if (c != null && on.Contains(c.GeneralId)) return "깃발에 나간 장수는 출진할 수 없습니다.";
             return null;

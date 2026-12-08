@@ -176,6 +176,16 @@ namespace Game.Tests.Campaign
             Assert.All(v.DefenseLeft.Keys, k => Assert.StartsWith("D1_", k));
             Assert.True(v.DefenseLeft.Values.Sum() <= TerritoryFlags.TroopsOf(Kit.D, rival, "general_b").now);
 
+            // 세이브 시각은 뒤로 가지 않는다 (R-42): 전투 시각이 세이브 시각보다 조금 앞 (시계 차이 허용 안)이어도 새 세이브 시각 = 앞 세이브 시각.
+            // 전에는 전투 시각이 그대로 새 세이브 · 고용 기록 시각이 되어, 제출마다 시각을 조금씩 뒤로 물릴 수 있었다
+            Assert.True(wire.PlayedAtUnixSeconds > 0);
+            long saved = wire.PlayedAtUnixSeconds + 100;
+            var cloud = new Game.Online.CloudSave { Revision = 1, Json = SaveJson.Write(Kit.Veteran()), SavedAtUnixSeconds = saved };
+            var vs = BattleVerifier.VerifySave(Kit.D, Kit.Source, cloud, OnlineJson.Read<BattleSubmission>(OnlineJson.Write(s)), saved + 10, out _, out long savedAt, out _,
+                null, "me", null, _ => rival.Defense, _ => "crowd_plain");
+            Assert.True(vs.Valid, vs.Reason);
+            Assert.Equal(saved, savedAt);
+
             // 다른 맵(서버 장부의 맵이 다름) → 다른 전투
             var other = Kit.Veteran();
             var bad = new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(other, OnlineJson.Read<BattleSubmission>(OnlineJson.Write(s)), null, rival.Defense, "crowd_forest", out _);
@@ -189,6 +199,26 @@ namespace Game.Tests.Campaign
             var story = OnlineJson.Read<BattleSubmission>(OnlineJson.Write(s));
             story.StepId = "step01";
             Assert.False(new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(Kit.Veteran(), story, null, rival.Defense, "crowd_plain", out _).Valid);
+        }
+
+        [Fact(DisplayName = "R-166 서버 확인: 끝나지 않은 전투 기록은 받지 않음 — 0틱 · 중간 틱까지만 낸 기록은 지문 · 틱이 맞아도 거절 (손실 없는 패배로 반영하지 않음)")]
+        public void ServerRejectsUnfinishedBattle()
+        {
+            var (_, plan, rival) = Plan();
+            foreach (int ticks in new[] { 0, 40 })
+            {
+                var device = PlayOnDevice(plan, "crowd_plain", ticks);
+                Assert.False(device.IsOver);
+                var s = OnlineJson.Read<BattleSubmission>(OnlineJson.Write(CrowdSorties.SubmissionOf(plan, device, 1)));
+                Assert.Equal(ticks, s.ClaimedTicks);
+                var server = Kit.Veteran();
+                string before = SaveJson.Write(server);
+                var v = new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(server, s, null, rival.Defense, "crowd_plain", out var report);
+                Assert.False(v.Valid);
+                Assert.Equal(VerdictReasons.Mismatch, v.Reason);
+                Assert.Null(report);
+                Assert.Equal(before, SaveJson.Write(server)); // 세이브 그대로 (출진 확정 · 결과 반영 없음)
+            }
         }
 
         [Fact(DisplayName = "R-163 이긴 뒤: 뺏기 = 내 깃발 (맵 그대로), 없애기 = 깃발이 사라지고 쌓인 수입은 이전 주인에게")]

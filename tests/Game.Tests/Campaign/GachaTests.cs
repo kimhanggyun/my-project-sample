@@ -200,6 +200,33 @@ namespace Game.Tests.Campaign
             Assert.True(svc.DrawFree(s, "standard", 9, day + 86400).Ok);
         }
 
+        [Fact(DisplayName = "R-100 무료 모집 하루 한도는 시각을 되돌려도 다시 열리지 않음 (어제 · 시각 0을 번갈아 보내도 거절), 서버는 시각 없는 행동을 받은 시각으로 실행")]
+        public void FreeLimitNoRewind()
+        {
+            var runner = new PlayerActionRunner(Kit.D);
+            var b = Kit.D.Gacha.Banners["standard"];
+            var s = Rich(0);
+            long day = 86400L * 20000;
+            Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 1, day + 30)));
+            // 어제 · 시각 0 · 다시 오늘: 날이 "다르면" 비우던 때는 번갈아 보낼 때마다 한도가 비었다
+            Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 2, day - 30)));
+            Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 3, 0)));
+            Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 4, day + 60)));
+            Assert.Equal(0, GachaService.FreeLeft(s, b, day - 30));
+            // 다음 날은 다시
+            Assert.Equal(1, GachaService.FreeLeft(s, b, day + 86400 + 5));
+            Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 5, day + 86400 + 5)));
+
+            // 서버: 시각 없는 행동(0)은 받은 시각으로 실행 — 0과 지금을 섞은 묶음에서도 하루 한 번뿐
+            var save = new Game.Online.CloudSave { Revision = 1, Json = SaveJson.Write(Rich(0)), SavedAtUnixSeconds = day };
+            var sub = new Game.Online.ActionSubmission { BaseRevision = 1 };
+            sub.Actions.Add(PlayerActionRunner.DrawGachaFree("standard", 1, 0));
+            sub.Actions.Add(PlayerActionRunner.DrawGachaFree("standard", 2, day + 40));
+            var v = ActionVerifier.Apply(new PlayerActionRunner(Kit.D), save, sub, day + 50, out _, out _);
+            Assert.False(v.Valid);
+            Assert.Equal(1, v.FailedIndex);
+        }
+
         [Fact(DisplayName = "R-100 무료 모집 행동: 같은 시드·시각이면 같은 결과, 하루 두 번째는 거절")]
         public void FreeAction()
         {
