@@ -404,3 +404,13 @@
 - **지운 규칙 스위치** (`ruleFlags.json` 48 → 40): 코드 · 데이터 · 문서 어디에도 이름이 없는 `skillPointRegen` · `unitAutonomy` · `holdDefense` · `restSurprise` · `flankBonus` · `pauseAllowed` · `speedControl` · `friendlyFire`.
 - **남긴 것 (까닭)**: 결정이 남은 기능에 걸린 스위치 (`formationCounters` · `formationStats` · `formationSynergy` · `supplyConsumption` · `windRange` · `windMove` · `battleCapture` · `duelCapture`)와 다른 데이터 · 문서에 이름이 남은 스위치 10개, `BattleResult`의 `Cause` (포로), `contests.json`의 `battleEffects` · `actionMap` · `accept` (읽기 코드가 꼭 있어야 한다고 검사함 — 읽기 코드와 같이 고쳐야 함), 1-2 · 1-8 · 1-10 · 2-8 (확인 필요 항목).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과. 기기 화면은 확인 안 함.
+
+## 2026-12-08 (데스크탑) 문서 맞추기 (검토 보고서 6-6 · 6-7 · 6-9 ~ 6-16 · 6-18 ~ 6-24 · 6-26 ~ 6-28)
+
+- **verification.md**: 8장 표를 4칸(번호 · 규칙 · 정답 예시 · 관련 문서)으로 맞추고 번호 순으로 (R-143의 `|s|`는 `\|`로). 8.1 테스트 위치를 `tests/`의 이름표(DisplayName)에서 뽑아 다시 만듦 — 전에는 없는 옛 전투 테스트 파일을 가리켰음. 번호 붙은 테스트가 없는 규칙 18개를 적어 둠 (테스트는 만들지 않음). R-149 행 추가, R-159 계급표 값 (corps 모두 9 · armies 1 · 2 · 2 · 3 · 3 · 4), R-52 · R-111의 이야기 스텝 문구, 머리말의 지운 규칙 목록 (R-4 ~ R-10은 남아 있음, R-14 · R-15는 검사 · 테스트가 남음), 예시 수치 표에서 지운 규칙 값.
+- **R-104 패배 팁**: 바로가기 `shared`("공략 보기 ›")는 없는 탭으로 갔음 → `defeatTips.json` · `DefeatAdvice` 기본값에서 뺌, 문구 `ui.result.go.shared` 삭제, `ui.result.tip.other`를 "편성 · 진형을 바꿔 다시 싸워 보자"로.
+- **R-62 처음 안내**: 뜰 자리가 없는 6묶음(welcome · step · battle · formation · care · general)과 문구 14개 삭제. 남은 것은 대전연습 탭 안내 하나. `GuideTests`는 그 안내로.
+- **안 쓰는 것**: `PromotionDef.Step`(승급 스텝 조건, 읽기만 하고 안 씀), `SortiePrep.Power` · `Side`(부르는 곳 없는 전력 판)와 문구 7개, 안 쓰는 설명 문구 8개 (`ui.sample2.desc` · `.hint`, `ui.defBoard.tapHint` · `.trapDesc.*` · `.moveHint`, `ui.board.hint`, `ui.formation.boardHint`), 내용 없이 남은 "녹화 공유 (R-81)" 머리 주석 4곳. 문구 2,903 → 2,873.
+- **구현 · 구조 문서**: `impl/core.md` 1 · 2 · 5 · 6 · 7장을 지금 코드대로 다시 씀 (병사 단위 전투 `Crowd/`, 출진 흐름 `TickAndPrepare` → `Confirm` → `ApplyResult`, 의존 그림, 세이브 형식 v5, tools 목록). `impl/server.md` 경로 표 (없는 `/replays` 3개 삭제, `/territory/plant` · `/recall` · `/board` · `/devSeed` 추가, 공성전 준비 시간 = `siegePrepSeconds`). `design/flow.md` · `structure.md` · `unity/architecture.md` · `dev-rules.md` · `README.md` · `CLAUDE.md`의 스토리 탭 · 스텝 · 공략 공유 · "기준 전투(정답 파일)" 표현.
+- 남긴 것 (정할 일이 걸려 있음): 6-1 ~ 6-5 · 6-8 · 6-25 (군량 소비 · 포로 · 배신 · 숨은 보상 · 날씨 · 진형 상성을 살릴지), 5-5 (처음 연결 때 기기 진행 올리기 — server.md에는 "지금 코드에 없음"으로만 적음).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과.

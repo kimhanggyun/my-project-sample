@@ -107,10 +107,6 @@ namespace Game.Server
         /// <summary>새 id (연합·우편 등).</summary>
         string NewKey(string prefix);
 
-        // ---- 녹화 공유 (게임별, R-81) ----
-        /// <summary>올린다 (같은 계정·같은 지문이면 바꿔 넣음). storeMax를 넘으면 오래된 것부터 지운다. Id는 저장소가 정한다.</summary>
-        /// <summary>(요약, 녹화 JSON). 없으면 (null, null).</summary>
-
         // ---- 우편 (게임별) ----
         void AddMail(string gameCode, string accountId, Mail mail);
         List<Mail> MailOf(string gameCode, string accountId);

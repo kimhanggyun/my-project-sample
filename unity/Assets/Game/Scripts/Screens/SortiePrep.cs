@@ -62,38 +62,6 @@ namespace Game.Unity.Screens
             rt.anchoredPosition = new Vector2(-10f, -10f);
         }
 
-        /// <summary>
-        /// 전력 판 (공통): 왼쪽 우리(파랑 큰 숫자) · 오른쪽 적. 적은 보이지 않는다 (2026-12-03 사용자 "상대방 정보 알 필요 없어 — 모르고 공격했다가 실패하는 게 이 게임의 핵심")
-        /// → 적 자리는 큰 "?" · 가운데 회색 알약 "알 수 없음" · 비교 막대 없음. ⓘ = 전력 설명.
-        /// </summary>
-        public static void Power(GameContext ctx, Transform parent, long mine)
-        {
-            var card = Ui.Card(parent, "Power", 18, 10);
-            Info(ctx, card, "ui.sortie.info.power");
-            var vs = Ui.Rect(card, "Vs");
-            Ui.Size(vs, 96);
-            Side(vs, ctx.T("ui.sortie.us"), mine.ToString("N0"), Palette.Ally, false);
-            Side(vs, ctx.T("ui.sortie.them"), "?", Palette.Enemy, true);
-            var pill = Ui.Rect(vs, "Judge");
-            pill.anchorMin = pill.anchorMax = new Vector2(0.5f, 0.5f); pill.sizeDelta = new Vector2(170f, 52f);
-            var pb = Ui.Background(pill, new Color(0.36f, 0.33f, 0.30f)); pb.sprite = UiShapes.Rounded(26); pb.type = UnityEngine.UI.Image.Type.Sliced;
-            var pt = Ui.Label(pill, ctx.T("ui.sortie.judge.unknown"), 24, TextAnchor.MiddleCenter, Ui.OnAccent);
-            pt.fontStyle = FontStyle.Bold; Ui.Fill(pt.rectTransform);
-        }
-
-        private static void Side(RectTransform vs, string who, string value, Color color, bool right)
-        {
-            var box = Ui.Rect(vs, right ? "Them" : "Us");
-            box.anchorMin = new Vector2(right ? 0.62f : 0f, 0f); box.anchorMax = new Vector2(right ? 1f : 0.38f, 1f);
-            box.offsetMin = Vector2.zero; box.offsetMax = new Vector2(right ? -54f : 0f, 0f); // 오른쪽 위 ⓘ 자리를 비움 (2026-12-03 캡처: 겹침)
-            var a = right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
-            var w = Ui.Label(box, who, 22, a, Palette.TextDim);
-            w.rectTransform.anchorMin = new Vector2(0f, 0.62f); w.rectTransform.anchorMax = Vector2.one; w.rectTransform.offsetMin = w.rectTransform.offsetMax = Vector2.zero;
-            var v = Ui.Label(box, value, 44, a, color);
-            v.fontStyle = FontStyle.Bold; v.horizontalOverflow = HorizontalWrapMode.Overflow;
-            v.rectTransform.anchorMin = Vector2.zero; v.rectTransform.anchorMax = new Vector2(1f, 0.66f); v.rectTransform.offsetMin = v.rectTransform.offsetMax = Vector2.zero;
-        }
-
         /// <summary>내 군단 카드 줄 (공통): 군단마다 <see cref="CorpsCard"/>. 용병 · 깃발 파견 꼬리표.</summary>
         public static void Army(GameContext ctx, Transform parent, SortiePlan plan)
         {

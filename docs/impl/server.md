@@ -52,9 +52,6 @@
 | `POST /v1/games/{game}/hire/listings` | 내 서버 세이브의 장수·부대 등록 (같은 대상이면 갱신, Version +1). 가격이 추천 × 상한을 넘거나 · 내 것이 아니거나 · 출전 불가거나 · 등록 수 상한이면 422 | `HireListingResponse` |
 | `GET /v1/games/{game}/hire/replays/{id}` | 내 용병이 고용된 전투 녹화 (R-120): 등록의 `Recent[].ReplayId`. 그 전투의 등록자 · 고용한 사람만, 아니면 404. 게임마다 500개까지 | `HireReplayResponse` (ReplayJson) |
 | `DELETE /v1/games/{game}/hire/listings/{id}` | 내 등록 해제 (남의 것·없는 것은 404) | 204 |
-| `POST /v1/games/{game}/replays` | 녹화 공유 (R-81). 지금 규칙으로 다시 돌려 같을 때만 200, 아니면 422 (broken / versionChanged) | `ShareReplayRequest` → `ShareReplayResponse` |
-| `GET /v1/games/{game}/replays?step=` | 그 스텝의 공유 녹화 요약 (고르기 R-81) | `SharedReplayListResponse` |
-| `GET /v1/games/{game}/replays/{id}` | 공유 녹화 하나 (녹화 JSON), 없으면 404 | `SharedReplayResponse` |
 | `GET /v1/games/{game}/mail` | 내 우편 (고용 보상). 받기는 행동 `mail.claim` | `MailListResponse` |
 | `POST /v1/games/{game}/attendance` | 출석 (하루 한 번, 서버 시각, R-112). 받으면 보상 우편(`attendance`). 기록은 저장소 `WithAttendance` (세이브 밖) | `AttendanceResponse` (`ok` / `already` / `off`) |
 | `GET` · `POST /v1/games/{game}/push/settings` | 푸시 알림 설정 (R-119): attacked · allyHelp · incomeFull 켬 · 끔 (처음 모두 켬) | `PushSettings` |
@@ -62,7 +59,11 @@
 | `GET /v1/games/{game}/territory` | 영토 주인 목록 (지역 → 계정·차지 시각), 내 지역은 쌓인 수입(R-47)까지. 차지는 영토 전투 제출이 맞고 이기면 (R-46) · **`?at=위도,경도&r=반경(m)`이면 그 반경 안 + 내 깃발 + 연합원 깃발만** (지도 보기, 상한 150km — 넘거나 at이 없으면 전체, db.md 8.1) | `TerritoryResponse` |
 | `POST /v1/games/{game}/territory/collect` | 내 지역의 쌓인 수입을 우편으로 (받은 시각 = 지금, R-47) | `MailListResponse` (보낸 우편) |
 | `POST /v1/games/{game}/territory/defense` | 내 지역에 수비 편성 등록 (서버 세이브의 기본 편성 스냅샷, 판 +1, R-48). 내 지역이 아니거나 편성에 문제가 있으면 422 | `DefenseResponse` |
-| `POST /v1/games/{game}/territory/siege` | 공성전 준비 시작 (R-113): 서버가 시각 기록, 수비자에게 우편 `siegeAlert`. 준비 1분 전 공성전 제출은 거절 | `SiegeResponse` (200 / 422 `badTarget` · `busy`) |
+| `POST /v1/games/{game}/territory/siege` | 공성전 준비 시작 (R-113): 서버가 시각 기록, 수비자에게 우편 `siegeAlert`. 준비 시간(`flags.json` `siegePrepSeconds`, 지금 0 = 바로)이 지나기 전 공성전 제출은 거절 | `SiegeResponse` (200 / 422 `badTarget` · `busy`) |
+| `POST /v1/games/{game}/territory/plant` | 깃발 꽂기 · 추가 파견 (R-96 · R-115): 병사가 집을 떠나므로 (R-195) 깃발 장부와 내 세이브를 한 묶음에서 바꿈. 기기 판이 서버와 다르면 `staleSave` + 지금 세이브 | `PlantResponse` (200 / 422, 바뀐 세이브 `Save`) |
+| `POST /v1/games/{game}/territory/recall` | 깃발에서 장수 회수 (R-109): 남은 병사가 집으로 (R-195), 꽂기처럼 깃발 장부와 세이브를 같이 바꿈 | `RecallResponse` (200 / 422, 바뀐 세이브 `Save`) |
+| `POST /v1/games/{game}/territory/board` | 깃발 수비 판(자리 · 진형) 바꾸기 (`FlagBoardRequest`). 내 깃발이 아니거나 · 공성전 중이거나 · 모르는 진형이면 422 | `PlantResponse` (200 / 422) |
+| `POST /v1/games/{game}/territory/devSeed` | 개발용 깃발 심기 (R-169, 마스터 계정만). 아니면 403 | `TerritoryResponse` |
 | `POST /v1/games/{game}/territory/siege/cancel` | 준비 중 공격 취소 (본문 `SiegeRequest.FlagKey`): 기록 · 수비자 알림 지움 | 200 / 422 |
 | `GET /v1/games/{game}/alliances` | 연합 목록, 내 연합 id, 인원 상한 (R-49) | `AllianceListResponse` |
 | `POST /v1/games/{game}/alliances` | 연합 만들기 (이름). 이름 규칙·이미 연합원이면 422 | `AllianceResponse` |
@@ -99,7 +100,7 @@
 |---|---|
 | `Game.Online.IOnlineTransport` | HTTP 경계. Unity = `UnityWebTransport`(UnityWebRequest, 시간 초과 10초), 테스트 = HttpClient |
 | `Game.Online.HttpOnlineService` | 게임 코드별 주소로 서버를 부른다. 게스트 토큰은 `OnlineLink`로 기기에 보관해 다음 실행에 다시 쓴다 |
-| `Game.Flow.CloudSync` | 시작: 로그인 → 서버 시각(`ServerClock`) → 서버 세이브. **처음 연결**(보관한 Revision 0)이고 기기 쪽 클리어 스텝이 더 많으면 기기 세이브를 올리고, 아니면 서버 세이브를 받아 쓴다. 전투 뒤: 제출(`SubmissionOf`: 출진 준비 + 명령 기록 + 기기 결과) → 맞으면 서버 세이브를 받아 쓰고, 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과 그대로 |
+| `Game.Flow.CloudSync` | 시작: 로그인 → 서버 시각(`ServerClock`) → 서버 세이브. 서버 세이브를 받아 쓴다 (처음 연결 때 기기 진행이 앞서면 기기 세이브를 올린다는 예전 설명과 달리, 지금 코드에는 올리는 길이 없음 — 남길지 정하는 중, 검토 보고서 5-5). 전투 뒤: 제출(`SubmissionOf`: 출진 준비 + 명령 기록 + 기기 결과) → 맞으면 서버 세이브를 받아 쓰고, 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과 그대로 |
 | `GameContext.Do(행동)` | 화면은 세이브를 직접 고치지 않고 행동을 만든다 → 기기에서 적용·저장 → 온라인이면 기록(`OnlineLink.Journal`)에 더해 올린다 |
 | 기록 (`OnlineLink.Journal`, `CloudSync.FlushJournal`) | 행동·전투를 한 순서로 남긴다 (R-42). 이어진 행동은 한 묶음, 전투는 하나씩 차례로 올리고, 받아들여질 때마다 지운다. 다 맞으면 서버 세이브를 받아 쓰고, 하나라도 거절되면 남은 기록을 버리고 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 세이브와 남은 기록을 그대로 두고(결과 화면 "다음 연결 때 서버에 올립니다") 다음 시작·다음 행동·다음 전투 때 이어서 올린다. 시작할 때 서버 세이브가 마지막으로 맞춘 Revision 그대로면 기록을 이어서 올리고, 바뀌었으면(다른 기기) 기록을 버리고 서버 세이브 |
 | 기록 시각 (`RecordTime`) | 행동은 `DoneAt`, 전투는 출진 준비 시각(`SortiePlan.PreparedAt` → `PlayedAt`)을 서버 시각 기준으로 단다. 서버는 그 시각으로 다시 계산하고, 앞 기록 이후 · 지금 이전 · 72시간 이내만 받는다 (`badTime`). 서버 세이브 시각 = 마지막 기록 시각 |

@@ -5,14 +5,12 @@ using Newtonsoft.Json.Linq;
 
 namespace Game.Data.Defs
 {
-    /// <summary>병종 승급 하나: from → to, 조건(훈련도·스텝)과 비용.</summary>
+    /// <summary>병종 승급 하나: from → to, 조건(훈련도)과 비용. 스텝 조건은 없음 (R-170).</summary>
     public sealed class PromotionDef
     {
         public string From { get; internal set; }
         public string To { get; internal set; }
         public Fix Training { get; internal set; }
-        /// <summary>클리어해야 하는 스텝 (없으면 null).</summary>
-        public string Step { get; internal set; }
         public long Gold { get; internal set; }
     }
 
@@ -52,7 +50,6 @@ namespace Game.Data.Defs
                     From = JsonUtil.RequireString(p, "from", File),
                     To = JsonUtil.RequireString(p, "to", File),
                     Training = JsonUtil.FixOr(p, "training", Fix.Zero, File),
-                    Step = p.Value<string>("step"),
                     Gold = p.Value<long?>("gold") ?? 0,
                 };
                 if (!troops.TryGetValue(d.From, out _) || !troops.TryGetValue(d.To, out var to)) throw new DataException($"{File}: 없는 병종 '{d.From}' → '{d.To}'.");

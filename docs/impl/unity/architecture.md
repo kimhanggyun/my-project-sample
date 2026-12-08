@@ -473,7 +473,7 @@ StepData ─▶ BattleFactory ─(StatCalculator)─▶ 전투 ─▶ BattleResu
 
 | 추가하고 싶은 것 | 해야 할 일 | 전투 코어 수정 |
 |---|---|---|
-| 새 스텝 | `Steps/stepNN.json` + 대사 파일 | 없음 |
+| 새 전장 맵 | `data/Maps/`에 맵 추가 (스토리 스텝 `Steps/stepNN.json`은 없앰, R-170) | 없음 |
 | 새 장수 | `generals.json`에 항목 추가 | 없음 |
 | 새 진형 | `formations.json`에 항목 추가 | 없음 |
 | 새 메인 탭 | `IMainTab` 구현 + `mainTabs.json` 등록 | 없음 |

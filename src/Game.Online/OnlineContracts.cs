@@ -1174,9 +1174,6 @@ namespace Game.Online
     {
         bool IsAvailable { get; }
 
-        // ---- 녹화 공유 (R-81) ----
-        /// <summary>내 녹화를 공략으로 올린다. 서버가 지금 규칙으로 다시 돌려 같을 때만 받는다.</summary>
-        /// <summary>그 스텝의 공유 녹화 (이긴 것·손실 적은 것 먼저).</summary>
         /// <summary>내 용병이 고용된 전투의 녹화 (R-120, 등록 Recent의 ReplayId). 없거나 볼 수 없으면 null.</summary>
         void GetHireReplay(string id, Action<HireReplayResponse> done);
         string AccountId { get; }
