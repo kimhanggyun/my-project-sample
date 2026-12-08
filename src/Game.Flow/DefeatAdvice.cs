@@ -32,9 +32,9 @@ namespace Game.Flow
             [Supply] = new List<string> { "supply", "shop" },
             [Commander] = new List<string> { "formation", "general" },
             [Troops] = new List<string> { "troop", "formation" },
-            [Losses] = new List<string> { "formation", "shared" },
-            [Time] = new List<string> { "formation", "shared" },
-            [Other] = new List<string> { "shared", "formation" },
+            [Losses] = new List<string> { "formation" },
+            [Time] = new List<string> { "formation" },
+            [Other] = new List<string> { "formation" },
         };
 
         public static DefeatAdvice Load(IDataSource source)

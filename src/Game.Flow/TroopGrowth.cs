@@ -8,7 +8,7 @@ using Game.Foundation.Math;
 namespace Game.Flow
 {
     /// <summary>
-    /// 부대 키우기 (troop-growth.md, verification R-52): 훈련(돈 → 훈련도 +step, 상한 max)과 병종 승급(1단계 → 2단계 특화 → 3단계 정예, 훈련도·클리어한 스텝·돈).
+    /// 부대 키우기 (troop-growth.md, verification R-52): 훈련(돈 → 훈련도 +step, 상한 max)과 병종 승급(1단계 → 2단계 특화 → 3단계 정예, 훈련도·돈).
     /// 승급은 **인원을 골라 갈라 낸다** (2026-11-14): 기본 부대는 늘 남고, 고른 병사가 그 아래 승급 부대(ParentUnitId = 기본 부대)로 옮겨 간다.
     /// 모두 고르면 기본 부대는 병력 0으로 남는다. 훈련도는 전투에서 공격·방어 보정 (combat.json training).
     /// </summary>

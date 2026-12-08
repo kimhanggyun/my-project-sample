@@ -616,10 +616,6 @@ namespace Game.Flow
 
         public void AttendanceStatus(Action<AttendanceResponse> done) => done?.Invoke(new DailyEconomy(_defs).Status(_attendance, Now));
 
-        // ---- 녹화 공유 (R-81): 기기 안 메모리. 서버와 같은 검사·고르기 ----
-
-
-
         /// <summary>고용된 전투 녹화 (가짜: 메모리, R-120).</summary>
         private readonly Dictionary<string, string> _hireReplays = new Dictionary<string, string>();
         public void GetHireReplay(string id, Action<HireReplayResponse> done) =>

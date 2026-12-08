@@ -90,8 +90,6 @@ namespace Game.Server
         AllianceResponse JoinAlliance(string accountId, string allianceId);
         AllianceResponse LeaveAlliance(string accountId);
         AllianceResponse ManageAlliance(string accountId, AllianceManageRequest request);
-
-        // ---- 녹화 공유 (R-81) ----
     }
 
     /// <summary>게임 등록표: 게임 코드·앱 id → 게임.</summary>

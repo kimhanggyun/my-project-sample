@@ -54,7 +54,7 @@ namespace Game.Tests.Campaign
         public void AutoFillCorps()
         {
             var s = StartingKitService.CreateNewGame(Kit.D);
-            s.LordLevel = 6; // 천부장: 군단 3 · 칸 1 (R-159)
+            s.LordLevel = 6; // 천부장: 판에 부대 9 · 병종 칸 1, 군단(판) 2개 (R-159 · R-175)
             var ed = new FormationEditor(Kit.D, s);
             ed.AutoFill();
             var other = ed.Draft[1].Picks.Select(p => (p.UnitId, p.Troops)).ToList();
