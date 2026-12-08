@@ -16,6 +16,8 @@ namespace Game.Tests.Campaign
         {
             private readonly IOnlineService _inner;
             public bool Down = false;
+            /// <summary>다음 행동 제출 하나에만 답하고 그 뒤로 끊긴다.</summary>
+            public bool CutAfterNextActions;
             public Flaky(IOnlineService inner) { _inner = inner; }
             public bool IsAvailable => !Down;
             public string AccountId => _inner.AccountId;
@@ -25,7 +27,7 @@ namespace Game.Tests.Campaign
             public void GetContent(Action<ContentToggles> done) { if (Down) done(null); else _inner.GetContent(done); }
             public void LoadSave(Action<CloudSave> done) { if (Down) done(null); else _inner.LoadSave(done); }
             public void SubmitBattle(BattleSubmission s, Action<BattleVerdict> done) { if (Down) done(null); else _inner.SubmitBattle(s, done); }
-            public void SubmitActions(ActionSubmission s, Action<ActionVerdict> done) { if (Down) done(null); else _inner.SubmitActions(s, done); }
+            public void SubmitActions(ActionSubmission s, Action<ActionVerdict> done) { if (Down) { done(null); return; } if (CutAfterNextActions) { CutAfterNextActions = false; Down = true; } _inner.SubmitActions(s, done); }
             public void GetListings(string kind, Action<HireListResponse> done) { if (Down) done(null); else _inner.GetListings(kind, done); }
             public void RegisterHire(HireListingRequest r, Action<HireListingResponse> done) { if (Down) done(null); else _inner.RegisterHire(r, done); }
             public void Unregister(string id, Action<bool?> done) { if (Down) done(null); else _inner.Unregister(id, done); }
@@ -110,6 +112,72 @@ namespace Game.Tests.Campaign
             var draft = new Game.Campaign.Roster.FormationEditor(Kit.D, state).Draft;
             draft[0].Formation = draft[0].Formation == "craneWing" ? "column" : "craneWing";
             return PlayerActionRunner.SaveFormation(null, draft);
+        }
+
+        private static long Gold(CampaignState s) => s.Wallet.TryGetValue(Game.Economy.ResourceIds.Gold, out var g) ? g : 0;
+
+        [Fact(DisplayName = "기록을 버릴 때 결제 행동은 남겨 서버 세이브 위에 다시 보낸다: 다른 기기가 앞서 가 기록이 거절돼도 결제는 반영, 결과는 Rejected")]
+        public void PurchaseSurvivesRejection()
+        {
+            var w = new World();
+            long gold0 = Gold(w.State);
+            // 다른 기기가 서버 세이브를 앞서 가게 함 (이 기기의 판은 낡음)
+            w.Server.SubmitActions(new ActionSubmission { BaseRevision = w.Link.Revision, Actions = { PlayerActionRunner.CreateUnit("catapult") } }, _ => { });
+            w.Do(ChangeFormation(w.State));
+            w.Do(PlayerActionRunner.Purchase("gold_pack_small", ReceiptCheck.FakePrefix + "gold_pack_small:keep1"));
+            long bought = Gold(w.State) - gold0;
+            Assert.True(bought > 0);
+
+            var r = w.Flush();
+            Assert.Equal(SyncOutcomes.Rejected, r.Outcome); // 편성 바꾸기는 버려짐
+            Assert.Empty(w.Link.Journal);
+            Assert.Equal(gold0 + bought, Gold(r.State));    // 결제는 서버 세이브에 들어감
+            Assert.Equal(w.ServerSave().Revision, r.Revision);
+            Assert.Equal(w.ServerSave().Revision, w.Link.Revision);
+            Assert.Equal(gold0 + bought, Gold(SaveJson.Read(w.ServerSave().Json)));
+        }
+
+        [Fact(DisplayName = "서버가 콕 집어 거절한 결제 · 한 번 남겼던 결제는 다시 남기지 않는다 (되풀이 없음), 서버에 닿지 않으면 남긴 결제는 기록에 남는다")]
+        public void PurchaseKeptOnce()
+        {
+            // 거절된 그 결제는 버린다
+            var w = new World();
+            w.Link.Journal.Add(new JournalEntry { Action = PlayerActionRunner.Purchase("no_such_product", ReceiptCheck.FakePrefix + "x") });
+            Assert.Equal(SyncOutcomes.Rejected, w.Flush().Outcome);
+            Assert.Empty(w.Link.Journal);
+
+            // 남기기: 결제만, 시각은 0으로, 두 번째에는 버림
+            var a = PlayerActionRunner.Purchase("gold_pack_small", ReceiptCheck.FakePrefix + "gold_pack_small:keep2");
+            a.DoneAtUnixSeconds = 123;
+            var journal = new System.Collections.Generic.List<JournalEntry>
+            {
+                new JournalEntry { Action = PlayerActionRunner.CreateUnit("catapult") },
+                new JournalEntry { Action = a },
+                new JournalEntry { Action = PlayerActionRunner.Purchase("gold_pack_small", null) }, // 영수증 없음
+            };
+            Assert.Equal(1, CloudSync.KeepPurchases(journal));
+            Assert.Same(a, journal[0].Action);
+            Assert.True(journal[0].Kept);
+            Assert.Equal(0, a.DoneAtUnixSeconds);
+            Assert.Equal(0, CloudSync.KeepPurchases(journal));
+            Assert.Empty(journal);
+
+            // 거절된 뒤 서버에 닿지 않으면: 결과는 Rejected(서버 세이브), 남긴 결제는 기록에 남아 다음에 보냄
+            var w2 = new World();
+            long gold0 = Gold(w2.State);
+            w2.Server.SubmitActions(new ActionSubmission { BaseRevision = w2.Link.Revision, Actions = { PlayerActionRunner.CreateUnit("catapult") } }, _ => { });
+            w2.Do(PlayerActionRunner.Purchase("gold_pack_small", ReceiptCheck.FakePrefix + "gold_pack_small:keep3"));
+            long bought = Gold(w2.State) - gold0;
+            w2.Net.CutAfterNextActions = true; // 첫 제출(거절)에는 답하고 그 뒤로 끊김
+            var r = w2.Flush();
+            Assert.Equal(SyncOutcomes.Rejected, r.Outcome);
+            Assert.Equal(gold0, Gold(r.State));
+            Assert.Single(w2.Link.Journal);
+            w2.State = r.State;
+            w2.Net.Down = false;
+            var again = w2.Flush();
+            Assert.Equal(SyncOutcomes.Accepted, again.Outcome);
+            Assert.Equal(gold0 + bought, Gold(again.State));
         }
 
         [Fact(DisplayName = "예전 형식(행동만 남긴 기록)은 읽을 때 새 기록으로 옮긴다")]

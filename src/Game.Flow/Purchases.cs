@@ -231,11 +231,13 @@ namespace Game.Flow
         /// <summary>스토어에 다시 묻거나 확인 처리(acknowledge · consume)할 때 쓰는 원래 영수증.</summary>
         public string Receipt { get; set; }
         public long AtUnixSeconds { get; set; }
+        /// <summary>스토어에 알리기(acknowledge · consume)까지 끝남 (R-116). 알릴 것이 없는 검증기(가짜)의 기록은 false로 남는다.</summary>
+        public bool Settled { get; set; }
     }
 
     /// <summary>
     /// 반영한 뒤 스토어에 알리기 (R-116): 구글은 3일 안에 확인(acknowledge)하지 않으면 환불한다. 소모성 상품은 consume해야 다시 살 수 있다.
-    /// 검증기가 이것도 구현하면 서버가 세이브 저장 뒤 부른다. 실패해도 지급은 그대로 (기록 · 다음 기회에 다시).
+    /// 검증기가 이것도 구현하면 서버가 세이브 저장 뒤 부른다. 실패해도 지급은 그대로 — 기록에 Settled = false로 남고, 그 계정이 다음에 세이브를 받을 때 서버가 다시 알린다 (R-116 ④).
     /// </summary>
     public interface IReceiptSettler
     {

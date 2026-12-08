@@ -126,7 +126,8 @@ namespace Game.Flow
         /// <summary>
         /// 남은 기록(link.Journal: 행동·전투, 한 순서)을 차례로 보낸다 (R-41, R-42). 이어진 행동은 한 묶음으로, 전투는 하나씩.
         /// 받아들여질 때마다 기록을 지우고 link.Revision을 올린다. 끝까지 맞으면 Accepted + 마지막 서버 세이브.
-        /// 하나라도 거절되면 남은 기록을 모두 버리고 Rejected + 서버 세이브 (기기 세이브가 서버와 갈라졌으므로).
+        /// 하나라도 거절되면 남은 기록을 버리고 Rejected + 서버 세이브 (기기 세이브가 서버와 갈라졌으므로).
+        /// 다만 결제 행동은 남겨 (KeepPurchases) 받은 서버 세이브 위에 바로 한 번 더 보낸다 — 결과는 그대로 Rejected, 세이브는 결제가 들어간 것.
         /// 서버에 닿지 않으면 남은 기록을 그대로 두고 Queued + 기기 상태 (다음에 이어서).
         /// </summary>
         public void FlushJournal(OnlineLink link, CampaignState local, Action<SyncResult> done)
@@ -135,6 +136,13 @@ namespace Game.Flow
             BattleVerdict lastBattle = null;
 
             string rejectReason = null;
+            bool rejected = false;      // 한 번 거절돼 서버 세이브로 되돌린 뒤 (남긴 결제를 다시 보내는 중)
+            PlayerAction failed = null; // 서버가 콕 집어 거절한 행동
+
+            // 닿지 않거나 다 보냈을 때: 거절된 적이 있으면 Rejected + 마지막 서버 세이브 (기기 상태는 이미 갈라졌다)
+            SyncResult Stopped(string outcome) => rejected
+                ? new SyncResult { Outcome = SyncOutcomes.Rejected, State = lastServer, Revision = link.Revision, Verdict = lastBattle, RejectReason = rejectReason }
+                : new SyncResult { Outcome = outcome, State = outcome == SyncOutcomes.Accepted ? lastServer ?? local : local, Revision = link.Revision, Verdict = lastBattle };
 
             void Handle(int count, bool valid, CloudSave save, BattleVerdict battle)
             {
@@ -142,7 +150,16 @@ namespace Game.Flow
                 var server = save == null ? null : SaveJson.Read(save.Json);
                 if (!valid)
                 {
-                    link.Journal.Clear();
+                    int kept = KeepPurchases(link.Journal, failed);
+                    if (server != null && kept > 0)
+                    {
+                        // 남긴 결제를 받은 서버 세이브 위에 바로 다시 (또 거절되면 Kept라 그때는 버려진다)
+                        rejected = true;
+                        link.Revision = save.Revision;
+                        lastServer = server;
+                        Next();
+                        return;
+                    }
                     if (server != null) { done(new SyncResult { Outcome = SyncOutcomes.Rejected, State = server, Revision = save.Revision, Verdict = lastBattle, RejectReason = rejectReason }); return; }
                     _online.LoadSave(s =>
                     {
@@ -153,7 +170,7 @@ namespace Game.Flow
                     });
                     return;
                 }
-                if (server == null) { done(new SyncResult { Outcome = SyncOutcomes.Queued, State = local, Revision = link.Revision, Verdict = lastBattle }); return; }
+                if (server == null) { done(Stopped(SyncOutcomes.Queued)); return; }
                 link.Journal.RemoveRange(0, Math.Min(count, link.Journal.Count));
                 link.Revision = save.Revision;
                 lastServer = server;
@@ -164,7 +181,7 @@ namespace Game.Flow
             {
                 if (link.Journal.Count == 0)
                 {
-                    done(new SyncResult { Outcome = SyncOutcomes.Accepted, State = lastServer ?? local, Revision = link.Revision, Verdict = lastBattle });
+                    done(Stopped(SyncOutcomes.Accepted));
                     return;
                 }
                 var head = link.Journal[0];
@@ -173,7 +190,8 @@ namespace Game.Flow
                     head.Battle.BaseRevision = link.Revision;
                     _online.SubmitBattle(head.Battle, v =>
                     {
-                        if (v == null) { done(new SyncResult { Outcome = SyncOutcomes.Queued, State = local, Revision = link.Revision, Verdict = lastBattle }); return; }
+                        if (v == null) { done(Stopped(SyncOutcomes.Queued)); return; }
+                        failed = null;
                         if (!v.Valid) rejectReason = "battle " + v.Reason;
                         Handle(1, v.Valid, v.Save, v);
                     });
@@ -185,13 +203,36 @@ namespace Game.Flow
                 int n = actions.Count;
                 _online.SubmitActions(new ActionSubmission { BaseRevision = link.Revision, Actions = actions }, v =>
                 {
-                    if (v == null) { done(new SyncResult { Outcome = SyncOutcomes.Queued, State = local, Revision = link.Revision, Verdict = lastBattle }); return; }
+                    if (v == null) { done(Stopped(SyncOutcomes.Queued)); return; }
+                    failed = !v.Valid && v.FailedIndex >= 0 && v.FailedIndex < actions.Count ? actions[v.FailedIndex] : null;
                     if (!v.Valid) rejectReason = v.Reason + (v.FailedIndex >= 0 && v.FailedIndex < actions.Count ? " #" + v.FailedIndex + " " + actions[v.FailedIndex].Kind : "") + " (rev " + link.Revision + ")";
                     Handle(n, v.Valid, v.Save, null);
                 });
             }
 
             Next();
+        }
+
+        /// <summary>
+        /// 기록을 버릴 때 결제 행동(store.purchase · store.restore, 영수증 있음)만 남긴다 (검토 보고서 5-7): 돈을 낸 것은 서버 세이브 위에 다시 보낸다
+        /// (같은 영수증은 서버가 한 번만 반영하므로 두 번 지급되지 않는다). 남기는 것은 시각을 0(= 서버가 받은 시각)으로 바꾸고 Kept 표시.
+        /// 이미 한 번 남겼던 것(Kept)과 서버가 콕 집어 거절한 것(failed)은 버린다 — 끝없이 되풀이하지 않게. 남긴 수.
+        /// </summary>
+        public static int KeepPurchases(List<JournalEntry> journal, PlayerAction failed = null)
+        {
+            var keep = new List<JournalEntry>();
+            foreach (var e in journal)
+            {
+                var a = e?.Action;
+                if (a == null || e.Kept || ReferenceEquals(a, failed) || string.IsNullOrEmpty(a.Receipt)) continue;
+                if (a.Kind != ActionKinds.StorePurchase && a.Kind != ActionKinds.StoreRestore) continue;
+                a.DoneAtUnixSeconds = 0;
+                e.Kept = true;
+                keep.Add(e);
+            }
+            journal.Clear();
+            journal.AddRange(keep);
+            return keep.Count;
         }
 
         /// <param name="localAfter">기기에서 결과를 반영한 상태 (서버에 닿지 않으면 그대로 쓴다).</param>

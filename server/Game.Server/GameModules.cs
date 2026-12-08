@@ -20,6 +20,8 @@ namespace Game.Server
         /// <summary>이 게임으로 연결되는 앱 id (안드로이드 package명·iOS 번들 id). 키로 쓰지 않고 찾기만.</summary>
         IReadOnlyList<string> PackageIds { get; }
         CloudSave LoadOrCreate(string accountId);
+        /// <summary>스토어에 아직 알리지 못한 이 계정의 결제를 다시 알린다 (R-116 ④, 세이브를 받을 때). 다시 알린 수.</summary>
+        int SettlePending(string accountId);
         BattleVerdict SubmitBattle(string accountId, BattleSubmission submission);
         /// <summary>기기 행동(편성·구매·창설 …)을 서버 세이브에 다시 적용한다 (R-41).</summary>
         ActionVerdict SubmitActions(string accountId, ActionSubmission submission);
@@ -317,16 +319,32 @@ namespace Game.Server
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current };
         }
 
-        /// <summary>반영한 결제를 스토어에 알린다 (영구 = acknowledge, 소모성 = consume, R-116). 기록은 세이브와 함께 이미 저장소에. 알리기 실패는 지급에 영향 없음.</summary>
-        private void SettleReceipts(IReceiptVerifier verifier, List<ReceiptRecord> pending)
+        /// <summary>반영한 결제를 스토어에 알린다 (영구 = acknowledge, 소모성 = consume, R-116). 기록은 세이브와 함께 이미 저장소에. 알리기 실패는 지급에 영향 없음 — 기록에 Settled = false로 남아 SettlePending이 다시 알린다. 알린 수.</summary>
+        private int SettleReceipts(IReceiptVerifier verifier, List<ReceiptRecord> pending)
         {
-            if (!(verifier is IReceiptSettler settler)) return; // 가짜 · 끔은 스토어에 알릴 것이 없다
+            if (!(verifier is IReceiptSettler settler)) return 0; // 가짜 · 끔은 스토어에 알릴 것이 없다
+            var done = new List<ReceiptRecord>();
             foreach (var r in pending)
             {
                 _defs.Products.TryGetValue(r.ProductId ?? "", out var p);
-                if (!settler.Settle(r.ProductId, r.Receipt, consumable: p == null || !p.Permanent))
-                    Console.Error.WriteLine($"[결제] 스토어 확인 처리 실패: 상품 {r.ProductId}, 거래 {r.TransactionId} (3일 안에 다시 확인 필요)");
+                if (settler.Settle(r.ProductId, r.Receipt, consumable: p == null || !p.Permanent)) { r.Settled = true; done.Add(r); }
+                else Console.Error.WriteLine($"[결제] 스토어 확인 처리 실패: 상품 {r.ProductId}, 거래 {r.TransactionId} (그 계정이 다음에 세이브를 받을 때 다시 시도, {SettleRetrySeconds / 86400}일 안)");
             }
+            if (done.Count > 0) _store.RecordReceipts(Code, done); // 알렸다고 적어 둠 (다시 알리지 않게)
+            return done.Count;
+        }
+
+        /// <summary>다시 알려 보는 기간: 구글은 3일 안에 확인하지 않은 결제를 환불하므로 그 뒤에는 알릴 것이 없다.</summary>
+        public const long SettleRetrySeconds = 3 * 86400;
+
+        public int SettlePending(string accountId)
+        {
+            var verifier = ActiveReceipts(out _);
+            if (!(verifier is IReceiptSettler)) return 0; // 가짜 · 끔: 저장소도 읽지 않는다
+            var pending = new List<ReceiptRecord>();
+            foreach (var r in _store.ReceiptsOf(Code, accountId))
+                if (!r.Settled && Now - r.AtUnixSeconds <= SettleRetrySeconds) pending.Add(r);
+            return pending.Count == 0 ? 0 : SettleReceipts(verifier, pending);
         }
 
         public HireListingResponse RegisterHire(string accountId, HireListingRequest req)

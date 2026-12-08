@@ -135,7 +135,56 @@ namespace Game.Server.Tests
             }
         }
 
-[Fact(DisplayName = "R-117 결제 복원: 영구 상품은 같은 계정이면 지급 없이 Ok (세이브에 있으면 그대로), 다른 계정이면 otherAccount로 422, 소모성은 422")]
+        /// <summary>스토어에 알리기가 실패하기도 하는 검증기 (영수증은 모두 받음, 거래 id = 영수증).</summary>
+        private sealed class FlakySettler : IReceiptVerifier, IReceiptSettler
+        {
+            public bool Down = true;
+            public int Calls;
+            public ReceiptVerdict Verify(string productId, string receipt) => ReceiptVerdict.Ok(receipt);
+            public bool Settle(string productId, string receipt, bool consumable) { Calls++; return !Down; }
+        }
+
+        [Fact(DisplayName = "R-116 ④ 스토어 확인 다시 시도: 알리기가 실패한 결제는 지급은 되고 기록에 남아, 세이브를 받을 때 다시 알린다 · 알린 것과 3일 지난 것은 다시 알리지 않는다")]
+        public async Task SettleRetry()
+        {
+            var module = (StrategyGameModule)_factory.Services.GetRequiredService<GameRegistry>().Find(ServerSetup.DefaultGame);
+            var store = _factory.Services.GetRequiredService<IGameStore>();
+            var before = module.Receipts;
+            var flaky = new FlakySettler();
+            module.Receipts = flaky;
+            try
+            {
+                var c = _factory.CreateClient();
+                var who = OnlineJson.Read<SignInResponse>(await (await c.PostAsync(OnlineRoutes.GuestSignIn, null)).Content.ReadAsStringAsync());
+                c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", who.Token);
+                var first = await Read<CloudSave>(await c.GetAsync(Save));
+                string receipt = "tx-" + Guid.NewGuid();
+                var bought = await c.PostAsync(OnlineRoutes.Actions(ServerSetup.DefaultGame), Body(new ActionSubmission { BaseRevision = first.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", receipt) } }));
+                Assert.Equal(HttpStatusCode.OK, bought.StatusCode); // 알리기가 실패해도 지급은 됨
+                Assert.Equal(1, flaky.Calls);
+                Assert.False(store.ReceiptOf(ServerSetup.DefaultGame, receipt).Settled);
+
+                await c.GetAsync(Save); // 아직 스토어에 닿지 않음: 다시 해 보고 그대로 남음
+                Assert.Equal(2, flaky.Calls);
+                Assert.False(store.ReceiptOf(ServerSetup.DefaultGame, receipt).Settled);
+
+                flaky.Down = false;
+                await c.GetAsync(Save);
+                Assert.Equal(3, flaky.Calls);
+                Assert.True(store.ReceiptOf(ServerSetup.DefaultGame, receipt).Settled);
+                await c.GetAsync(Save); // 알린 것은 다시 알리지 않는다
+                Assert.Equal(3, flaky.Calls);
+
+                // 3일이 지난 못 알린 결제는 다시 알리지 않는다 (스토어가 이미 환불)
+                long now = Clock.ToUnixTimeSeconds();
+                store.RecordReceipts(ServerSetup.DefaultGame, new[] { new ReceiptRecord { TransactionId = "old-" + receipt, ProductId = "gold_pack_small", AccountId = who.AccountId, Receipt = "old", AtUnixSeconds = now - StrategyGameModule.SettleRetrySeconds - 1 } });
+                Assert.Equal(0, module.SettlePending(who.AccountId));
+                Assert.Equal(3, flaky.Calls);
+            }
+            finally { module.Receipts = before; }
+        }
+
+        [Fact(DisplayName = "R-117 결제 복원: 영구 상품은 같은 계정이면 지급 없이 Ok (세이브에 있으면 그대로), 다른 계정이면 otherAccount로 422, 소모성은 422")]
         public async Task RestorePurchase()
         {
             var a = await SignedIn();
