@@ -74,6 +74,15 @@ namespace Game.Unity.UI
             _error = (RectTransform)Ui.Confirm(_layer, title, text, ok, null).parent; // 어두운 바탕째
         }
 
+        /// <summary>떠 있는 오류 창을 닫는다 (안드로이드 뒤로 키). 닫았으면 true.</summary>
+        public static bool CloseError()
+        {
+            if (_error == null) return false;
+            Object.Destroy(_error.gameObject);
+            _error = null;
+            return true;
+        }
+
         /// <summary>오류 창 (공통 제목 "처리하지 못했습니다" · [확인]): 서버 요청이 거절됐거나 닿지 않았을 때 모든 화면이 이것으로.</summary>
         public static void Error(Game.Unity.Boot.GameContext ctx, string text) => Error(ctx.T("ui.fail.title"), text, ctx.T("ui.common.ok"));
 

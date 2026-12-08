@@ -565,6 +565,8 @@ namespace Game.Unity.Screens
 
         /// <summary>마지막 출석 결과 (차례 표시 · 이미 받음 안내).</summary>
         private static AttendanceResponse _lastAttendance;
+        /// <summary>계정이 바뀜: 앞 계정의 출석 상태를 잊는다 (2026-12-06 검토 7-24).</summary>
+        internal static void ForgetAccount() => _lastAttendance = null;
         private const int AttendCols = 6;
 
         /// <summary>

@@ -1151,6 +1151,16 @@ namespace Game.Unity.Screens
             Ui.Button(_result, T(_returnTab == "test" ? "ui.sample2.result.backTest" : "ui.sample2.result.back"), () => App.ShowMain(_returnTab), 76, Palette.Button, 26);
         }
 
+        /// <summary>
+        /// 안드로이드 뒤로 키 = [닫기]: 기본값 (바로 메인으로)이면 출진 전투가 물러나기 확인 없이 닫혀, 곡식은 이미 썼는데 결과는 반영되지 않고 이어하기 기록만 남았다 (2026-12-06 검토 7-21).
+        /// </summary>
+        public override bool OnBack()
+        {
+            if (_battle == null) return false;
+            CloseOrWithdraw();
+            return true;
+        }
+
         /// <summary>[닫기]: 시험이면 돌아가기, 영지 깃발전이면 물러나기 (묻고, 모두 후퇴 → 끝까지).</summary>
         private void CloseOrWithdraw()
         {
