@@ -324,30 +324,4 @@ namespace Game.Battle.Model.Contests
         }
     }
 
-    /// <summary>대결 발생 판정 (야전 시작 직전, battle.md 2.7): 능력치 차이가 기준 이내면 확률로. 거부 성향이면 없음.</summary>
-    public static class ContestTrigger
-    {
-        public static bool Occurs(ContestDef def, Fix statA, Fix statB, string temperamentA, string temperamentB, IRandom rng)
-        {
-            foreach (var t in def.RefuseTemperaments)
-                if (t == temperamentA || t == temperamentB) return false;
-            Fix diff = statA > statB ? statA - statB : statB - statA;
-            return diff <= def.TriggerMaxStatDifference && rng.Chance(def.TriggerChance);
-        }
-    }
-
-    /// <summary>대결을 끝까지 돌린다.</summary>
-    public static class ContestRunner
-    {
-        public static ContestResult Run(ContestSession s, IContestChooser chooserA, IContestChooser chooserB)
-        {
-            while (!s.IsOver)
-            {
-                string a = chooserA.Choose(s, s.A, s.B);
-                string b = chooserB.Choose(s, s.B, s.A);
-                s.Play(a, b);
-            }
-            return s.Result;
-        }
-    }
 }

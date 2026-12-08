@@ -319,26 +319,6 @@ namespace Game.Unity.Screens
             ctx.T(l.Kind == HireKinds.General ? "ui.hire.price" : "ui.hire.pricePerSoldier", l.Price.ToString("N0"), ctx.T("resource." + l.PayWith));
     }
 
-    /// <summary>등록: 내 장수(출전 가능) 또는 부대(병력 있음) 고르기 → 가격 정하기.</summary>
-    public sealed class HireRegisterScreen : GameScreen
-    {
-        private readonly string _kind;
-        public HireRegisterScreen(string kind) { _kind = kind; }
-
-        public override void Build()
-        {
-            var (_, list, _, _) = Ui.TitledPage(Root, T("ui.hire.registerTitle"), () => App.ShowMain("hiring"));
-            if (_kind == HireKinds.General)
-                foreach (var g in Ctx.State.Generals)
-                {
-                    if (!GeneralStatus.CanDeploy(g.Status) || g.GeneralId != AvatarGeneral.GeneralId) continue; // 닉네임 장수만 (R-98)
-                    string id = g.GeneralId;
-                    Ui.Button(list, T("ui.hire.generalLine", Ctx.GeneralName(id), g.Level), () => App.Show(new HirePriceScreen(_kind, id)), 100, Palette.Card, 30);
-                }
-            else Ui.Label(list, T("ui.hire.result.setOnly"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim); // 부대만 등록은 없음 (R-179)
-        }
-    }
-
     /// <summary>등록 가격: 추천 가격에서 시작, 10%씩 올리고 내림 (0 ~ 추천 × 상한 배수, R-27). 받을 자원 돈 / 군량.</summary>
     public sealed class HirePriceScreen : GameScreen
     {
@@ -368,7 +348,7 @@ namespace Game.Unity.Screens
             long step = System.Math.Max(1, rec / 10);
 
             Ui.Column(Root, 16, 32);
-            Ui.TitleBar(Root, T("ui.hire.priceTitle"), () => App.Show(new HireRegisterScreen(_kind)), infoGap: false);
+            Ui.TitleBar(Root, T("ui.hire.priceTitle"), () => App.ShowMain("hiring"), infoGap: false);
             Ui.Label(Root, Ctx.GeneralName(_id) + (troops > 0 ? "  +  " + T("ui.hire.unitLine", FormationTabView.TroopName(Ctx, pool.TroopType), troops.ToString("N0"), pool.Training.ToDisplayDouble().ToString("0.##")) : ""), Ui.FontBody);
             Ui.Label(Root, T("ui.hire.recommended", rec.ToString("N0"), max.ToString("N0")), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
             // 서버가 거절할 등록은 미리 알린다 (R-110): 부대 = 닉네임 장수 군단의 그 병종 칸 인원까지, 장수 = 깃발에 나가 있으면 불가
@@ -668,77 +648,5 @@ namespace Game.Unity.Screens
             return T("ui.attend.left", s / 3600, s % 3600 / 60);
         }
 
-    }
-
-    /// <summary>
-    /// 출진 화면의 고용 고르기: 등록 목록(내 것·이미 고른 것 빼고)에서 하나 → 넣을 군단. 부대는 기본 인원(등록 인원·장수 한도 남은 자리)으로.
-    /// </summary>
-    public sealed class HirePickScreen : GameScreen
-    {
-        private static readonly int[] Fractions = { 25, 50, 75, 100 };
-        private readonly string _stepId;
-        private readonly string _kind;
-        /// <summary>부대 고용 인원 = 기본 인원(최대)의 몇 % (화면을 다시 열어도 유지).</summary>
-        private static int _percent = 100;
-
-        public HirePickScreen(string stepId, string kind) { _stepId = stepId; _kind = kind; }
-
-        public override void Build()
-        {
-            var step = Ctx.Flow.LoadStep(_stepId);
-            var draft = Ctx.HiresFor(_stepId);
-            var comps = Ctx.State.CompositionsFor(Ctx.State.ArmyFor(step.BattleType));
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.hire.pickTitle"), () => App.ShowMain("territory"), infoGap: false);
-            if (_kind == HireKinds.Unit)
-            {
-                var pct = Ui.Row(header, "Percent", 80, 8);
-                foreach (var f in Fractions)
-                {
-                    int p = f;
-                    Ui.Button(pct, T("ui.hire.percent", p), () => { _percent = p; App.Show(new HirePickScreen(_stepId, _kind)); }, 80, p == _percent ? Palette.ButtonActive : Palette.Button, 28);
-                }
-            }
-            var loading = Ui.Label(list, T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
-            Ctx.LoadListings(_kind, res =>
-            {
-                if (list == null) return;
-                Object.Destroy(loading.gameObject);
-                if (res == null) { Ui.Label(list, T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
-                int picked = draft.Picks.Count;
-                bool full = res.DailyUsed + picked >= res.DailyMax;
-                Ui.Label(list, T("ui.hire.daily", res.DailyUsed + picked, res.DailyMax), 26, TextAnchor.MiddleLeft, full ? Palette.Bad : Palette.TextDim);
-                long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
-                int shown = 0;
-                foreach (var l in res.Listings)
-                {
-                    if (l.OwnerAccountId == Ctx.AccountId || draft.Has(l.Id) || !l.IsSet) continue; // 세트만 (R-179)
-                    if (l.Kind == HireKinds.General && Ctx.State.FindGeneral(l.GeneralId) != null) continue; // 이미 가진 장수
-                    shown++;
-                    var listing = l;
-                    var card = Ui.Strip(Ui.Card(list, l.Id, 20, 6));
-                    Ui.Label(card, HireText.Line(Ctx, l), Ui.FontSmall);
-                    Ui.Label(card, HireText.Price(Ctx, l), 26, TextAnchor.MiddleLeft, Palette.TextDim);
-                    Ui.Label(card, HireText.Stats(Ctx, l), 26, TextAnchor.MiddleLeft, Palette.TextDim);
-                    long until = 0;
-                    bool waiting = res.CooldownUntil != null && res.CooldownUntil.TryGetValue(l.Id, out until) && until > now;
-                    if (waiting) Ui.Label(card, T("ui.hire.cooldown", System.Math.Max(1, (until - now + 59) / 60)), 26, TextAnchor.MiddleLeft, Palette.Bad);
-                    for (int i = 0; i < comps.Count; i++)
-                    {
-                        int corps = i;
-                        long max = l.Kind == HireKinds.Unit ? draft.DefaultCount(Ctx.State, step.BattleType, l, corps) : 0;
-                        long count = max <= 0 ? 0 : System.Math.Max(1, max * _percent / 100);
-                        string label = T("ui.hire.toCorps", corps + 1, Ctx.GeneralName(comps[corps].GeneralId))
-                                     + (l.Kind == HireKinds.Unit ? "  " + (count > 0 ? T("ui.hire.countShort", count.ToString("N0")) : T("ui.hire.noRoom")) : "");
-                        var b = Ui.Button(card, label, () =>
-                        {
-                            draft.Picks.Add(new HirePick { Listing = listing, CorpsIndex = corps, Count = count });
-                            App.ShowMain("territory");
-                        }, 72, fontSize: 26);
-                        Ui.SetEnabled(b, !waiting && !full && (l.Kind == HireKinds.General || count > 0));
-                    }
-                }
-                if (shown == 0) Ui.EmptyNote(list, T("ui.hire.empty"));
-            });
-        }
     }
 }

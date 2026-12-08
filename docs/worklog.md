@@ -392,3 +392,15 @@
 - **7-29 [내 깃발] 목록**: 불러오기 실패를 "깃발 없음"이 아니라 실패 문구로, 다음에 열 때 다시 받는다.
 - Unity 빌드 통과, `dotnet test GameCore.sln` 통과. 기기 화면은 확인 안 함.
 - 남은 것 (보고서 차례): 멈춘 기능 결정 (포로 · 배신 · 숨은 보상 · 군량 소비 · 날씨 · 진형 상성), 5-5 · 5-6 (기기 진행 올리기 남길지) → 옛 전투 잔재 지우기 → 문서 → 안 쓰는 문구 · 리소스.
+
+## 2026-12-08 (데스크탑) 정리: 옛 전투 흔적 지우기 (검토 보고서 1.1 · 1-9 · 1-25 · 2-1 일부 · 2-7 일부 · 7-36 · 7-45)
+
+보고서 #354의 "옛 전투 흔적 지우기". 지우기 전에 항목마다 쓰는 곳을 다시 검색했고, 동작이 바뀌는 것은 7-36 하나뿐이다. 사용자 결정이 남은 기능 (포로 · 배신 · 숨은 보상 · 군량 소비 · 날씨 · 진형 상성)에 걸린 것은 건드리지 않았다.
+
+- **지운 코드 (`src/`)**: `EventKinds` 상수 28개 (쓰는 5개 + `speech.json`이 이름을 쓰는 10개 + 포로의 `Captured`는 남김), `VictoryConditionIds`의 `SupplyOut` · `HoldOut` · `Zone`, `BattleDefs`의 안 불리는 계산 7개 (`TicksPerMinute` · `Discipline` · `Valor` · `FormationChangeSecondsFor` · `ValorMoraleLossMultiplier` · `FormationScale` · `CostFor`), `ContestTrigger` · `ContestRunner`, `ContestDefs`의 `WhenEncounter` · `AcceptChance` · `ByBase` · `DelegationDifficulty`.
+- **지운 화면 (`unity/`)**: `RadialMenu.cs` (파일), 여는 곳이 없던 `CorpsEditScreen` · `UnitPickerScreen` · `CreateUnitScreen` · `HirePickScreen` · `HireRegisterScreen`.
+- **7-36**: 용병 가격 화면의 [‹]가 지운 옛 등록 목록 화면 대신 용병 탭으로 간다.
+- **지운 문구**: 옛 전투 화면 문구 97개 (`ui.event.*` · `ui.cmd.*` · `ui.radial.*` · `ui.order.*` · `ui.aim.*` · `ui.quick.*` 가운데 안 쓰는 것) + 지운 화면만 쓰던 문구 20개. 문구 3,020개 → 2,903개. 쓰는 `ui.cmd.rejected` · `ui.radial.close`는 그대로.
+- **지운 규칙 스위치** (`ruleFlags.json` 48 → 40): 코드 · 데이터 · 문서 어디에도 이름이 없는 `skillPointRegen` · `unitAutonomy` · `holdDefense` · `restSurprise` · `flankBonus` · `pauseAllowed` · `speedControl` · `friendlyFire`.
+- **남긴 것 (까닭)**: 결정이 남은 기능에 걸린 스위치 (`formationCounters` · `formationStats` · `formationSynergy` · `supplyConsumption` · `windRange` · `windMove` · `battleCapture` · `duelCapture`)와 다른 데이터 · 문서에 이름이 남은 스위치 10개, `BattleResult`의 `Cause` (포로), `contests.json`의 `battleEffects` · `actionMap` · `accept` (읽기 코드가 꼭 있어야 한다고 검사함 — 읽기 코드와 같이 고쳐야 함), 1-2 · 1-8 · 1-10 · 2-8 (확인 필요 항목).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과. 기기 화면은 확인 안 함.
