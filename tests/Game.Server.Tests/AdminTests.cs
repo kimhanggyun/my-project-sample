@@ -210,6 +210,8 @@ namespace Game.Server.Tests
             Assert.Empty((await Read<ContentToggles>(await _keyOnly.CreateClient().GetAsync(OnlineRoutes.Content(ServerSetup.DefaultGame)))).Items);
             var ok = await player.PostAsync(actions, Body(new ActionSubmission { BaseRevision = save.Revision, Actions = { draw } }));
             Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+            var verdict = await Read<ActionVerdict>(ok);
+            Assert.NotEqual(7UL, verdict.Seeds.Single()); // 모집 시드는 서버가 자기 값과 섞어 정하고, 쓴 시드를 돌려준다 (검토 7-3)
 
             var wrong = _keyOnly.CreateClient();
             wrong.DefaultRequestHeaders.Add(AdminRoutes.KeyHeader, "wrong");

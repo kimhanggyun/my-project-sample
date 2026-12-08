@@ -71,6 +71,8 @@ namespace Game.Flow
         public BattleVerdict Verdict { get; internal set; }
         /// <summary>거절됐을 때 까닭 (진단용, 화면의 "서버가 받지 않았습니다"에 보임): 행동이면 "까닭 · 순번 · 행동 종류", 전투면 판정 까닭.</summary>
         public string RejectReason { get; internal set; }
+        /// <summary>서버가 실제로 쓴 시드 (<see cref="CloudSync.SubmitSeeded"/>가 받아들여졌을 때).</summary>
+        public ulong Seed { get; internal set; }
     }
 
     /// <summary>
@@ -120,6 +122,29 @@ namespace Game.Flow
                 var server = verdict?.Save == null ? null : SaveJson.Read(verdict.Save.Json);
                 if (verdict == null || server == null) { done(new SyncResult { Outcome = SyncOutcomes.Offline, State = local, Revision = submission.BaseRevision }); return; }
                 done(new SyncResult { Outcome = verdict.Valid ? SyncOutcomes.Accepted : SyncOutcomes.Rejected, State = server, Revision = verdict.Save.Revision });
+            });
+        }
+
+        /// <summary>
+        /// 무작위를 서버가 정하는 행동 하나 (<see cref="ActionKinds.ServerSeeded"/>: 모집 · 무료 모집 · 포로 등용, 검토 7-3).
+        /// 기기는 먼저 적용하지 않고 보낸다 — 남은 기록을 다 올린 뒤에 부른다 (기록이 남아 있으면 서버 세이브와 자리가 달라 Offline으로 돌려준다).
+        /// Accepted = 서버가 반영한 세이브 + 서버가 쓴 시드 (같은 시드로 기기가 결과를 다시 구해 보여 준다), Rejected = 서버 세이브로 되돌림,
+        /// Offline = 서버에 닿지 않음 (아무것도 바뀌지 않음 · 기록에도 남기지 않는다 — 다음에 올리면 서버가 다른 결과를 내므로).
+        /// </summary>
+        public void SubmitSeeded(OnlineLink link, PlayerAction action, Action<SyncResult> done)
+        {
+            if (link.Journal.Count > 0 || action == null) { done(new SyncResult { Outcome = SyncOutcomes.Offline, Revision = link.Revision }); return; }
+            _online.SubmitActions(new ActionSubmission { BaseRevision = link.Revision, Actions = new List<PlayerAction> { action } }, v =>
+            {
+                var server = v?.Save == null ? null : SaveJson.Read(v.Save.Json);
+                if (v == null || server == null) { done(new SyncResult { Outcome = SyncOutcomes.Offline, Revision = link.Revision }); return; }
+                link.Revision = v.Save.Revision;
+                done(new SyncResult
+                {
+                    Outcome = v.Valid ? SyncOutcomes.Accepted : SyncOutcomes.Rejected, State = server, Revision = v.Save.Revision,
+                    Seed = v.Valid && v.Seeds != null && v.Seeds.Count > 0 ? v.Seeds[0] : action.Seed,
+                    RejectReason = v.Valid ? null : v.Reason + " " + action.Kind + " (rev " + v.Save.Revision + ")",
+                });
             });
         }
 
@@ -364,6 +389,7 @@ namespace Game.Flow
         }
 
         private readonly HashSet<string> _usedReceipts = new HashSet<string>(StringComparer.Ordinal);
+        private ulong _seedCount;
 
         public void SubmitActions(ActionSubmission s, Action<ActionVerdict> done)
         {
@@ -381,7 +407,8 @@ namespace Game.Flow
                 var m = _mail.Find(y => y.Id == x.MailId);
                 return m != null && m.Resource == x.PayWith && m.Amount == x.Count && claimed.Add(m.Id);
             }
-            var v = ActionVerifier.Apply(_actions, _save, s, Now, out var json, out var at, ServerCheck);
+            // 참고 서버처럼 모집 · 포로 등용의 시드를 서버 값과 섞는다 (기기 안 가짜 서버라 값은 시각 + 차례)
+            var v = ActionVerifier.Apply(_actions, _save, s, Now, out var json, out var at, ServerCheck, () => ActionVerifier.MixSeed((ulong)_time.UtcNow.Ticks, ++_seedCount));
             if (v.Valid)
             {
                 Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });

@@ -23,6 +23,13 @@ namespace Game.Flow
         /// <summary>noBanner / badCount / notEnough.</summary>
         public string Reason { get; internal set; }
         public List<GachaPull> Pulls { get; } = new List<GachaPull>();
+
+        /// <summary>서버에 닿지 않음 (온라인이면 모집 결과는 서버가 정한다, 검토 7-3).</summary>
+        public const string Offline = "offline";
+        /// <summary>서버가 받지 않음 (서버 세이브로 되돌렸다).</summary>
+        public const string Rejected = "rejected";
+        /// <summary>규칙 밖 까닭(서버에 닿지 않음 · 서버가 받지 않음)으로 실패한 결과.</summary>
+        public static GachaResult Failed(string reason) => new GachaResult { Reason = reason };
     }
 
     /// <summary>장수마다 공개 확률 (확률 공개 의무: 화면은 이것을 그대로 보여준다).</summary>

@@ -445,3 +445,23 @@
 - **안 한 것 (이미 backlog F에 있음 — 외부 연동이 먼저)**: 1-13 결제 복원 버튼 (기기 IAP 연결 때), 1-22 푸시 토큰 (기기 FCM 연결 때), 관리자 구글 확인 켜기 (`ADMIN_GOOGLE` + OAuth 원본 = 사용자 설정). 7-18의 토큰 만료 · 회수는 정책 결정이라 남김.
 - **확인 필요**: 기기 주소를 `X-Forwarded-For`의 마지막 값으로 읽는다 (Cloud Run에 바로 붙은 배포 가정, `ForwardedFromRight` = 1). 실제 배포에서 그 값이 기기 주소인지 로그로 확인하지 않았다 — 틀리면 모든 기기가 한 주소로 세어져 게스트 가입이 시간당 60으로 묶인다 (그때는 `Game__Limits__GuestSignInsPerHour=0` 또는 `ForwardedFromRight` 조정).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 388 · Server.Tests 64), Unity 빌드 통과. 화면 변화 없음.
+
+## 2026-12-08 (데스크탑) 버그 의심 8건 고침 (검토 보고서 7-3 · 7-14 · 7-15 · 7-20a · 7-32 · 7-34 · 7-37 · 7-40)
+
+검토 보고서가 "버그 의심"으로 적은 8건 (사용자 "버그 의심부터"). 브랜치 `desktop/suspected-bugs`.
+
+- **7-3 모집 시드를 서버가 정함** (R-51 · R-100 · R-66): 예전에는 기기가 보낸 시드로 모집 · 포로 등용 결과가 정해져, 고친 기기가 좋은 시드를 골라 보낼 수 있었다. 서버(`ActionVerifier.Apply`의 `serverSeed`)가 기기 시드를 자기 무작위 값과 섞어 쓰고 (`MixSeed`), 쓴 시드를 판정 `Seeds`에 담아 돌려준다 (`ActionKinds.ServerSeeded` = gacha.draw · gacha.free · prisoner.recruit). 기기 안 가짜 서버도 같게.
+  - 기기: 온라인이면 먼저 적용하지 않는다 (`GameContext.DoSeeded` → `CloudSync.SubmitSeeded`). 남은 기록을 다 올린 뒤 그 행동만 보내고, 받은 시드로 행동 전 사본에서 결과를 다시 구해 보여 준 뒤 서버 세이브를 받아 쓴다. `DrawGacha` · `DrawGachaFree` · `RecruitPrisoner`가 콜백 방식으로 바뀜 (화면은 로딩으로 기다림).
+  - **정한 것 (설계 확인 항목)**: 온라인일 때 서버에 닿지 않으면 모집 · 등용이 되지 않는다 (확인 창 `ui.gacha.offline` · `ui.prisoner.offline`, 재화 그대로, 기록에도 남기지 않음 — 나중에 올리면 서버가 다른 결과를 내므로). 온라인 끔이면 예전처럼 기기 시드로 바로.
+  - 시각 없는 포로 등용(0)은 거절 (실패 시각이 0으로 적혀 다시 시도 대기가 걸리지 않던 것).
+  - 남긴 것: 연습 대결(R-59)의 시드는 그대로 기기가 정한다 (기기에서 한 수씩 두는 대결). 답을 못 받았는데 서버에는 반영된 모집은 다음 동기화에서 서버 세이브로 맞춰지지만 결과 연출은 못 본다.
+- **7-14 영토 장부** (`FirestoreStore.WithTerritory`): 읽은 문서를 모두 다시 쓰던 것을 바뀐 깃발만 쓰게 (연합과 같은 방식 — 지도 · 관리자 화면처럼 읽기만 해도 쓰기가 나갔다).
+- **7-15 계정 옮기기** (`FirestoreStore.Import`): 찾기 칸 `altOwner`가 빠져 옮긴 뒤 마스터의 가짜 계정 목록이 비던 것. `PutAccount`와 같은 칸을 한 곳(`AccountFields`)에서 만든다. 영토 문서도 같게 (`TerritoryFields`).
+- **7-20a 기기 세이브 쓰기** (`FileSaveStore.Write`): 지운 뒤 옮기던 것을 한 번에 바꿔치기(`File.Replace`)로 — 그 사이에 꺼지면 세이브 없이 `.tmp`만 남았다.
+- **7-32 편성 저장**: 저장하지 못하면 까닭을 알림 (첫 편성 오류 또는 거절). [저장하고 나가기]는 저장하지 못하면 나가지 않는다 (`ILeaveGuard.SaveForLeave`가 됐는지를 돌려줌) — 예전에는 저장 없이 고친 것을 버리고 나갔다.
+- **7-34 설정**: 알림 스위치가 서버 저장에 실패하면 기기 값을 되돌리고 확인 창 (`SetNotify`의 콜백이 됐는지를 받음). 값만 바꿔 다시 그릴 때 (볼륨 [−][+] 등)는 프로필 · 알림 설정을 서버에 다시 묻지 않는다 (처음 열 때만).
+- **7-37 전투 그리기**: 병사 한 명당 프레임마다 문자열 열쇠를 만들어 묶음을 찾던 것을 부대 번호로 기억 (`CrowdField3D`의 병사 · 장수 · 다리 · 말 다리 묶음). 로딩 표시는 프레임마다 빈 목록을 만들지 않는다.
+- **7-40 플레이 시간**: 앱이 뒤로 가거나 꺼질 때 적는다 (예전에는 30초마다만 적어 나갈 때마다 최대 30초가 사라짐).
+- 테스트: `GachaTests.ServerMixesSeed`, `JournalTests.ServerSeeded`, `AdminTests`(판정의 Seeds), `DataAndServiceTests.FileStore`(남는 .tmp 없음), `FirestoreStoreTests.Import`(altOwner — 에뮬레이터가 있을 때만 돈다). 화면 쪽 4건과 7-14는 자동 테스트가 없다 (빌드만 확인).
+- **확인 필요**: 이 서버가 배포된 뒤 **예전 빌드**로 모집하면 화면에 나온 장수와 실제로 받은 장수가 다를 수 있다 (예전 빌드는 기기 시드로 먼저 보여 주고, 서버는 다른 시드로 반영). 새 빌드를 깔아야 맞는다. 폰에서는 아직 확인하지 않음.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 390 · Server.Tests 64), Unity 빌드 통과.

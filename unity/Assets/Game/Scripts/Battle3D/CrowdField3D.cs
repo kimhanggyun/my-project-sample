@@ -46,6 +46,12 @@ namespace Game.Unity.Battle3D
         private readonly Dictionary<int, SoldierLook> _armyLooks = new Dictionary<int, SoldierLook>();
         private readonly Dictionary<string, InstanceBatch> _lookBatches = new Dictionary<string, InstanceBatch>();
         private readonly Dictionary<string, InstanceBatch> _legBatches = new Dictionary<string, InstanceBatch>();
+        // 부대 → 묶음 (2026-12-06 검토 7-37): 겉모습은 부대마다 처음 한 번 정해지므로 부대 번호로 기억해 둔다.
+        // 예전에는 그릴 때마다 병사 한 명당 문자열 열쇠(모양 + 색)를 새로 만들어 찾았다 (프레임마다 수천 번 문자열 만들기).
+        private readonly Dictionary<(int army, int team, int kind), InstanceBatch> _soldierBatchOf = new Dictionary<(int army, int team, int kind), InstanceBatch>();
+        private readonly Dictionary<(int army, bool whole), InstanceBatch> _generalBatchOf = new Dictionary<(int army, bool whole), InstanceBatch>();
+        private readonly Dictionary<int, InstanceBatch> _legsOf = new Dictionary<int, InstanceBatch>();
+        private readonly Dictionary<(SoldierLook look, bool general, bool ally), InstanceBatch> _horseLegsOf = new Dictionary<(SoldierLook look, bool general, bool ally), InstanceBatch>();
         private readonly List<InstanceBatch> _allBatches = new List<InstanceBatch>();
         private const float CavStride = 0.7f, CavSwingDeg = 40f;
         private static readonly Color ArrowColor = new Color(0.86f, 0.74f, 0.52f);
@@ -610,6 +616,14 @@ namespace Game.Unity.Battle3D
         /// </summary>
         private InstanceBatch SoldierBatch(CrowdSoldier s, int team, int kind)
         {
+            if (_soldierBatchOf.TryGetValue((s.Army, team, kind), out var hit)) return hit;
+            hit = FindSoldierBatch(s, team, kind);
+            _soldierBatchOf[(s.Army, team, kind)] = hit;
+            return hit;
+        }
+
+        private InstanceBatch FindSoldierBatch(CrowdSoldier s, int team, int kind)
+        {
             var a = _battle.Armies[s.Army];
             if (!PartsLook(a)) return TroopBatch(a.Troop.BaseId, team, kind); // 사람이 아닌 병종 (투석기 · 배) · 부품 목록 없음 = 예전 모양
             var look = LookOf(a);
@@ -652,6 +666,14 @@ namespace Game.Unity.Battle3D
         /// <summary>장수 몸 + 말 (다리 뺌, whole = 다리까지 — 쓰러질 때).</summary>
         private InstanceBatch GeneralBatch(CrowdSoldier s, bool whole)
         {
+            if (_generalBatchOf.TryGetValue((s.Army, whole), out var hit)) return hit;
+            hit = FindGeneralBatch(s, whole);
+            _generalBatchOf[(s.Army, whole)] = hit;
+            return hit;
+        }
+
+        private InstanceBatch FindGeneralBatch(CrowdSoldier s, bool whole)
+        {
             var a = _battle.Armies[s.Army];
             var look = GeneralLookOf(a);
             if (look == null || !look.UsesParts) return s.Team == CrowdBattle.Ally ? _allyGeneral : _enemyGeneral;
@@ -693,6 +715,14 @@ namespace Game.Unity.Battle3D
         /// <summary>말 다리 묶음 (말 색 · 발굽), 행렬을 직접 넣음.</summary>
         private InstanceBatch HorseLegsFor(SoldierLook look, bool general, bool ally)
         {
+            if (_horseLegsOf.TryGetValue((look, general, ally), out var hit)) return hit;
+            hit = FindHorseLegs(look, general, ally);
+            _horseLegsOf[(look, general, ally)] = hit;
+            return hit;
+        }
+
+        private InstanceBatch FindHorseLegs(SoldierLook look, bool general, bool ally)
+        {
             var mesh = LookMeshes.HorseLeg(general);
             Color team = ally ? AllyColor : EnemyColor, dark = ally ? AllyDark : EnemyDark;
             string key = (general ? "g" : "s") + ColorUtility.ToHtmlStringRGB(look.ColorFor("horse", team, dark));
@@ -713,6 +743,14 @@ namespace Game.Unity.Battle3D
 
         /// <summary>걷는 다리 묶음: 겉모습의 다리 색 (없으면 편의 어두운 색).</summary>
         private InstanceBatch LegsFor(CrowdSoldier s)
+        {
+            if (_legsOf.TryGetValue(s.Army, out var hit)) return hit;
+            hit = FindLegs(s);
+            _legsOf[s.Army] = hit;
+            return hit;
+        }
+
+        private InstanceBatch FindLegs(CrowdSoldier s)
         {
             var look = LookOf(_battle.Armies[s.Army]);
             if (!look.Legs.HasValue) return s.Team == CrowdBattle.Ally ? _allyLegs : _enemyLegs;

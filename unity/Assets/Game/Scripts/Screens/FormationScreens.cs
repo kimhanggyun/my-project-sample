@@ -551,13 +551,34 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var ed = ctx.Formation;
-            if (ed.Errors().Count == 0 && ctx.Do(PlayerActionRunner.SaveFormation(ed.Situation, ed.Draft))) { ctx.DiscardFormationDraft(); Toast.Show(ctx.T("ui.formation.saved")); }
+            // 저장하지 못하면 까닭을 알린다: 예전에는 말없이 다시 그리기만 했다 (2026-12-06 검토 7-32)
+            string fail = SaveDraft(ctx);
+            if (fail == null) Toast.Show(ctx.T("ui.formation.saved"));
+            else Toast.Show(fail, bad: true);
             app.ShowMain("formation");
         }
 
         // ---- 나갈 때 확인 (ILeaveGuard) ----
         public bool HasUnsaved(GameApp app) => app.Context.Formation.Changed() && app.Context.Formation.HasPreset;
-        public void SaveForLeave(GameApp app) { var ed = app.Context.Formation; if (ed.Errors().Count == 0) app.Context.Do(PlayerActionRunner.SaveFormation(ed.Situation, ed.Draft)); app.Context.DiscardFormationDraft(); BoardOpen = false; }
+        /// <summary>[저장하고 나가기]: 저장하지 못하면 까닭을 알리고 나가지 않는다 (고친 것을 그대로 둔다) — 예전에는 저장 없이 버리고 나갔다 (2026-12-06 검토 7-32).</summary>
+        public bool SaveForLeave(GameApp app)
+        {
+            string fail = SaveDraft(app.Context);
+            if (fail != null) { Toast.Show(fail, bad: true); return false; }
+            BoardOpen = false;
+            return true;
+        }
+
+        /// <summary>고친 편성을 저장한다. 됐으면 null (고친 것을 비움), 아니면 까닭 (첫 편성 오류 · 규칙상 거절).</summary>
+        private static string SaveDraft(GameContext ctx)
+        {
+            var ed = ctx.Formation;
+            var errors = ed.Errors();
+            if (errors.Count > 0) return errors[0];
+            if (!ctx.Do(PlayerActionRunner.SaveFormation(ed.Situation, ed.Draft))) return ctx.T("ui.cmd.rejected");
+            ctx.DiscardFormationDraft();
+            return null;
+        }
         public void Discard(GameApp app) { app.Context.DiscardFormationDraft(); BoardOpen = false; }
 
         /// <summary>같은 탭 안에서 상황을 바꾸는 것처럼 고친 것을 버리는 일이 생기면 먼저 묻는다.</summary>

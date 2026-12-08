@@ -202,13 +202,13 @@ namespace Game.Unity.UI
         {
             float now = Time.unscaledTime;
             float oldest = float.MaxValue;
-            var expired = new System.Collections.Generic.List<int>();
+            System.Collections.Generic.List<int> expired = null; // 지울 것이 있을 때만 만든다 (프레임마다 새 목록을 만들지 않게, 2026-12-06 검토 7-37)
             foreach (var kv in _started)
             {
-                if (now - kv.Value > Loading.GiveUpAfter) expired.Add(kv.Key);
+                if (now - kv.Value > Loading.GiveUpAfter) (expired ?? (expired = new System.Collections.Generic.List<int>())).Add(kv.Key);
                 else if (kv.Value < oldest) oldest = kv.Value;
             }
-            foreach (var id in expired) _started.Remove(id);
+            if (expired != null) foreach (var id in expired) _started.Remove(id);
             bool busy = _started.Count > 0;
             bool want = busy && now - oldest >= Loading.ShowAfter;
             if (busy != Busy || want != Shown) { Busy = busy; Show(want); }

@@ -281,7 +281,7 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var root = app.CurrentRoot;
-            Ui.Confirm(root, ctx.T("ui.leave.title"), ctx.T("ui.leave.body"), ctx.T("ui.leave.save"), () => { guard.SaveForLeave(app); go(); },
+            Ui.Confirm(root, ctx.T("ui.leave.title"), ctx.T("ui.leave.body"), ctx.T("ui.leave.save"), () => { if (guard.SaveForLeave(app)) go(); },
                 (ctx.T("ui.leave.discard"), () => { guard.Discard(app); go(); }), (ctx.T("ui.common.cancel"), null));
         }
 
@@ -336,7 +336,7 @@ namespace Game.Unity.Screens
         }
 
         public bool HasUnsaved(GameApp app) => _child is ILeaveGuard g && g.HasUnsaved(app);
-        public void SaveForLeave(GameApp app) { if (_child is ILeaveGuard g) g.SaveForLeave(app); }
+        public bool SaveForLeave(GameApp app) => !(_child is ILeaveGuard g) || g.SaveForLeave(app);
         public void Discard(GameApp app) { if (_child is ILeaveGuard g) g.Discard(app); }
     }
 
@@ -344,7 +344,8 @@ namespace Game.Unity.Screens
     public interface ILeaveGuard
     {
         bool HasUnsaved(GameApp app);
-        void SaveForLeave(GameApp app);
+        /// <summary>저장했으면 true. 저장하지 못했으면 (까닭은 알리고) false — 나가지 않는다.</summary>
+        bool SaveForLeave(GameApp app);
         void Discard(GameApp app);
     }
 

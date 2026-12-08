@@ -254,6 +254,7 @@ namespace Game.Server.Tests
             var l = mem.UpsertListing(g, new HireListing { OwnerAccountId = who.AccountId, Kind = HireKinds.General, SourceId = "avatar" });
             mem.SetReceiptOverride(g, "off");
             mem.RecordReceipts(g, new[] { new Game.Flow.ReceiptRecord { TransactionId = "t-" + g, AccountId = who.AccountId } });
+            var alt = mem.CreateAlt(who.AccountId);
 
             var fs = New();
             var counts = fs.Import(mem.Export());
@@ -269,6 +270,8 @@ namespace Game.Server.Tests
             Assert.Equal(l.Id, fs.GetListing(g, l.Id).Id);
             Assert.NotNull(fs.ReceiptOf(g, "t-" + g));
             Assert.Equal("off", fs.ReceiptOverrideOf(g)); // 결제 검증 덮어쓰기도 옮김 (R-124)
+            Assert.Contains(alt.AccountId, fs.AltsOf(who.AccountId)); // 가짜 계정 찾기 칸(altOwner)도 옮김 (검토 7-15)
+            Assert.Equal(who.AccountId, fs.AltOwnerOf(alt.AccountId));
         }
 
         [Fact(DisplayName = "옮기기 도구: store.json이 없으면 2, --dry면 수만 세고 0 (Firestore 없이)")]

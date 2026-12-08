@@ -217,12 +217,20 @@ namespace Game.Unity.Boot
         /// 시작 때 <see cref="SyncPushSettings"/>로 서버 값을 기기에 맞춘다 (다른 기기에서 바꾼 것).
         /// </summary>
         public bool NotifyOn(string kind) => !_saveStore.Exists(NotifyPrefix + kind) || _saveStore.Read(NotifyPrefix + kind) != "off";
-        /// <param name="done">서버 저장이 끝나면 (오프라인이면 바로). 기기 값은 먼저 바뀐다.</param>
-        public void SetNotify(string kind, bool on, Action done = null)
+        /// <param name="done">
+        /// 서버 저장이 끝나면 (오프라인이면 바로) — 저장됐으면 true. 서버에 닿지 않았거나 받지 않았으면 기기 값을 되돌리고 false
+        /// (예전에는 결과를 보지 않아 기기 값만 바뀌었다가 다음에 서버 값으로 되돌아갔다, 2026-12-06 검토 7-34).
+        /// </param>
+        public void SetNotify(string kind, bool on, Action<bool> done = null)
         {
+            bool was = NotifyOn(kind);
             _saveStore.Write(NotifyPrefix + kind, on ? "on" : "off");
-            if (OnlineEnabled) Online.SetPushSettings(LocalPushSettings(), _ => done?.Invoke());
-            else done?.Invoke();
+            if (!OnlineEnabled) { done?.Invoke(true); return; }
+            Online.SetPushSettings(LocalPushSettings(), saved =>
+            {
+                if (saved == null) _saveStore.Write(NotifyPrefix + kind, was ? "on" : "off");
+                done?.Invoke(saved != null);
+            });
         }
 
         private PushSettings LocalPushSettings() => new PushSettings
@@ -281,9 +289,10 @@ namespace Game.Unity.Boot
         {
             _playPending += seconds;
             if (!flush && _playPending < 30f) return;
+            if (_playPending < 1f) return; // 적을 것이 없다 (1초 미만은 다음에)
             long total = PlaySeconds;
+            _playPending -= total - _playSaved; // 1초 미만 남은 것은 이어서 센다
             _playSaved = total;
-            _playPending = 0f;
             _saveStore.Write(PlayKey, total.ToString());
         }
 
@@ -662,33 +671,78 @@ namespace Game.Unity.Boot
             StartupFlow.WriteRecord(_saveStore, StartupRecord);
         }
 
+        private CampaignState CopyOfState() => SaveJson.Read(SaveJson.Write(State));
+
         /// <summary>
-        /// 장수 모집 (R-51): 세이브 사본으로 결과를 먼저 구한 뒤 같은 시드의 행동으로 적용한다 (결정적이라 같은 결과, 온라인이면 서버도 같은 규칙).
+        /// 무작위를 서버가 정하는 행동 (<see cref="ActionKinds.ServerSeeded"/>: 모집 · 무료 모집 · 포로 등용, 2026-12-06 검토 7-3).
+        /// 온라인이면 기기는 먼저 적용하지 않는다: 남은 기록을 다 올린 뒤 이 행동만 보내고, 서버가 쓴 시드와 반영한 세이브를 받는다
+        /// (기기가 시드를 골라 좋은 결과를 뽑지 못하게). 서버가 없으면 (온라인 끔) 기기 시드로 바로.
+        /// done(fail, seed, before): fail = null(됨) · <see cref="GachaResult.Offline"/>(서버에 닿지 않음, 아무것도 안 바뀜) ·
+        /// <see cref="GachaResult.Rejected"/>(서버가 받지 않아 서버 세이브로 되돌림 — 알림 창은 <see cref="Reverted"/>가 띄운다),
+        /// seed = 실제로 쓴 시드, before = 행동 전 상태 사본 (같은 시드로 결과를 다시 구해 보여 줄 때).
         /// </summary>
-        public GachaResult DrawGacha(string bannerId, int count)
+        private void DoSeeded(PlayerAction action, Action<string, ulong, CampaignState> done)
         {
-            ulong seed = NewSeed();
-            long now = Clock.UtcNow.ToUnixTimeSeconds();
-            var preview = Gacha.Draw(SaveJson.Read(SaveJson.Write(State)), bannerId, count, seed, now);
-            if (!preview.Ok) return preview;
-            var draw = PlayerActionRunner.DrawGacha(bannerId, count, seed);
-            draw.DoneAtUnixSeconds = now; // 기간 배너(R-121)는 미리 본 시각과 같은 시각으로
-            Do(draw);
-            _formation = null;
-            return preview;
+            if (action.DoneAtUnixSeconds <= 0) action.DoneAtUnixSeconds = Clock.UtcNow.ToUnixTimeSeconds();
+            if (!OnlineEnabled)
+            {
+                var local = CopyOfState();
+                done(Do(action) ? null : GachaResult.Rejected, action.Seed, local);
+                return;
+            }
+            Flush(f =>
+            {
+                if (f != null && f.Outcome == SyncOutcomes.Rejected) { done(GachaResult.Rejected, 0, null); return; } // 앞의 기록이 거절돼 되돌림 (알림은 Reverted)
+                if (_flushing || Link.Journal.Count > 0) { done(GachaResult.Offline, 0, null); return; }             // 앞의 기록을 못 올림 = 서버에 닿지 않음
+                var before = CopyOfState();
+                _flushing = true; // 답을 기다리는 동안 다른 기록이 같은 판 번호로 올라가지 않게
+                Sync.SubmitSeeded(Link, action, r =>
+                {
+                    _flushing = false;
+                    if (r.Outcome == SyncOutcomes.Offline) { done(GachaResult.Offline, 0, null); Flush(null); return; }
+                    OnlineStatus = r.Outcome == SyncOutcomes.Accepted ? SyncOutcomes.FromServer : r.Outcome;
+                    Adopt(r);
+                    if (r.Outcome == SyncOutcomes.Rejected) Reverted?.Invoke(r);
+                    done(r.Outcome == SyncOutcomes.Accepted ? null : GachaResult.Rejected, r.Seed, before);
+                    Flush(null); // 기다리는 동안 쌓인 기록
+                });
+            });
         }
 
-        /// <summary>무료 모집 1회 (R-100): DrawGacha와 같게 사본으로 먼저 구한 뒤 같은 시드·시각의 행동으로.</summary>
-        public GachaResult DrawGachaFree(string bannerId)
+        /// <summary>
+        /// 장수 모집 (R-51): 규칙상 안 되는 것(재화 부족 · 닫힌 배너)은 사본으로 먼저 거르고, 행동으로 적용한 뒤 실제로 쓴 시드로 결과를 구해 돌려준다.
+        /// 온라인이면 결과는 서버가 정한다 (<see cref="DoSeeded"/>) — done은 서버 답이 온 뒤. 실패하면 Ok = false + 까닭 (규칙 까닭 · offline · rejected).
+        /// </summary>
+        public void DrawGacha(string bannerId, int count, Action<GachaResult> done)
         {
-            ulong seed = NewSeed();
             long now = Clock.UtcNow.ToUnixTimeSeconds();
-            var preview = Gacha.DrawFree(SaveJson.Read(SaveJson.Write(State)), bannerId, seed, now);
-            if (!preview.Ok) return preview;
-            Do(PlayerActionRunner.DrawGachaFree(bannerId, seed, now));
-            _formation = null;
-            return preview;
+            var check = Gacha.Draw(CopyOfState(), bannerId, count, 1, now);
+            if (!check.Ok) { done(check); return; }
+            var draw = PlayerActionRunner.DrawGacha(bannerId, count, NewSeed());
+            draw.DoneAtUnixSeconds = now; // 기간 배너(R-121)는 미리 본 시각과 같은 시각으로
+            DoSeeded(draw, (fail, seed, before) =>
+            {
+                _formation = null;
+                done(fail != null ? GachaResult.Failed(fail) : Gacha.Draw(before, bannerId, count, seed, now));
+            });
         }
+
+        /// <summary>무료 모집 1회 (R-100): DrawGacha와 같게.</summary>
+        public void DrawGachaFree(string bannerId, Action<GachaResult> done)
+        {
+            long now = Clock.UtcNow.ToUnixTimeSeconds();
+            var check = Gacha.DrawFree(CopyOfState(), bannerId, 1, now);
+            if (!check.Ok) { done(check); return; }
+            DoSeeded(PlayerActionRunner.DrawGachaFree(bannerId, NewSeed(), now), (fail, seed, before) =>
+            {
+                _formation = null;
+                done(fail != null ? GachaResult.Failed(fail) : Gacha.DrawFree(before, bannerId, seed, now));
+            });
+        }
+
+        /// <summary>포로 등용 (R-66): 온라인이면 결과는 서버가 정한다 (<see cref="DoSeeded"/>). done(fail) — null이면 됨 (결과는 State에서 본다).</summary>
+        public void RecruitPrisoner(string generalId, Action<string> done) =>
+            DoSeeded(PlayerActionRunner.RecruitPrisoner(generalId, NewSeed()), (fail, seed, before) => done(fail));
 
         /// <summary>서버 계정 (고용 목록에서 내 등록을 가린다).</summary>
         public string AccountId => Online?.AccountId;

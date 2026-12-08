@@ -116,6 +116,44 @@ namespace Game.Tests.Campaign
 
         private static long Gold(CampaignState s) => s.Wallet.TryGetValue(Game.Economy.ResourceIds.Gold, out var g) ? g : 0;
 
+        [Fact(DisplayName = "무작위를 서버가 정하는 행동 (모집, 검토 7-3): 기기는 먼저 적용하지 않고 보내 서버가 쓴 시드 · 세이브를 받는다 — 그 시드로 다시 구하면 서버 세이브와 같음. 기록이 남아 있거나 닿지 않으면 Offline (아무것도 안 바뀜), 서버가 안 받으면 Rejected + 서버 세이브")]
+        public void ServerSeeded()
+        {
+            var w = new World();
+            long now = w.Clock.UtcNow.ToUnixTimeSeconds();
+            string before = SaveJson.Write(w.State);
+            SyncResult Ask(PlayerAction a) { SyncResult r = null; w.Sync.SubmitSeeded(w.Link, a, x => r = x); Assert.NotNull(r); return r; }
+
+            // 닿지 않음: 아무것도 바뀌지 않는다 (기록에도 남지 않음)
+            w.Net.Down = true;
+            long rev0 = w.Link.Revision;
+            Assert.Equal(SyncOutcomes.Offline, Ask(PlayerActionRunner.DrawGachaFree("standard", 7, now)).Outcome);
+            Assert.Empty(w.Link.Journal);
+            w.Net.Down = false;
+            Assert.Equal(before, w.ServerSave().Json);
+
+            // 기록이 남아 있으면 보내지 않는다 (서버 세이브와 자리가 다름)
+            w.Do(ChangeFormation(w.State));
+            Assert.Equal(SyncOutcomes.Offline, Ask(PlayerActionRunner.DrawGachaFree("standard", 7, now)).Outcome);
+            Assert.Equal(SyncOutcomes.Accepted, w.Flush().Outcome);
+            string synced = w.ServerSave().Json;
+
+            // 보냄: 서버가 시드를 정해 반영
+            var ok = Ask(PlayerActionRunner.DrawGachaFree("standard", 7, now));
+            Assert.Equal(SyncOutcomes.Accepted, ok.Outcome);
+            Assert.NotEqual(7UL, ok.Seed);
+            Assert.Equal(w.ServerSave().Revision, w.Link.Revision);
+            Assert.True(w.Link.Revision > rev0);
+            var again = SaveJson.Read(synced);
+            Assert.True(new PlayerActionRunner(Kit.D).Apply(again, PlayerActionRunner.DrawGachaFree("standard", ok.Seed, now)));
+            Assert.Equal(SaveJson.Write(ok.State), SaveJson.Write(again));
+
+            // 오늘 무료를 다 써서 서버가 받지 않음: Rejected + 서버 세이브 그대로
+            var no = Ask(PlayerActionRunner.DrawGachaFree("standard", 8, now));
+            Assert.Equal(SyncOutcomes.Rejected, no.Outcome);
+            Assert.Equal(SaveJson.Write(ok.State), SaveJson.Write(no.State));
+        }
+
         [Fact(DisplayName = "기록을 버릴 때 결제 행동은 남겨 서버 세이브 위에 다시 보낸다: 다른 기기가 앞서 가 기록이 거절돼도 결제는 반영, 결과는 Rejected")]
         public void PurchaseSurvivesRejection()
         {
