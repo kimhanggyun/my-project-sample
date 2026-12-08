@@ -176,8 +176,6 @@ namespace Game.Data.Defs
         /// <summary>같은 팀 군단끼리 시작 위치 옆 간격 (칸).</summary>
         public Fix SpawnSpacingCells { get; private set; }
 
-        /// <summary>1분에 몇 틱인지. 60 ÷ 틱 길이가 정수여야 한다.</summary>
-        public long TicksPerMinute => (Fix.FromInt(60) / TickSeconds).FloorToLong();
 
         private static Fix Opt(JObject o, string block, string key, string c) => Opt(o, block, key, c, Fix.Zero);
 
@@ -215,26 +213,6 @@ namespace Game.Data.Defs
         private static Fix Opt(JObject o, string block, string key, string c, Fix fallback) =>
             o[block] is JObject b ? JsonUtil.FixOr(b, key, fallback, c + "." + block) : fallback;
 
-        /// <summary>규율 (R-56): 통솔 × 가중치 + 지략 × 가중치.</summary>
-        public Fix Discipline(Fix leadership, Fix intellect) => leadership * DisciplineLeadershipWeight + intellect * DisciplineIntellectWeight;
-        /// <summary>용맹 (R-56): 무력 × 가중치 + 통솔 × 가중치.</summary>
-        public Fix Valor(Fix might, Fix leadership) => might * ValorMightWeight + leadership * ValorLeadershipWeight;
-
-        /// <summary>진형 전환 시간(초) = 기본 × (1 − (규율 − 50) × 비율), 최소·최대 안. 기본이 0이면 0 (즉시).</summary>
-        public Fix FormationChangeSecondsFor(Fix discipline)
-        {
-            if (FormationChangeSeconds <= Fix.Zero) return Fix.Zero;
-            var s = FormationChangeSeconds * (Fix.OneValue - (discipline - Fix.FromInt(50)) * FormationChangeCutPerPoint);
-            return Fix.Clamp(s, MinFormationChangeSeconds, MaxFormationChangeSeconds);
-        }
-
-        /// <summary>손실 사기 하락 배율 = 1 − (용맹 − 50) × 비율, 최소·최대 안.</summary>
-        public Fix ValorMoraleLossMultiplier(Fix valor)
-        {
-            if (ValorMoraleLossCutPerPoint == Fix.Zero) return Fix.OneValue;
-            var m = Fix.OneValue - (valor - Fix.FromInt(50)) * ValorMoraleLossCutPerPoint;
-            return Fix.Clamp(m, MinValorMoraleLossMultiplier, MaxValorMoraleLossMultiplier);
-        }
 
         private static IReadOnlyDictionary<string, Fix> ReadBattleTypes(JObject o, string c)
         {
@@ -245,9 +223,6 @@ namespace Game.Data.Defs
             return d;
         }
 
-        /// <summary>그 전장 유형의 진형 효과 비율 (없으면 1).</summary>
-        public Fix FormationScale(string battleType) =>
-            battleType != null && BattleTypeFormationPct.TryGetValue(battleType, out var pct) ? pct / Fix.Hundred : Fix.OneValue;
 
         public static CombatRules From(JObject o)
         {
@@ -427,14 +402,6 @@ namespace Game.Data.Defs
             return false;
         }
 
-        public Fix CostFor(TroopTypeDef troop)
-        {
-            bool found = false;
-            Fix best = Fix.Zero;
-            foreach (var kv in CostByTag)
-                if (troop.HasTag(kv.Key) && (!found || kv.Value > best)) { best = kv.Value; found = true; }
-            return found ? best : Cost;
-        }
     }
 
     /// <summary>

@@ -36,7 +36,7 @@ namespace Game.Data.Defs
         /// <summary>언제 일어나나 (R-89): "sortie" = 전투 직전 대장끼리 (기본), "encounter" = 장수 군단이 전투 중 처음 서로 마주칠 때.</summary>
         public string TriggerWhen { get; internal set; } = WhenSortie;
         public const string WhenSortie = "sortie";
-        public const string WhenEncounter = "encounter";
+
         /// <summary>마주침 대결: 마주쳤다고 보는 거리(칸), 플레이어가 답할 시간, 행동을 고를 시간, 거절하면 거절한 군단 사기 변화.</summary>
         public Fix EncounterCells { get; internal set; }
         public Fix EncounterOfferSec { get; internal set; }
@@ -52,12 +52,7 @@ namespace Game.Data.Defs
         public Fix RefuseSec { get; internal set; }
         public Fix RefuseAllyMorale { get; internal set; }
 
-        /// <summary>그 성향의 장수가 신청에 응할 확률 (거부 성향이면 0).</summary>
-        public Fix AcceptChance(string temperament)
-        {
-            foreach (var t in RefuseTemperaments) if (t == temperament) return Fix.Zero;
-            return temperament != null && AcceptByTemperament.TryGetValue(temperament, out var v) ? v : AcceptDefault;
-        }
+
         /// <summary>한 전투에 마주침 대결이 일어나는 최대 횟수.</summary>
         public int EncounterMaxPerBattle { get; internal set; }
         /// <summary>마주침 대결 짝: "commanders" = 양쪽 총대장끼리만 (기본), "any" = 장수 군단 아무끼리.</summary>
@@ -92,11 +87,6 @@ namespace Game.Data.Defs
             return null;
         }
 
-        public ContestActionDef ByBase(string baseId)
-        {
-            foreach (var a in Actions) if (a.Base == baseId) return a;
-            return null;
-        }
 
         internal static List<ContestDef> LoadAll(JObject doc)
         {
@@ -256,15 +246,6 @@ namespace Game.Data.Defs
         public IReadOnlyList<(Fix atLeast, string difficulty)> DelegationLevels { get; internal set; }
         public string DelegationStance { get; internal set; }
 
-        /// <summary>장수 능력치 평균으로 위임 판단 수준(난이도 id).</summary>
-        public string DelegationDifficulty(System.Func<string, Fix> stat)
-        {
-            Fix sum = Fix.Zero;
-            foreach (var s in DelegationStats) sum += stat(s);
-            Fix avg = DelegationStats.Count == 0 ? Fix.Zero : sum / DelegationStats.Count;
-            foreach (var (atLeast, difficulty) in DelegationLevels) if (avg >= atLeast) return difficulty;
-            return DelegationLevels[DelegationLevels.Count - 1].difficulty;
-        }
 
         private static Dictionary<string, int> ReadShift(JObject o)
         {
