@@ -93,6 +93,8 @@
 
 > 데스크탑 Claude가 에셋을 넣을 때마다 한 줄 추가한다 ([collab.md](../../collab.md) 6장). 이미지·모델은 LFS라 원격 Claude는 내용을 못 볼 수 있으니 **생김새**를 글로 적는다.
 
+> **2026-12-08: 안 쓰는 것을 `Resources`에서 뺌** (검토 보고서 3-1 ~ 3-3, `Resources`는 통째로 빌드에 들어감). 뺀 것: `general.fbx` · `general_commander.fbx` · `Anim/Rig_Medium_General.fbx` · `horse.obj/.mtl` · `soldier_catapult.obj/.mtl` · `ship.obj/.mtl` · `house.obj/.mtl` · `knight_texture.png` · `barbarian_texture.png` · `Textures/castle_colormap.png` · `pirate_colormap.png` · `kaykit_medieval.png` · `Audio/alert.ogg`, 아트 목록 키 `soldier.catapult` · `soldier.warship` · `general.default` · `general.commander` · `mount.horse` · `prop.building`. 병사 · 장수 · 말은 지금 코드 도형(`SoldierMeshes` · `LookMeshes`)으로 그리고, 아트 목록에서 읽는 것은 지형 소품 `prop.forest` · `grass` · `hill` · `mountain` · `marsh` · `burnt`뿐이다. 다시 쓰려면 git 기록에서 꺼내거나 아래 출처에서 다시 받는다. 아래 표와 1 · 2장의 그 줄들은 기록으로 남겨 둠.
+
 **2026-11-13 1차 (Kenney) → 같은 날 2차 (KayKit, 나무·바위·풀·집), 모두 CC0.** 모델 미리보기 그림(원격도 볼 수 있음): [docs/captures/models/](../../captures/models/) `units.png`·`props.png` (간이 렌더, 방향·조명은 실제와 다름). — 경로는 `Game/Resources/` 아래. 모델은 **OBJ**(FBX 아님): Kenney FBX 캐릭터는 뼈대(SkinnedMesh)라 `ArtCatalog`(MeshFilter만 읽음)가 못 쓰고, 여러 조각이라 첫 조각만 쓰이므로 OBJ 조각들을 **한 메시로 합쳤다**(무기도 손 위치에 붙여 합침). 각 `.obj` 옆에 같은 이름 `.mtl`, 텍스처는 `Art/Models/Textures/`. 모두 앞이 +Z로 가정 — 뒤를 보면 `catalog.json` `yaw: 180`.
 
 | 경로 | 출처 | 삼각형 | 생김새·용도 |

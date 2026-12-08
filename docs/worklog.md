@@ -414,3 +414,11 @@
 - **구현 · 구조 문서**: `impl/core.md` 1 · 2 · 5 · 6 · 7장을 지금 코드대로 다시 씀 (병사 단위 전투 `Crowd/`, 출진 흐름 `TickAndPrepare` → `Confirm` → `ApplyResult`, 의존 그림, 세이브 형식 v5, tools 목록). `impl/server.md` 경로 표 (없는 `/replays` 3개 삭제, `/territory/plant` · `/recall` · `/board` · `/devSeed` 추가, 공성전 준비 시간 = `siegePrepSeconds`). `design/flow.md` · `structure.md` · `unity/architecture.md` · `dev-rules.md` · `README.md` · `CLAUDE.md`의 스토리 탭 · 스텝 · 공략 공유 · "기준 전투(정답 파일)" 표현.
 - 남긴 것 (정할 일이 걸려 있음): 6-1 ~ 6-5 · 6-8 · 6-25 (군량 소비 · 포로 · 배신 · 숨은 보상 · 날씨 · 진형 상성을 살릴지), 5-5 (처음 연결 때 기기 진행 올리기 — server.md에는 "지금 코드에 없음"으로만 적음).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과.
+
+## 2026-12-08 (데스크탑) 정리: 남은 미사용 문구 · 데이터 · 리소스 (검토 보고서 2-1 나머지 · 2-4 · 2-5 · 3-1 ~ 3-3)
+
+- **문구 316개 삭제** (2,873 → 2,557). 보고서 부록 A를 그대로 쓰지 않고 지금 코드로 다시 셈: 키마다 코드의 글자 그대로 · 접두어 조립(`"ui.x." + id`, `$"ui.x.{id}"`) · 뒤쪽 조립(`+ ".title"`) · 다른 데이터 JSON의 값에 걸리는지. 부록 A와 겹치는 297개 + 그 뒤 정리(#363 · #364)로 주인이 없어진 16개 + 지운 맵 이름 3개. 부록 A에는 있었지만 접두어로 쓰이는 25개(`terrain.*` · `slot.*` · `camp.camp_north` · `ui.mail.attendance`)는 남김. 지운 뒤 다시 세면 안 걸리는 키 0개, 코드가 글자로 찾는데 없는 키 0개.
+- **데이터**: `data/Ui/dialogue.json` (대사 장면 설정, 읽는 코드 없음), 맵 `lake_naval` · `marsh_lake` · `test_ambush` (가리키는 코드 · 테스트 · 데이터 없음) 삭제.
+- **리소스** (`Resources`는 통째로 빌드에 들어감): 아트 목록에서 안 읽는 키 6개(`soldier.catapult` · `soldier.warship` · `general.default` · `general.commander` · `mount.horse` · `prop.building`)와 그 모델 · 텍스처 16개, `Audio/alert.ogg` 삭제 (약 3.7MB). GUID 참조 0건 확인. 목록은 `docs/impl/unity/art.md` 4장 머리. `Ui/icons/lock.png`는 `MasterScreens`의 `@lock`이 써서 남김 (보고서 3-4는 틀림).
+- 남긴 것: 3-6 (코드가 찾는데 없는 그림 — 받을 그림 목록), 2-6 (테스트만 쓰는 맵), 2-8 · 2-10 ~ 2-12 (확인 · 결정 필요).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과. 화면에서는 확인하지 않음.
