@@ -35,6 +35,16 @@ namespace Game.Unity.Screens
         private static string _sheetFlag;
         /// <summary>다른 탭으로 갈 때: 열려 있던 판을 잊는다 (돌아왔을 때 다시 뜨지 않게).</summary>
         internal static void ForgetSheet() => _sheetFlag = null;
+        /// <summary>
+        /// 계정이 바뀜 (다시 시작: 로그아웃 · 구글로 바꾸기 · 가짜 계정 바꿔 타기): 앞 계정의 것을 잊는다 — 깃발 목록 · 내 연합 · 열린 판 · 고른 장수.
+        /// 전에는 새 GameContext만 만들고 정적 칸은 그대로라, 바꾼 계정의 지도에 앞 계정의 연합이 내 연합으로 칠해졌다 (2026-12-06 검토 7-24). 위치 · 줌은 계정과 상관없어 둔다.
+        /// </summary>
+        internal static void ForgetAccount()
+        {
+            Owners = null; _sheetFlag = null; Notice = null; NamesFetched = false;
+            MyAllianceId = null; AllianceChecked = false;
+            _plantPick.Clear(); _plantArmy = null; _plantMap = null;
+        }
         internal static string Notice;
         internal static bool NamesFetched;
         /// <summary>줌 단계: 0 가까이 · 1 중간(칸 대표) · 2 멀리(세력도).</summary>
@@ -97,7 +107,14 @@ namespace Game.Unity.Screens
             if (!AllianceChecked && ctx.OnlineEnabled)
             {
                 AllianceChecked = true;
-                ctx.LoadAlliances(r => { MyAllianceId = r?.MineId; if (root != null) app.ShowMain("territory"); });
+                ctx.LoadAlliances(r =>
+                {
+                    // 못 받았으면 다음에 탭을 열 때 다시 묻는다 (전에는 첫 조회가 실패해도 앱을 끌 때까지 다시 묻지 않았다, 2026-12-06 검토 7-25). 지금 다시 그리지는 않는다 (끝없이 묻지 않게)
+                    if (r == null) { AllianceChecked = false; return; }
+                    bool changed = MyAllianceId != r.MineId;
+                    MyAllianceId = r.MineId;
+                    if (changed && root != null) app.ShowMain("territory");
+                });
             }
 
             // 위치 확인 띠 없음 (2026-11-15 사용자): 위치는 깃발을 꽂거나 공격할 때만, 그때 동의를 받고 확인한다 (WithLocation)
@@ -857,8 +874,10 @@ namespace Game.Unity.Screens
                 ctx.LoadTerritory(res =>
                 {
                     if (loading == null) return;
+                    // 못 받았으면 "깃발 없음"이 아니라 못 받았다고 (목록은 비워 두지 않아 다음에 열 때 다시 받는다, 2026-12-06 검토 7-29)
+                    if (res == null) { loading.text = ctx.T("ui.hire.failed"); loading.color = Palette.Bad; return; }
                     var owners = new Dictionary<string, TerritoryOwner>();
-                    if (res != null) foreach (var o in res.Owners) owners[o.RegionId] = o;
+                    foreach (var o in res.Owners) owners[o.RegionId] = o;
                     Owners = owners;
                     app.ShowMain("territory");
                 });
@@ -993,7 +1012,9 @@ namespace Game.Unity.Screens
             if (!force && Last != null && Last.Ok && Time.realtimeSinceStartup - _lastAt < LocationFreshSeconds) { then(true); return; } // 10분 안에 받은 위치면 그대로
             void Ask()
             {
-                ctx.Location.Request(r =>
+                // 확인하는 동안 공통 로딩 (화면 누름 막음): GPS는 길면 20초, 권한 창은 60초 — 그사이 지도를 한 번 더 누르면 두 번째 요청이 바로 실패해
+                // 실패 알림과 다시 그리기가 났고, 그 뒤 첫 요청이 성공해도 꽂기 판이 열리지 않았다 (2026-12-06 검토 7-26)
+                ctx.Location.Request(Loading.Wrap<LocationResult>(r =>
                 {
                     // 다시 받다가 실패하면 전에 받은 위치를 그대로 (GPS가 잠깐 안 잡혀도 꽂기가 막히지 않게)
                     if (r != null && r.Ok) { Last = r; _lastAt = Time.realtimeSinceStartup; }
@@ -1001,7 +1022,7 @@ namespace Game.Unity.Screens
                     NamesFetched = false;
                     PanM = Vector2.zero;
                     then(Last != null && Last.Ok);
-                });
+                }));
             }
             if (ctx.LocationConsented) { Ask(); return; }
             Ui.Confirm(root, ctx.T("ui.terr.consent.title"), ctx.T("ui.terr.consent.body"), ctx.T("ui.terr.consent.agree"), () => { ctx.SetLocationConsent(true); Ask(); },
@@ -1142,6 +1163,8 @@ namespace Game.Unity.Screens
                     {
                         // 서버가 받지 않았으면 앱이 "서버가 받지 않았습니다" 창을 띄운다 (GameContext.Reverted) — 여기서는 기기 규칙에서 막힌 것만
                         if (!done) Fail(ctx, ctx.T("ui.refill.failed"));
+                        // 서버에 닿지 않았으면 (대기) 깃발은 아직 안 채워졌다: "충원 완료"가 아니라 닿지 않았다고 알린다 (2026-12-06 검토 7-28)
+                        else if (r != null && r.Outcome == SyncOutcomes.Queued) Fail(ctx, ctx.T("ui.online.queued"));
                         else if (r == null || r.Outcome != SyncOutcomes.Rejected) Notice = ctx.T("ui.flagCard.refillDone");
                         Reload(app, root, end); // 서버가 채운 깃발을 다시 받아 그림
                     });
@@ -1208,6 +1231,7 @@ namespace Game.Unity.Screens
                     close();
                     WithLocation(app, root, ok =>
                     {
+                        if (root == null) return; // 기다리는 동안 다른 탭 · 화면으로 갔다: 공성전 준비를 보내지 않는다 (전에는 보내고 화면까지 바꿨다, 2026-12-06 검토 7-27)
                         string at = ok ? Last.Point.ToString() : null;
                         string why = !ok ? ctx.T("ui.territory.failed", Last?.Reason ?? "?")
                             : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, key, at, ctx.Clock.UtcNow.ToUnixTimeSeconds());
@@ -1258,6 +1282,8 @@ namespace Game.Unity.Screens
         /// 뒤에서 새로 받아(닉네임까지) 그린 것과 다를 때만 그 자리에서 다시 그린다. 처음 한 번만 "불러오는 중".
         /// </summary>
         private static AllianceListResponse _cache;
+        /// <summary>계정이 바뀜: 앞 계정이 받은 연합 목록을 잊는다 (2026-12-06 검토 7-24).</summary>
+        internal static void ForgetAccount() => _cache = null;
         /// <summary>지금 그려 둔 목록의 지문 (목록 JSON + 보이는 닉네임).</summary>
         private string _drawn;
 
@@ -1280,6 +1306,8 @@ namespace Game.Unity.Screens
             else Ui.Label(list, T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             Ctx.LoadAlliances(res =>
             {
+                // 지도의 연합 색 · [연합 가입] 단추도 지금 받은 것으로: 전에는 앱을 켜고 한 번만 받아, 가입 · 탈퇴 · 창설 뒤에도 옛 상태였다 (2026-12-06 검토 7-25)
+                if (res != null) { TerritoryTabView.MyAllianceId = res.MineId; TerritoryTabView.AllianceChecked = true; }
                 if (list == null) return;
                 if (res == null)
                 {
@@ -1789,6 +1817,8 @@ namespace Game.Unity.Screens
         private static Game.Campaign.Roster.FormationEditor _ed;
         private static Game.Campaign.CampaignState _edState;
         private static List<Game.Campaign.Roster.CorpsComposition> _board => _ed?.Draft;
+        /// <summary>계정이 바뀜: 앞 계정의 출진판 사본을 잊는다 (2026-12-06 검토 7-24).</summary>
+        internal static void ForgetAccount() { _boardFor = null; _boardArmy = null; _ed = null; _edState = null; }
 
         public override void Build()
         {
@@ -1978,6 +2008,7 @@ namespace Game.Unity.Screens
             }
             // 출진 확정 (곡식 · 고용비 차감)을 바로 기기 세이브에: 전에는 전투가 끝나야 저장해서, 전투 중 앱이 꺼지면 디스크 세이브는 차감 전이고
             // 이어하기의 결과 반영이 남은 곡식을 지갑에 더해 곡식 · 고용비가 공짜였다 (온라인 꺼짐 · 대기 동안, 2026-12-06 검토 5-3)
+            Ctx.ClearHires(); // 담은 용병은 이 출진에 썼다 (다음 공격에 다시 들어가지 않게, 2026-12-06 검토 7-23)
             Ctx.Save();
             _ed = null; // 출진 편성은 전투를 시작하면 끝 (다음 공격은 군단 편성부터)
             FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)

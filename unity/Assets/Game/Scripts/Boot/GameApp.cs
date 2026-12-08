@@ -46,6 +46,12 @@ namespace Game.Unity.Boot
                 UiStyle.Apply(GameDataPaths.Data(), Debug.isDebugBuild && store.Exists(UiStyle.OverrideKey) ? store.Read(UiStyle.OverrideKey) : null);
                 UiKit.Load(GameDataPaths.Data()); // 부품 꾸미기 목록 + 개발 값 (ui-kit.md)
                 ApplyBackdrop();
+                // 다시 시작 (계정 바꿈)이면 화면들이 들고 있던 앞 계정의 것을 잊는다 (2026-12-06 검토 7-24)
+                Game.Unity.Screens.TerritoryTabView.ForgetAccount();
+                Game.Unity.Screens.AllianceScreen.ForgetAccount();
+                Game.Unity.Screens.TerritorySortieScreen.ForgetAccount();
+                Game.Unity.Screens.AttendanceScreen.ForgetAccount();
+                Game.Unity.Screens.FormationTabView.ForgetAccount();
                 Context = GameContext.Create(
                     GameDataPaths.Data(),
                     GameDataPaths.Config(),
@@ -153,8 +159,12 @@ namespace Game.Unity.Boot
             }
         }
 
-        /// <summary>뒤로 키에 닫는 판 (이름): 작은 메뉴 · 말풍선, 확인 창, 아래에서 올라오는 판, 삭제 확인, 승패 조건 카드.</summary>
-        private static readonly string[] Overlays = { "Popover", "ConfirmDim", "SheetDim", "DeleteDim", "CondDim", "QuitDim" };
+        /// <summary>
+        /// 뒤로 키에 닫는 판 (이름): 작은 메뉴 · 말풍선, 확인 창, 아래에서 올라오는 판, 삭제 확인, 공용 작업 창 (보충 · 치료 …), 모집 확률, 전군 충원, 처음 안내.
+        /// 2026-12-08 (검토 7-22): 작업 창 · 확률 · 충원 · 안내가 빠져 있어, 그 판을 연 채 뒤로 키를 누르면 판은 그대로이고 화면만 메인으로 바뀌었다. 만드는 코드가 없던 CondDim은 뺌.
+        /// </summary>
+        private static readonly string[] Overlays = { "Popover", "ConfirmDim", "SheetDim", "DeleteDim", "ActionDim", "RatesDim", "RefillDim", GuideName, "QuitDim" };
+        private const string GuideName = "Guide";
 
         /// <summary>
         /// 안드로이드 뒤로 키: 열린 판(가장 나중 것)을 닫고, 없으면 화면이 처리(OnBack), 화면이 처리하지 않으면 종료 확인 창.
@@ -173,7 +183,17 @@ namespace Game.Unity.Boot
             Transform top = null;
             foreach (var t in _screenRoot.GetComponentsInChildren<Transform>(false))
                 if (System.Array.IndexOf(Overlays, t.name) >= 0) top = t; // 깊이 우선 순서라 마지막 = 가장 나중에 연 판
+            // 서버 오류 창 ([확인] 창)은 화면 위 층 (Toasts)에 있어 아래에서 찾지 못한다: 가장 위이므로 먼저
+            if (Game.Unity.UI.Toast.CloseError()) return true;
             if (top == null) return false;
+            if (top.name == GuideName)
+            {
+                // 처음 안내는 지우지 않고 [다음] · [닫기]를 누른 것으로: 지우기만 하면 "본 안내" 기록 · 닫힌 뒤 일 (전투 시작 등)이 빠진다
+                var next = top.GetComponentInChildren<UnityEngine.UI.Button>();
+                if (next != null) next.onClick.Invoke();
+                return true;
+            }
+            if (top.name == "SheetDim") Game.Unity.Screens.TerritoryTabView.ForgetSheet(); // 뒤로 키로 닫은 깃발 판이 다음 지도 다시 그리기에 다시 열리지 않게
             Destroy(top.gameObject);
             return true;
         }

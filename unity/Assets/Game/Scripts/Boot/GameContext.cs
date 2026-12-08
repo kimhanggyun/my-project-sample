@@ -493,27 +493,20 @@ namespace Game.Unity.Boot
         }
 
         // ---- 고용·우편 (R-43, hiring.md) ----
-        private HireDraft _hires;
-        private string _hireStep;
-
-        /// <summary>그 스텝 출진에 고른 고용 (다른 스텝으로 가면 새로).</summary>
-        public HireDraft HiresFor(string stepId)
-        {
-            if (_hires == null || _hireStep != stepId)
-            {
-                _hires = new HireDraft(Defs); _hireStep = stepId;
-                // 용병 탭에서 담아 둔 고용을 이 출진으로 (09, hiring-v2.md 3장)
-                if (_next != null) { _hires.Picks.AddRange(_next.Picks); _next = null; }
-            }
-            return _hires;
-        }
+        /// <summary>
+        /// 그 출진에 넣을 고용 = 용병 탭에서 담아 둔 것 하나 (어느 깃발을 공격하든 같은 것, 출진하면 비운다).
+        /// 전에는 출진 준비를 열 때 담은 것을 그 깃발의 초안으로 옮겨서, 열기만 하고 나와 다른 깃발을 공격하면 담은 용병이 말없이 사라졌고,
+        /// 초안을 아무도 비우지 않아 같은 깃발을 다시 공격하면 지난 고용이 그대로 다시 들어갔다 (2026-12-06 검토 7-23).
+        /// </summary>
+        public HireDraft HiresFor(string stepId) => NextHires;
 
         private HireDraft _next;
         /// <summary>용병 탭에서 고른, 다음 출진에 넣을 고용 (09).</summary>
         public HireDraft NextHires => _next ?? (_next = new HireDraft(Defs));
         public void ClearNextHires() { _next = null; }
 
-        public void ClearHires() { _hires = null; _hireStep = null; }
+        /// <summary>출진했다: 담은 고용을 비운다 (그 전투의 고용은 출진 준비 plan에 들어 있다).</summary>
+        public void ClearHires() { _next = null; }
 
         // ---- 닉네임 (공통 계정) ----
         /// <summary>내 닉네임 (아직 모르거나 없으면 null).</summary>

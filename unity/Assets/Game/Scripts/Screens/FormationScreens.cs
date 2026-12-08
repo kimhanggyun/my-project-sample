@@ -39,6 +39,8 @@ namespace Game.Unity.Screens
         /// <summary>출진 편성 모드 (2026-12-06 사용자): 공격 준비 화면이 이 군단 판을 빌려 쓸 때의 편집 사본 · 다시 그리기. null = 군단 탭.</summary>
         private sealed class Host { public FormationEditor Editor; public System.Action Redraw; }
         private static Host _host;
+        /// <summary>계정이 바뀜: 앞 계정의 고른 군단 · 빌려 쓰던 편집 사본을 잊는다 (2026-12-06 검토 7-24).</summary>
+        internal static void ForgetAccount() { _host = null; _sel = -1; _spot = null; _openSheet = false; _openPicker = false; Collapsed.Clear(); }
         /// <summary>지금 판의 편집 사본 (출진 편성이면 그 사본, 아니면 군단 탭 편집).</summary>
         private static FormationEditor Ed(GameContext ctx) => _host?.Editor ?? ctx.Formation;
         /// <summary>판 다시 그리기 (출진 편성이면 그 화면, 아니면 군단 탭).</summary>
