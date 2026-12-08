@@ -405,8 +405,7 @@ namespace Game.Unity.Boot
             {
                 OnlineStatus = r.Outcome;
                 if (r.Outcome == SyncOutcomes.Offline) { done?.Invoke(); return; }
-                if (r.Outcome == SyncOutcomes.Uploaded) Link.Journal.Clear(); // 올린 기기 세이브에 이미 들어 있다
-                else if (Link.Journal.Count > 0 && r.Revision == Link.Revision)
+                if (Link.Journal.Count > 0 && r.Revision == Link.Revision)
                 {
                     KeepAccount();
                     Flush(f =>

@@ -107,14 +107,7 @@ namespace Game.Unity.Screens
             _stamp.localScale = Vector3.one * s;
         }
 
-        private void Go(string id)
-        {
-            switch (id)
-            {
-                case "supply": App.ShowMain("territory"); break;
-                default: App.ShowMain(id); break;
-            }
-        }
+        private void Go(string id) => App.ShowMain(id);
 
         // ---------------- 전장 띠 (출진 화면과 같은 띠) ----------------
 
@@ -391,11 +384,10 @@ namespace Game.Unity.Screens
 
         // ---------------- 얻은 것 (아이콘 칸) ----------------
 
-        /// <summary>얻은 것: 칸마다 아이콘 + 값 + 흐린 설명 (곡식 돌아옴 · 포획 · 엽전 · 치장), 숨은 보상은 주홍 테 칸 + [도감 ›].</summary>
+        /// <summary>얻은 것: 칸마다 아이콘 + 값 + 흐린 설명 (곡식 포획 · 엽전 · 치장), 숨은 보상은 주홍 테 칸 + [도감 ›].</summary>
         private void Gains(RectTransform body)
         {
             var tiles = new List<System.Action<RectTransform>>();
-            if (_report.SupplyReturned > 0) tiles.Add(r => GainTile(r, Game.Economy.ResourceIds.Supply, "+" + _report.SupplyReturned.ToString("N0"), T("ui.result.supplyBackNote")));
             if (_report.SupplyCaptured > 0) tiles.Add(r => GainTile(r, Game.Economy.ResourceIds.Supply, "+" + _report.SupplyCaptured.ToString("N0"), T("ui.result.caughtNote")));
             if (_report.CosmeticRefundGold > 0) tiles.Add(r => GainTile(r, Game.Economy.ResourceIds.Gold, "+" + _report.CosmeticRefundGold.ToString("N0"), T("ui.result.cosmeticRefundNote")));
             foreach (var c in _report.Cosmetics) { string id = c; tiles.Add(r => TextTile(r, T("cos." + id), T("ui.result.cosmeticNote"))); }

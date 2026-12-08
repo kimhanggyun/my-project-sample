@@ -97,7 +97,6 @@ namespace Game.Flow
                 BaseRevision = baseRevision,
                 StepId = plan.Step.Id,
                 Seed = plan.Setup.Seed,
-                Supply = plan.SupplyTaken,
                 ClaimedHash = CrowdBridge.StateHash(b).ToString("x16"),
                 ClaimedTicks = b.Tick,
                 PlayedAtUnixSeconds = plan.PreparedAtUnixSeconds,

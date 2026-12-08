@@ -30,8 +30,6 @@ namespace Game.Flow
         /// <summary>깃발전 전장 맵 (깃발전만).</summary>
         public string MapId { get; set; }
         public Dictionary<string, CorpsComposition> PlayerCorps { get; set; } = new Dictionary<string, CorpsComposition>();
-        public long SupplyTaken { get; set; }
-        public long AutoSupply { get; set; }
         public long PreparedAtUnixSeconds { get; set; }
         public List<CorpsComposition> Compositions { get; set; }
         public string Location { get; set; }
@@ -123,8 +121,6 @@ namespace Game.Flow
                 StepId = plan.Step.Id,
                 Setup = ReplayService.BareSetup(plan.Setup),
                 PlayerCorps = new Dictionary<string, CorpsComposition>(plan.PlayerCorps),
-                SupplyTaken = plan.SupplyTaken,
-                AutoSupply = plan.AutoSupply,
                 PreparedAtUnixSeconds = plan.PreparedAtUnixSeconds,
                 Compositions = plan.Compositions,
                 Location = plan.Location,
@@ -161,8 +157,6 @@ namespace Game.Flow
             {
                 Step = step,
                 Setup = s.Setup,
-                SupplyTaken = s.SupplyTaken,
-                AutoSupply = s.AutoSupply,
                 PreparedAtUnixSeconds = s.PreparedAtUnixSeconds,
                 Compositions = s.Compositions,
                 Location = s.Location,

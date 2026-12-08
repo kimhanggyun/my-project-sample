@@ -135,11 +135,6 @@ namespace Game.Online
         public void LoadSave(Action<CloudSave> done) =>
             _transport.Send("GET", OnlineRoutes.Save(_game), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<CloudSave>(body) : null));
 
-        /// <summary>200 = 저장, 409 = 충돌(서버 사본). 그 밖은 null.</summary>
-        public void PutSave(SavePutRequest request, Action<SavePutResponse> done) =>
-            _transport.Send("PUT", OnlineRoutes.Save(_game), OnlineJson.Write(request), Token, (status, body) =>
-                done?.Invoke(status == 200 || status == 409 ? Parse<SavePutResponse>(body) : null));
-
         /// <summary>200 = 반영, 409 = 옛 세이브, 422 = 거절. 그 밖(네트워크 실패 등)은 null.</summary>
         public void SubmitBattle(BattleSubmission submission, Action<BattleVerdict> done) =>
             _transport.Send("POST", OnlineRoutes.Battles(_game), OnlineJson.Write(submission), Token, (status, body) =>

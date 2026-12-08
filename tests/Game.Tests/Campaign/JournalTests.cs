@@ -24,7 +24,6 @@ namespace Game.Tests.Campaign
             public void GetStatus(Action<ServerStatusResponse> done) { if (Down) done(null); else _inner.GetStatus(done); }
             public void GetContent(Action<ContentToggles> done) { if (Down) done(null); else _inner.GetContent(done); }
             public void LoadSave(Action<CloudSave> done) { if (Down) done(null); else _inner.LoadSave(done); }
-            public void PutSave(SavePutRequest r, Action<SavePutResponse> done) { if (Down) done(null); else _inner.PutSave(r, done); }
             public void SubmitBattle(BattleSubmission s, Action<BattleVerdict> done) { if (Down) done(null); else _inner.SubmitBattle(s, done); }
             public void SubmitActions(ActionSubmission s, Action<ActionVerdict> done) { if (Down) done(null); else _inner.SubmitActions(s, done); }
             public void GetListings(string kind, Action<HireListResponse> done) { if (Down) done(null); else _inner.GetListings(kind, done); }

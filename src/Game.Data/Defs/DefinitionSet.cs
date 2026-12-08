@@ -18,7 +18,6 @@ namespace Game.Data.Defs
         public IReadOnlyDictionary<string, TroopTypeDef> TroopTypes { get; private set; }
         public IReadOnlyDictionary<string, FormationDef> Formations { get; private set; }
         /// <summary>공격 진형 id → 유리한 상대 진형 id 집합.</summary>
-        public IReadOnlyDictionary<string, HashSet<string>> FormationWins { get; private set; }
         /// <summary>지형 id → 병종 태그 → 전투 보정(%p).</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, Fix>> TerrainCombat { get; private set; }
         public IReadOnlyDictionary<string, GeneralDef> Generals { get; private set; }
@@ -44,11 +43,8 @@ namespace Game.Data.Defs
         public IReadOnlyDictionary<string, SkillDef> Skills { get; private set; }
         public IReadOnlyDictionary<string, ContestDef> Contests { get; private set; }
         public AiRules Ai { get; private set; }
-        public IReadOnlyDictionary<string, ConditionDef> Weathers { get; private set; }
-        public IReadOnlyDictionary<string, ConditionDef> TimesOfDay { get; private set; }
         public CampaignRules Campaign { get; private set; }
         public IReadOnlyList<GrowthTrackDef> GrowthTracks { get; private set; }
-        public SpeechRules Speech { get; private set; }
         public LevelRules Levels { get; private set; }
         public IReadOnlyList<SecretDef> Secrets { get; private set; }
         /// <summary>장수 모집 (Rules/gacha.json, 없으면 모집 없음).</summary>
@@ -137,11 +133,6 @@ namespace Game.Data.Defs
                 AddUnique(formations, def.Id, def, "formations.json");
             }
             set.Formations = formations;
-            var wins = new Dictionary<string, HashSet<string>>();
-            var matchup = JsonUtil.RequireObject(formationsDoc, "wins", "formations.json");
-            foreach (var p in matchup.Properties())
-                wins[p.Name] = new HashSet<string>(JsonUtil.StringList(matchup, p.Name));
-            set.FormationWins = wins;
 
             var terrain = new Dictionary<string, IReadOnlyDictionary<string, Fix>>();
             var terrainDoc = JsonUtil.RequireObject(Read(RulesDir + "terrainCombat.json"), "terrain", "terrainCombat.json");
@@ -254,20 +245,8 @@ namespace Game.Data.Defs
             set.Contests = contests;
             set.Ai = AiRules.From(Read(RulesDir + "ai.json"));
 
-            var cond = Read(RulesDir + "conditions.json");
-            Dictionary<string, ConditionDef> Conditions(string key)
-            {
-                var d = new Dictionary<string, ConditionDef>();
-                foreach (var p in JsonUtil.RequireObject(cond, key, "conditions.json").Properties())
-                    d[p.Name] = ConditionDef.From(p.Name, (JObject)p.Value, "conditions." + key + "." + p.Name);
-                return d;
-            }
-            set.Weathers = Conditions("weather");
-            set.TimesOfDay = Conditions("timeOfDay");
-
             set.Campaign = CampaignRules.From(Read(RulesDir + "campaign.json"));
             set.GrowthTracks = GrowthTrackDef.LoadAll(Read(RulesDir + "growthTracks.json"));
-            set.Speech = SpeechRules.From(Read(RulesDir + "speech.json"));
             set.Levels = LevelRules.From(Read(RulesDir + "levels.json"));
             set.Secrets = SecretDef.LoadAll(Read(RulesDir + "secrets.json"));
 

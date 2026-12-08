@@ -160,13 +160,6 @@ namespace Game.Data.Defs
         public Fix WarningSupplyLowRatio { get; private set; }
         public Fix WarningMoraleCriticalMargin { get; private set; }
 
-        // 바람 (2.17)
-        public Fix WindFrontDot { get; private set; }
-        public Fix WindTailRangeCellsPerStrength { get; private set; }
-        public Fix WindHeadRangeCellsPerStrength { get; private set; }
-        public Fix WindCrossRangeCellsPerStrength { get; private set; }
-        public Fix WindMovePpPerStrength { get; private set; }
-
         // 불
         public Fix FireSpreadEverySec { get; private set; }
         public Fix FireSpreadMinDot { get; private set; }
@@ -236,7 +229,6 @@ namespace Game.Data.Defs
             var vision = JsonUtil.RequireObject(o, "vision", c);
             var skills = JsonUtil.RequireObject(o, "skills", c);
             var cap = JsonUtil.RequireObject(o, "capture", c);
-            var wind = JsonUtil.RequireObject(o, "wind", c);
             var fire = JsonUtil.RequireObject(o, "fire", c);
             var coh = JsonUtil.RequireObject(o, "cohesion", c);
             var warn = JsonUtil.RequireObject(o, "warnings", c);
@@ -333,11 +325,6 @@ namespace Game.Data.Defs
                 NearbyMoraleRadius = JsonUtil.RequireFix(cap, "nearbyMoraleRadius", c + ".capture"),
                 NearbyMoraleDrop = JsonUtil.RequireFix(cap, "nearbyMoraleDrop", c + ".capture"),
                 DuelCaptureChance = JsonUtil.RequireFix(cap, "duelCaptureChance", c + ".capture"),
-                WindFrontDot = JsonUtil.RequireFix(wind, "frontDot", c + ".wind"),
-                WindTailRangeCellsPerStrength = JsonUtil.RequireFix(wind, "tailRangeCellsPerStrength", c + ".wind"),
-                WindHeadRangeCellsPerStrength = JsonUtil.RequireFix(wind, "headRangeCellsPerStrength", c + ".wind"),
-                WindCrossRangeCellsPerStrength = JsonUtil.RequireFix(wind, "crossRangeCellsPerStrength", c + ".wind"),
-                WindMovePpPerStrength = JsonUtil.RequireFix(wind, "movePpPerStrength", c + ".wind"),
                 FireSpreadEverySec = JsonUtil.RequireFix(fire, "spreadEverySec", c + ".fire"),
                 FireSpreadMinDot = JsonUtil.RequireFix(fire, "spreadMinDot", c + ".fire"),
                 FireTroopLossPctPerSecond = JsonUtil.RequireFix(fire, "troopLossPctPerSecond", c + ".fire"),
@@ -402,63 +389,6 @@ namespace Game.Data.Defs
             return false;
         }
 
-    }
-
-    /// <summary>
-    /// 날씨·시간대 하나의 효과 (conditions.json). 모두 가산 보정이고, 날씨와 시간대 효과는 서로 더해진다.
-    /// </summary>
-    public sealed class ConditionDef
-    {
-        public string Id { get; internal set; }
-        public Fix VisionCells { get; internal set; }
-        public Fix RangedRangeCells { get; internal set; }
-        public Fix RangedAttackPp { get; internal set; }
-        public Fix MovePp { get; internal set; }
-        public Fix MoralePerSecond { get; internal set; }
-        public Fix StartMorale { get; internal set; }
-        public long SupplyPp { get; internal set; }
-        public bool FireAllowed { get; internal set; } = true;
-        public Fix FireSpreadPp { get; internal set; }
-        public Fix WindStrengthBonus { get; internal set; }
-        public IReadOnlyDictionary<string, Fix> TagAttackPp { get; internal set; }
-        public IReadOnlyDictionary<string, Fix> TagDefensePp { get; internal set; }
-        public IReadOnlyDictionary<string, Fix> TagMovePp { get; internal set; }
-
-        /// <summary>효과 없음 (스위치가 꺼졌거나 지정 없음).</summary>
-        public static readonly ConditionDef None = new ConditionDef
-        {
-            Id = "none",
-            TagAttackPp = new Dictionary<string, Fix>(),
-            TagDefensePp = new Dictionary<string, Fix>(),
-            TagMovePp = new Dictionary<string, Fix>(),
-        };
-
-        public static ConditionDef From(string id, JObject o, string c)
-        {
-            Dictionary<string, Fix> Tags(string key)
-            {
-                var d = new Dictionary<string, Fix>();
-                if (o[key] is JObject t) foreach (var p in t.Properties()) d[p.Name] = JsonUtil.ToFix(p.Value, c + "." + key + "." + p.Name);
-                return d;
-            }
-            return new ConditionDef
-            {
-                Id = id,
-                VisionCells = JsonUtil.FixOr(o, "visionCells", Fix.Zero, c),
-                RangedRangeCells = JsonUtil.FixOr(o, "rangedRangeCells", Fix.Zero, c),
-                RangedAttackPp = JsonUtil.FixOr(o, "rangedAttackPp", Fix.Zero, c),
-                MovePp = JsonUtil.FixOr(o, "movePp", Fix.Zero, c),
-                MoralePerSecond = JsonUtil.FixOr(o, "moralePerSecond", Fix.Zero, c),
-                StartMorale = JsonUtil.FixOr(o, "startMorale", Fix.Zero, c),
-                SupplyPp = o.Value<long?>("supplyPp") ?? 0,
-                FireAllowed = o.Value<bool?>("fireAllowed") ?? true,
-                FireSpreadPp = JsonUtil.FixOr(o, "fireSpreadPp", Fix.Zero, c),
-                WindStrengthBonus = JsonUtil.FixOr(o, "windStrengthBonus", Fix.Zero, c),
-                TagAttackPp = Tags("tagAttackPp"),
-                TagDefensePp = Tags("tagDefensePp"),
-                TagMovePp = Tags("tagMovePp"),
-            };
-        }
     }
 
     /// <summary>병종 상성 하나 (troopCounters.json): 공격 태그 → 방어 태그 %p.</summary>

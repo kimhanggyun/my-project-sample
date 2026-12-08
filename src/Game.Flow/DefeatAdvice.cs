@@ -21,15 +21,14 @@ namespace Game.Flow
     public sealed class DefeatAdvice
     {
         public const string File = "Rules/defeatTips.json";
-        public const string Supply = "supply", Commander = "commander", Troops = "troops", Losses = "losses", Time = "time", Other = "other";
+        public const string Commander = "commander", Troops = "troops", Losses = "losses", Time = "time", Other = "other";
 
-        public IReadOnlyList<string> Order { get; private set; } = new List<string> { Supply, Commander, Troops, Losses, Time };
+        public IReadOnlyList<string> Order { get; private set; } = new List<string> { Commander, Troops, Losses, Time };
         public Fix TroopsRatio { get; private set; } = Fix.FromRatio(4, 5);
         public Fix HeavyLossPct { get; private set; } = Fix.FromInt(60);
         public Fix EnemyLightLossPct { get; private set; } = Fix.FromInt(30);
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Shortcuts { get; private set; } = new Dictionary<string, IReadOnlyList<string>>
         {
-            [Supply] = new List<string> { "supply", "shop" },
             [Commander] = new List<string> { "formation", "general" },
             [Troops] = new List<string> { "troop", "formation" },
             [Losses] = new List<string> { "formation" },
@@ -61,14 +60,10 @@ namespace Game.Flow
         {
             if (won || result == null) return null;
             long myStart = 0, myLeft = 0, enStart = 0, enLeft = 0;
-            bool supplyOut = false, commanderOut = false;
+            bool commanderOut = false;
             foreach (var c in result.Corps)
             {
-                if (c.Team == StoryFlow.PlayerTeam)
-                {
-                    myStart += c.StartTroops; myLeft += c.RemainingTroops;
-                    if (c.StartSupply > 0 && c.RemainingSupply <= 0) supplyOut = true;
-                }
+                if (c.Team == StoryFlow.PlayerTeam) { myStart += c.StartTroops; myLeft += c.RemainingTroops; }
                 else { enStart += c.StartTroops; enLeft += c.RemainingTroops; }
             }
             if (plan?.Setup != null)
@@ -82,8 +77,7 @@ namespace Game.Flow
             Fix enLoss = enStart <= 0 ? Fix.Zero : Fix.FromInt(enStart - enLeft) * Fix.Hundred / Fix.FromInt(enStart);
             foreach (var id in Order)
             {
-                bool hit = id == Supply ? supplyOut
-                    : id == Commander ? commanderOut
+                bool hit = id == Commander ? commanderOut
                     : id == Troops ? enStart > 0 && Fix.FromInt(myStart) < Fix.FromInt(enStart) * TroopsRatio
                     : id == Losses ? myLoss >= HeavyLossPct && enLoss < EnemyLightLossPct
                     : id == Time && result.EndReason == "timeLimit";

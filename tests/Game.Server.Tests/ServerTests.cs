@@ -103,7 +103,7 @@ namespace Game.Server.Tests
             Assert.True((int)plant.StatusCode < 500, "status " + (int)plant.StatusCode);
         }
 
-        [Fact(DisplayName = "클라우드 세이브: 처음엔 새 게임(Revision 1), 받은 Revision 위에만 저장, 다르면 409 + 서버 사본")]
+        [Fact(DisplayName = "클라우드 세이브: 처음엔 새 게임(Revision 1), 세이브 통째 올리기 경로는 없다 (R-41, PUT은 405) — 세이브는 그대로")]
         public async Task CloudSave()
         {
             var c = await SignedIn();
@@ -111,16 +111,9 @@ namespace Game.Server.Tests
             Assert.Equal(1, first.Revision);
             Assert.NotNull(StrategyGameModule.FromJson(first.Json));
 
-            var ok = await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = 1, Json = first.Json }));
-            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-            Assert.Equal(2, (await Read<SavePutResponse>(ok)).Current.Revision);
-
-            var stale = await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = 1, Json = first.Json }));
-            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-            Assert.Equal(2, (await Read<SavePutResponse>(stale)).Current.Revision);
-
-            var junk = await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = 2, Json = "{not a save" }));
-            Assert.Equal(HttpStatusCode.Conflict, junk.StatusCode);
+            var put = await c.PutAsync(Save, Body(new { BaseRevision = 1, Json = first.Json }));
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, put.StatusCode);
+            Assert.Equal(1, (await Read<CloudSave>(await c.GetAsync(Save))).Revision);
         }
 
         [Fact(DisplayName = "R-64 결제: 가짜 영수증(fake:)은 참고 서버가 받고 자원을 반영, 같은 영수증 다시·영수증 없음·다른 형식은 422")]
@@ -232,7 +225,7 @@ namespace Game.Server.Tests
             Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync(OnlineRoutes.MasterAltSwitch(created.Alt.AccountId), null)).StatusCode);
         }
 
-        [Fact(DisplayName = "R-41 행동 제출: 서버가 같은 규칙으로 적용(200), 안 되는 행동은 422, 옛 세이브는 409. 진행이 생긴 뒤 세이브 통째 올리기는 409")]
+        [Fact(DisplayName = "R-41 행동 제출: 서버가 같은 규칙으로 적용(200), 안 되는 행동은 422, 옛 세이브는 409")]
         public async Task Actions()
         {
             var c = await SignedIn();
@@ -250,10 +243,6 @@ namespace Game.Server.Tests
             Assert.Equal((HttpStatusCode)422, bad.StatusCode);
             Assert.Equal(VerdictReasons.BadAction, (await Read<ActionVerdict>(bad)).Reason);
             Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsync(actions, Body(create))).StatusCode);
-
-            var put = await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = 2, Json = first.Json }));
-            Assert.Equal(HttpStatusCode.Conflict, put.StatusCode);
-            Assert.Equal(2, (await Read<SavePutResponse>(put)).Current.Revision);
         }
 
 [Fact(DisplayName = "R-163 · R-166 · R-167 깃발전 (서버): 맵 골라 꽂기 → 수비판 저장 (판 + 1) → 공격자가 기기에서 깃발전 → 서버가 명령 기록으로 다시 돌려 반영, 이기고 없애기면 깃발이 사라짐 · R-169 적 깃발 놓기는 마스터만")]
@@ -344,19 +333,21 @@ namespace Game.Server.Tests
         {
             const string here = "37.2512,127.2601";
             var game = ServerSetup.DefaultGame;
-            // 첫 장수를 부상으로 바꾼 세이브를 올린 계정 (until = 부상이 끝나는 시각)
+            // 첫 장수를 부상으로 바꾼 세이브를 가진 계정 (until = 부상이 끝나는 시각). 세이브 통째 올리기 경로가 없어 저장소에 바로 쓴다
             async Task<(HttpClient c, string gid, long revision)> Hurt(long until)
             {
-                var c = await SignedIn();
+                var c = _factory.CreateClient();
+                var who = OnlineJson.Read<SignInResponse>(await (await c.PostAsync(OnlineRoutes.GuestSignIn, null)).Content.ReadAsStringAsync());
+                c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", who.Token);
                 var cloud = await Read<CloudSave>(await c.GetAsync(Save));
                 var state = SaveJson.Read(cloud.Json);
                 string gid = state.CompositionsFor(null)[0].GeneralId;
                 state.FindGeneral(gid).Status = Game.Campaign.Roster.GeneralStatus.SeriousInjury;
                 state.FindGeneral(gid).StatusUntilUnixSeconds = until;
-                var up = await Read<SavePutResponse>(await c.PutAsync(Save, Body(new SavePutRequest { BaseRevision = cloud.Revision, Json = SaveJson.Write(state) })));
-                Assert.True(up.Ok);
-                Assert.Equal(Game.Campaign.Roster.GeneralStatus.SeriousInjury, SaveJson.Read(up.Current.Json).FindGeneral(gid).Status);
-                return (c, gid, up.Current.Revision);
+                var (ok, up) = _factory.Services.GetRequiredService<IGameStore>().PutSave(game, who.AccountId, cloud.Revision, SaveJson.Write(state), Clock.ToUnixTimeSeconds());
+                Assert.True(ok);
+                Assert.Equal(Game.Campaign.Roster.GeneralStatus.SeriousInjury, SaveJson.Read(up.Json).FindGeneral(gid).Status);
+                return (c, gid, up.Revision);
             }
             // 부상 기간이 이미 끝났지만 세이브에는 아직 부상 (기기는 화면에서 회복해 보인다): 꽂기가 되고, 저장한 세이브에서는 회복
             var (me, gid, rev) = await Hurt(Clock.ToUnixTimeSeconds() - 60);
@@ -651,8 +642,7 @@ namespace Game.Server.Tests
             c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", who.Token);
 
             var a = OnlineJson.Read<CloudSave>(await (await c.GetAsync(OnlineRoutes.Save("ancientwar"))).Content.ReadAsStringAsync());
-            var put = await c.PutAsync(OnlineRoutes.Save("ancientwar"), new StringContent(OnlineJson.Write(new SavePutRequest { BaseRevision = a.Revision, Json = a.Json }), Encoding.UTF8, "application/json"));
-            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            Assert.True(_f.Services.GetRequiredService<IGameStore>().PutSave("ancientwar", who.AccountId, a.Revision, a.Json, 1).ok); // 첫 게임 세이브만 한 판 올림
 
             var b = OnlineJson.Read<CloudSave>(await (await c.GetAsync(OnlineRoutes.Save("secondgame"))).Content.ReadAsStringAsync());
             Assert.Equal(1, b.Revision); // 첫 게임 저장과 무관

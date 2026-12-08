@@ -1,5 +1,5 @@
 {
-  "_comment": "suits = 어울리는 병종 (R-174 부대 자동 편성 · 진형 줄 ★, 2026-11-30, 값은 예시). crowd = 새 전투(군중 전투) 진형 id (2026-11-28 R-160: 편성 진형 → 새 전투 진형, 편성 판 아이콘 · 출진 연결). 상성표는 docs/design/content/formations.md 4.1과 같다. wins = 공격 진형이 유리한 상대. slots = 장수(중앙) 기준 소부대 자리 (칸, y는 앞쪽).",
+  "_comment": "suits = 어울리는 병종 (R-174 부대 자동 편성 · 진형 줄 ★, 2026-11-30, 값은 예시). crowd = 새 전투(군중 전투) 진형 id (2026-11-28 R-160: 편성 진형 → 새 전투 진형, 편성 판 아이콘 · 출진 연결). 옛 상성표(wins)는 2026-12-08에 지움 — 새 전투의 진형 상성은 crowd.json formationCounterPp. slots = 장수(중앙) 기준 소부대 자리 (칸, y는 앞쪽).",
   "formations": [
     {
       "id": "square", "crowd": "thick", "suits": ["infantry", "spearman"],
@@ -382,57 +382,5 @@
         "frontWidthPct": 10
       }
     }
-  ],
-  "wins": {
-    "square": [
-      "column",
-      "loose",
-      "arrowhead"
-    ],
-    "line": [
-      "column",
-      "circle",
-      "echelon"
-    ],
-    "column": [],
-    "loose": [
-      "line",
-      "column"
-    ],
-    "fishScale": [
-      "line",
-      "column",
-      "craneWing",
-      "crescent"
-    ],
-    "craneWing": [
-      "column",
-      "arrowhead",
-      "echelon",
-      "square"
-    ],
-    "arrowhead": [
-      "line",
-      "column",
-      "loose",
-      "circle",
-      "crescent"
-    ],
-    "circle": [
-      "column",
-      "fishScale",
-      "craneWing"
-    ],
-    "echelon": [
-      "column",
-      "fishScale",
-      "arrowhead"
-    ],
-    "crescent": [
-      "column",
-      "loose",
-      "circle",
-      "echelon"
-    ]
-  }
+  ]
 }

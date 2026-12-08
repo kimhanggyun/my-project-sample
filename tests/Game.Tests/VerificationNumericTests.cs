@@ -20,16 +20,6 @@ namespace Game.Tests
         [InlineData(100, 20000)]
         public void N5(int leadership, long cap) => Assert.Equal(cap, TroopCapCalculator.Cap(Example(), F(leadership)));
 
-        [Fact(DisplayName = "N-7 군량: 보병 10,000 × 3분 = 210,000 / 보병 8,000 + 철기(3) 2,000 × 1분 = 98,000")]
-        public void N7()
-        {
-            var b = Example();
-            long daily1 = SupplyCalculator.DailyConsumption(new[] { (10000L, 1L) });
-            Assert.Equal(210000, SupplyCalculator.BattleConsumption(b, daily1, F(3)));
-            long daily2 = SupplyCalculator.DailyConsumption(new[] { (8000L, 1L), (2000L, 3L) });
-            Assert.Equal(98000, SupplyCalculator.BattleConsumption(b, daily2, F(1)));
-        }
-
         [Fact(DisplayName = "N-8 퇴각 군량: 9,000 → 3,000, 남은 90,000 → 가져감 30,000 / 몰수 60,000")]
         public void N8()
         {

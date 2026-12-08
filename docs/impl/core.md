@@ -85,7 +85,7 @@ CrowdBridge.ToResult → BattleResult (이긴 팀·끝난 까닭·틱·군단별
 
 - 출진은 예전 경계 객체를 그대로 쓴다. 출진 준비가 `BattleSetup`(군단 `CorpsSetup`·장수 `GeneralSnapshot`·부대 `UnitSetup`)을 만들고 `CrowdBridge.FromOld`가 `CrowdSetup`으로 바꾼다: 군단 하나 = 부대 하나 (병력이 가장 많은 병종, 병력은 합), 병사 수 = 병력 ÷ `troopsPerSoldier` 올림 (1 ~ `gridMaxCount`), 자리 = 포진판 칸, 진형 = `formations.json`의 `crowd`. 깃발전 수비는 수비판(`CrowdBoardPlace`)의 칸·자세(위임·수비·요격)·매복.
 - `FromOld`가 읽는 것: 팀, 총대장 역할, 포진판 칸, 진형, 위임, 장수 무력·지력, 부대 병종·병력, 시드 (깃발전이 아니면 패배 조건·시간 제한도). 부대 결속·훈련도, 장수 특성, 군량은 넘기지 않는다 (7장).
-- `ToResult`: 남은 병력 = 처음 병력 × 남은 병사 ÷ 처음 병사. 병사가 없으면 `Destroyed`, 퇴각이면 `Retreated`. 장수가 쓰러지면 중상, 빠져나가면 경상. 남은 군량 = 가져간 군량. `Captures`·`Contests`·`Events`·`Explored`는 빈 목록.
+- `ToResult`: 남은 병력 = 처음 병력 × 남은 병사 ÷ 처음 병사. 병사가 없으면 `Destroyed`, 퇴각이면 `Retreated`. 장수가 쓰러지면 중상, 빠져나가면 경상. 남은 군량 = 처음 군량 (내 군단은 0). `Captures`·`Contests`·`Events`·`Explored`는 빈 목록.
 - 전투는 경제·포로·고용을 모른다. 손실의 부상·사망 나누기(R-9), 군량 몰수(R-8)는 바깥 모듈이 결과로 처리한다.
 - 화면(Unity)은 상태(`Armies`·`Soldiers`·`Arrows` …)를 읽고, 입력은 명령 메서드로 넣는다. 기록되는 것은 바깥 명령뿐이다 (전투 안 AI 명령, 설정의 시작 명령은 다시 돌리면 다시 생기므로 적지 않는다).
 
@@ -129,19 +129,19 @@ CrowdBridge.ToResult → BattleResult (이긴 팀·끝난 까닭·틱·군단별
 
 ```
 깃발 키 + 고른 군단 편성 + 수비 스냅샷 (TerritoryDefense: 수비 군단·수비판)
-   │ StoryFlow.TickAndPrepare  (출진 시각 하나로 시간 경과 Tick + 출진 준비 Prepare: 출진 검사·편성 검사·군단 수·군량 자동 계산 R-7·고용)
+   │ StoryFlow.TickAndPrepare  (출진 시각 하나로 시간 경과 Tick + 출진 준비 Prepare: 출진 검사·편성 검사·군단 수·고용. 출진은 곡식을 가져가지 않는다)
    ▼
-SortiePlan (Setup = BattleSetup, PreparedAtUnixSeconds) ── StoryFlow.Confirm (군량·고용 비용 차감)
+SortiePlan (Setup = BattleSetup, PreparedAtUnixSeconds) ── StoryFlow.Confirm (고용 비용 차감)
    │ CrowdSorties.Setup → CrowdSorties.New → 화면이 Step
    ▼
 CrowdSorties.Result (BattleResult) ── StoryFlow.ApplyResult (반영 시각 = 출진 시각, R-42)
    ├ 손실 → 부상병·사망 (R-9)·회복 예약, 장수 부대 인원, 부대 결속 (승 +, 패 −, cohesionGain)
-   ├ 남은 지참 군량 반환, 승리 시 적 군량 포획 (R-8, 궤멸 군단은 전량)
+   ├ 승리 시 적 군량 포획 (R-8 전리품, 궤멸 군단은 전량)
    ├ 장수 부상 (경상·중상, 회복 시각) — 내 군단 장수만
    ├ 승리 시 출전 장수 경험치 (battleLevelUp), 숨은 보상 (SecretEngine)
    └ 포로·배신 환불·대결 전적·전투 기록 카운터 반영도 여기 있지만, 지금 결과는 그 목록이 비어 있다 (5.1)
    ▼
-CrowdSorties.SubmissionOf (BattleSubmission: 스텝·시드·군량·편성·위임·수비 판 번호·명령 기록·지문·틱·출진 시각) → 서버
+CrowdSorties.SubmissionOf (BattleSubmission: 스텝·시드·편성·위임·수비 판 번호·명령 기록·지문·틱·출진 시각) → 서버
 ```
 
 - **서버 확인** (`BattleVerifier`, R-40): 기록 시각 검사 (`RecordTime`, R-42) → 서버의 지금 수비 판 번호가 제출과 같은지 → 출진 시각으로 고정한 시계로 `Tick` + `Prepare` → `CrowdSorties.Replay`로 제출한 틱까지 다시 돌림 → **끝나지 않은 전투는 거절** → 지문·틱 비교 → 같으면 `Confirm` + `ApplyResult`. 깃발전 전장은 서버 장부의 깃발 맵. 명령 기록이 없는 제출 (옛 전투)은 받지 않는다.
@@ -167,8 +167,8 @@ CrowdSorties.SubmissionOf (BattleSubmission: 스텝·시드·군량·편성·위
 ## 7. 아직 하지 않은 것
 
 - 장수 키우기 탭의 경험치 사용처(성장 자원, general-growth.md 미결), 스킬 칸 수(등급별)·스킬 교체
-- 병사 단위 전투가 아직 읽지 않는 것: 부대 결속·훈련도 (`UnitSetup.Cohesion`·`Training`), 장수 특성 (`GeneralSnapshot.Traits`), 군량 소비 — 출진 준비는 채우지만 `CrowdBridge.FromOld`가 넘기지 않는다
-- 전투 결과에 아직 없는 것: 포로 (`Captures`), 전투 이벤트 (`Events`), 대결 (`Contests`). 그래서 지금 `secrets.json`의 숨은 보상 2개 (불 피해·일기토 조건)와 전투 기록 카운터 (`BattleRecords`)는 채워지지 않는다
+- 병사 단위 전투가 아직 읽지 않는 것: 부대 결속·훈련도 (`UnitSetup.Cohesion`·`Training`), 장수 특성 (`GeneralSnapshot.Traits`) — 출진 준비는 채우지만 `CrowdBridge.FromOld`가 넘기지 않는다. 전투 중 군량 소비는 없애기로 함 (2026-12-08, 적 군량은 전리품 R-8용으로만)
+- 전투 결과에 아직 없는 것: 포로 (`Captures`), 전투 이벤트 (`Events`), 대결 (`Contests`). 그래서 불 · 일기토 조건의 숨은 보상과 전투 기록 카운터 (`BattleRecords`)는 채워지지 않는다 (`secrets.json`은 2026-12-08에 판정되는 조건 2개 — 적은 손실 · 원거리 부대 없이 — 로 바꿈)
 - 스킬: `skills.json`에는 34개가 정의돼 있고, 전투가 아는 것은 그 가운데 7종 (5.2)
 - 첫 버전 숨은 보상 목록 (secrets.md 미결, 지금은 예시 2개)
 - 결제·광고의 실제 구현 (지금은 끔·가짜 구현뿐). 로그인 (`GoogleFirebaseAuthService`)·위치 (`UnityLocationService`)는 Unity 쪽에 있다

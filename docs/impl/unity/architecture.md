@@ -432,7 +432,7 @@ StepData ─▶ BattleFactory ─(StatCalculator)─▶ 전투 ─▶ BattleResu
 | `CorpsRadialMenu` | 군단 원형 메뉴 (진군·대기·이동·스킬·진형·후퇴·위임), 이동 방식 선택 (이동·강행·공격·경유·스킬) |
 | `AllAdvanceButton` | 전군 진군: 모든 군단을 기본 진군 목표로 |
 | `CollapsiblePanel` | ③④ 패널 접기·펴기 |
-| `GeneralSpeechSystem` (Model) | 전투 이벤트 → 말풍선 요청 생성 (보고·경고·외침), 우선순위·간격, 보고의 기본 동작·응답 시간 처리. `speech.json` |
+| `GeneralSpeechSystem` (Model) | 전투 이벤트 → 말풍선 요청 생성 (보고·경고·외침), 우선순위·간격, 보고의 기본 동작·응답 시간 처리. **구현 전** — `speech.json`과 읽기 코드는 2026-12-08에 지움 (새 전투에 말풍선 없음) |
 | `GeneralSpeechView` | 군단 카드 색 강조 + 말풍선 + 빠른 버튼 표시, (설정) 깃발 위 표시 |
 | `OrderInputController` | 선택 상태에서 터치를 명령으로 변환: 적 → 공격, 빈 땅 → 이동 |
 | `SkillTargetingController` | 스킬 지정 모드: 사거리·범위 미리보기, 대상 검증, 지점 스킬의 "이동만 / 도착 후 사용" 선택 |

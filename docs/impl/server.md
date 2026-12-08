@@ -16,7 +16,7 @@
 
 | 위치 | 내용 |
 |---|---|
-| `src/Game.Online/OnlineContracts.cs` | 메시지: `SignInResponse`, `ServerTimeResponse`, `CloudSave`(Revision·세이브 JSON), `SavePutRequest/Response`, `BattleSubmission`, `BattleVerdict`. 경계 `IOnlineService`와 서버 없음 구현 `OfflineOnlineService`. JSON 설정 `OnlineJson` (Fix는 원본 정수) |
+| `src/Game.Online/OnlineContracts.cs` | 메시지: `SignInResponse`, `ServerTimeResponse`, `CloudSave`(Revision·세이브 JSON), `BattleSubmission`, `BattleVerdict`. 경계 `IOnlineService`와 서버 없음 구현 `OfflineOnlineService`. JSON 설정 `OnlineJson` (Fix는 원본 정수) |
 | `src/Game.Flow/PlayerActions.cs` | 전투 밖 행동(`PlayerAction`: 편성 저장, 스킬북 구매·습득, 징병·모병·치료, 부대 창설·해산)을 규칙대로 적용하는 `PlayerActionRunner`(종류별 처리기 등록) + 서버 쪽 `ActionVerifier` (R-41) |
 | `src/Game.Flow/AllianceBook.cs` | 연합 장부: 만들기·가입·탈퇴·목록 (R-49) |
 | `src/Game.Flow/TerritoryDefenses.cs` | 수비 편성 스냅샷 (R-48) |
@@ -46,7 +46,6 @@
 | `GET /v1/nicknames/check?name=` | (공통, 인증 없어도 됨) 닉네임 미리 확인 (H7): 규칙 · 사용 중(대소문자 무시). 토큰이 맞으면 내 지금 이름은 쓸 수 있음. 저장하지 않음 (저장 때 다시 확인) | `NicknameResponse` |
 | `GET /v1/accounts/names?ids=…` | (공통) 계정 id들 → 닉네임 (한 번에 200개까지) | `NamesResponse` |
 | `GET /v1/games/{game}/save` | 그 게임 세이브 받기. 처음이면 가입 기록 + 새 게임 (Revision 1). 없는 게임이면 404 | `CloudSave` |
-| `PUT /v1/games/{game}/save` | **처음 가져오기 전용**: 서버 세이브가 새 게임(Revision 1)이고 `BaseRevision` 위일 때만. 아니면(또는 읽을 수 없는 세이브) 409 + 서버 사본 | `SavePutResponse` |
 | `POST /v1/games/{game}/actions` | 행동 묶음 제출 (R-41). 서버 세이브에 차례로 적용, 옛 세이브 위면 409(`staleSave`), 하나라도 안 되면 422(`badAction` + 순번, 아무것도 반영 안 함), 맞으면 새 세이브 | `ActionVerdict` |
 | `GET /v1/games/{game}/hire/listings?kind=general\|unit` | 고용 등록 목록 + 이력 (R-43, R-44), 요청한 계정의 지난 24시간 고용 수·상한·대기 중인 등록 | `HireListResponse` |
 | `POST /v1/games/{game}/hire/listings` | 내 서버 세이브의 장수·부대 등록 (같은 대상이면 갱신, Version +1). 가격이 추천 × 상한을 넘거나 · 내 것이 아니거나 · 출전 불가거나 · 등록 수 상한이면 422 | `HireListingResponse` |
@@ -100,7 +99,7 @@
 |---|---|
 | `Game.Online.IOnlineTransport` | HTTP 경계. Unity = `UnityWebTransport`(UnityWebRequest, 시간 초과 10초), 테스트 = HttpClient |
 | `Game.Online.HttpOnlineService` | 게임 코드별 주소로 서버를 부른다. 게스트 토큰은 `OnlineLink`로 기기에 보관해 다음 실행에 다시 쓴다 |
-| `Game.Flow.CloudSync` | 시작: 로그인 → 서버 시각(`ServerClock`) → 서버 세이브. 서버 세이브를 받아 쓴다 (처음 연결 때 기기 진행이 앞서면 기기 세이브를 올린다는 예전 설명과 달리, 지금 코드에는 올리는 길이 없음 — 남길지 정하는 중, 검토 보고서 5-5). 전투 뒤: 제출(`SubmissionOf`: 출진 준비 + 명령 기록 + 기기 결과) → 맞으면 서버 세이브를 받아 쓰고, 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과 그대로 |
+| `Game.Flow.CloudSync` | 시작: 로그인 → 서버 시각(`ServerClock`) → 서버 세이브. 서버 세이브를 받아 쓴다 (기기 세이브를 올리는 길은 없다 — 2026-12-08 사용자 결정으로 서버 경로도 닫음). 전투 뒤: 제출(`SubmissionOf`: 출진 준비 + 명령 기록 + 기기 결과) → 맞으면 서버 세이브를 받아 쓰고, 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과 그대로 |
 | `GameContext.Do(행동)` | 화면은 세이브를 직접 고치지 않고 행동을 만든다 → 기기에서 적용·저장 → 온라인이면 기록(`OnlineLink.Journal`)에 더해 올린다 |
 | 기록 (`OnlineLink.Journal`, `CloudSync.FlushJournal`) | 행동·전투를 한 순서로 남긴다 (R-42). 이어진 행동은 한 묶음, 전투는 하나씩 차례로 올리고, 받아들여질 때마다 지운다. 다 맞으면 서버 세이브를 받아 쓰고, 하나라도 거절되면 남은 기록을 버리고 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 세이브와 남은 기록을 그대로 두고(결과 화면 "다음 연결 때 서버에 올립니다") 다음 시작·다음 행동·다음 전투 때 이어서 올린다. 시작할 때 서버 세이브가 마지막으로 맞춘 Revision 그대로면 기록을 이어서 올리고, 바뀌었으면(다른 기기) 기록을 버리고 서버 세이브 |
 | 기록 시각 (`RecordTime`) | 행동은 `DoneAt`, 전투는 출진 준비 시각(`SortiePlan.PreparedAt` → `PlayedAt`)을 서버 시각 기준으로 단다. 서버는 그 시각으로 다시 계산하고, 앞 기록 이후 · 지금 이전 · 72시간 이내만 받는다 (`badTime`). 서버 세이브 시각 = 마지막 기록 시각 |
@@ -121,7 +120,7 @@
 3. **폰에서 참고 서버로**: `onlineUrl`을 PC의 같은 와이파이 주소(예: `http://192.168.0.10:5000`)로, 서버는 `--urls http://0.0.0.0:5000`로 실행하고 PC 방화벽에서 5000 포트를 허용.
 
 ### 알아둘 점
-- 진행은 전투 제출(R-40)과 행동 제출(R-41)로만 바뀐다. `PUT /save`는 처음 연결 때 기기 진행을 가져오는 데만 쓴다 (서버 세이브가 새 게임일 때). 그 처음 가져오기도 실제 서비스에서는 막거나 상한을 둘지 정한다 (기기 세이브를 고쳐 올릴 수 있으므로) — 출시 전 과제.
+- 진행은 전투 제출(R-40)과 행동 제출(R-41)로만 바뀐다. **세이브를 통째로 올리는 길은 없다** (2026-12-08 사용자 결정: 처음 연결 때도 기기 진행을 올리지 않음 — `PUT /save` 경로 · `SavePutRequest` · `IOnlineService.PutSave`를 지움. 기기 세이브를 고쳐 올릴 틈이 없어짐).
 - 새 행동(예: 장비, 상점)을 더할 때는 `ActionKinds`에 종류를, `PlayerActionRunner`에 처리기를 더하고 화면은 `Ctx.Do`를 부른다. 세이브를 직접 고치고 `Save()`만 부르면 서버에 반영되지 않아 다음 전투가 거절될 수 있다.
 - 서버에 닿지 않을 때 한 전투·행동은 기록으로 남았다가 다음 연결 때 올라간다 (R-42). 72시간 안에 연결되지 않거나, 그사이 다른 기기로 진행했으면 그 기록은 버려진다. 72시간은 처음 값 (나중에 데이터로).
 - 기록 시각 범위 안에서는 기기가 시각을 고를 수 있다 (예: 시계를 돌려 구출 기한 직전으로). 앞 기록 이후로만 갈 수 있어 이득은 작지만, 실제 서비스 전에 다시 본다.
@@ -160,7 +159,7 @@ docker run -p 8080:8080 -v game-store:/data/store game-server
 - **저장소를 진짜 DB로**: 설계 제안 [db.md](db.md) (Firestore 제안, 사용자 결정 뒤 구현).
 
 1. ~~기기 쪽 HTTP 구현 + 서비스 설정 `online` + 로그인 → 세이브 받기 → 전투 제출 흐름~~ (5장, 완료).
-2. ~~전투 밖 행동을 서버가 같은 규칙으로 적용 (R-41), 세이브 통째 올리기는 처음 가져오기만~~ (완료).
+2. ~~전투 밖 행동을 서버가 같은 규칙으로 적용 (R-41), 세이브 통째 올리기는 처음 가져오기만~~ (완료 — 통째 올리기는 2026-12-08에 아예 없앰).
 3. ~~오프라인 기록(행동·전투) 나중에 올리기, 기록 시각 (R-42)~~ (완료).
 4. 백엔드 선택 후 저장소·인증을 그쪽으로 (`IAccountStore` 대신 백엔드 저장소, 게스트 로그인 대신 백엔드 인증).
 5. ~~고용 서버 기반: 등록·목록·고용 출진·재현·등록자 우편 보상 (R-43)~~ (완료). 기기 쪽 고용 화면·우편 받기도 완료 (임시 화면). 고용 이력·하루 고용 수·대기시간 제한(R-44), 고용 인원 고르기(25~100%)도 완료. 다음: 목록 검색·정렬, 이력의 격파 병력·재생.

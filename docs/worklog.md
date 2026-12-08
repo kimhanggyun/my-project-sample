@@ -422,3 +422,17 @@
 - **리소스** (`Resources`는 통째로 빌드에 들어감): 아트 목록에서 안 읽는 키 6개(`soldier.catapult` · `soldier.warship` · `general.default` · `general.commander` · `mount.horse` · `prop.building`)와 그 모델 · 텍스처 16개, `Audio/alert.ogg` 삭제 (약 3.7MB). GUID 참조 0건 확인. 목록은 `docs/impl/unity/art.md` 4장 머리. `Ui/icons/lock.png`는 `MasterScreens`의 `@lock`이 써서 남김 (보고서 3-4는 틀림).
 - 남긴 것: 3-6 (코드가 찾는데 없는 그림 — 받을 그림 목록), 2-6 (테스트만 쓰는 맵), 2-8 · 2-10 ~ 2-12 (확인 · 결정 필요).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 391 · Server.Tests 58), Unity 빌드 통과. 화면에서는 확인하지 않음.
+
+## 2026-12-08 (데스크탑) 멈춘 기능 정리: 사용자 결정 8건 (검토 보고서 4장)
+
+- **전투 중 군량 소비 없앰** (결정 1): 출진이 곡식을 가져가지 않는다 — 지참 · 반환 · "곡식이 모자랍니다" 막힘 · 자동 계산을 지움 (`SortieRequest.Supply`, `SortiePlan.SupplyTaken` · `AutoSupply`, `BattleReport.SupplyReturned`, `BattleSubmission.Supply`, `SupplyCalculator`의 소비 · 지참 계산). 곡식 부담은 유지비(R-177). 이기면 적 군량을 얻는 전리품(R-8)은 그대로. 화면: 출진 곡식 카드 · 깃발 카드의 필요 곡식 줄 · 결과의 돌려받은 곡식 칸 · 패배 팁 "곡식이 떨어졌다"를 뺌. R-6 · R-7 · N-7 본문과 테스트 삭제.
+- **용병 배신** (결정 2): 새 전투는 배신을 일으키지 않아 반간 낌새 안내(`ui.merc.hint`)를 빼고 R-99를 "구현 전"으로 표시. 출진 준비의 표시 · 결과 반영 코드는 남김.
+- **숨은 보상** (결정 3): 나올 수 없던 조건 2개(불 · 일기토)를 새 전투에서 판정되는 2개로 바꿈 — `secret_light_losses` (병력 10% 이하만 잃고 승리 → 총대장 특성 불굴), `secret_no_archers` (원거리 부대 없이 승리 → 총대장 특성 맹장). 데이터와 문구만 바꿈, 수치는 예시. 주인 없는 옛 조건 문구 8개 삭제.
+- **포로** (결정 4): 미룸 — 코드는 그대로, R-66에 "구현 전" 표시.
+- **날씨 · 시간대 · 바람 · 장수 대사** (결정 5): `conditions.json` · `speech.json` · `combat.json`의 `wind`, 읽기 코드(`ConditionDef` · `SpeechDefs.cs` · `DefinitionSet.Weathers` · `TimesOfDay` · `Speech` · `CombatRules`의 바람 값), 스위치 6개, 날씨 · 밤에만 듣는 특성 `nightRaid` · `rainMarch`(얻을 길이 없었음)와 대사 문구 16개 삭제.
+- **옛 진형 상성표** (결정 6): `formations.json`의 `wins`, `DefinitionSet.FormationWins`, 데이터 검사 R-14 · R-15, 그 테스트 2개, 스위치 3개 삭제. 새 전투의 `crowd.json` `formationCounterPp`(지금 비어 있음)는 그대로.
+- **세이브 통째 올리기 없앰** (결정 7): 서버 `PUT /v1/games/{game}/save`(이제 405), `IGameModule.Put`, `IOnlineService.PutSave`와 구현 3곳, `SavePutRequest` · `SavePutResponse`, `SyncOutcomes.Uploaded` 삭제. 기기는 이미 올리지 않고 있었음. 테스트에서 세이브를 올려 상태를 만들던 곳은 저장소에 바로 쓰도록 바꿈.
+- **지역 방식 영토** (결정 8): R-45 ~ R-48에 "깃발 방식으로 바뀜" 표시만.
+- 스위치 40 → 30, 문구 2,557 → 2,522 (안 걸리는 키 0개). verification.md 변경 기록 v2.49.
+- 남긴 것: `skills.json`의 옛 스킬 조건 `windBlowing` · `fireAllowedByWeather` (옛 스킬째 정리할 때), `combat.json`의 옛 진형 상성 배율, 고용 상한 계산의 `sortieMinutes` (N-11).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 386 · Server.Tests 58), Unity 빌드 통과. 화면에서는 확인하지 않음.

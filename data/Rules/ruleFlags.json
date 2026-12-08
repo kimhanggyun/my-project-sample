@@ -13,10 +13,6 @@
     "troopCounters": {
       "default": true
     },
-    "formationCounters": {
-      "default": true
-    },
-    "formationStats": { "default": true },
     "frontLine": { "default": true },
     "commandRange": { "default": true },
     "terrainRules": {
@@ -26,12 +22,6 @@
       "default": true
     },
     "heightBonus": {
-      "default": true
-    },
-    "timeOfDay": {
-      "default": true
-    },
-    "wind": {
       "default": true
     },
     "fireSpread": {
@@ -46,9 +36,6 @@
     "debate": {
       "default": true
     },
-    "supplyConsumption": {
-      "default": true
-    },
     "woundedRecovery": {
       "default": true
     },
@@ -59,9 +46,6 @@
       "default": true
     },
     "retreatChoice": {
-      "default": true
-    },
-    "generalSpeech": {
       "default": true
     },
     "battleLevelUp": {
@@ -75,20 +59,6 @@
     },
     "duelGrowth": {
       "default": true
-    },
-    "weather": {
-      "default": true
-    },
-    "windRange": {
-      "default": true,
-      "parent": "wind"
-    },
-    "windMove": {
-      "default": true,
-      "parent": "wind"
-    },
-    "formationSynergy": {
-      "default": false
     },
     "capture": {
       "default": true
