@@ -1,36 +1,6 @@
 {
   "_comment": "임시 3D 아트 목록 (docs/impl/unity/art.md). 키 → model(또는 models: 여러 변형) = Resources 아래 경로(확장자 없이). 파일이 없으면 단순 도형. height = 목표 높이(전장 1칸 = 1), yaw = 모델 방향 보정(도), tint = 팀 색 섞는 비율(병사), perCell = 칸마다 소품 수(소수면 확률), jitter = 크기 흔들림",
   "models": {
-    "soldier.catapult": {
-      "model": "Art/Models/soldier_catapult",
-      "height": 0.5
-    },
-    "soldier.warship": {
-      "model": "Art/Models/ship",
-      "height": 0.6,
-      "tint": 0.3
-    },
-    "general.default": {
-      "model": "Art/Models/general",
-      "height": 0.8,
-      "tint": 0.4,
-      "poseFrom": "Art/Models/Anim/Rig_Medium_General",
-      "poseClip": "Idle"
-    },
-    "general.commander": {
-      "model": "Art/Models/general_commander",
-      "height": 0.85,
-      "tint": 0.4,
-      "poseFrom": "Art/Models/Anim/Rig_Medium_General",
-      "poseClip": "Idle"
-    },
-    "mount.horse": {
-      "model": "Art/Models/horse",
-      "height": 0.75,
-      "yaw": 0,
-      "tint": 0,
-      "riderY": 0.3
-    },
     "prop.forest": {
       "models": [
         "Art/Models/tree_a",
@@ -72,12 +42,6 @@
       "height": 0.3,
       "perCell": 1,
       "jitter": 0.3
-    },
-    "prop.building": {
-      "model": "Art/Models/house",
-      "height": 0.8,
-      "perCell": 1,
-      "jitter": 0.05
     }
   }
 }
