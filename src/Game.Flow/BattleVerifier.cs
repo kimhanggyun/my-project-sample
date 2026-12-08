@@ -79,7 +79,6 @@ namespace Game.Flow
             Seed = s.Seed,
             Delegate = s.Delegate,
             DelegateGenerals = new List<string>(s.DelegateGenerals ?? new List<string>()),
-            Supply = s.Supply,
             ContestChoices = s.ContestChoices == null ? new Dictionary<string, List<string>>() : new Dictionary<string, List<string>>(s.ContestChoices),
         };
 

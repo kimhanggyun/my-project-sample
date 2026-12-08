@@ -107,20 +107,6 @@ namespace Game.Tests.Campaign
             Assert.Equal(SyncOutcomes.Rejected, empty.Outcome);
         }
 
-        [Fact(DisplayName = "R-41 세이브 통째 올리기는 처음 가져오기(서버가 새 게임일 때)만: 진행이 생긴 뒤에는 거절")]
-        public void PutOnlyOnFreshServer()
-        {
-            var (sync, online, _, start) = Online();
-            var after = Submit(sync, start.Revision, start.State, PlayerActionRunner.CreateUnit("catapult"));
-            Assert.Equal(2, after.Revision);
-            var cheat = Kit.Veteran();
-            cheat.Wallet[ResourceIds.Gold] = 999999;
-            SavePutResponse put = null;
-            online.PutSave(new SavePutRequest { BaseRevision = after.Revision, Json = SaveJson.Write(cheat) }, x => put = x);
-            Assert.False(put.Ok);
-            Assert.Equal(2, put.Current.Revision);
-        }
-
         [Fact(DisplayName = "행동 메시지는 JSON으로 오가도 같다 (기기 보관·HTTP)")]
         public void ActionJsonRoundTrip()
         {

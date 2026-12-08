@@ -69,15 +69,6 @@ namespace Game.Tests
             Assert.DoesNotContain(CorpsValidator.Validate(D, state, new[] { c1, c2 }), e => e.Contains("보유 병력"));
         }
 
-        [Fact(DisplayName = "R-6/R-7 군량: 출진 자동 계산 = 출진 분량만큼의 전투 소비")]
-        public void R6_R7()
-        {
-            var b = D.Balance;
-            long daily = SupplyCalculator.DailyConsumption(new[] { (1234L, 1L), (777L, 2L) });
-            Assert.Equal((1234 + 777 * 2) * b.SupplyDaysPerMinute, SupplyCalculator.BattleConsumption(b, daily, F(1)));
-            Assert.Equal(SupplyCalculator.BattleConsumption(b, daily, b.SortieSupplyMinutes), SupplyCalculator.AutoSortieSupply(b, daily));
-        }
-
         [Fact(DisplayName = "R-8 궤멸·포로 군단은 군량 전량 몰수, 가져감 + 몰수 = 남은 군량")]
         public void R8()
         {
@@ -100,18 +91,6 @@ namespace Game.Tests
             var b = D.Balance;
             Assert.Equal((b.HealCostRatio * HealCostCalculator.ConscriptCost(b, 400)).CeilToLong(), HealCostCalculator.HealCostInSupply(b, 400));
             Assert.Equal((b.HealCostRatio * HealCostCalculator.RecruitCost(b, 400)).CeilToLong(), HealCostCalculator.HealCostInGold(b, 400));
-        }
-
-        [Fact(DisplayName = "R-14/R-15 실제 진형 상성표는 대칭이고 핵심 6종은 2/2")]
-        public void R14_R15() => Assert.DoesNotContain(DataValidator.Validate(D), e => e.Contains("진형"));
-
-        [Fact(DisplayName = "R-14 대칭 위반을 데이터 검사가 잡는다")]
-        public void R14_Detects()
-        {
-            var doc = JsonUtil.ParseObject(System.IO.File.ReadAllText(System.IO.Path.Combine(DataRoot, "Rules", "formations.json")));
-            ((JArray)doc["wins"]["craneWing"]).Add("fishScale"); // 어린 > 학익인데 학익 > 어린도 추가
-            var bad = WithReplacedFile("Rules/formations.json", doc.ToString());
-            Assert.Contains(DataValidator.Validate(bad), e => e.Contains("대칭 위반"));
         }
 
         [Fact(DisplayName = "R-18 덮어쓰기: 공통 → 스텝 → 규칙 세트, 나중 것이 이긴다")]

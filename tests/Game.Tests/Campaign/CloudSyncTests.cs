@@ -47,7 +47,7 @@ namespace Game.Tests.Campaign
             var a = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock(), store);
             CloudSave first = null;
             a.LoadSave(x => first = x);
-            a.PutSave(new SavePutRequest { BaseRevision = first.Revision, Json = first.Json }, _ => { });
+            a.SubmitActions(new ActionSubmission { BaseRevision = first.Revision, Actions = { PlayerActionRunner.CreateUnit("catapult") } }, _ => { });
             var b = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock(), store);
             CloudSave again = null;
             b.LoadSave(x => again = x);

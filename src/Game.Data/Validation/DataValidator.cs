@@ -4,7 +4,7 @@ using Game.Data.Defs;
 namespace Game.Data.Validation
 {
     /// <summary>
-    /// 데이터 검사. 참조 id 존재, 상성표 대칭(R-14), 핵심 진형 2/2(R-15),
+    /// 데이터 검사. 참조 id 존재,
     /// 상점 상품 플레이 경로(R-30), 화면 문구 키 존재 등. 문제 목록을 돌려준다 (비어 있으면 통과).
     /// </summary>
     public static class DataValidator
@@ -23,32 +23,7 @@ namespace Game.Data.Validation
                 CheckString(d, t.NameKey, errors);
             }
 
-            foreach (var kv in d.FormationWins)
-            {
-                if (!d.Formations.ContainsKey(kv.Key)) errors.Add($"진형 상성: 없는 진형 '{kv.Key}'.");
-                foreach (var target in kv.Value)
-                {
-                    if (!d.Formations.ContainsKey(target)) errors.Add($"진형 상성: 없는 진형 '{target}'.");
-                    if (target == kv.Key) errors.Add($"진형 상성: '{kv.Key}'가 자기 자신에게 유리.");
-                    // R-14: A가 B에 유리하면 B가 A에 유리할 수 없다
-                    if (d.FormationWins.TryGetValue(target, out var back) && back.Contains(kv.Key))
-                        errors.Add($"진형 상성 대칭 위반: '{kv.Key}'와 '{target}'가 서로 유리.");
-                }
-            }
-            // R-15: 핵심 진형끼리 유리 2, 불리 2
-            var core = new List<string>();
-            foreach (var f in d.Formations.Values) { if (f.Group == "core") core.Add(f.Id); CheckString(d, f.NameKey, errors); }
-            foreach (var a in core)
-            {
-                int w = 0, l = 0;
-                foreach (var b in core)
-                {
-                    if (a == b) continue;
-                    if (Wins(d, a, b)) w++;
-                    if (Wins(d, b, a)) l++;
-                }
-                if (w != 2 || l != 2) errors.Add($"핵심 진형 '{a}': 유리 {w}, 불리 {l} (2/2여야 함).");
-            }
+            foreach (var f in d.Formations.Values) CheckString(d, f.NameKey, errors);
 
             foreach (var g in d.Generals.Values)
             {
@@ -134,11 +109,6 @@ namespace Game.Data.Validation
                 if (sc.HintKey != null) CheckString(d, sc.HintKey, errors);
             }
             if (d.Levels.MaxLevel < 1 || d.Levels.ExpBase < 1) errors.Add("레벨: 최대 레벨·기본 경험치는 1 이상.");
-            foreach (var sp in d.Speech.Situations.Values)
-            {
-                CheckString(d, sp.LineKey, errors);
-                if (!d.Speech.KindPriority.ContainsKey(sp.Kind)) errors.Add($"말풍선 '{sp.Event}': 없는 종류 '{sp.Kind}'.");
-            }
             var baseActions = new[] { "attack", "evade", "charge", "bow", "retreat", ContestDef.Special };
             foreach (var ct in d.Contests.Values)
             {
@@ -215,9 +185,6 @@ namespace Game.Data.Validation
             }
             return errors;
         }
-
-        public static bool Wins(DefinitionSet d, string attacker, string defender) =>
-            d.FormationWins.TryGetValue(attacker, out var set) && set.Contains(defender);
 
         private static void CheckStatRanges(DefinitionSet d, StatBlock block, string context, List<string> errors)
         {

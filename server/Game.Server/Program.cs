@@ -151,15 +151,6 @@ app.MapGet(OnlineRoutes.MyGames, (HttpRequest req, IPlatformStore p) =>
 // 게임별
 app.MapGet("/v1/games/{game}/save", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => Json(g.LoadOrCreate(id))));
-app.MapPut("/v1/games/{game}/save", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
-{
-    var body = await Body<SavePutRequest>(req);
-    return InGame(req, p, r, game, Now(), (id, g) =>
-    {
-        var res = g.Put(id, body);
-        return res.Ok ? Json(res) : Json(res, StatusCodes.Status409Conflict);
-    });
-});
 app.MapPost("/v1/games/{game}/battles", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
 {
     var body = await Body<BattleSubmission>(req);

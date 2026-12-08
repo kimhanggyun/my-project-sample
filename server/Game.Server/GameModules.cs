@@ -20,7 +20,6 @@ namespace Game.Server
         /// <summary>이 게임으로 연결되는 앱 id (안드로이드 package명·iOS 번들 id). 키로 쓰지 않고 찾기만.</summary>
         IReadOnlyList<string> PackageIds { get; }
         CloudSave LoadOrCreate(string accountId);
-        SavePutResponse Put(string accountId, SavePutRequest request);
         BattleVerdict SubmitBattle(string accountId, BattleSubmission submission);
         /// <summary>기기 행동(편성·구매·창설 …)을 서버 세이브에 다시 적용한다 (R-41).</summary>
         ActionVerdict SubmitActions(string accountId, ActionSubmission submission);
@@ -209,18 +208,6 @@ namespace Game.Server
             if (save != null) return save;
             var (ok, current) = _store.PutSave(Code, accountId, 0, ToJson(StartingKitService.CreateNewGame(_defs)), Now);
             return ok ? current : _store.GetSave(Code, accountId);
-        }
-
-        /// <summary>
-        /// 처음 연결 때 기기 진행 가져오기 전용 (R-41): 서버 세이브가 아직 새 게임(Revision 1)일 때만, 형식이 맞는 세이브만.
-        /// 그 뒤의 진행은 전투 제출(R-40)·행동 제출(R-41)로만 바뀐다.
-        /// </summary>
-        public SavePutResponse Put(string accountId, SavePutRequest req)
-        {
-            var save = LoadOrCreate(accountId);
-            if (save.Revision != 1 || req?.Json == null || FromJson(req.Json) == null) return new SavePutResponse { Ok = false, Current = save };
-            var (ok, current) = _store.PutSave(Code, accountId, req.BaseRevision, req.Json, Now);
-            return new SavePutResponse { Ok = ok, Current = current };
         }
 
         public BattleVerdict SubmitBattle(string accountId, BattleSubmission s)

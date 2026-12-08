@@ -1832,9 +1832,9 @@ namespace Game.Unity.Screens
             else if (_edState != Ctx.State) Rebind();
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
-            // 1) 적 깃발 카드 (공용, 수비 정보 "?"): 오른쪽 열 = 승패 조건 · 30분 · 필요 곡식 (2026-12-06 사용자). 깃발이 아니면 승패 조건 줄
+            // 1) 적 깃발 카드 (공용, 수비 정보 "?"): 오른쪽 열 = 승패 조건 · 30분 (2026-12-06 사용자, 필요 곡식은 2026-12-08 없앰). 깃발이 아니면 승패 조건 줄
             bool card = flagBattle && fo != null;
-            if (card) FlagViews.FlagCard(App, Root, body, fo, FlagViews.Kind.Enemy, null, supplyNeed: plan.SupplyTaken);
+            if (card) FlagViews.FlagCard(App, Root, body, fo, FlagViews.Kind.Enemy, null, rules: true);
             else FlagViews.RulesRow(Ctx, body, true);
 
             // 2) 아군 편성: 머리 줄 = 제목 + [편성 ›] [용병 ›] 작은 단추
@@ -1883,24 +1883,6 @@ namespace Game.Unity.Screens
             }
             if (_leftOut > 0) Ui.Label(body, Ui.Colored(T("ui.army.leftOut", _leftOut), Palette.TextDim), 22, TextAnchor.MiddleRight);
             if (_hired != null) Ui.Label(body, T("ui.merc.inSortie", _hired.Generals.Count), 22, TextAnchor.MiddleLeft, Palette.Good);
-            // 반간 (R-99, hiring-v2.md 4장): 내 닉네임 장수가 반간을 알면, 이 깃발 주인의 용병이 섞여 있을 때만 낌새를 알린다
-            var me = Ctx.State.FindGeneral(AvatarGeneral.GeneralId);
-            if (_hired != null && _defense?.OwnerAccountId != null && me != null && me.LearnedSkills.Contains("counterIntrigue") && _hired.GeneralOwners.ContainsValue(_defense.OwnerAccountId))
-                Ui.Label(body, Ui.Colored(T("ui.merc.hint"), Palette.Bad), 22);
-
-            // 4) 필요 곡식: 깃발 카드 오른쪽 열에 (2026-12-06 사용자). 깃발이 아니면 따로
-            if (!card)
-            {
-                var sortie = Ui.Card(body, "Sortie", 18, 6);
-                SortiePrep.Info(Ctx, sortie, "ui.sortie.info.supply");
-                var sr = Ui.Row(sortie, "Supply", 52, 12);
-                sr.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                sr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                var sl = Ui.Label(sr, T("ui.sortie.supplyLabel"), 24, TextAnchor.MiddleLeft, Palette.TextDim);
-                sl.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(sl, 52, sl.preferredWidth + 4).flexibleWidth = 0;
-                Icons.Value(Ctx, sr, ResourceIds.Supply, Ui.Compact(plan.SupplyTaken, 1000) + Ui.Colored(" / " + Ui.Compact(Ctx.Resource(ResourceIds.Supply), 1000), Palette.TextDim), 40, 30);
-            }
 
             // 관찰자 시점 (2026-12-03 사용자): 위임처럼 맡기고 전장 전체 보기로 시작
             var observe = Ui.Button(footer, T("ui.sortie.observe"), () => Sortie(step, true, true), 100, fontSize: 26);

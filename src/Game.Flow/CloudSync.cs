@@ -51,8 +51,6 @@ namespace Game.Flow
     {
         /// <summary>서버 세이브를 받아 씀.</summary>
         public const string FromServer = "fromServer";
-        /// <summary>처음 연결: 기기 진행이 더 많아 기기 세이브를 올림.</summary>
-        public const string Uploaded = "uploaded";
         /// <summary>서버에 연결하지 못함: 기기 세이브 그대로.</summary>
         public const string Offline = "offline";
         /// <summary>전투가 서버에서 반영됨.</summary>
@@ -77,7 +75,7 @@ namespace Game.Flow
 
     /// <summary>
     /// 기기 쪽 동기화 흐름 (docs/impl/server.md 5장). 서버가 세이브의 주인이다 (R-40).
-    /// 시작: 로그인 → 서버 시각 → 서버 세이브. 처음 연결이고 기기 진행(클리어한 스텝)이 더 많으면 기기 세이브를 올리고, 아니면 서버 세이브를 받아 쓴다.
+    /// 시작: 로그인 → 서버 시각 → 서버 세이브. 서버 세이브를 받아 쓴다 (기기 세이브를 통째로 올리는 길은 없음, R-41).
     /// 전투 뒤: 결과를 제출하고, 서버가 반영한 세이브를 받아 쓴다. 거절되면 서버 세이브로 되돌린다. 서버에 닿지 않으면 기기 결과를 그대로 둔다.
     /// </summary>
     public sealed class CloudSync
@@ -284,16 +282,6 @@ namespace Game.Flow
         {
             if (_save == null) Keep(new CloudSave { Revision = 1, Json = SaveJson.Write(StartingKitService.CreateNewGame(_defs)), SavedAtUnixSeconds = Now });
             done?.Invoke(Copy(_save));
-        }
-
-        /// <summary>처음 가져오기 전용 (R-41): 서버 세이브가 새 게임(Revision 1)일 때만.</summary>
-        public void PutSave(SavePutRequest request, Action<SavePutResponse> done)
-        {
-            LoadSave(_ => { });
-            long rev = _save.Revision;
-            if (request == null || rev != 1 || request.BaseRevision != rev || SaveJson.Read(request.Json) == null) { done?.Invoke(new SavePutResponse { Ok = false, Current = _save == null ? null : Copy(_save) }); return; }
-            Keep(new CloudSave { Revision = rev + 1, Json = request.Json, SavedAtUnixSeconds = Now });
-            done?.Invoke(new SavePutResponse { Ok = true, Current = Copy(_save) });
         }
 
         public void SubmitBattle(BattleSubmission s, Action<BattleVerdict> done)

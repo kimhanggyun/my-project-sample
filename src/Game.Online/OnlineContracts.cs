@@ -325,23 +325,6 @@ namespace Game.Online
     }
 
     /// <summary>
-    /// 세이브 올리기 = 처음 연결 때 기기 진행 가져오기 전용 (R-41): 서버 세이브가 아직 새 게임(Revision 1)이고 내가 받은 Revision 위일 때만.
-    /// 그 밖에는 충돌로 서버 사본을 돌려준다. 진행은 전투 제출(R-40)과 행동 제출(R-41)로만 바뀐다.
-    /// </summary>
-    public sealed class SavePutRequest
-    {
-        public long BaseRevision { get; set; }
-        public string Json { get; set; }
-    }
-
-    public sealed class SavePutResponse
-    {
-        public bool Ok { get; set; }
-        /// <summary>성공이면 새 세이브, 충돌이면 서버에 있는 세이브.</summary>
-        public CloudSave Current { get; set; }
-    }
-
-    /// <summary>
     /// 전투 결과 제출 (verification R-40): 서버가 같은 입력(서버 세이브 + 출진 요청 + 시드 + 대결 선택 + 명령 기록)으로 다시 돌려
     /// 결과가 같으면 반영한다. 기기 결과를 그대로 믿지 않는다 (secrets.md 4장, hiring.md).
     /// </summary>
@@ -353,7 +336,6 @@ namespace Game.Online
         public ulong Seed { get; set; }
         public bool Delegate { get; set; }
         public List<string> DelegateGenerals { get; set; } = new List<string>();
-        public long? Supply { get; set; }
         /// <summary>대결 id → 내가 고른 행동 기록.</summary>
         public Dictionary<string, List<string>> ContestChoices { get; set; } = new Dictionary<string, List<string>>();
         /// <summary>기기가 계산한 상태 지문(16진)·틱 수.</summary>
@@ -1184,7 +1166,6 @@ namespace Game.Online
         /// <summary>운영 켜고 끄기 (R-122, 인증 없음). 닿지 않으면 null (데이터 그대로).</summary>
         void GetContent(Action<ContentToggles> done);
         void LoadSave(Action<CloudSave> done);
-        void PutSave(SavePutRequest request, Action<SavePutResponse> done);
         void SubmitBattle(BattleSubmission submission, Action<BattleVerdict> done);
         void SubmitActions(ActionSubmission submission, Action<ActionVerdict> done);
 
@@ -1261,7 +1242,6 @@ namespace Game.Online
         public void GetStatus(Action<ServerStatusResponse> done) => done?.Invoke(null);
         public void GetContent(Action<ContentToggles> done) => done?.Invoke(null);
         public void LoadSave(Action<CloudSave> done) => done?.Invoke(null);
-        public void PutSave(SavePutRequest request, Action<SavePutResponse> done) => done?.Invoke(null);
         public void SubmitBattle(BattleSubmission submission, Action<BattleVerdict> done) => done?.Invoke(null);
         public void SubmitActions(ActionSubmission submission, Action<ActionVerdict> done) => done?.Invoke(null);
         public void GetListings(string kind, Action<HireListResponse> done) => done?.Invoke(null);

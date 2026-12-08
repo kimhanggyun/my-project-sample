@@ -23,8 +23,6 @@ namespace Game.Flow
         public string StepId { get; set; }
         /// <summary>출전할 군단 편성. 비면 저장된 편성(CampaignState.Compositions) 그대로.</summary>
         public List<CorpsComposition> Compositions { get; set; }
-        /// <summary>가져갈 군량 합계. 없으면 자동 계산 (R-7: 출전 병력 기준 3분 분량).</summary>
-        public long? Supply { get; set; }
         /// <summary>전투 시드 (서버 도입 후 서버가 정함).</summary>
         public ulong Seed { get; set; }
         /// <summary>대결 id → 플레이어 선택 기록 (없거나 모자라면 AI가 대신 고름).</summary>
@@ -48,8 +46,6 @@ namespace Game.Flow
         public BattleSetup Setup { get; internal set; }
         /// <summary>아군 군단 id → 편성 (결과 반영용).</summary>
         public Dictionary<string, CorpsComposition> PlayerCorps { get; } = new Dictionary<string, CorpsComposition>();
-        public long SupplyTaken { get; internal set; }
-        public long AutoSupply { get; internal set; }
         public List<string> Errors { get; } = new List<string>();
         public bool Ok => Errors.Count == 0;
         /// <summary>출진 준비를 한 시각 (시간 서비스 기준 unix 초). 서버는 이 시각으로 다시 준비한다 (R-42).</summary>
@@ -79,7 +75,6 @@ namespace Game.Flow
     {
         public bool Won { get; internal set; }
         public List<UnitReport> Units { get; } = new List<UnitReport>();
-        public long SupplyReturned { get; internal set; }
         /// <summary>배신한 용병 장수 (R-99).</summary>
         public List<string> Betrayed { get; } = new List<string>();
         /// <summary>배신으로 돌려받은 고용비 (자원 → 양).</summary>
@@ -250,8 +245,7 @@ namespace Game.Flow
                 DefeatConditions = new List<string>(step.DefeatConditions),
             };
 
-            // 아군: 편성에서 (부상병은 부대에 따로 있으므로 병력만), 군량은 하루 소비 비율로 나눔
-            var daily = new List<long>();
+            // 아군: 편성에서 (부상병은 부대에 따로 있으므로 병력만)
             int n = 0;
             foreach (var comp in comps)
             {
@@ -275,7 +269,7 @@ namespace Game.Flow
                     KnownFormations = new List<string>(FormationAccess.Known(_defs, state)),
                     Delegated = request.Delegate || request.DelegateGenerals.Contains(comp.GeneralId),
                 };
-                long d = 0;
+
                 // 병종 칸 → 진형 칸 6개 자동 배치 (army-v2.md 5장). 전투 소부대 id = 병종 묶음 id + "@" + 칸 (결과를 묶음으로 모은다)
                 var picks = new List<(string unitId, string troopType, long troops)>();
                 foreach (var p in comp.Picks) { var pu = state.FindUnit(p.UnitId); if (pu != null) picks.Add((p.UnitId, pu.TroopType, p.Troops)); }
@@ -300,28 +294,16 @@ namespace Game.Flow
                     }
                     cs.Units.Add(new UnitSetup { UnitId = u.UnitId + SubUnitMark + st.Slot, Slot = st.Slot, TroopType = u.TroopType, Troops = st.Troops, Cohesion = u.Cohesion, Training = u.Training,
                         Armor = armor, Horse = horse });
-                    if (_defs.TroopTypes.TryGetValue(u.TroopType, out var tt)) d = checked(d + st.Troops * tt.SupplyPerDay);
                 }
-                daily.Add(d);
                 setup.Corps.Add(cs);
                 plan.PlayerCorps[id] = comp;
             }
             if (!HasCommander(setup)) foreach (var c in setup.Corps) { c.Role = CorpsRoles.Commander; break; }
 
-            long totalDaily = 0;
-            foreach (var d in daily) totalDaily += d;
-            plan.AutoSupply = SupplyCalculator.AutoSortieSupply(balance, totalDaily);
-            long take = request.Supply ?? plan.AutoSupply;
-            plan.SupplyTaken = take;
-            if (take < 0) plan.Errors.Add("군량은 음수일 수 없습니다.");
-            if (new Wallet(state.Wallet).Get(ResourceIds.Supply) < take) plan.Errors.Add($"군량이 모자랍니다 (필요 {take}, 보유 {new Wallet(state.Wallet).Get(ResourceIds.Supply)}).");
+            // 출진은 곡식을 가져가지 않는다 (2026-12-08 사용자 결정: 전투 중 군량 소비 없음 — 곡식 부담은 유지비 R-177). 내 군단 Supply = 0, 적 군단의 군량은 전리품(R-8)용으로만 남음
             if (hired != null)
                 foreach (var kv in hired.Costs)
-                {
-                    long need = kv.Key == ResourceIds.Supply ? take + kv.Value : kv.Value;
-                    if (take >= 0 && new Wallet(state.Wallet).Get(kv.Key) < need) plan.Errors.Add($"고용 비용이 모자랍니다 ({kv.Key} 필요 {need}).");
-                }
-            SplitSupply(setup, daily, take);
+                    if (new Wallet(state.Wallet).Get(kv.Key) < kv.Value) plan.Errors.Add($"고용 비용이 모자랍니다 ({kv.Key} 필요 {kv.Value}).");
 
             // 적: 영토 주인의 수비 편성이 있으면 그것으로 (R-48), 아니면 스텝 데이터
             bool ownerDefense = step.IsTerritory && request.Defense != null && request.Defense.Corps != null && request.Defense.Corps.Count > 0;
@@ -417,19 +399,19 @@ namespace Game.Flow
             }
         }
 
-        /// <summary>출진 확정: 보유 군량에서 가져갈 군량을 뺀다.</summary>
+        /// <summary>출진 확정: 고용 비용을 낸다 (가져가는 곡식은 없음).</summary>
         public bool Confirm(CampaignState state, SortiePlan plan)
         {
             if (!plan.Ok) return false;
             var wallet = new Wallet(state.Wallet);
             if (plan.Hired != null)
             {
-                // 군량 + 고용 비용을 한꺼번에: 하나라도 모자라면 아무것도 내지 않는다
+                // 고용 비용을 한꺼번에: 하나라도 모자라면 아무것도 내지 않는다
                 foreach (var kv in plan.Hired.Costs)
-                    if (wallet.Get(kv.Key) < (kv.Key == ResourceIds.Supply ? plan.SupplyTaken + kv.Value : kv.Value)) return false;
+                    if (wallet.Get(kv.Key) < kv.Value) return false;
                 foreach (var kv in plan.Hired.Costs) if (!wallet.TrySpend(kv.Key, kv.Value)) return false;
             }
-            return wallet.TrySpend(ResourceIds.Supply, plan.SupplyTaken);
+            return true;
         }
 
         /// <summary>세이브 사본 + 고용 장수·부대. 이미 가진 장수와 같은 장수는 고용할 수 없다.</summary>
@@ -494,18 +476,16 @@ namespace Game.Flow
                         }
                         else { rep.Losses += ur.Losses; rep.Wounded += wounded; rep.Dead += dead; }
                     }
-                    // 남은 지참 군량은 돌려받는다. 궤멸·포로 군단의 군량은 잃는다.
-                    if (cr.Status != CorpsStatus.Destroyed && cr.Status != CorpsStatus.Captured) report.SupplyReturned += cr.RemainingSupply;
                 }
                 else if (report.Won && cr.Status != CorpsStatus.Active && cr.Status != CorpsStatus.Retreating)
                 {
-                    // R-8: 퇴각한 적은 생존 병사 몫만 가져가고 나머지 몰수, 궤멸·포로는 전량 몰수
+                    // R-8 전리품: 퇴각한 적은 생존 병사 몫만 가져가고 나머지 몰수, 궤멸·포로는 전량 몰수 (적 군량 = 수비 병력 기준, 전투 중에는 줄지 않음)
                     bool lost = cr.Status == CorpsStatus.Destroyed || cr.Status == CorpsStatus.Captured;
                     var (_, confiscated) = SupplyCalculator.RetreatSplit(cr.RemainingSupply, cr.RemainingTroops, cr.StartTroops, lost);
                     report.SupplyCaptured += (_defs.Campaign.SupplyCaptureRate * confiscated).FloorToLong();
                 }
             }
-            wallet.Add(ResourceIds.Supply, report.SupplyReturned + report.SupplyCaptured);
+            wallet.Add(ResourceIds.Supply, report.SupplyCaptured);
             GeneralUnits.Clamp(state); // 장수 부대 인원 합 ≤ 보유 병력 (R-174)
 
             var injuries = Injuries;
@@ -608,23 +588,6 @@ namespace Game.Flow
                 Skills = new List<string>(g.LearnedSkills),
                 Traits = new List<string>(g.LearnedTraits),
             };
-        }
-
-        /// <summary>군량을 군단별 하루 소비 비율로 나눈다 (내림, 나머지는 첫 군단).</summary>
-        private static void SplitSupply(BattleSetup setup, List<long> daily, long total)
-        {
-            long sum = 0;
-            foreach (var d in daily) sum += d;
-            long given = 0;
-            int i = 0;
-            foreach (var c in setup.Corps)
-            {
-                long share = sum == 0 ? 0 : (long)((decimal)total * daily[i] / sum);
-                c.Supply = share;
-                given += share;
-                i++;
-            }
-            if (setup.Corps.Count > 0) setup.Corps[0].Supply += total - given;
         }
 
         /// <summary>스텝 데이터의 팀 이름 ("player"/"enemy") → 전투 팀 id.</summary>

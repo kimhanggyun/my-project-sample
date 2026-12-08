@@ -323,9 +323,9 @@ namespace Game.Unity.Screens
         /// 카드 = 왼쪽 세로 미니맵 (깃발의 맵 + 수비 배치, 내 깃발이면 오른쪽 위 [수비진형]) · 오른쪽 위에서 아래로 매복 · 함정 칩 / 생산 /시간 (곡식 · 엽전 두 줄) / 창고 (두 줄) + [거두기].
         /// 적: 미니맵 수비 쪽 절반 회색 + "?" · 매복 · 함정 · 장수 "?" · 생산 · 창고는 보임. 연합: 다 보이고 [거두기] 없음.
         /// </summary>
-        /// <param name="supplyNeed">공격 준비 (적 카드, 2026-12-06 사용자): 있으면 오른쪽 빈 곳에 셋째 열 (얇은 구분선) = 승리 조건 · 패배 조건 · 30분 뒤 · 필요 곡식 N / 가진 곡식 (모자라면 빨강) + ⓘ.</param>
+        /// <param name="rules">공격 준비 (적 카드, 2026-12-06 사용자): 켜면 오른쪽 빈 곳에 셋째 열 (얇은 구분선) = 승리 조건 · 패배 조건 · 30분 뒤 (필요 곡식 줄은 2026-12-08 없앰 — 출진은 곡식을 가져가지 않음).</param>
         public static void FlagCard(GameApp app, RectTransform root, Transform parent, TerritoryOwner o, Kind kind, System.Action close, System.Action onCollect = null, System.Action onMap = null, string name = null,
-            long? supplyNeed = null)
+            bool rules = false)
         {
             var ctx = app.Context;
             var fd = ctx.Territory?.Flags;
@@ -390,7 +390,7 @@ namespace Game.Unity.Screens
                 mc.sizeDelta = new Vector2(Mathf.Min(MiniW - 12f, mc.GetComponentInChildren<Text>().preferredWidth + 24f), 36f);
             }
 
-            bool rules = kind == Kind.Enemy && supplyNeed.HasValue;
+            rules = rules && kind == Kind.Enemy;
             float rightW = rules ? 270f : -1f, rightFlex = rules ? 0f : 1f; // 셋째 열이 있으면 정보 열은 내용 너비만
             var right = Ui.Rect(card, "Info");
             Ui.Size(right, miniH, rightW, -1, rightFlex);
@@ -431,14 +431,14 @@ namespace Game.Unity.Screens
                 Ui.Size(collect, 76, 150).flexibleWidth = 0;
                 Ui.SetPrimaryEnabled(collect, any);
             }
-            if (rules) RulesColumn(ctx, card, Mathf.Max(miniH, rh), supplyNeed.Value);
+            if (rules) RulesColumn(ctx, card, Mathf.Max(miniH, rh));
         }
 
         /// <summary>
         /// 적 깃발 카드 셋째 열 (공격 준비, 2026-12-06 사용자 "미니맵은 미니맵이고, 우측 빈 곳에"): 얇은 구분선 | 승리 조건 · 패배 조건 · "지면 30분 뒤 다시 공격" ·
-        /// 필요 곡식 N / 가진 곡식 (모자라면 빨강) + ⓘ (따로 있던 조건 카드 · 가져갈 곡식 카드 대신).
+        /// (따로 있던 조건 카드 대신. 필요 곡식 줄은 2026-12-08 없앰).
         /// </summary>
-        private static void RulesColumn(GameContext ctx, RectTransform card, float h, long need)
+        private static void RulesColumn(GameContext ctx, RectTransform card, float h)
         {
             var div = Ui.Rect(card, "Divider");
             Ui.Size(div, h, 2, -1, 0);
@@ -454,19 +454,6 @@ namespace Game.Unity.Screens
                 retry.raycastTarget = false;
                 Ui.Size(retry, 56);
             }
-            // 필요 곡식 + ⓘ
-            var head = Ui.Row(col, "SupplyHead", 40, 8);
-            head.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var hl = Ui.Label(head, ctx.T("ui.sortie.supplyNeed"), 21, TextAnchor.MiddleLeft, Palette.TextDim);
-            hl.fontStyle = FontStyle.Bold; hl.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(hl, 40, hl.preferredWidth + 4).flexibleWidth = 0;
-            string tip = ctx.T("ui.sortie.info.supply");
-            var info = Ui.SmallInfo(head, anchor => Ui.TextTip((RectTransform)anchor.GetComponentInParent<Canvas>().rootCanvas.transform, anchor, tip), 34);
-            Ui.Size(info, 34, 34).flexibleWidth = 0;
-            long owned = ctx.Resource(ResourceIds.Supply);
-            bool shortOf = owned < need;
-            Ui.Size(Icons.Value(ctx, col, ResourceIds.Supply, Ui.Compact(need, 1000) + Ui.Colored(" / " + Ui.Compact(owned, 1000), shortOf ? Palette.Bad : Palette.TextDim), 36f, 26, shortOf ? Palette.Bad : Palette.Text), 42);
 
             void Line(string chip, Color color, string what)
             {

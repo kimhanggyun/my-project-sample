@@ -23,8 +23,6 @@ namespace Game.Data.Defs
         public Fix Value { get; internal set; }
         /// <summary>조건: 공격(방어)하는 소부대가 선 지형 id.</summary>
         public string Terrain { get; internal set; }
-        public string TimeOfDay { get; internal set; }
-        public string Weather { get; internal set; }
         /// <summary>조건: 소부대 병종 태그 (melee, ranged, mounted …).</summary>
         public string TroopTag { get; internal set; }
         /// <summary>조건: 공격 대상 군단이 퇴각 중.</summary>
@@ -70,8 +68,6 @@ namespace Game.Data.Defs
                         Type = type,
                         Value = JsonUtil.RequireFix(e, "value", c + "." + id),
                         Terrain = e.Value<string>("terrain"),
-                        TimeOfDay = e.Value<string>("timeOfDay"),
-                        Weather = e.Value<string>("weather"),
                         TroopTag = e.Value<string>("troopTag"),
                         TargetRetreating = e.Value<bool?>("targetRetreating") ?? false,
                         Holding = e.Value<bool?>("holding") ?? false,

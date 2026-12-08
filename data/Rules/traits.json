@@ -67,35 +67,6 @@
       ]
     },
     {
-      "id": "nightRaid",
-      "nameKey": "trait.nightRaid",
-      "descKey": "trait.nightRaid.desc",
-      "effects": [
-        {
-          "type": "attackPp",
-          "value": 10,
-          "timeOfDay": "night"
-        }
-      ]
-    },
-    {
-      "id": "rainMarch",
-      "nameKey": "trait.rainMarch",
-      "descKey": "trait.rainMarch.desc",
-      "effects": [
-        {
-          "type": "attackPp",
-          "value": 5,
-          "weather": "rain"
-        },
-        {
-          "type": "defensePp",
-          "value": 5,
-          "weather": "rain"
-        }
-      ]
-    },
-    {
       "id": "peerless",
       "nameKey": "trait.peerless",
       "descKey": "trait.peerless.desc",
