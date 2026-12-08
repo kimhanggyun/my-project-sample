@@ -72,9 +72,13 @@ namespace Game.Tests.Campaign
             var (sync, _, _, start) = Online();
             var local = SaveJson.Read(SaveJson.Write(start.State));
             var runner = Runner();
+            // 기기는 행동마다 한 시각을 단다 (GameContext.Do). 서버는 시각 없는 행동(0)을 받은 시각으로 실행하므로 (R-42) 기기도 같은 시각이어야 같은 세이브
+            long at = Kit.Clock().UtcNow.ToUnixTimeSeconds();
             var create = PlayerActionRunner.CreateUnit("catapult");
+            create.DoneAtUnixSeconds = at;
             Assert.True(runner.Apply(local, create));
             var recruit = PlayerActionRunner.Recruit(local.Units[local.Units.Count - 1].UnitId, 50);
+            recruit.DoneAtUnixSeconds = at;
             Assert.True(runner.Apply(local, recruit));
             var actions = new[] { create, recruit };
 

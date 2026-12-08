@@ -29,6 +29,15 @@ namespace Game.Tests.Campaign
             var (used, cooldowns) = HireBook.Status(b, log, now);
             Assert.Equal(1, used);
             Assert.Equal(now - 29 * 60 + 30 * 60, cooldowns["a"]);
+
+            // 전투 시각보다 뒤인 기록도 센다: 전에는 건너뛰어, 전투 시각을 앞 기록보다 조금 앞으로 달면 사용 0 · 대기 0이 됐다 (시계 차이 허용 120초 안)
+            var later = new List<HireLogEntry> { new HireLogEntry { ListingId = "a", AtUnixSeconds = now + 100 } };
+            var (usedLater, coolLater) = HireBook.Status(b, later, now);
+            Assert.Equal(1, usedLater);
+            Assert.Equal(now + 100 + 30 * 60, coolLater["a"]);
+            Assert.NotNull(HireBook.CheckLimits(b, later, new[] { new HireUse { ListingId = "a" } }, now));
+            var fullLater = Enumerable.Range(0, b.HireDailyMax).Select(i => new HireLogEntry { ListingId = "x" + i, AtUnixSeconds = now + 100 }).ToList();
+            Assert.NotNull(HireBook.CheckLimits(b, fullLater, new[] { new HireUse { ListingId = "z" } }, now));
         }
 
         [Fact(DisplayName = "이력: 결과별 횟수·잃은 병력이 쌓이고, 최근 전투는 새것이 앞에 최대 recentMax개")]

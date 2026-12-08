@@ -114,7 +114,7 @@ namespace Game.Flow
         public static long DayOf(long unixSeconds) => unixSeconds / SecondsPerDay;
 
         /// <summary>오늘 한 연습 횟수.</summary>
-        public static int TodayCount(CampaignState s, long nowUnixSeconds) => s.PracticeDay == DayOf(nowUnixSeconds) ? s.PracticeCount : 0;
+        public static int TodayCount(CampaignState s, long nowUnixSeconds) => s.PracticeDay >= DayOf(nowUnixSeconds) ? s.PracticeCount : 0; // 되돌린 시각도 센 것 그대로
 
         public string Check(CampaignState state, string generalId, string contestId, string opponentId, long nowUnixSeconds)
         {
@@ -174,7 +174,7 @@ namespace Game.Flow
                 o.Level = r;
             }
             long day = DayOf(now);
-            if (state.PracticeDay != day) { state.PracticeDay = day; state.PracticeCount = 0; }
+            if (day > state.PracticeDay) { state.PracticeDay = day; state.PracticeCount = 0; } // 날이 앞으로 갈 때만 (2026-12-06 검토 7-2)
             state.PracticeCount++;
             return o;
         }

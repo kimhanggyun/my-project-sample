@@ -63,7 +63,9 @@ namespace Game.Flow
             var v = new BattleVerifier(defs, source, clock).VerifyAndApply(state, s, hired, defense, mapId, out _);
             if (!v.Valid) hired = null;
             if (v.Valid) json = SaveJson.Write(state);
-            at = System.Math.Min(at, nowUnixSeconds);
+            // 새 세이브 시각 (= 고용 기록 시각): 지금까지, 그리고 앞 세이브 시각보다 뒤로 가지 않게 — 전투 시각은 시계 차이만큼 앞이어도 받지만 (RecordTime.Allowed)
+            // 그 시각을 그대로 적으면 제출마다 세이브 시각을 뒤로 물릴 수 있었다 (2026-12-06 검토 7-6). 행동 쪽 (ActionVerifier)은 처음부터 이렇게 한다
+            at = System.Math.Max(save.SavedAtUnixSeconds, System.Math.Min(at, nowUnixSeconds));
             return v;
         }
 
@@ -108,6 +110,9 @@ namespace Game.Flow
                 Game.Battle.Model.Crowd.CrowdBattle crowd;
                 try { crowd = CrowdSorties.Replay(_defs, _source, CrowdSorties.Setup(_defs, _source, plan, mapId), s.CrowdCommands, s.ClaimedTicks); }
                 catch (System.Exception) { return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; }
+                // 끝난 전투만 받는다: 0틱 · 중간 틱까지만 낸 기록도 지문 · 틱은 맞아서, 전에는 손실 없는 "패배"로 반영됐다 (깃발전이면 대상 깃발에 보호 시간까지 — 2026-12-06 검토 7-5).
+                // 기기는 끝난 뒤에만 올린다 ([물러나기]도 후퇴 명령을 내리고 끝까지 돌린다)
+                if (!crowd.IsOver) return new BattleVerdict { Valid = false, Reason = VerdictReasons.Mismatch, Ticks = crowd.Tick };
                 result = CrowdSorties.Result(crowd, plan);
             }
             else return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; // 옛 전투 기록은 받지 않음 (병사 단위 전투만)

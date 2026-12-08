@@ -124,6 +124,8 @@ namespace Game.Tests.Campaign
             Assert.Equal(PracticeService.Ok, new PracticeService(defs).Check(s, "general_a", "debate", "p_master", Now));
             Assert.Equal(1000, PracticeService.TodayCount(s, Now));
             Assert.Equal(0, PracticeService.TodayCount(s, Now + PracticeService.SecondsPerDay));
+            // 시각을 어제로 되돌려도 오늘 센 횟수는 그대로 (날이 앞으로 갈 때만 0부터)
+            Assert.Equal(1000, PracticeService.TodayCount(s, Now - PracticeService.SecondsPerDay));
         }
     }
 }

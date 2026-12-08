@@ -123,7 +123,7 @@ namespace Game.Flow
         {
             if (b == null || b.FreeDaily <= 0) return 0;
             int used = 0;
-            if (state.GachaFreeDay == PracticeService.DayOf(nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.Id, out used);
+            if (state.GachaFreeDay >= PracticeService.DayOf(nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.Id, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 DrawFree)
             return System.Math.Max(0, b.FreeDaily - used);
         }
 
@@ -135,7 +135,8 @@ namespace Game.Flow
             if (Closes(b, nowUnixSeconds)) { r.Reason = Closed; return r; }
             if (FreeLeft(state, b, nowUnixSeconds) <= 0) { r.Reason = NoFree; return r; }
             long day = PracticeService.DayOf(nowUnixSeconds);
-            if (state.GachaFreeDay != day) { state.GachaFreeDay = day; state.GachaFreeUsed.Clear(); }
+            // 날이 앞으로 갈 때만 비운다: "다르면" 비우면 어제 · 오늘 (또는 시각 0)을 번갈아 보내 한도를 매번 비울 수 있었다 (2026-12-06 검토 7-1)
+            if (day > state.GachaFreeDay) { state.GachaFreeDay = day; state.GachaFreeUsed.Clear(); }
             state.GachaFreeUsed.TryGetValue(b.Id, out var n);
             state.GachaFreeUsed[b.Id] = n + 1;
             return Pull(state, b, 1, seed, r);

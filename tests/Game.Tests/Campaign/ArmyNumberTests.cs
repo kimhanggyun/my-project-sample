@@ -98,6 +98,9 @@ namespace Game.Tests.Campaign
             Assert.NotNull(TerritoryFlags.SortieOnFlag(bad, owners, "me"));
             Assert.Null(TerritoryFlags.SortieOnFlag(ok, owners, "me"));
             Assert.Null(TerritoryFlags.SortieOnFlag(bad, owners, "someone")); // 남의 깃발 장수는 상관없음
+            // 편성 없이 보낸 깃발전 출진은 거절: 전에는 검사를 건너뛰고 서버가 기본 편성 (깃발에 나간 장수 포함)으로 출진시켰다
+            Assert.NotNull(TerritoryFlags.SortieOnFlag(new BattleSubmission(), owners, "me"));
+            Assert.NotNull(TerritoryFlags.SortieOnFlag(new BattleSubmission(), new Dictionary<string, TerritoryOwner>(), "me"));
         }
         [Fact(DisplayName = "R-175 군단 만들기(army.add)는 바로 빈 군단으로 남고, 계급 개수까지, 지우면 전용 지형도 지워지고 빈 번호부터 다시 만든다")]
         public void AddKeepRemove()
