@@ -46,6 +46,8 @@ namespace Game.Online
     {
         public PlayerAction Action { get; set; }
         public BattleSubmission Battle { get; set; }
+        /// <summary>기록을 버릴 때 한 번 남겨 둔 결제 행동 (CloudSync.KeepPurchases). 다음에 또 버리게 되면 같이 버린다.</summary>
+        public bool Kept { get; set; }
     }
 
     /// <summary>

@@ -436,3 +436,12 @@
 - 스위치 40 → 30, 문구 2,557 → 2,522 (안 걸리는 키 0개). verification.md 변경 기록 v2.49.
 - 남긴 것: `skills.json`의 옛 스킬 조건 `windBlowing` · `fireAllowedByWeather` (옛 스킬째 정리할 때), `combat.json`의 옛 진형 상성 배율, 고용 상한 계산의 `sortieMinutes` (N-11).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 386 · Server.Tests 58), Unity 빌드 통과. 화면에서는 확인하지 않음.
+
+## 2026-12-08 (데스크탑) 출시 전 점검: 서버 요청 제한 · 스토어 확인 다시 시도 · 결제 행동 보존 (검토 보고서 7-18 · 7-10 · 5-7)
+
+- **서버 입력 크기 · 요청 수 제한** (7-18, `server/Game.Server/Limits.cs`, server.md 5.1): 요청 몸 1MB (413), 한 토큰(없으면 한 주소) 분당 300, 한 주소 시간당 게스트 계정 60, 한 토큰 분당 전투 제출 20 (429 + Retry-After). 설정 `Game:Limits:*`, 0이면 끔, 수치는 예시. 전투 제출 크기 상한 (`BattleVerifier.TooLarge`: 명령 5,000 · 길 점 64 · 목록 100 → badSortie). 테스트 서버는 요청 수 제한을 끄고 `LimitsTests`만 켬.
+- **스토어 확인 다시 시도** (7-10, R-116 ④): 결제 기록에 `Settled`. 알리기(acknowledge · consume)가 실패한 결제는 그 계정이 세이브를 받을 때 다시 알림 (결제 뒤 3일까지). 가짜 · 끔 검증기는 저장소도 읽지 않음. 저장소 인터페이스는 그대로 (`RecordReceipts`가 덮어씀).
+- **결제 행동 보존** (5-7, R-42): 기록을 버릴 때 영수증이 든 `store.purchase` · `store.restore`는 남겨 (`CloudSync.KeepPurchases`, 시각 0) 받은 서버 세이브 위에 바로 한 번 더 보냄. 서버가 콕 집어 거절한 결제와 한 번 남겼던 결제는 버림 (되풀이 없음). 시작 때 서버가 바뀌어 기록을 버리는 곳(`GameContext.StartSync`)도 같음.
+- **안 한 것 (이미 backlog F에 있음 — 외부 연동이 먼저)**: 1-13 결제 복원 버튼 (기기 IAP 연결 때), 1-22 푸시 토큰 (기기 FCM 연결 때), 관리자 구글 확인 켜기 (`ADMIN_GOOGLE` + OAuth 원본 = 사용자 설정). 7-18의 토큰 만료 · 회수는 정책 결정이라 남김.
+- **확인 필요**: 기기 주소를 `X-Forwarded-For`의 마지막 값으로 읽는다 (Cloud Run에 바로 붙은 배포 가정, `ForwardedFromRight` = 1). 실제 배포에서 그 값이 기기 주소인지 로그로 확인하지 않았다 — 틀리면 모든 기기가 한 주소로 세어져 게스트 가입이 시간당 60으로 묶인다 (그때는 `Game__Limits__GuestSignInsPerHour=0` 또는 `ForwardedFromRight` 조정).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 388 · Server.Tests 64), Unity 빌드 통과. 화면 변화 없음.

@@ -385,7 +385,7 @@ namespace Game.Unity.Boot
         /// <summary>
         /// 시작할 때: 로그인 → 서버 시각 → 서버 세이브를 받아 쓴다 (꺼져 있거나 닿지 않으면 기기 세이브 그대로).
         /// 지난번에 올리지 못한 기록(행동·오프라인 전투)이 있고 서버가 그대로면 기기 세이브를 두고 기록을 이어서 올린다 (R-42).
-        /// 그사이 서버가 바뀌었으면(다른 기기) 서버가 주인: 기록을 버리고 서버 세이브. done은 끝나면 한 번.
+        /// 그사이 서버가 바뀌었으면(다른 기기) 서버가 주인: 기록을 버리고 서버 세이브 (결제 행동만 남겨 다시 보냄). done은 끝나면 한 번.
         /// </summary>
         public void StartSync(Action done)
         {
@@ -416,7 +416,16 @@ namespace Game.Unity.Boot
                     });
                     return;
                 }
-                else if (Link.Journal.Count > 0) { Link.Journal.Clear(); OnlineStatus = SyncOutcomes.Rejected; }
+                else if (Link.Journal.Count > 0)
+                {
+                    // 서버가 주인: 기록을 버린다. 결제 행동만은 남겨 받은 서버 세이브 위에 다시 보낸다 (검토 보고서 5-7)
+                    int kept = CloudSync.KeepPurchases(Link.Journal);
+                    OnlineStatus = SyncOutcomes.Rejected;
+                    Adopt(r);
+                    if (kept > 0) { Flush(_ => done?.Invoke()); return; }
+                    done?.Invoke();
+                    return;
+                }
                 Adopt(r);
                 done?.Invoke();
             });

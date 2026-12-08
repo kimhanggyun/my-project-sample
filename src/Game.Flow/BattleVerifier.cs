@@ -33,6 +33,21 @@ namespace Game.Flow
         /// <param name="findListing">고용 등록 찾기 (등록 id → 등록, 없으면 null). 고용이 있는 제출에 필요 (R-43).</param>
         /// <param name="accountId">제출한 계정 (내 등록은 고용할 수 없다).</param>
         /// <param name="hired">맞으면 고용 내역 (서버가 등록자 보상을 만든다). 고용이 없으면 null.</param>
+        /// <summary>제출 하나의 크기 상한 (검토 보고서 7-18): 명령 기록 수 · 명령 하나의 길 점 수 · 편성 · 고용 · 위임 목록 길이. 넘으면 다시 돌려 보지 않고 거절.</summary>
+        public const int MaxCommands = 5000;
+        public const int MaxCommandPoints = 64;
+        public const int MaxListed = 100;
+
+        public static bool TooLarge(BattleSubmission s)
+        {
+            if (s == null) return false;
+            if ((s.Compositions?.Count ?? 0) > MaxListed || (s.Hires?.Count ?? 0) > MaxListed || (s.DelegateGenerals?.Count ?? 0) > MaxListed) return true;
+            if (s.CrowdCommands == null) return false;
+            if (s.CrowdCommands.Count > MaxCommands) return true;
+            foreach (var c in s.CrowdCommands) if (c?.Points != null && c.Points.Count > MaxCommandPoints) return true;
+            return false;
+        }
+
         public static BattleVerdict VerifySave(DefinitionSet defs, IDataSource source, CloudSave save, BattleSubmission s, long nowUnixSeconds, out string json, out long at,
             out HiredForces hired, System.Func<string, HireListing> findListing = null, string accountId = null, IReadOnlyList<HireLogEntry> hireLog = null,
             System.Func<string, TerritoryDefense> findDefense = null, System.Func<string, string> findMap = null)
@@ -43,7 +58,7 @@ namespace Game.Flow
             if (s == null || !RecordTime.Allowed(save.SavedAtUnixSeconds, at, nowUnixSeconds))
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadTime };
             var state = SaveJson.Read(save.Json);
-            if (state == null) return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };
+            if (state == null || TooLarge(s)) return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };
             if (s.Hires != null && s.Hires.Count > 0)
             {
                 if (findListing == null || s.Compositions == null) return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };

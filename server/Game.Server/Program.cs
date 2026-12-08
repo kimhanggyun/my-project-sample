@@ -42,6 +42,8 @@ builder.Services.AddSingleton(sp => ServerSetup.Registry(builder.Configuration, 
 var app = builder.Build();
 var time = app.Services.GetRequiredService<ITimeProvider>();
 long Now() => time.UtcNow.ToUnixTimeSeconds();
+// 입력 크기 · 요청 수 제한 (Game:Limits:*, server.md 5.1): 경로보다 먼저
+RequestLimits.Use(app, RequestLimits.FromConfig(builder.Configuration), Now);
 
 // 공통 (플랫폼)
 app.MapPost(OnlineRoutes.GuestSignIn, (IPlatformStore p) => Json(p.CreateGuest()));
@@ -150,7 +152,7 @@ app.MapGet(OnlineRoutes.MyGames, (HttpRequest req, IPlatformStore p) =>
 
 // 게임별
 app.MapGet("/v1/games/{game}/save", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
-    InGame(req, p, r, game, Now(), (id, g) => Json(g.LoadOrCreate(id))));
+    InGame(req, p, r, game, Now(), (id, g) => { g.SettlePending(id); return Json(g.LoadOrCreate(id)); })); // 못 알린 결제 다시 알리기 (R-116 ④)
 app.MapPost("/v1/games/{game}/battles", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
 {
     var body = await Body<BattleSubmission>(req);
