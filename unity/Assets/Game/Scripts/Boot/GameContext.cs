@@ -700,7 +700,11 @@ namespace Game.Unity.Boot
         /// <summary>내 용병이 고용된 전투 녹화 (R-120, 서버가 검증 때 떠 둔 것). 없거나 볼 수 없으면 null.</summary>
         public void LoadHireReplay(string id, Action<HireReplayResponse> done) => Online.GetHireReplay(id, done);
 
-        public void RegisterHire(HireListingRequest request, Action<HireListingResponse> done) => Online.RegisterHire(request, done);
+        /// <summary>
+        /// 용병 등록: 서버가 서버 세이브로 사본을 만들므로 남은 기록 (직전 편성 · 충원 행동)을 먼저 올린다.
+        /// 깃발 꽂기 · 회수는 #355부터 이렇게 하고, 용병 등록 · 수비 등록 · 공성전 준비 · 수비판 저장은 바로 보내서 서버가 옛 병력 · 편성으로 보았다 (2026-12-06 검토 5-2).
+        /// </summary>
+        public void RegisterHire(HireListingRequest request, Action<HireListingResponse> done) => Flush(_ => Online.RegisterHire(request, done));
 
         public void Unregister(string listingId, Action<bool?> done) => Online.Unregister(listingId, done);
 
@@ -725,7 +729,7 @@ namespace Game.Unity.Boot
             Online.ManageAlliance(new AllianceManageRequest { Action = action, AccountId = accountId }, done);
 
         /// <summary>내 지역에 지금 기본 편성을 수비 편성으로 등록 (서버 세이브 기준, R-48).</summary>
-        public void RegisterDefense(string regionId, Action<DefenseResponse> done) => Online.RegisterDefense(new DefenseRequest { RegionId = regionId }, done);
+        public void RegisterDefense(string regionId, Action<DefenseResponse> done) => Flush(_ => Online.RegisterDefense(new DefenseRequest { RegionId = regionId }, done)); // 남은 기록 먼저 (5-2)
 
         /// <summary>
         /// 깃발 꽂기 · 추가 파견 (R-96 · R-115). 병사가 집을 떠나므로 (R-195) 남은 기록을 먼저 올리고 그 판(BaseRevision)으로 보낸다.
@@ -774,7 +778,7 @@ namespace Game.Unity.Boot
         /// <summary>출석 상태 보기 (R-185, 받지 않음). 닿지 않으면 null.</summary>
         public void AttendanceStatus(Action<AttendanceResponse> done) => Online.AttendanceStatus(done);
         /// <summary>공성전 준비 시작 (R-113): 준비 시간 뒤 출진. 닿지 않으면 null.</summary>
-        public void StartSiege(SiegeRequest request, Action<SiegeResponse> done) => Online.StartSiege(request, done);
+        public void StartSiege(SiegeRequest request, Action<SiegeResponse> done) => Flush(_ => Online.StartSiege(request, done)); // 남은 기록 먼저 (5-2: 서버가 세이브의 장수 · 편성을 본다)
         public void CancelSiege(string flagKey, Action<bool?> done) => Online.CancelSiege(flagKey, done);
 
         /// <summary>깃발에서 장수 회수 (R-109): 남은 병사가 집으로 (R-195) — 꽂기처럼 기록을 먼저 올리고, 돌려받은 세이브로 바꾼다.</summary>
@@ -792,7 +796,7 @@ namespace Game.Unity.Boot
                 });
             });
         /// <summary>내 깃발 수비판 저장 (R-167).</summary>
-        public void SetFlagBoard(FlagBoardRequest request, Action<PlantResponse> done) => Online.SetFlagBoard(request, done);
+        public void SetFlagBoard(FlagBoardRequest request, Action<PlantResponse> done) => Flush(_ => Online.SetFlagBoard(request, done)); // 남은 기록 먼저 (5-2: 진형 바꾸기는 세이브의 익힌 진형을 본다, R-191)
         /// <summary>개발 · 마스터 적 깃발 (R-169).</summary>
         public void DevSeedFlags(DevSeedRequest request, Action<TerritoryResponse> done) => Online.DevSeedFlags(request, done);
 

@@ -30,6 +30,8 @@ namespace Game.Foundation.Geo
             if (parts.Length != 2) return false;
             if (!decimal.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)) return false;
             if (!decimal.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lon)) return false;
+            // 범위를 먼저: 터무니없이 큰 수("1e15,0")는 곱셈 · 정수 바꾸기에서 OverflowException이었다 (서버 500, 2026-12-06 검토 7-12)
+            if (lat < -90m || lat > 90m || lon < -180m || lon > 180m) return false;
             point = new GeoPoint((long)decimal.Truncate(lat * Scale), (long)decimal.Truncate(lon * Scale));
             return point.IsValid;
         }

@@ -552,7 +552,8 @@ namespace Game.Server
 
         public DefenseResponse RegisterDefense(string accountId, DefenseRequest req)
         {
-            var d = TerritoryDefenses.Snapshot(_defs, StateNow(accountId), req?.Situation, out var error);
+            if (req == null) return new DefenseResponse { Ok = false, Reason = TerritoryDefenses.NotOwner }; // 몸이 비거나 JSON이 틀림: 아래 req.RegionId에서 500이었다 (2026-12-06 검토 7-11)
+            var d = TerritoryDefenses.Snapshot(_defs, StateNow(accountId), req.Situation, out var error);
             if (d == null) return new DefenseResponse { Ok = false, Reason = error };
             var r = _store.WithTerritory(Code, TerritoryScope.Keys(req.RegionId), owners => TerritoryLedger.RegisterDefense(owners, req.RegionId, accountId, d, Now));
             return r == null ? new DefenseResponse { Ok = false, Reason = TerritoryDefenses.NotOwner } : new DefenseResponse { Ok = true, Reason = "ok", Defense = r };
