@@ -132,6 +132,8 @@ namespace Game.Unity.Boot
 
         private void ForwardPause(bool paused)
         {
+            // 뒤로 갈 때 · 끌 때 플레이 시간을 적는다: 예전에는 30초마다만 적어 나갈 때마다 최대 30초가 사라졌다 (2026-12-06 검토 7-40)
+            if (paused) { try { Context?.AddPlayTime(0f, flush: true); } catch (Exception e) { Debug.LogException(e); } }
             FitScaler();
             if (_current == null) return;
             try { _current.OnAppPause(paused); } catch (Exception e) { Debug.LogException(e); }

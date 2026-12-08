@@ -299,7 +299,7 @@ namespace Game.Server
                 var m = box.Find(x => x.Id == a.MailId);
                 return m != null && m.Resource == a.PayWith && m.Amount == a.Count && claimed.Add(m.Id);
             }
-            var v = ActionVerifier.Apply(_actions, save, s, Now, out var json, out var at, ServerCheck);
+            var v = ActionVerifier.Apply(_actions, save, s, Now, out var json, out var at, ServerCheck, ServerSeed);
             if (!v.Valid) { v.Save = save; return v; }
             bool ok;
             CloudSave current;
@@ -316,7 +316,15 @@ namespace Game.Server
             foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
             foreach (var key in moves.Flags) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => moves.Apply(_defs, owners, key));
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
-            return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current };
+            return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current, Seeds = v.Seeds };
+        }
+
+        /// <summary>모집 · 포로 등용의 시드에 섞는 서버 값 (기기가 모르는 무작위 64비트, 검토 7-3).</summary>
+        private static ulong ServerSeed()
+        {
+            Span<byte> b = stackalloc byte[8];
+            System.Security.Cryptography.RandomNumberGenerator.Fill(b);
+            return BitConverter.ToUInt64(b);
         }
 
         /// <summary>반영한 결제를 스토어에 알린다 (영구 = acknowledge, 소모성 = consume, R-116). 기록은 세이브와 함께 이미 저장소에. 알리기 실패는 지급에 영향 없음 — 기록에 Settled = false로 남아 SettlePending이 다시 알린다. 알린 수.</summary>

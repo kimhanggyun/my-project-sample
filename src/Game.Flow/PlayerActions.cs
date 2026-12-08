@@ -114,8 +114,9 @@ namespace Game.Flow
             // 포로 (R-66): 시각은 행동 시각(서버 시각 기준), 무작위는 행동의 시드 — 서버도 같은 결과
             Game.Campaign.Captivity.CaptivityService Captivity(PlayerAction a) => new Game.Campaign.Captivity.CaptivityService(defs, defs.ResolveFlags(),
                 new Game.Foundation.Time.ManualTimeProvider(DateTimeOffset.FromUnixTimeSeconds(Math.Max(0, a.DoneAtUnixSeconds))));
+            // 시각 없는 등용(0)은 받지 않는다: 실패 시각이 0으로 적혀 다시 시도 대기가 걸리지 않았다 (2026-12-06 검토 7-3). 기기 · 서버는 늘 시각을 단다
             Register(new Handler(ActionKinds.PrisonerRecruit, (s, a) =>
-                a.GeneralId != null && Captivity(a).TryRecruit(s, a.GeneralId, new Game.Foundation.Random.SeededRandom(a.Seed)) != Game.Campaign.Captivity.RecruitOutcome.NotAllowed));
+                a.GeneralId != null && a.DoneAtUnixSeconds > 0 && Captivity(a).TryRecruit(s, a.GeneralId, new Game.Foundation.Random.SeededRandom(a.Seed)) != Game.Campaign.Captivity.RecruitOutcome.NotAllowed));
             Register(new Handler(ActionKinds.SetDifficulty, (s, a) =>
             {
                 if (a.Situation == null || !defs.Ai.SettingShift.ContainsKey(a.Situation) || s.Difficulty == a.Situation) return false;
@@ -327,8 +328,12 @@ namespace Game.Flow
     {
         /// <summary>시각 검사(R-42: 세이브 시각 이후, 차례대로, 지금까지) → 적용(R-41). savedAt = 마지막 행동 시각 (새 세이브 시각).</summary>
         /// <param name="serverCheck">서버만 아는 조건 (예: 우편이 있는가). false면 그 순번에서 badAction. null이면 없음.</param>
+        /// <param name="serverSeed">
+        /// 서버만 아는 무작위 값 (부를 때마다 새 값). 주면 무작위를 서버가 정하는 행동(<see cref="ActionKinds.ServerSeeded"/>)의 시드를 이 값과 섞어 바꾸고,
+        /// 쓴 시드를 판정의 Seeds에 담는다 (검토 7-3). null이면 보낸 시드 그대로 (서버 없는 시험).
+        /// </param>
         public static ActionVerdict Apply(PlayerActionRunner runner, CloudSave save, ActionSubmission submission, long nowUnixSeconds, out string json, out long savedAt,
-            Func<PlayerAction, bool> serverCheck = null)
+            Func<PlayerAction, bool> serverCheck = null, Func<ulong> serverSeed = null)
         {
             json = null;
             savedAt = save?.SavedAtUnixSeconds ?? 0;
@@ -336,9 +341,16 @@ namespace Game.Flow
             if (state == null || submission?.Actions == null || submission.Actions.Count == 0 || submission.Actions.Count > PlayerActionRunner.MaxPerSubmission)
                 return new ActionVerdict { Valid = false, Reason = VerdictReasons.BadAction, FailedIndex = 0 };
             long floor = savedAt;
+            List<ulong> seeds = serverSeed == null ? null : new List<ulong>();
             for (int i = 0; i < submission.Actions.Count; i++)
             {
                 var a = submission.Actions[i];
+                if (seeds != null)
+                {
+                    bool mix = a != null && ActionKinds.ServerSeeded(a.Kind);
+                    if (mix) a.Seed = MixSeed(a.Seed, serverSeed());
+                    seeds.Add(mix ? a.Seed : 0UL);
+                }
                 long at = RecordTime.Resolve(a?.DoneAtUnixSeconds ?? 0, nowUnixSeconds);
                 if (!RecordTime.Allowed(floor, at, nowUnixSeconds)) return new ActionVerdict { Valid = false, Reason = VerdictReasons.BadTime, FailedIndex = i };
                 // 시각 없는 행동(0)은 받은 시각으로 실행한다: 검사만 바꾼 시각으로 하고 실행은 0으로 하면 날짜 한도 · 기간 계산이 1970년 기준이 됐다 (2026-12-06 검토 7-1). 기기는 늘 시각을 단다
@@ -348,7 +360,19 @@ namespace Game.Flow
             }
             json = SaveJson.Write(state);
             savedAt = System.Math.Min(floor, nowUnixSeconds);
-            return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok };
+            return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Seeds = seeds };
+        }
+
+        /// <summary>기기 시드와 서버 값을 섞은 시드 (고르게 흩는 64비트 섞기). 서버 값을 모르면 결과를 미리 알 수 없다.</summary>
+        public static ulong MixSeed(ulong deviceSeed, ulong serverValue)
+        {
+            unchecked
+            {
+                ulong z = (deviceSeed ^ 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL + serverValue;
+                z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+                z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+                return z ^ (z >> 31);
+            }
         }
     }
 

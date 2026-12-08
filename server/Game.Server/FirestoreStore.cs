@@ -144,8 +144,11 @@ namespace Game.Server
 
         private AccountDoc ReadAccount(string a) => a == null ? null : FromJ<AccountDoc>(Read(Account(a)));
 
-        private void PutAccount(string a, AccountDoc d) =>
-            Put(Account(a), new Dictionary<string, object> { ["j"] = J(d), ["del"] = d.DeletionAt, ["nick"] = d.Nickname?.ToLowerInvariant(), ["altOwner"] = d.AltOwner });
+        /// <summary>계정 문서: j(원문) + 찾기 칸 del · nick · altOwner. 쓰는 곳(PutAccount · Import)이 같은 칸을 쓰게 한 곳에서 만든다.</summary>
+        private static Dictionary<string, object> AccountFields(AccountDoc d) =>
+            new Dictionary<string, object> { ["j"] = J(d), ["del"] = d.DeletionAt, ["nick"] = d.Nickname?.ToLowerInvariant(), ["altOwner"] = d.AltOwner };
+
+        private void PutAccount(string a, AccountDoc d) => Put(Account(a), AccountFields(d));
 
         public SignInResponse CreateGuest()
         {
@@ -526,12 +529,15 @@ namespace Game.Server
 
         // ================= 영토 · 연합 =================
 
-        private void PutTerritory(string g, string key, TerritoryOwner o)
+        /// <summary>영토 문서: j(원문) + 찾기 칸 owner · coll · lat · lon.</summary>
+        private static Dictionary<string, object> TerritoryFields(string key, TerritoryOwner o)
         {
             var d = new Dictionary<string, object> { ["j"] = J(o), ["owner"] = o.OwnerAccountId, ["coll"] = o.CollectedUnixSeconds };
             if (FlagDefs.TryParseKey(key, out var cell)) { d["lat"] = cell.LatE6; d["lon"] = cell.LonE6; }
-            Put(G(g, "territory").Document(Id(key)), d);
+            return d;
         }
+
+        private void PutTerritory(string g, string key, TerritoryOwner o) => Put(G(g, "territory").Document(Id(key)), TerritoryFields(key, o));
 
         private static string KeyOf(DocumentSnapshot d) => d.Id.Replace("%2F", "/").Replace("%25", "%");
 
@@ -559,9 +565,15 @@ namespace Game.Server
                 if (o != null && scope.Matches(kv.Key, o)) part[kv.Key] = o;
             }
             var loaded = new List<string>(part.Keys);
+            var before = part.ToDictionary(kv => kv.Key, kv => J(kv.Value));
             var result = use(part);
             foreach (var k in loaded) if (!part.ContainsKey(k)) Del(col.Document(Id(k)));
-            foreach (var kv in part) PutTerritory(gameCode, kv.Key, kv.Value);
+            foreach (var kv in part)
+            {
+                // 바뀐 깃발만 쓴다 (연합과 같게): 예전에는 읽기만 하는 조회(지도 · 관리자 화면)도 읽은 문서를 모두 다시 썼다 (2026-12-06 검토 7-14)
+                if (before.TryGetValue(kv.Key, out var old) && old == J(kv.Value)) continue;
+                PutTerritory(gameCode, kv.Key, kv.Value);
+            }
             return result;
         });
 
@@ -725,7 +737,7 @@ namespace Game.Server
             foreach (var kv in s.Tokens ?? new Dictionary<string, string>()) W("tokens", Token(kv.Key), new Dictionary<string, object> { ["a"] = kv.Value });
             foreach (var kv in accounts)
             {
-                W("accounts", Account(kv.Key), new Dictionary<string, object> { ["j"] = J(kv.Value), ["del"] = kv.Value.DeletionAt, ["nick"] = kv.Value.Nickname?.ToLowerInvariant() });
+                W("accounts", Account(kv.Key), AccountFields(kv.Value)); // PutAccount와 같은 칸 (altOwner가 빠지면 마스터의 가짜 계정 목록이 빈다, 2026-12-06 검토 7-15)
                 if (kv.Value.Nickname != null) W("nicknames", NickIndex(kv.Value.Nickname.ToLowerInvariant()), new Dictionary<string, object> { ["a"] = kv.Key });
             }
             if (s.StatusOverride != null) W("config", StatusDoc, new Dictionary<string, object> { ["j"] = J(s.StatusOverride) });
@@ -752,9 +764,7 @@ namespace Game.Server
             foreach (var g in s.Territory ?? new Dictionary<string, Dictionary<string, TerritoryOwner>>())
                 foreach (var kv in g.Value)
                 {
-                    var d = new Dictionary<string, object> { ["j"] = J(kv.Value), ["owner"] = kv.Value.OwnerAccountId, ["coll"] = kv.Value.CollectedUnixSeconds };
-                    if (FlagDefs.TryParseKey(kv.Key, out var cell)) { d["lat"] = cell.LatE6; d["lon"] = cell.LonE6; }
-                    W("territory", G(g.Key, "territory").Document(Id(kv.Key)), d);
+                    W("territory", G(g.Key, "territory").Document(Id(kv.Key)), TerritoryFields(kv.Key, kv.Value));
                 }
             foreach (var g in s.Alliances ?? new Dictionary<string, Dictionary<string, Alliance>>())
                 foreach (var kv in g.Value) W("alliances", G(g.Key, "alliances").Document(Id(kv.Key)), AllianceDoc(kv.Value));

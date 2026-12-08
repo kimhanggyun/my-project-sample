@@ -38,12 +38,19 @@ namespace Game.Foundation.Save
 
         public void Write(string key, string content)
         {
-            // 쓰다가 끊겨도 기존 세이브가 깨지지 않게 임시 파일 → 교체
+            // 쓰다가 끊겨도 기존 세이브가 깨지지 않게 임시 파일 → 한 번에 바꿔치기.
+            // 예전에는 지운 뒤 옮겨, 그 사이에 꺼지면 세이브 없이 .tmp만 남았다 (2026-12-06 검토 7-20a)
             string target = PathOf(key);
             string temp = target + ".tmp";
             File.WriteAllText(temp, content);
-            if (File.Exists(target)) File.Delete(target);
-            File.Move(temp, target);
+            if (!File.Exists(target)) { File.Move(temp, target); return; }
+            try { File.Replace(temp, target, null); }
+            catch (System.PlatformNotSupportedException)
+            {
+                // 바꿔치기가 없는 곳에서만 예전 방식
+                File.Delete(target);
+                File.Move(temp, target);
+            }
         }
 
         public void Delete(string key) { if (Exists(key)) File.Delete(PathOf(key)); }

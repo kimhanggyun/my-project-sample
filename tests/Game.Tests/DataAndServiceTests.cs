@@ -127,7 +127,7 @@ namespace Game.Tests
             Assert.Throws<InvalidOperationException>(() => new CampaignSaveService(store).Load());
         }
 
-        [Fact(DisplayName = "파일 세이브: 쓰고 다시 읽는다")]
+        [Fact(DisplayName = "파일 세이브: 쓰고 다시 읽는다 · 덮어쓸 때 임시 파일을 한 번에 바꿔치기 (남는 .tmp 없음, 앞에 남은 .tmp가 있어도 됨)")]
         public void FileStore()
         {
             var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "save-" + Guid.NewGuid().ToString("N"));
@@ -135,6 +135,13 @@ namespace Game.Tests
             store.Write("a", "1");
             store.Write("a", "2");
             Assert.Equal("2", store.Read("a"));
+            Assert.Empty(System.IO.Directory.GetFiles(dir, "*.tmp"));
+            // 쓰다 끊겨 남은 임시 파일: 세이브는 그대로 읽히고, 다음 쓰기가 덮는다
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "a.json.tmp"), "{끊긴");
+            Assert.Equal("2", store.Read("a"));
+            store.Write("a", "3");
+            Assert.Equal("3", store.Read("a"));
+            Assert.Empty(System.IO.Directory.GetFiles(dir, "*.tmp"));
         }
     }
 

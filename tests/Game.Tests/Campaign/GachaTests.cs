@@ -120,6 +120,45 @@ namespace Game.Tests.Campaign
             Assert.Equal(a.GachaPity["standard"], SaveJson.Read(SaveJson.Write(a)).GachaPity["standard"]);
         }
     
+        [Fact(DisplayName = "모집 시드는 서버가 정한다 (검토 7-3): 서버 검증이 기기 시드를 서버 값과 섞어 쓰고 쓴 시드를 돌려준다 — 서버 값이 다르면 시드도 다름, 그 시드로 다시 하면 같은 세이브, 서버가 정하지 않는 행동은 0")]
+        public void ServerMixesSeed()
+        {
+            long day = 86400L * 20000;
+            string start = SaveJson.Write(Rich());
+            Game.Online.ActionVerdict Run(System.Func<ulong> server, out string json, out Game.Online.ActionSubmission sub)
+            {
+                sub = new Game.Online.ActionSubmission { BaseRevision = 1 };
+                sub.Actions.Add(PlayerActionRunner.DrawGacha("standard", 10, 99));
+                sub.Actions.Add(PlayerActionRunner.DrawGachaFree("standard", 99, day + 40));
+                var save = new Game.Online.CloudSave { Revision = 1, Json = start, SavedAtUnixSeconds = day };
+                return ActionVerifier.Apply(new PlayerActionRunner(Kit.D), save, sub, day + 50, out json, out _, null, server);
+            }
+            var a = Run(() => 1UL, out string jsonA, out var subA);
+            var b = Run(() => 2UL, out string jsonB, out _);
+            Assert.True(a.Valid && b.Valid);
+            Assert.Equal(2, a.Seeds.Count);
+            Assert.DoesNotContain(99UL, a.Seeds);                 // 기기 시드 그대로 쓰지 않는다
+            Assert.NotEqual(a.Seeds[0], b.Seeds[0]);             // 서버 값이 다르면 시드도 다름 (기기가 미리 알 수 없다)
+            Assert.Equal(a.Seeds[0], subA.Actions[0].Seed);      // 행동에도 쓴 시드가 적힌다
+            // 돌려받은 시드로 기기가 다시 하면 서버와 같은 세이브 (화면이 결과를 보여 줄 때)
+            var again = SaveJson.Read(start);
+            var runner = new PlayerActionRunner(Kit.D);
+            var d1 = PlayerActionRunner.DrawGacha("standard", 10, a.Seeds[0]); d1.DoneAtUnixSeconds = day + 50;
+            Assert.True(runner.Apply(again, d1));
+            Assert.True(runner.Apply(again, PlayerActionRunner.DrawGachaFree("standard", a.Seeds[1], day + 40)));
+            Assert.Equal(jsonA, SaveJson.Write(again));
+            // 서버 값을 주지 않으면 (서버 없는 시험) 보낸 시드 그대로, Seeds 없음
+            var c = Run(null, out _, out var subC);
+            Assert.True(c.Valid);
+            Assert.Null(c.Seeds);
+            Assert.Equal(99UL, subC.Actions[0].Seed);
+            // 서버가 정하지 않는 행동은 0
+            var other = new Game.Online.ActionSubmission { BaseRevision = 1, Actions = { PlayerActionRunner.CreateUnit("catapult") } };
+            var o = ActionVerifier.Apply(runner, new Game.Online.CloudSave { Revision = 1, Json = start, SavedAtUnixSeconds = day }, other, day + 50, out _, out _, null, () => 5UL);
+            Assert.True(o.Valid);
+            Assert.Equal(new System.Collections.Generic.List<ulong> { 0UL }, o.Seeds);
+        }
+
         [Fact(DisplayName = "R-57 한계 돌파: 조각 1·1·2·2·3개로 다섯 단계, 단계마다 레벨 상한 +5 (50 → 75). 모자라거나 끝 단계면 안 됨")]
         public void LimitBreak()
         {

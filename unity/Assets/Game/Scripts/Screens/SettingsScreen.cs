@@ -69,7 +69,20 @@ namespace Game.Unity.Screens
         private Text _serverNote;
 
         /// <param name="notice">결과 알림 → 공통 토스트 (2026-11-20: 위 글줄 대신).</param>
-        public SettingsScreen(string notice = null, bool bad = false) { if (notice != null) Toast.Show(notice, bad); }
+        public SettingsScreen(string notice = null, bool bad = false)
+        {
+            if (notice != null) Toast.Show(notice, bad);
+            _fresh = !_redraw;
+            _redraw = false;
+        }
+
+        /// <summary>
+        /// 값만 바꿔 다시 그릴 때 (볼륨 [−][+] · 스위치 · 탭 고르기): 프로필 · 알림 설정을 서버에 다시 묻지 않는다 — 화면을 처음 열 때만 묻는다
+        /// (예전에는 다시 그릴 때마다 요청 2번, 2026-12-06 검토 7-34).
+        /// </summary>
+        private static bool _redraw;
+        private readonly bool _fresh;
+        private void Redraw() { _redraw = true; Replace(new SettingsScreen()); }
 
         public override void Build()
         {
@@ -155,7 +168,7 @@ namespace Game.Unity.Screens
             var me = Ctx.State.FindGeneral(Game.Flow.AvatarGeneral.GeneralId);
             if (me != null) Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40);
             Tappable(row, () => Replace(new ProfileScreen()));
-            if (Ctx.OnlineEnabled) Ctx.LoadProfile(p => { if (name != null && p != null && p.Nickname != null) name.text = p.Nickname; });
+            if (_fresh && Ctx.OnlineEnabled) Ctx.LoadProfile(p => { if (name != null && p != null && p.Nickname != null) name.text = p.Nickname; });
         }
 
         // ---- 계정 ----
@@ -231,7 +244,7 @@ namespace Game.Unity.Screens
                 var end = Loading.Begin(); // 삭제 요청 → 로그아웃까지 한 번에 (H5)
                 Ctx.RequestAccountDeletion(r =>
                 {
-                    if (r == null || !r.Ok) { end(); Toast.Error(Ctx, T("ui.hire.failed")); Replace(new SettingsScreen()); return; }
+                    if (r == null || !r.Ok) { end(); Toast.Error(Ctx, T("ui.hire.failed")); Redraw(); return; }
                     Ctx.LogOut(true, _ => { end(); App.Reboot(); }); // 토큰까지 지워야 다시 시작할 때 /me가 삭제를 취소하지 않는다 (7일 안에 직접 로그인해야 취소)
                 });
             }, 96, Palette.Danger, 28);
@@ -247,14 +260,14 @@ namespace Game.Unity.Screens
             string current = Ctx.State.Difficulty ?? "normal";
             var levels = new List<(string, string)>();
             foreach (var id in Ctx.Defs.Ai.SettingShift.Keys) levels.Add((id, T("ui.difficulty." + id)));
-            Ui.MinorTabs(diff, levels, current, id => { Ctx.Do(Game.Flow.PlayerActionRunner.SetDifficulty(id)); Replace(new SettingsScreen()); }, fill: false);
+            Ui.MinorTabs(diff, levels, current, id => { Ctx.Do(Game.Flow.PlayerActionRunner.SetDifficulty(id)); Redraw(); }, fill: false);
             var speed = Line(card, "速", T("ui.settings.battleSpeed"));
-            Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Replace(new SettingsScreen()); }, fill: false);
+            Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Redraw(); }, fill: false);
             // 영토 지도 색 (2026-11-29 사용자: 설정에서 지도 표시만 바꿈)
             var map = Line(card, "圖", T("ui.settings.mapStyle"));
             var styles = new List<(string, string)>();
             foreach (var s in GeoBackdrop.Styles(Ctx)) styles.Add((s.Id, T(s.NameKey)));
-            Ui.MinorTabs(map, styles, GeoBackdrop.Current(Ctx).Id, id => { Ctx.SetMapStyle(id); Replace(new SettingsScreen()); }, fill: false);
+            Ui.MinorTabs(map, styles, GeoBackdrop.Current(Ctx).Id, id => { Ctx.SetMapStyle(id); Redraw(); }, fill: false);
         }
 
         // ---- 소리 ----
@@ -271,13 +284,13 @@ namespace Game.Unity.Screens
             var row = Line(card, icon, name, enabled: value > 0);
             var nameCol = row.Find("Name");
             if (nameCol != null) Ui.Size((RectTransform)nameCol, width: 150).flexibleWidth = 0;
-            Ui.Size(Ui.SecondaryButton(row, "−", () => { set(value - 10); Replace(new SettingsScreen()); }, 56, 28), width: 60).flexibleWidth = 0;
+            Ui.Size(Ui.SecondaryButton(row, "−", () => { set(value - 10); Redraw(); }, 56, 28), width: 60).flexibleWidth = 0;
             var g = Ui.Gauge(row, Palette.Text, 14);
             Ui.Size(g.parent, flexibleWidth: 1);
             Ui.SetGauge(g, value / 100f);
-            Ui.Size(Ui.SecondaryButton(row, "+", () => { set(value + 10); Replace(new SettingsScreen()); }, 56, 28), width: 60).flexibleWidth = 0;
+            Ui.Size(Ui.SecondaryButton(row, "+", () => { set(value + 10); Redraw(); }, 56, 28), width: 60).flexibleWidth = 0;
             Ui.Size(Ui.Label(row, value.ToString(), 22, TextAnchor.MiddleRight, Palette.TextDim), width: 56).flexibleWidth = 0;
-            Ui.Switch(row, value > 0, () => { set(value > 0 ? 0 : 100); Replace(new SettingsScreen()); });
+            Ui.Switch(row, value > 0, () => { set(value > 0 ? 0 : 100); Redraw(); });
         }
 
         // ---- 알림 ----
@@ -289,7 +302,7 @@ namespace Game.Unity.Screens
                 string kind = k;
                 bool on = Ctx.NotifyOn(kind);
                 var row = Line(card, "鈴", T("ui.settings.notify." + kind));
-                Ui.Switch(row, on, () => { var end = Loading.Begin(); Ctx.SetNotify(kind, !on, () => { end(); Replace(new SettingsScreen()); }); }); // 서버 저장을 기다림 (H5)
+                Ui.Switch(row, on, () => { var end = Loading.Begin(); Ctx.SetNotify(kind, !on, ok => { end(); if (!ok) Toast.Error(Ctx, T("ui.hire.failed")); Redraw(); }); }); // 서버 저장을 기다림 (H5), 못 하면 되돌리고 확인 창 (검토 7-34)
             }
         }
 

@@ -63,11 +63,16 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             string name = ctx.GeneralName(id);
-            if (!ctx.Do(PlayerActionRunner.RecruitPrisoner(id, ctx.NewSeed()))) _lastResult = Ui.Colored(ctx.T("ui.cmd.rejected"), Palette.Bad);
-            else if (ctx.State.FindGeneral(id) != null) _lastResult = Ui.Colored(ctx.T("ui.prisoner.recruited", name), Palette.Good);
-            else if (ctx.State.FindPrisoner(id) != null) _lastResult = Ui.Colored(ctx.T("ui.prisoner.failed", name), Palette.Bad);
-            else _lastResult = ctx.T("ui.prisoner.failedReleased", name);
-            app.ShowMain(TabId);
+            // 온라인이면 등용 결과는 서버가 정한다 (2026-12-06 검토 7-3): 답을 기다린 뒤 그린다
+            ctx.RecruitPrisoner(id, Loading.Wrap<string>(fail =>
+            {
+                if (fail == Game.Flow.GachaResult.Offline) { _lastResult = null; Toast.Error(ctx, ctx.T("ui.prisoner.offline")); }
+                else if (fail != null) _lastResult = Ui.Colored(ctx.T("ui.cmd.rejected"), Palette.Bad);
+                else if (ctx.State.FindGeneral(id) != null) _lastResult = Ui.Colored(ctx.T("ui.prisoner.recruited", name), Palette.Good);
+                else if (ctx.State.FindPrisoner(id) != null) _lastResult = Ui.Colored(ctx.T("ui.prisoner.failed", name), Palette.Bad);
+                else _lastResult = ctx.T("ui.prisoner.failedReleased", name);
+                app.ShowMain(TabId);
+            }));
         }
 
         private static void Release(GameApp app, string id)

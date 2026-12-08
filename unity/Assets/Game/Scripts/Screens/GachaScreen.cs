@@ -260,7 +260,18 @@ namespace Game.Unity.Screens
             Ui.Size(again, flexibleWidth: 1);
         }
 
-        private void Draw(string bannerId, int count) => Replace(new GachaScreen(bannerId, Ctx.DrawGacha(bannerId, count)));
+        private void Draw(string bannerId, int count) => Ctx.DrawGacha(bannerId, count, Loading.Wrap<GachaResult>(r => Drawn(bannerId, r)));
+
+        /// <summary>
+        /// 모집 결과가 온 뒤 (온라인이면 서버가 정한 결과를 기다림, 2026-12-06 검토 7-3). 서버에 닿지 않으면 확인 창 (모집은 되지 않았다),
+        /// 서버가 받지 않았으면 되돌림 알림이 이미 떠 있으니 화면만 다시.
+        /// </summary>
+        private void Drawn(string bannerId, GachaResult r)
+        {
+            if (r.Ok || (r.Reason != GachaResult.Offline && r.Reason != GachaResult.Rejected)) { Replace(new GachaScreen(bannerId, r)); return; }
+            if (r.Reason == GachaResult.Offline) Toast.Error(Ctx, T("ui.gacha.offline"));
+            Replace(new GachaScreen(bannerId));
+        }
 
         private bool _openRates;
 
@@ -391,7 +402,7 @@ namespace Game.Unity.Screens
         /// <summary>무료 1회: 광고를 끝까지 보면 (광고가 꺼져 있거나 광고 제거면 바로) 모집 (R-100).</summary>
         private void Free(string bannerId, long now)
         {
-            void Go() => Replace(new GachaScreen(bannerId, Ctx.DrawGachaFree(bannerId)));
+            void Go() => Ctx.DrawGachaFree(bannerId, Loading.Wrap<GachaResult>(r => Drawn(bannerId, r)));
             if (AdFree(now)) { Go(); return; }
             if (!Ctx.RewardedAd.IsReady) { Replace(new GachaScreen(bannerId, notice: T("ui.gacha.adNotReady"))); return; }
             Ctx.RewardedAd.Show("gacha.free", o =>

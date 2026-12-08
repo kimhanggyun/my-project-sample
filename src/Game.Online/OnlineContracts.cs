@@ -1061,6 +1061,12 @@ namespace Game.Online
         public const string SkillUnlockLearn = "skill.unlockLearn";
 
         public static bool IsDev(string kind) => kind != null && kind.StartsWith(DevPrefix, System.StringComparison.Ordinal);
+
+        /// <summary>
+        /// 무작위를 서버가 정하는 행동 (모집 · 무료 모집 · 포로 등용, 2026-12-06 검토 7-3): 기기가 보낸 시드를 서버가 자기 값과 섞어 쓴다
+        /// (기기가 좋은 시드를 고르지 못하게). 온라인이면 기기는 먼저 적용하지 않고 보내서, 서버가 쓴 시드(<see cref="ActionVerdict.Seeds"/>)로 결과를 본다.
+        /// </summary>
+        public static bool ServerSeeded(string kind) => kind == GachaDraw || kind == GachaFree || kind == PrisonerRecruit;
     }
 
     /// <summary>편성 저장 행동의 군단 하나 (캠페인 편성과 같은 내용).</summary>
@@ -1106,7 +1112,7 @@ namespace Game.Online
         public string PayWith { get; set; }
         /// <summary>우편 받기: 우편 id.</summary>
         public string MailId { get; set; }
-        /// <summary>모집: 모집 id, 시드 (서버 단계에서는 서버가 정한다).</summary>
+        /// <summary>모집: 모집 id, 시드 (서버가 있으면 서버가 자기 값과 섞어 정한다 — <see cref="ActionKinds.ServerSeeded"/>).</summary>
         public string BannerId { get; set; }
         public ulong Seed { get; set; }
         /// <summary>연습 대결: 대결 id (duel/debate), 상대 id, 내가 고른 행동 차례 (R-59).</summary>
@@ -1146,6 +1152,8 @@ namespace Game.Online
         public int FailedIndex { get; set; } = -1;
         /// <summary>반영한 뒤의 세이브 (Valid), 아니면 서버에 있는 세이브.</summary>
         public CloudSave Save { get; set; }
+        /// <summary>서버가 실제로 쓴 시드 (Valid일 때, 보낸 행동과 같은 차례 · 서버가 정하지 않는 행동은 0). 없으면 null.</summary>
+        public List<ulong> Seeds { get; set; }
     }
 
     /// <summary>
