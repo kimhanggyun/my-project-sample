@@ -108,7 +108,7 @@ namespace Game.Server
                     o = inner != null && inner.TrimStart().StartsWith("{") ? JObject.Parse(inner) : null;
                 }
             }
-            catch (Newtonsoft.Json.JsonException) { }
+            catch (Exception) { } // 모양이 다른 영수증 (예: purchaseToken이 글자가 아님)도 못 읽은 것으로 — 예전에는 JSON 오류만 잡아 500이 났다 (2026-12-06 검토 7-13)
             return null;
         }
     }

@@ -111,10 +111,11 @@ namespace Game.Flow
             _flags = defs.ResolveFlags();
         }
 
-        public static long DayOf(long unixSeconds) => unixSeconds / SecondsPerDay;
+        /// <summary>그 시각의 날 번호 (<see cref="GameDay"/> — 출석 · 교환과 같은 하루).</summary>
+        public static long DayOf(DefinitionSet defs, long unixSeconds) => GameDay.Of(defs, unixSeconds);
 
         /// <summary>오늘 한 연습 횟수.</summary>
-        public static int TodayCount(CampaignState s, long nowUnixSeconds) => s.PracticeDay >= DayOf(nowUnixSeconds) ? s.PracticeCount : 0; // 되돌린 시각도 센 것 그대로
+        public static int TodayCount(DefinitionSet defs, CampaignState s, long nowUnixSeconds) => s.PracticeDay >= DayOf(defs, nowUnixSeconds) ? s.PracticeCount : 0; // 되돌린 시각도 센 것 그대로
 
         public string Check(CampaignState state, string generalId, string contestId, string opponentId, long nowUnixSeconds)
         {
@@ -124,7 +125,7 @@ namespace Game.Flow
             if (contestId == null || !_defs.Contests.ContainsKey(contestId)) return NoContest;
             if (opponentId == null || _defs.Practice.Opponent(opponentId) == null) return NoOpponent;
             int limit = _defs.Practice.DailyLimit;
-            if (limit > 0 && TodayCount(state, nowUnixSeconds) >= limit) return DailyLimit;
+            if (limit > 0 && TodayCount(_defs, state, nowUnixSeconds) >= limit) return DailyLimit;
             return Ok;
         }
 
@@ -173,7 +174,7 @@ namespace Game.Flow
                 }
                 o.Level = r;
             }
-            long day = DayOf(now);
+            long day = DayOf(_defs, now);
             if (day > state.PracticeDay) { state.PracticeDay = day; state.PracticeCount = 0; } // 날이 앞으로 갈 때만 (2026-12-06 검토 7-2)
             state.PracticeCount++;
             return o;

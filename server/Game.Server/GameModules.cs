@@ -219,7 +219,7 @@ namespace Game.Server
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = save };
             // 깃발 공성전 (R-97): 깃발 · 보호 · 범위 검사
             string flagKey = TerritoryBattles.IsTerritoryStep(s.StepId) && Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)) ? TerritoryBattles.RegionOf(s.StepId) : null;
-            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.CheckSiege(_territory, _defs, FromJson(save.Json), accountId, owners, flagKey, s.Location, Now)
+            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.CheckSiege(_territory, _defs, FromJson(save.Json), accountId, owners, flagKey, Now)
                     ?? TerritoryFlags.CheckSiegeReady(_territory, owners, flagKey, accountId, Now)
                     ?? TerritoryFlags.SortieOnFlag(s, owners, accountId)) != null) // 준비 1분 (R-113) · 파견 중 장수 출진 금지 (R-175)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
@@ -314,7 +314,7 @@ namespace Game.Server
             }
             if (!ok) return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
-            foreach (var key in moves.Flags) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => moves.Apply(_defs, owners, key));
+            foreach (var key in moves.Flags) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => moves.Apply(_defs, owners, key, accountId));
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current, Seeds = v.Seeds };
         }

@@ -626,6 +626,7 @@ namespace Game.Server.Tests
             Assert.True(store.SetNickname(gone.AccountId, "Gone" + System.Guid.NewGuid().ToString("N").Substring(0, 4)).Ok);
             store.PutSave("g", gone.AccountId, 0, "{}", 10);
             store.UpsertListing("g", new HireListing { OwnerAccountId = gone.AccountId, Kind = HireKinds.General, SourceId = "avatar" });
+            store.WithAlliances("g", AllianceScope.Account(gone.AccountId), al => { al["al1"] = new Alliance { Id = "al1", Name = "삭제시험", LeaderAccountId = gone.AccountId, Members = { gone.AccountId, kept.AccountId } }; return 0; });
             long t = 1_000_000;
             Assert.Equal(t + AccountDeletion.GraceSeconds, store.RequestDeletion(gone.AccountId, t));
             Assert.Equal(t + AccountDeletion.GraceSeconds, store.RequestDeletion(gone.AccountId, t + 50)); // 다시 눌러도 처음 시각
@@ -639,6 +640,10 @@ namespace Game.Server.Tests
             Assert.Empty(store.Listings("g", null).FindAll(l => l.OwnerAccountId == gone.AccountId));
             Assert.Equal(0, store.GetSave("g", gone.AccountId)?.Revision ?? 0);
             Assert.Equal(kept.AccountId, store.AccountOf(kept.Token));
+            // 연합에서도 빠지고, 대표였으면 남은 사람이 대표 (검토 7-17)
+            var al1 = store.ReadAlliances("g")["al1"];
+            Assert.Equal(new System.Collections.Generic.List<string> { kept.AccountId }, al1.Members);
+            Assert.Equal(kept.AccountId, al1.LeaderAccountId);
         }
 
         [Fact(DisplayName = "게임 목록·앱 id 찾기, 없는 게임은 404, 게임에 들어오면 가입 기록")]

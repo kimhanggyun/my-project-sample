@@ -212,7 +212,7 @@ namespace Game.Unity.Screens
             long have = Ctx.Resource(b.Currency);
             if (b.FreeDaily > 0)
             {
-                int left = GachaService.FreeLeft(Ctx.State, b, now);
+                int left = GachaService.FreeLeft(Ctx.Defs, Ctx.State, b, now);
                 string bid = b.Id;
                 var free = Ui.Button(btns, "", () => Free(bid, now), 112, left > 0 ? new Color(0.20f, 0.42f, 0.25f) : Palette.ButtonDisabled, 26);
                 Ui.Size(free, 112, -1, -1, 0.8f);

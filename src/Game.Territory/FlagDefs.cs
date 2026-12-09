@@ -115,7 +115,8 @@ namespace Game.Territory
         }
 
         /// <summary>칸 가운데 → 깃발 키.</summary>
-        public static string KeyOf(GeoPoint cell) => KeyPrefix + cell.LatE6 + "," + cell.LonE6;
+        public static string KeyOf(GeoPoint cell) =>
+            KeyPrefix + cell.LatE6.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + cell.LonE6.ToString(System.Globalization.CultureInfo.InvariantCulture); // 기기 언어 설정과 무관하게 (음수 기호, 2026-12-06 검토 7-19)
 
         public static bool IsFlagKey(string key) => key != null && key.StartsWith(KeyPrefix, System.StringComparison.Ordinal);
 
@@ -125,7 +126,9 @@ namespace Game.Territory
             cell = default;
             if (!IsFlagKey(key)) return false;
             var parts = key.Substring(KeyPrefix.Length).Split(',');
-            if (parts.Length != 2 || !long.TryParse(parts[0], out var lat) || !long.TryParse(parts[1], out var lon)) return false;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (parts.Length != 2 || !long.TryParse(parts[0], System.Globalization.NumberStyles.AllowLeadingSign, inv, out var lat)
+                || !long.TryParse(parts[1], System.Globalization.NumberStyles.AllowLeadingSign, inv, out var lon)) return false;
             cell = new GeoPoint(lat, lon);
             return cell.IsValid;
         }

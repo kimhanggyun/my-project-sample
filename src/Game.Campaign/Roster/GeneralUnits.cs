@@ -239,7 +239,7 @@ namespace Game.Campaign.Roster
         {
             if (defs?.Campaign == null || !defs.Campaign.FormationsAllOpen) return state.LearnedFormations;
             var all = new List<string>(state.LearnedFormations);
-            foreach (var id in defs.Formations.Keys) if (!all.Contains(id)) all.Add(id);
+            foreach (var id in defs.FormationOrder) if (!all.Contains(id)) all.Add(id); // 데이터에 적힌 차례 (기기 · 서버가 같은 "첫 진형")
             return all;
         }
 

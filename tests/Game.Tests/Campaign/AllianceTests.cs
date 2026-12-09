@@ -11,6 +11,25 @@ namespace Game.Tests.Campaign
     {
         private static TerritoryDefs Defs() => TerritoryDefs.Load(Kit.Source);
 
+        [Fact(DisplayName = "R-102 영구 삭제된 계정은 연합에서도 빠진다 (검토 7-17): 대표였으면 다음 사람이 대표, 혼자였으면 연합이 사라짐, 가입 신청도 지움")]
+        public void PurgeAccount()
+        {
+            var book = new Dictionary<string, Alliance>
+            {
+                ["x1"] = new Alliance { Id = "x1", Name = "청룡단", LeaderAccountId = "A", Members = { "A", "B" }, Open = false, Requests = { "C" } },
+                ["x2"] = new Alliance { Id = "x2", Name = "백호단", LeaderAccountId = "D", Members = { "D" }, Open = false, Requests = { "C" } },
+            };
+            Assert.False(AllianceBook.Purge(book, "Z"));
+            Assert.True(AllianceBook.Purge(book, "A"));
+            Assert.Equal("B", book["x1"].LeaderAccountId);
+            Assert.Equal(new List<string> { "B" }, book["x1"].Members);
+            Assert.True(AllianceBook.Purge(book, "C"));
+            Assert.Empty(book["x1"].Requests);
+            Assert.Empty(book["x2"].Requests);
+            Assert.True(AllianceBook.Purge(book, "D"));
+            Assert.False(book.ContainsKey("x2"));
+        }
+
         [Fact(DisplayName = "R-49 만들기: 이름 2~12자(앞뒤 공백 빼고)·겹치면 안 됨(대소문자 무시), 한 계정은 한 연합")]
         public void Create()
         {

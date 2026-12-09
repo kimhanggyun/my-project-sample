@@ -356,7 +356,7 @@ namespace Game.Flow
             if (s == null || s.BaseRevision != _save.Revision) { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = Copy(_save) }); return; }
             _hireLog.RemoveAll(e => Now - e.AtUnixSeconds >= HireBook.DaySeconds);
             string flagKey = TerritoryBattles.IsTerritoryStep(s.StepId) && Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)) ? TerritoryBattles.RegionOf(s.StepId) : null;
-            if (flagKey != null && (TerritoryFlags.CheckSiege(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, _owners, flagKey, s.Location, Now) != null
+            if (flagKey != null && (TerritoryFlags.CheckSiege(TerritoryData, _defs, SaveJson.Read(_save.Json), AccountId, _owners, flagKey, Now) != null
                 || TerritoryFlags.CheckSiegeReady(TerritoryData, _owners, flagKey, AccountId, Now) != null
                 || TerritoryFlags.SortieOnFlag(s, _owners, AccountId) != null)) // 파견 중 장수 출진 금지 (R-175)
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
@@ -381,7 +381,8 @@ namespace Game.Flow
             {
                 foreach (var u in hired.Uses) _hireLog.Add(new HireLogEntry { ListingId = u.ListingId, AtUnixSeconds = at });
                 string replayId = null;
-                if (hired.Replay != null) { hired.Replay.SavedAtUnixSeconds = at; replayId = "hr-" + (_hireReplays.Count + 1); _hireReplays[replayId] = ReplayService.Write(hired.Replay); }
+                // 녹화는 고용 결과가 있을 때만 남긴다 — 참고 서버와 같은 조건 (2026-12-06 검토 7-20g)
+                if (hired.Replay != null && hired.Outcomes.Count > 0) { hired.Replay.SavedAtUnixSeconds = at; replayId = "hr-" + (_hireReplays.Count + 1); _hireReplays[replayId] = ReplayService.Write(hired.Replay); }
                 foreach (var o in hired.Outcomes) { var l = FindListing(o.ListingId); if (l != null) HireBook.Record(l, o, hired.StepId, at, _defs.Balance.HireRecentMax, replayId); }
             }
             v.Save = Copy(_save);
@@ -413,7 +414,7 @@ namespace Game.Flow
             {
                 Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
                 _mail.RemoveAll(m => claimed.Contains(m.Id));
-                foreach (var key in moves.Flags) moves.Apply(_defs, _owners, key);
+                foreach (var key in moves.Flags) moves.Apply(_defs, _owners, key, AccountId);
             }
             v.Save = Copy(_save);
             done?.Invoke(v);

@@ -36,7 +36,7 @@ namespace Game.Battle.Model.Crowd
         private IReadOnlyDictionary<string, SkillDef> _skills;
         /// <summary>스킬 사용 기록 (화면 연출, 오래된 것은 지움).</summary>
         public readonly List<CrowdSkillEvent> SkillEvents = new List<CrowdSkillEvent>();
-        private readonly List<(int army, Vec point, int landTick)> _pendingRain = new List<(int, Vec, int)>();
+        private readonly List<(int army, Vec point, int landTick, Fix radius)> _pendingRain = new List<(int, Vec, int, Fix)>(); // radius = 쓴 스킬의 반지름
 
         /// <summary>스킬 데이터를 넣고 부대마다 쓸 수 있는 스킬 · 횟수를 정한다 (궁병 부대만 화살비).</summary>
         public void UseSkillData(IReadOnlyDictionary<string, SkillDef> skills)
@@ -151,7 +151,7 @@ namespace Game.Battle.Model.Crowd
                         break;
                     case "areaDamage":
                         ev.LandTick = Tick + Ticks(def.TelegraphSec);
-                        _pendingRain.Add((army, point.Value, ev.LandTick));
+                        _pendingRain.Add((army, point.Value, ev.LandTick, def.Radius));
                         // 하늘을 덮는 화살 (보이기만, 피해는 떨어질 때 한꺼번에)
                         int shown = System.Math.Min(60, a.AliveCount);
                         Fix rad = def.Radius;
@@ -174,12 +174,12 @@ namespace Game.Battle.Model.Crowd
         {
             for (int k = 0; k < _pendingRain.Count; k++)
             {
-                var (army, point, land) = _pendingRain[k];
+                var (army, point, land, radius) = _pendingRain[k];
                 if (land > Tick) continue;
                 _pendingRain.RemoveAt(k--);
                 var a = Armies[army];
-                var def = SkillDef(ArrowRain);
-                Fix r2 = def.Radius * def.Radius;
+                // 반지름은 쓴 스킬의 것: 예전에는 광역 피해(areaDamage)가 모두 화살비 정의의 반지름을 썼고, 화살비 정의가 없으면 멈췄다 (2026-12-06 검토 7-20c)
+                Fix r2 = radius * radius;
                 foreach (var s in Soldiers)
                 {
                     if (!s.Alive || Vec.DistanceSquared(s.Pos, point) > r2) continue;

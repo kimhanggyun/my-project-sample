@@ -42,7 +42,7 @@ namespace Game.Tests.Campaign
             var rec = PracticeService.RecordOf(g, "duel");
             Assert.Equal(1, rec.wins + rec.losses + rec.retreats + rec.draws);
             Assert.Equal(Kit.D.Practice.Exp[o.Outcome], g.Exp); // 레벨 1 → 100까지 안 차므로 그대로
-            Assert.Equal(1, PracticeService.TodayCount(s, Now));
+            Assert.Equal(1, PracticeService.TodayCount(Kit.D, s, Now));
             // 서버도 같은 규칙: 행동으로 적용하면 같은 세이브
             Assert.True(new PlayerActionRunner(Kit.D).Apply(copy, ReplayJsonCopy(action)));
             Upkeep.Settle(Kit.D, s, action.DoneAtUnixSeconds, start: true); // 기기도 ctx.Do(행동)로 적용하므로 유지비 시작 시각이 같다 (R-176)
@@ -119,13 +119,13 @@ namespace Game.Tests.Campaign
             var defs = Kit.D;
             Assert.Equal(0, defs.Practice.DailyLimit); // 지금은 제한 없음 (서버 연동 후 서버 값)
             var s = StartingKitService.CreateNewGame(defs);
-            s.PracticeDay = PracticeService.DayOf(Now);
+            s.PracticeDay = PracticeService.DayOf(Kit.D, Now);
             s.PracticeCount = 1000;
             Assert.Equal(PracticeService.Ok, new PracticeService(defs).Check(s, "general_a", "debate", "p_master", Now));
-            Assert.Equal(1000, PracticeService.TodayCount(s, Now));
-            Assert.Equal(0, PracticeService.TodayCount(s, Now + PracticeService.SecondsPerDay));
+            Assert.Equal(1000, PracticeService.TodayCount(Kit.D, s, Now));
+            Assert.Equal(0, PracticeService.TodayCount(Kit.D, s, Now + PracticeService.SecondsPerDay));
             // 시각을 어제로 되돌려도 오늘 센 횟수는 그대로 (날이 앞으로 갈 때만 0부터)
-            Assert.Equal(1000, PracticeService.TodayCount(s, Now - PracticeService.SecondsPerDay));
+            Assert.Equal(1000, PracticeService.TodayCount(Kit.D, s, Now - PracticeService.SecondsPerDay));
         }
     }
 }

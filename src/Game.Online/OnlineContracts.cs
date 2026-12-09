@@ -165,6 +165,8 @@ namespace Game.Online
     public static class AccountDeletion
     {
         public const long GraceSeconds = 7 * 86400;
+        /// <summary>서버가 유예 끝난 삭제 요청을 훑는 간격 (초). 예전에는 내 계정 조회(/me)마다 훑었다 (2026-12-06 검토 7-17).</summary>
+        public const long PurgeEverySeconds = 600;
     }
 
     public sealed class DeleteAccountResponse
@@ -700,6 +702,8 @@ namespace Game.Online
         public const string NotOnFlag = "notOnFlag";
         /// <summary>기기 세이브 판이 서버와 다르다 (R-195).</summary>
         public const string StaleSave = "staleSave";
+        /// <summary>공성전 준비 · 전투 중인 깃발 (추가 파견 · 수비판과 같게 막는다).</summary>
+        public const string UnderSiege = "underSiege";
     }
 
     public sealed class RecallResponse

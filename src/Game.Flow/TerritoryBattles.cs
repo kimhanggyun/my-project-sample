@@ -47,7 +47,7 @@ namespace Game.Flow
         public static string CheckSortie(TerritoryDefs defs, string regionId, string location, DefinitionSet d = null, Game.Campaign.CampaignState state = null)
         {
             if (FlagDefs.IsFlagKey(regionId))
-                return d == null ? "깃발 공성전은 계급을 알아야 합니다." : TerritoryFlags.CheckSiege(defs, d, state, null, null, regionId, location, 0);
+                return d == null ? "깃발 공성전은 계급을 알아야 합니다." : TerritoryFlags.CheckSiege(defs, d, state, null, null, regionId, 0);
             if (defs == null || regionId == null || !defs.Regions.TryGetValue(regionId, out var region)) return $"없는 지역 '{regionId}'.";
             if (defs.RequiredLegions(region) > 1) return $"'{regionId}'은 연합(군단 {defs.RequiredLegions(region)}개)이 있어야 공격할 수 있습니다.";
             if (defs.Levels[region.Level].SeasonOnly) return $"'{regionId}'은 시즌 행사에서만 공격할 수 있습니다.";

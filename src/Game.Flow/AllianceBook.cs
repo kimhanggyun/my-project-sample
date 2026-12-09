@@ -92,6 +92,18 @@ namespace Game.Flow
             return new AllianceResponse { Ok = true, Reason = AllianceReasons.Ok };
         }
 
+        /// <summary>
+        /// 영구 삭제된 계정을 연합에서 뺀다 (R-102, 2026-12-06 검토 7-17): 구성원에서 빼고 (대표였으면 다음 사람이 대표, 혼자였으면 연합이 사라짐) 가입 신청도 지운다.
+        /// 바뀐 것이 있으면 true.
+        /// </summary>
+        public static bool Purge(Dictionary<string, Alliance> alliances, string accountId)
+        {
+            if (alliances == null || accountId == null) return false;
+            bool changed = Leave(alliances, accountId).Ok;
+            foreach (var a in alliances.Values) changed |= a.Requests != null && a.Requests.Remove(accountId);
+            return changed;
+        }
+
         public static AllianceListResponse List(TerritoryDefs defs, Dictionary<string, Alliance> alliances, string accountId)
         {
             var r = new AllianceListResponse { MineId = Of(alliances, accountId)?.Id, MemberMax = defs.AllianceMemberMax };

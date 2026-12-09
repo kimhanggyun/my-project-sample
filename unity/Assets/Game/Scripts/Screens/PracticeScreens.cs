@@ -29,7 +29,7 @@ namespace Game.Unity.Screens
             Ui.Fill((RectTransform)list.parent.parent);
             int limit = ctx.Defs.Practice.DailyLimit;
             long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
-            var head = Ui.HeaderRow(list, ctx.T("ui.practice.title"), limit > 0 ? ctx.T("ui.practice.today", PracticeService.TodayCount(ctx.State, now), limit) : ctx.T("ui.practice.noLimit"));
+            var head = Ui.HeaderRow(list, ctx.T("ui.practice.title"), limit > 0 ? ctx.T("ui.practice.today", PracticeService.TodayCount(ctx.Defs, ctx.State, now), limit) : ctx.T("ui.practice.noLimit"));
             if (!ctx.Defs.Practice.Enabled) { Ui.Label(list, ctx.T("ui.tab.comingSoon"), Ui.FontSmall); return; }
 
             // 1) 장수 고르기 (가로 줄)

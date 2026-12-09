@@ -410,6 +410,8 @@ namespace Game.Server
                 if (Data.Push != null) foreach (var g in Data.Push.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.HireReplays != null) foreach (var l in Data.HireReplays.Values) { foreach (var e in l) e.Viewers.RemoveAll(gone.Contains); l.RemoveAll(e => e.Viewers.Count == 0); }
                 foreach (var g in Data.Territory.Values) Drop(g, (k, v) => v != null && gone.Contains(v.OwnerAccountId));
+                // 연합에서도 뺀다: 예전에는 지운 계정이 구성원 · 대표 · 신청 목록에 남았다 (2026-12-06 검토 7-17)
+                if (Data.Alliances != null) foreach (var g in Data.Alliances.Values) foreach (var a in gone) Game.Flow.AllianceBook.Purge(g, a);
                 foreach (var l in Data.Listings.Values) l.RemoveAll(x => gone.Contains(x.OwnerAccountId));
                 Persist();
                 return gone.Count;

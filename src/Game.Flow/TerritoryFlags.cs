@@ -15,14 +15,14 @@ namespace Game.Flow
     /// </summary>
     public static class TerritoryFlags
     {
-        /// <summary>UTC 일 번호 (하루 잃는 상한, R-168).</summary>
-        public static long DayOf(long unixSeconds) => unixSeconds / 86400;
+        /// <summary>날 번호 (하루 잃는 상한, R-168) — 출석 · 교환과 같은 하루 (<see cref="GameDay"/>).</summary>
+        public static long DayOf(DefinitionSet defs, long unixSeconds) => GameDay.Of(defs, unixSeconds);
 
         /// <summary>주인이 깃발을 하나 잃음: 그 주인의 남은 깃발마다 오늘 잃은 수 + 1 (날이 바뀌었으면 1부터).</summary>
-        public static void NoteLoss(IDictionary<string, TerritoryOwner> owners, string accountId, long at)
+        public static void NoteLoss(DefinitionSet defs, IDictionary<string, TerritoryOwner> owners, string accountId, long at)
         {
             if (accountId == null) return;
-            long day = DayOf(at);
+            long day = DayOf(defs, at);
             int count = 1;
             foreach (var o in owners.Values) if (o.OwnerAccountId == accountId && FlagDefs.IsFlagKey(o.RegionId) && o.LossDay == day) count = Math.Max(count, o.LossCount + 1);
             foreach (var o in owners.Values) if (o.OwnerAccountId == accountId && FlagDefs.IsFlagKey(o.RegionId)) { o.LossDay = day; o.LossCount = count; }
@@ -348,10 +348,14 @@ namespace Game.Flow
                 return true;
             }
 
-            /// <summary>그 깃발에 옮긴 인원을 반영 (지금 깃발 인원 + 옮긴 합, 1명 아래로는 안 내려감). 바뀌면 true.</summary>
-            public bool Apply(DefinitionSet defs, IDictionary<string, TerritoryOwner> owners, string flagKey)
+            /// <summary>
+            /// 그 깃발에 옮긴 인원을 반영 (지금 깃발 인원 + 옮긴 합, 1명 아래로는 안 내려감). 바뀌면 true.
+            /// 검사(Check)와 반영 사이에 깃발 주인이 바뀌었으면 반영하지 않는다 — 남의 수비가 채워지지 않게 (2026-12-06 검토 7-9).
+            /// </summary>
+            public bool Apply(DefinitionSet defs, IDictionary<string, TerritoryOwner> owners, string flagKey, string accountId)
             {
                 if (!_byFlag.TryGetValue(flagKey ?? "", out var gens) || !owners.TryGetValue(flagKey, out var flag) || flag == null) return false;
+                if (flag.OwnerAccountId != accountId) return false;
                 bool changed = false;
                 foreach (var kv in gens)
                 {
@@ -807,6 +811,8 @@ namespace Game.Flow
         {
             if (req?.FlagKey == null || !FlagDefs.IsFlagKey(req.FlagKey) || !owners.TryGetValue(req.FlagKey, out var flag)) return new RecallResponse { Ok = false, Reason = RecallReasons.NoFlag };
             if (flag.OwnerAccountId != accountId) return new RecallResponse { Ok = false, Reason = RecallReasons.NotMine };
+            // 공성전 준비 · 전투 중에는 회수하지 못한다 (추가 파견 · 수비판 · 병력 옮기기와 같게): 예전에는 회수만 검사가 없어, 수비자가 준비 중에 거두면 공격자의 전투가 거절됐다 (2026-12-06 검토 7-8)
+            if (territory?.Flags != null && SiegeActive(territory.Flags, flag, now)) return new RecallResponse { Ok = false, Reason = RecallReasons.UnderSiege };
             var on = GeneralsOf(flag);
             var take = req.GeneralIds == null || req.GeneralIds.Count == 0 ? new List<string>(on) : new List<string>(req.GeneralIds);
             foreach (var id in take) if (!on.Contains(id)) return new RecallResponse { Ok = false, Reason = RecallReasons.NotOnFlag };
@@ -833,7 +839,7 @@ namespace Game.Flow
         /// (내 위치는 보지 않는다, 2026-11-29 사용자). 되면 null, 아니면 까닭. 장부를 모르는 기기(출진 준비)는 owners = null — 깃발 키만 본다 (서버가 다시 본다).
         /// </summary>
         public static string CheckSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, IReadOnlyDictionary<string, TerritoryOwner> owners,
-            string flagKey, string location, long now)
+            string flagKey, long now)
         {
             var fd = territory?.Flags;
             if (fd == null || !FlagDefs.TryParseKey(flagKey, out var cell)) return $"없는 깃발 '{flagKey}'.";
@@ -844,7 +850,7 @@ namespace Game.Flow
                 if (o.ProtectedUntilUnixSeconds > now) return "공성전 뒤 보호 중인 깃발입니다.";
                 if (!OverlapsMine(fd, owners, accountId, o)) return "내 깃발 원과 겹치지 않는 깃발은 칠 수 없습니다 (가까이 깃발을 먼저 꽂으세요).";
                 // 오프라인 수비 보호 (R-168): 주인이 오늘 깃발을 dailyLossCap개 잃었으면 그날은 그만 · 계급 차가 rankGapMax를 넘으면 못 침
-                if (fd.DailyLossCap > 0 && o.LossDay == DayOf(now) && o.LossCount >= fd.DailyLossCap) return "이 주인은 오늘 깃발을 많이 잃어 내일까지 보호 중입니다.";
+                if (fd.DailyLossCap > 0 && o.LossDay == DayOf(defs, now) && o.LossCount >= fd.DailyLossCap) return "이 주인은 오늘 깃발을 많이 잃어 내일까지 보호 중입니다.";
                 if (fd.RankGapMax > 0 && o.OwnerRank > 0 && (state?.LordLevel ?? 1) - o.OwnerRank > fd.RankGapMax) return "계급 차이가 너무 커서 칠 수 없습니다.";
             }
             return null;
@@ -864,7 +870,7 @@ namespace Game.Flow
         public static SiegeResponse StartSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Dictionary<string, TerritoryOwner> owners,
             SiegeRequest req, long now, Action<string, Mail> sendMail)
         {
-            string err = CheckSiege(territory, defs, state, accountId, owners, req?.FlagKey, req?.Location, now);
+            string err = CheckSiege(territory, defs, state, accountId, owners, req?.FlagKey, now);
             if (err != null) return new SiegeResponse { Reason = SiegeReasons.BadTarget, Message = err };
             var fd = territory.Flags;
             var o = owners[req.FlagKey];
@@ -930,14 +936,14 @@ namespace Game.Flow
             {
                 // 깃발 없애기 (R-163): 쌓인 수입은 이전 주인에게, 깃발은 장부에서 사라짐
                 TerritoryLedger.Release(territory, owners, flagKey, at, sendMail);
-                NoteLoss(owners, loser, at);
+                NoteLoss(defs, owners, loser, at);
                 return;
             }
             TerritoryLedger.Capture(territory, owners, flagKey, attackerId, at, sendMail);
             var flag = owners[flagKey];
             flag.MapId = mapId;
             flag.OwnerRank = attackerState?.LordLevel ?? 0;
-            NoteLoss(owners, loser, at);
+            NoteLoss(defs, owners, loser, at);
             CopyLosses(owners, attackerId, flag);
             flag.GeneralId = attackerGeneralId;
             flag.GeneralIds = attackerGeneralId == null ? null : new List<string> { attackerGeneralId };
