@@ -189,11 +189,6 @@ namespace Game.Unity.Boot
 
         private const string BgmKey = "prefs.bgm", SfxKey = "prefs.sfx", NotifyPrefix = "prefs.notify.";
 
-        /// <summary>소리가 하나라도 켜져 있다 (예전 설정 "off"면 둘 다 0).</summary>
-        public bool SoundOn => BgmVolume > 0 || SfxVolume > 0;
-
-        public void SetSound(bool on) { SetBgmVolume(on ? 100 : 0); SetSfxVolume(on ? 100 : 0); }
-
         private bool LegacyMuted => _saveStore.Exists(SoundKey) && _saveStore.Read(SoundKey) == "off";
         private int ReadVolume(string key) => _saveStore.Exists(key) && int.TryParse(_saveStore.Read(key), out var v) ? UnityEngine.Mathf.Clamp(v, 0, 100) : LegacyMuted ? 0 : 100;
 
@@ -1096,14 +1091,6 @@ namespace Game.Unity.Boot
             return true;
         }
 
-        /// <summary>끝난 전투를 바로 내 녹화에 (최근에 있으면 옮기고, 없으면 새로).</summary>
-        public ReplayRecord SaveReplay(SortiePlan plan, Game.Battle.Model.Simulation.BattleResult result, string flagMap = null)
-        {
-            var r = RecordRecent(plan, result, flagMap);
-            if (!KeepReplay(r.Id) && Replays.Find(r.Id) == null) { Replays.Add(r, ReplayRules.MaxSaved); Replays.Write(_saveStore); }
-            return r;
-        }
-
         // ---- 전투 이어하기 (R-55, 기기에만) ----
         /// <summary>하다 만 전투 (없으면 null).</summary>
         public SuspendedBattle SuspendedBattle { get; private set; }
@@ -1122,14 +1109,6 @@ namespace Game.Unity.Boot
         {
             SuspendedBattle = null;
             BattleResume.Clear(_saveStore);
-        }
-
-        /// <summary>남긴 틱까지 다시 돌린 전투. 이어 할 수 없으면 기록을 지우고 null (가져간 군량은 이미 썼다).</summary>
-        public ResumedBattle ResumeBattle()
-        {
-            var r = SuspendedBattle == null ? null : BattleResume.Restore(Flow, SuspendedBattle);
-            if (r == null) ClearSuspendedBattle();
-            return r;
         }
 
         public void DeleteReplay(string id)
@@ -1161,7 +1140,6 @@ namespace Game.Unity.Boot
     public sealed class MainTabEntry
     {
         public const string Active = "active";
-        public const string Tobe = "tobe";
         public const string Hidden = "hidden";
         public const string File = "Ui/mainTabs.json";
 

@@ -16,13 +16,6 @@ namespace Game.Unity.Screens
     /// </summary>
     public sealed class ResultScreen : GameScreen
     {
-        /// <summary>스토리 탭이 보이나 (mainTabs.json story가 숨김이 아니면).</summary>
-        private bool StoryTabShown()
-        {
-            foreach (var t in Ctx.MainTabs) if (t.Id == "story") return t.Status != Game.Unity.Boot.MainTabEntry.Hidden;
-            return false;
-        }
-
         private readonly SortiePlan _plan;
         /// <summary>깃발전 전장 맵 (녹화에 남김, R-171). 이야기면 null.</summary>
         public string FlagMap { get; set; }

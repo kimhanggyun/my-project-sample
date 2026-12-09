@@ -31,15 +31,6 @@ namespace Game.Unity.Screens
             if (f.Cosmetic != null) reward += (reward.Length > 0 ? ", " : "") + ctx.T("ui.result.cosmetic", ctx.T("cos." + f.Cosmetic)); // 치장 (R-111)
             return ctx.T("ui.result.secretLine", Name(ctx, f.SecretId), ctx.GeneralName(f.GeneralId), reward);
         }
-
-        public static int FoundCount(GameContext ctx, out int total)
-        {
-            var codex = SecretEngine.Codex(ctx.Defs, ctx.State);
-            total = codex.Count;
-            int n = 0;
-            foreach (var e in codex) if (e.Found) n++;
-            return n;
-        }
     }
 
     /// <summary>

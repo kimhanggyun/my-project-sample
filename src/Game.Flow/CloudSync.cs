@@ -644,9 +644,6 @@ namespace Game.Flow
             done?.Invoke(new TerritoryResponse { Owners = TerritoryFlags.DevSeed(TerritoryData, _defs, SaveJson.Read(_save.Json), _owners, AccountId, at, Now) });
         }
 
-        /// <summary>개발 · 시험용: 다른 유저의 깃발을 장부에 넣는다 (가짜 서버에는 나 말고 유저가 없으므로).</summary>
-        public void SeedFlag(TerritoryOwner flag) { if (flag?.RegionId != null) _owners[flag.RegionId] = flag; }
-
         private void SendMail(string account, Mail m)
         {
             if (account != AccountId) return; // 가짜 서버에는 나 말고 다른 유저가 없다

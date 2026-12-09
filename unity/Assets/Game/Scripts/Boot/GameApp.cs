@@ -263,8 +263,6 @@ namespace Game.Unity.Boot
             UiKit.Backdrop((RectTransform)_backdrop.transform, "bg.page", Palette.Background);
         }
 
-        /// <summary>지금 보이는 화면 (개발 도구용).</summary>
-        public GameScreen CurrentScreen => _current;
         /// <summary>지금 화면의 뿌리 (확인 창 같은 겹침을 올릴 곳).</summary>
         public RectTransform CurrentRoot => _screenRoot;
 

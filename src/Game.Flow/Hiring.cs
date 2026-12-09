@@ -142,23 +142,6 @@ namespace Game.Flow
             return new HireListingResponse { Ok = true, Reason = HireReasons.Ok, Listing = listing, RecommendedPrice = recommended };
         }
 
-        /// <summary>
-        /// 닉네임 장수가 기본 편성에서 그 병종 묶음(보유 부대)에서 데려가는 인원 (R-110). 군단이 없거나 그 병종 칸이 없으면 0.
-        /// 예전 칸 편성(Slots)만 있으면 그 칸의 부대 전부.
-        /// </summary>
-        public static long AvatarLeads(CampaignState owner, string unitId)
-        {
-            Game.Campaign.Roster.CorpsComposition corps = null;
-            foreach (var c in owner?.CompositionsFor(null) ?? new List<Game.Campaign.Roster.CorpsComposition>())
-                if (c.GeneralId == AvatarGeneral.GeneralId) { corps = c; break; }
-            if (corps == null) return 0;
-            long n = 0;
-            foreach (var p in corps.Picks) if (p.UnitId == unitId && !p.Hired) n += Math.Max(0, p.Troops);
-            if (n == 0 && corps.Slots != null)
-                foreach (var kv in corps.Slots) if (kv.Value == unitId) n = owner.FindUnit(unitId)?.Troops ?? 0;
-            return n;
-        }
-
         private static HireListingResponse Fail(string reason, long recommended = 0) => new HireListingResponse { Ok = false, Reason = reason, RecommendedPrice = recommended };
 
         /// <summary>

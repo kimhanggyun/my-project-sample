@@ -532,3 +532,19 @@
 - **코드 변경 없음 (주석만)**: 4-5 서버 기반 코드의 `DateTime.UtcNow` 3곳 — 넣은 순서 번호 · 파일 다시 읽기 간격 · 구글 인증서 캐시 기한은 게임 시각이 아니라 벽시계가 맞다 (멈춘 테스트 시계로는 순서가 같아지거나 다시 읽지 못한다). 까닭을 주석으로 적음.
 - **하지 않음**: 4-8 코드 상수로 둔 규칙 수치 (오프라인 72시간 · 탈퇴 유예 7일 · 부계정 20 등) — 기기와 서버가 같은 코드를 써서 어긋나지 않는다. 운영 중에 바꿔야 할 값이 정해지면 그때 데이터로 (사용자 결정 필요: 어떤 값을 운영에서 바꿀지).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과. 문장을 비교하던 기존 테스트 12곳은 코드 비교로 바꿈. 폰에서는 확인하지 않음.
+
+## 2026-12-09 (데스크탑) 안 쓰는 코드 정리 (검토 보고서 1-1 일부 · 1-7 · 1-11 ~ 1-33)
+
+검토 보고서 1장의 남은 항목 (사용자 "다음 묶음 진행"). 브랜치 `desktop/unused-code`. 앞 묶음(규칙 위반 확인 6건)은 #372로 머지됨. 항목마다 지금도 안 쓰이는지 다시 세고 지웠다 (코드 + 테스트 전체에서 이름이 선언 한 번뿐인 것). 게임 동작은 그대로다.
+
+- **지운 것 (규칙 · 흐름 · 온라인)**: 옛 전투 이벤트 종류 10개 (1-1 남은 것 — `SkillUsed` · `FireHit` · `Betrayed` · `HiddenFound` · `Ambushed`와 포로의 `Captured`만 남김) · `DataValidator.ValidateStep` (1-11) · `ApplyAll` (1-15) · `AffordableMinutes` · `AvatarLeads` · `CrowdSorties.RunTo` · `SeedFlag` · `NextUnitId` (1-16) · `StepTeam` · `TeamOf` (1-17) · `HireResults.NotAvatarCorps` + 문구 (1-19) · `GameCode` · `JsonUtil.Invariant` · `Fix.Decimals` · `Vec.RightOf` · `TickLimit` · `IsBurning` · `GachaBannerDef.OpenAt` (1-20, 기간 판정은 `Gacha.IsOpen`이 한다).
+- **지운 것 (화면)**: `SaveReplay` (1-26, 녹화는 `RecordRecent` → 최근 목록 → [보관]으로 쌓인다) · `SoundOn` · `SetSound` (1-27) · `MainTabEntry.Tobe` · `CurrentScreen` (1-28) · `ResTag` · `GeneralDetailCard` · `OldSegmentTabs` · `TierName` · `DataColor` (1-30) · `ArtCatalog`의 `TryGet(key, out ArtModel)` · `RiderYOf` · `TintOf` · `Tinted` (1-31) · `PalanquinWoodColor` · `FallenScale` · `TroopOf` · `AwayFromTeams` (1-32) · `SortiePrep.Enemies` · `StoryTabShown` · `FoundCount` · `Corner` · `GeneralNames` (1-33).
+- **따라서 안 쓰이게 되어 같이 지운 것**: `SortieAdvice.cs` 파일 전체 (옛 출진 안내 — 남은 것을 쓰는 곳이 없음) · `GeneralDetailExtra` · `SortiePrep.Scout` · `Info` · `Fog` · `RuleChips` · `ArtSegmentTabs` · `HireDraft.DefaultCount` · `TerritoryFlags.HasCopyCorps` · `GameContext.ResumeBattle` · 문구 7개 (`ui.sortie.scout` · `fog` · `fogSub` · `rule.*` 3 · `ui.corps.reserve`).
+- **지우지 않고 쓰게 한 것**: 1-12 `CosmeticService.ValidateRewards` (치장 얻는 길 검사, R-111) — 부르는 곳이 없던 것을 `CosmeticTests.DataAndLines`에 넣음 (지금 데이터는 통과).
+- **이미 되어 있던 것**: 1-21 세이브 통째 올리기 (기기 인터페이스의 `PutSave` · 서버 `PUT /save` 둘 다 이미 없음) · 1-25 `CreateUnitScreen` · 1-28 `ClearHires` (7-23에서 쓰게 됨) · 1-23 `GuardWith` (지금은 쓰임).
+- **그대로 둔 것 (까닭)**: 1-11 `DataValidator`는 테스트에서만 도는 것이 의도 · 1-18 · 1-24 테스트만 쓰는 공개 메서드 (`RefillPlan` · `MaxHireable` · `Fingerprint` · `FromKey` · `BattleResume.Restore` 등) · 1-32 `SoldierMeshes.Hat` (부품 번호 줄의 하나) · `LooksTabExt` (안의 확장 메서드 `Where0`을 씀 — 보고서 판정이 틀렸다) · 1-22 푸시 토큰 등록 (기기 FCM 연결은 backlog에 이미 있음).
+- **포로 기능 것이라 남긴 것**: `EventKinds.Captured` · `CaptureRecord.Cause` (1-7) — 포로는 "미룸, 코드는 그대로"(2026-12-08 결정 4)라 지우지 않는다 (처음에 지웠다가 머지 전에 되살림).
+- **사용자 결정으로 남긴 것**: 1-13 결제 복원 (`store.restore` — 규칙 · 서버는 받지만 화면에 버튼이 없다, 스토어 심사에 필요한지) · 1-14 부대 해산 (`unit.disband` — 화면에서 만들지 않는 행동) · 1-29 전투 배경음 (`Sfx.Ambience` — 새 전투가 부르지 않아 **설정의 배경음 음량이 아무 소리도 바꾸지 않는다**. 새 전투에 다시 잇거나 설정 칸을 뺀다).
+- **다음 묶음으로 넘긴 것**: 6-17 · 2-9 옛 전투 데이터 정의 — `BattleDefs.cs`의 옛 전투 수치 약 70개 (`combat.json`)와 `contests.json`의 `battleEffects` · `actionMap` · `accept`는 읽기만 하고 쓰는 곳이 없다. 데이터 파일 · 읽는 코드 · 문서를 같이 고쳐야 해서 따로 한다. 2-2 (접두어로 조립하는 문구 447개)는 정리 대상이 아니다.
+- 문서: `hiring-v2.md`에서 없어진 `HireRules.AvatarLeads` 언급을 뺌.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).

@@ -599,8 +599,6 @@ namespace Game.Unity.Battle3D
             return new InstanceBatch(mesh, mats, Matrix4x4.Scale(Vector3.one * scale));
         }
 
-        private string TroopOf(CrowdSoldier s) => _battle.Armies[s.Army].Troop.BaseId;
-
         /// <summary>부대 겉모습 (처음 한 번 정함, R-149).</summary>
         private SoldierLook LookOf(CrowdArmy a)
         {
