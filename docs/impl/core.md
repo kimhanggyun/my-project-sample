@@ -146,7 +146,7 @@ CrowdSorties.SubmissionOf (BattleSubmission: 스텝·시드·편성·위임·수
 ```
 
 - **서버 확인** (`BattleVerifier`, R-40): 기록 시각 검사 (`RecordTime`, R-42) → 서버의 지금 수비 판 번호가 제출과 같은지 → 출진 시각으로 고정한 시계로 `Tick` + `Prepare` → `CrowdSorties.Replay`로 제출한 틱까지 다시 돌림 → **끝나지 않은 전투는 거절** → 지문·틱 비교 → 같으면 `Confirm` + `ApplyResult`. 깃발전 전장은 서버 장부의 깃발 맵. 명령 기록이 없는 제출 (옛 전투)은 받지 않는다.
-- **깃발 장부** (`TerritoryFlags`, 참고 서버와 기기 안 가짜 서버 `LocalOnlineService`가 같이 씀): 공격 준비 `StartSiege` → 제출 때 `CheckSiegeReady`·`SortieOnFlag` → 반영 뒤 `AfterSiege` (이기면 깃발이 공격자 것이 되거나 없어짐, 지면 수비 손실 `ApplyLosses`, 어느 쪽이든 보호 시간). 꽂기 `Plant`, 추가 파견 `Reinforce`, 회수 `Recall`, 수비판 `SetBoard`. 수비 스냅샷은 `TerritoryDefenses`.
+- **깃발 장부** (`TerritoryFlags`, 참고 서버와 기기 안 가짜 서버 `LocalOnlineService`가 같이 씀): 공격 준비 `StartSiege` → 제출 때 `CheckSiegeReady`·`SortieOnFlag` → 반영 뒤 `AfterSiege` (이기면 깃발이 공격자 것이 되거나 없어짐, 지면 수비 손실 `ApplyLosses`, 어느 쪽이든 보호 시간). 꽂기 `Plant`, 추가 파견 `Reinforce`, 회수 `Recall`, 수비판 `SetBoard`. 수비 스냅샷은 `TerritoryDefenses`. 두 서버가 전투 · 행동 묶음을 받아 하는 순서(공성전 검사 → 검증 → 빼앗은 깃발 수비 → 저장 → 고용 뒤처리, 행동 서버 검사 → 저장 → 병력 옮기기 반영 · 못 하면 돌려주기)는 `ServerSteps` · `ActionGate`에 한 벌 — 서버 규칙을 고칠 때는 여기를 고친다.
 - **이어하기** (`BattleResume`, R-55): `SuspendedBattle` = 스텝 규칙을 뺀 설정 + 명령 기록 + 멈춘 틱 + 출진 정보. `Prepare` (데이터 읽기) → `Run` (그 틱까지 다시 돌림, 기록과 다르게 흐르면 null). 끝까지 하면 꺼지지 않은 전투와 같은 결과다.
 - **녹화** (`ReplayService`): `ReplayRecord` = 설정 + 명령 기록 + 지문 (깃발전이면 맵·수비판). `Check`가 지금 데이터로 끝까지 돌려 지문이 다르면 `versionChanged`. 형식 2만 본다 (형식 1 = 옛 전투). 보관 수는 `replay.json`.
 - **행동** (`PlayerActionRunner`·`ActionVerifier`, R-41): 전투 밖 행동 (편성 저장, 장수 부대, 징병·치료, 모집, 연습 대결, 구매 …)은 종류마다 처리기 하나 (`IPlayerActionHandler`, `Register`로 더함). 기기와 서버가 같은 처리기로 적용하고, 행동 시각까지의 시간 경과 (`CatchUp`: 유지비, 부상 회복, 부상병 회복, 석방)를 먼저 한다. 서버는 시각 검사 (R-42) 뒤 자기 세이브 사본에 차례로 적용한다.

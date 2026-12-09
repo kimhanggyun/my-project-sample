@@ -105,7 +105,7 @@
 | 서버가 무작위를 정하는 행동 (`ActionKinds.ServerSeeded`, `CloudSync.SubmitSeeded`, `GameContext.DrawGacha` · `DrawGachaFree` · `RecruitPrisoner`) | 모집 · 무료 모집 · 포로 등용 (R-51, 2026-12-08 검토 보고서 7-3). 서버(`ActionVerifier.Apply`의 `serverSeed`)가 기기 시드를 자기 무작위 값과 섞어 쓰고, 쓴 시드를 판정 `Seeds`에 담는다. 기기는 `Do`로 먼저 적용하지 않는다: 남은 기록을 다 올린 뒤 이 행동 하나만 보내고, 받은 시드로 행동 전 사본에서 결과를 다시 구해 화면에 보여 준 뒤 서버 세이브를 받아 쓴다 (기다리는 동안 로딩). 닿지 않으면 아무것도 바뀌지 않고 기록에도 남기지 않는다 (나중에 올리면 서버가 다른 결과를 내므로) — 화면은 확인 창. 답을 못 받았는데 서버에는 반영된 경우는 다음 동기화에서 서버 세이브를 받아 맞춰진다 (결과 연출만 못 봄). 온라인 끔이면 예전처럼 기기 시드로 바로. 연습 대결(R-59)의 시드는 그대로 기기가 정한다 (기기에서 한 수씩 두는 대결이라) |
 | 기록 시각 (`RecordTime`) | 행동은 `DoneAt`, 전투는 출진 준비 시각(`SortiePlan.PreparedAt` → `PlayedAt`)을 서버 시각 기준으로 단다. 서버는 그 시각으로 다시 계산하고, 앞 기록 이후 · 지금 이전 · 72시간 이내만 받는다 (`badTime`). 서버 세이브 시각 = 마지막 기록 시각 |
 | `Game.Flow.HireDraft` | 출진 전 고용 고르기: 고른 등록을 편성 사본에 넣고(장수 = 지휘관 교체, 부대 = 첫 빈 칸) 고용 해석까지 (R-43) |
-| `Game.Flow.LocalOnlineService` | **가짜 서버** (online = fake): 기기 안에서 같은 규칙(Revision·전투 검증). 세이브는 기기 저장소의 `fake-server`에 남는다. 고용 시장은 `data/Dev/fakeHireMarket.json`의 예시 등록(계정 `npc`) + 내 등록(메모리만), 우편은 없음 |
+| `Game.Flow.LocalOnlineService` | **가짜 서버** (online = fake): 기기 안에서 같은 규칙(Revision·전투 검증). 세이브는 기기 저장소의 `fake-server`에 남는다. 고용 시장은 `data/Dev/fakeHireMarket.json`의 예시 등록(계정 `npc`) + 내 등록(메모리만), 우편은 내 것만 (다른 유저가 없다). 전투 · 행동 묶음을 받아 하는 일(공성전 검사 · 빼앗은 깃발 수비 · 고용 뒤처리 · 행동 서버 검사 · 병력 옮기기 반영)은 참고 서버와 같은 함수 `Game.Flow.ServerSteps` · `ActionGate`를 부른다 — 저장소만 다르다. 개발 행동(dev.*)은 기본으로 받는다 (`AllowDev`, 참고 서버는 마스터만) |
 | `Game.Flow.ServerClock` | 기기 시각 + 서버 시각과의 차이. 시간 규칙(부상 회복·구출 기한)을 서버와 같게 |
 
 **설정** (`config/services.development.json`): `online` = `off`(기본, 지금처럼 기기 세이브만) / `fake` / `http`, `onlineUrl`(http일 때 서버 주소), `onlineGame`(게임 코드, 기본 `ancientwar`).

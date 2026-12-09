@@ -328,7 +328,7 @@ namespace Game.Flow
         /// </summary>
         public sealed class TroopMoves
         {
-            private readonly Dictionary<string, Dictionary<string, (long delta, long after)>> _byFlag = new Dictionary<string, Dictionary<string, (long, long)>>(StringComparer.Ordinal);
+            private readonly Dictionary<string, Dictionary<string, (long delta, long after, string unitId)>> _byFlag = new Dictionary<string, Dictionary<string, (long, long, string)>>(StringComparer.Ordinal);
 
             /// <summary>옮긴 깃발 키들.</summary>
             public IEnumerable<string> Flags => new List<string>(_byFlag.Keys);
@@ -340,9 +340,9 @@ namespace Game.Flow
                 _byFlag.TryGetValue(a.FlagKey, out var gens);
                 long? before = gens != null && gens.TryGetValue(a.GeneralId, out var prev) ? prev.after : (long?)null;
                 if (CheckTroops(territory, defs, owners, accountId, a.FlagKey, a.GeneralId, a.UnitId, a.Count, before, now, out long after) != null) return false;
-                if (gens == null) _byFlag[a.FlagKey] = gens = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+                if (gens == null) _byFlag[a.FlagKey] = gens = new Dictionary<string, (long, long, string)>(StringComparer.Ordinal);
                 long sum = gens.TryGetValue(a.GeneralId, out var p) ? p.delta : 0;
-                gens[a.GeneralId] = (sum + a.Count, after);
+                gens[a.GeneralId] = (sum + a.Count, after, a.UnitId);
                 return true;
             }
 
@@ -359,6 +359,28 @@ namespace Game.Flow
                 {
                     long n = UnitOn(flag, kv.Key).now;
                     changed |= SetTroops(defs, flag, kv.Key, Math.Max(1, n + kv.Value.delta));
+                }
+                return changed;
+            }
+
+            /// <summary>검사(Check)와 반영 사이에 그 깃발이 사라졌거나 주인이 바뀌었는가 — 그러면 반영할 수 없다 (2026-12-06 검토 7-9).</summary>
+            public static bool Lost(IReadOnlyDictionary<string, TerritoryOwner> owners, string flagKey, string accountId) =>
+                flagKey == null || owners == null || !owners.TryGetValue(flagKey, out var flag) || flag == null || flag.OwnerAccountId != accountId;
+
+            /// <summary>
+            /// 반영하지 못한 깃발의 옮기기를 세이브에서 되돌린다 (검토 7-9): 그 깃발로 보낸 병사(장수마다 합이 +)를 집 묶음에 돌려준다. 바뀌면 true.
+            /// 깃발에서 데려온 병사(합이 −)는 그대로 둔다 — 이미 집 부대에 배치돼 있을 수 있어 다시 빼지 않는다.
+            /// </summary>
+            public bool GiveBack(CampaignState state, string flagKey)
+            {
+                if (state == null || !_byFlag.TryGetValue(flagKey ?? "", out var gens)) return false;
+                bool changed = false;
+                foreach (var kv in gens)
+                {
+                    var home = state.FindUnit(kv.Value.unitId);
+                    if (home == null || kv.Value.delta <= 0) continue;
+                    home.Troops += kv.Value.delta;
+                    changed = true;
                 }
                 return changed;
             }

@@ -217,24 +217,17 @@ namespace Game.Server
             var save = LoadOrCreate(accountId);
             if (s == null || s.BaseRevision != save.Revision)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = save };
-            // 깃발 공성전 (R-97): 깃발 · 보호 · 범위 검사
-            string flagKey = TerritoryBattles.IsTerritoryStep(s.StepId) && Game.Territory.FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(s.StepId)) ? TerritoryBattles.RegionOf(s.StepId) : null;
-            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.CheckSiege(_territory, _defs, FromJson(save.Json), accountId, owners, flagKey, Now)
-                    ?? TerritoryFlags.CheckSiegeReady(_territory, owners, flagKey, accountId, Now)
-                    ?? TerritoryFlags.SortieOnFlag(s, owners, accountId)) != null) // 준비 1분 (R-113) · 파견 중 장수 출진 금지 (R-175)
+            string flagKey = ServerSteps.FlagKeyOf(s);
+            // 깃발 공성전: 깃발 · 보호 · 범위 (R-97) · 준비 1분 (R-113) · 파견 중 장수 출진 금지 (R-175) — 기기 안 가짜 서버와 같은 함수 (검토 7-20g)
+            if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)),
+                    owners => ServerSteps.SiegeRefusal(_territory, _defs, save.Json, accountId, owners, flagKey, s, Now)) != null)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
             var verdict = BattleVerifier.VerifySave(_defs, _source, save, s, Now, out var json, out var at, out var hired, id => _store.GetListing(Code, id), accountId,
                 _store.HireLog(Code, accountId, Now), region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => TerritoryLedger.DefenseOf(owners, region)),
                 region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => CrowdSorties.MapOf(_territory?.Flags, owners.TryGetValue(region ?? "", out var fo) ? fo : null)));
             if (!verdict.Valid) { verdict.Save = save; return verdict; }
             // 깃발을 빼앗으면 공격 장수 병사가 그 깃발로 (R-195): 세이브를 저장하기 전에 집에서 뺀다
-            TerritoryDefense garrison = null;
-            if (flagKey != null && verdict.Winner == StoryFlow.PlayerTeam && !FlagActions.IsRemove(s.FlagAction))
-            {
-                var won = FromJson(json);
-                garrison = TerritoryFlags.CaptureGarrison(_defs, won, TerritoryFlags.AttackerGeneral(s, won));
-                if (garrison != null) json = ToJson(won);
-            }
+            var garrison = ServerSteps.GarrisonOnCapture(_defs, s, verdict, flagKey, ref json);
             var (ok, current) = _store.PutSave(Code, accountId, save.Revision, json, at);
             if (!ok) return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
             if (flagKey != null)
@@ -246,30 +239,13 @@ namespace Game.Server
             }
             else if (TerritoryBattles.Captures(s, verdict))
                 _store.WithTerritory(Code, TerritoryScope.Keys(TerritoryBattles.RegionOf(s.StepId)), owners => { TerritoryLedger.Capture(_territory, owners, TerritoryBattles.RegionOf(s.StepId), accountId, at, (who, m) => _store.AddMail(Code, who, m)); return 0; });
-            // 고용 보상: 등록자 우편으로 (등록자 세이브는 직접 고치지 않는다 — 받을 때 행동 mail.claim)
-            if (hired != null)
-            {
-                var log = new List<HireLogEntry>();
-                foreach (var u in hired.Uses) log.Add(new HireLogEntry { ListingId = u.ListingId, AtUnixSeconds = at });
-                _store.AddHireLog(Code, accountId, log);
-                // 그 전투 녹화를 등록자들 · 고용한 사람이 볼 수 있게 (R-120)
-                string replayId = null;
-                if (hired.Replay != null && hired.Outcomes.Count > 0)
-                {
-                    hired.Replay.SavedAtUnixSeconds = at;
-                    var viewers = new HashSet<string>(StringComparer.Ordinal) { accountId };
-                    foreach (var o in hired.Outcomes) { var l = _store.GetListing(Code, o.ListingId); if (l?.OwnerAccountId != null) viewers.Add(l.OwnerAccountId); }
-                    replayId = _store.AddHireReplay(Code, ReplayService.Write(hired.Replay), viewers, at, HireReplayMax);
-                }
-                foreach (var o in hired.Outcomes) _store.RecordHire(Code, o.ListingId, o, hired.StepId, at, _defs.Balance.HireRecentMax, replayId);
-            }
-            if (hired != null)
-                foreach (var c in hired.Charges)
-                {
-                    if (hired.BetrayedOwners.Contains(c.OwnerAccountId)) continue; // 배신한 용병은 보상 없음 (R-99)
-                    long reward = _hire.OwnerReward(c.Cost);
-                    if (reward > 0) _store.AddMail(Code, c.OwnerAccountId, new Mail { Kind = MailKinds.HireReward, Resource = c.Resource, Amount = reward, ListingId = c.ListingId, CreatedAtUnixSeconds = Now });
-                }
+            // 고용 뒤처리: 횟수 기록 · 녹화 (R-120) · 이력 · 등록자 보상 우편 (등록자 세이브는 직접 고치지 않는다 — 받을 때 행동 mail.claim).
+            // 기기 안 가짜 서버와 같은 함수 (검토 7-20g)
+            ServerSteps.SettleHire(_defs, _hire, hired, accountId, at, Now,
+                log => _store.AddHireLog(Code, accountId, log), id => _store.GetListing(Code, id),
+                (replay, viewers) => _store.AddHireReplay(Code, replay, viewers, at, HireReplayMax),
+                (o, replayId) => _store.RecordHire(Code, o.ListingId, o, hired.StepId, at, _defs.Balance.HireRecentMax, replayId),
+                (who, m) => _store.AddMail(Code, who, m));
             verdict.Save = current;
             return verdict;
         }
@@ -281,7 +257,6 @@ namespace Game.Server
                 return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = save };
             // 우편 받기: 내 우편함에 같은 자원·양으로 있어야 하고, 한 묶음에서 두 번 받을 수 없다
             var box = _store.MailOf(Code, accountId);
-            var claimed = new HashSet<string>(StringComparer.Ordinal);
             var verifier = ActiveReceipts(out _);
             var receipts = new ReceiptCheck(verifier, tx => _store.ReceiptOf(Code, tx) != null) // 쓴 거래는 저장소에 (서버를 다시 띄워도 남음, R-116)
             {
@@ -289,17 +264,11 @@ namespace Game.Server
                 AccountId = accountId,
             };
             var moves = new TerritoryFlags.TroopMoves(); // 깃발 병력 옮기기 (R-195): 세이브가 저장되면 깃발 인원을 바꿈
-            bool ServerCheck(PlayerAction a)
-            {
-                if (!receipts.Check(a)) return false;
-                if (ActionKinds.IsDev(a?.Kind)) return Masters.Contains(accountId);
-                if (a?.Kind == ActionKinds.FlagTroops)
-                    return a.FlagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => moves.Check(_territory, _defs, owners, accountId, a, Now));
-                if (a?.Kind != ActionKinds.MailClaim) return true;
-                var m = box.Find(x => x.Id == a.MailId);
-                return m != null && m.Resource == a.PayWith && m.Amount == a.Count && claimed.Add(m.Id);
-            }
-            var v = ActionVerifier.Apply(_actions, save, s, Now, out var json, out var at, ServerCheck, ServerSeed);
+            // 영수증 · 개발 행동 (마스터만, R-86) · 깃발 병력 · 우편 받기 — 기기 안 가짜 서버와 같은 검사 (검토 7-20g)
+            var gate = new ActionGate(receipts, () => Masters.Contains(accountId),
+                a => _store.WithTerritory(Code, TerritoryScope.Keys(a.FlagKey), owners => moves.Check(_territory, _defs, owners, accountId, a, Now)),
+                id => box.Find(x => x.Id == id));
+            var v = ActionVerifier.Apply(_actions, save, s, Now, out var json, out var at, gate.Check, ServerSeed);
             if (!v.Valid) { v.Save = save; return v; }
             bool ok;
             CloudSave current;
@@ -313,10 +282,31 @@ namespace Game.Server
                 (ok, current) = (put.ok, put.current);
             }
             if (!ok) return new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = current };
-            foreach (var id in claimed) _store.TakeMail(Code, accountId, id);
-            foreach (var key in moves.Flags) _store.WithTerritory(Code, TerritoryScope.Keys(key), owners => moves.Apply(_defs, owners, key, accountId));
+            foreach (var id in gate.Claimed) _store.TakeMail(Code, accountId, id);
+            // 검사와 반영 사이에 사라졌거나 넘어간 깃발로 보낸 병사는 집으로 돌려준다 (검토 7-9)
+            var lost = new List<string>();
+            foreach (var key in moves.Flags)
+                if (!_store.WithTerritory(Code, TerritoryScope.Keys(key), owners => ServerSteps.ApplyTroopMove(_defs, moves, owners, key, accountId))) lost.Add(key);
+            current = GiveBackTroops(accountId, current, moves, lost, at);
             if (receipts.Pending.Count > 0) SettleReceipts(verifier, receipts.Pending);
             return new ActionVerdict { Valid = true, Reason = VerdictReasons.Ok, Save = current, Seeds = v.Seeds };
+        }
+
+        /// <summary>
+        /// 반영하지 못한 깃발 병력 옮기기 (검토 7-9): 집에서 뺀 병사를 세이브에 돌려준다 (판 + 1). 그 사이 세이브가 또 바뀌었으면 새 세이브에 다시 (3번까지).
+        /// 돌려줄 것이 없으면 그대로.
+        /// </summary>
+        private CloudSave GiveBackTroops(string accountId, CloudSave current, TerritoryFlags.TroopMoves moves, List<string> lost, long at)
+        {
+            for (int i = 0; i < 3 && lost.Count > 0 && current != null; i++)
+            {
+                string back = ServerSteps.GiveBackTroops(moves, lost, current.Json);
+                if (back == null) break;
+                var (ok, now) = _store.PutSave(Code, accountId, current.Revision, back, at);
+                current = now ?? _store.GetSave(Code, accountId);
+                if (ok) break;
+            }
+            return current;
         }
 
         /// <summary>모집 · 포로 등용의 시드에 섞는 서버 값 (기기가 모르는 무작위 64비트, 검토 7-3).</summary>
