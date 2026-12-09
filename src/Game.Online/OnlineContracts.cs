@@ -1038,8 +1038,6 @@ namespace Game.Online
         public const string PrisonerRecruit = "prisoner.recruit";
         /// <summary>잡은 적 장수 해방 (GeneralId, R-66): 해방 보상.</summary>
         public const string PrisonerRelease = "prisoner.release";
-        /// <summary>전체 난이도 설정 (R-75). Situation = 설정 id.</summary>
-        public const string SetDifficulty = "settings.difficulty";
         /// <summary>개발 행동 접두어 (R-86). 서버는 마스터 계정의 것만 받는다.</summary>
         public const string DevPrefix = "dev.";
         /// <summary>자원 지급 (마스터): PayWith = 자원 id, Count = 양 (1 ~ 10억).</summary>

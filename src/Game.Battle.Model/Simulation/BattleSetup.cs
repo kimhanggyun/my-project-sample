@@ -112,8 +112,6 @@ namespace Game.Battle.Model.Simulation
         public string BetrayToTeam { get; set; }
         /// <summary>AI 성향 id (<see cref="Ai.AiStanceIds"/>).</summary>
         public string AiStance { get; set; } = Ai.AiStanceIds.Aggressive;
-        /// <summary>AI 난이도 id (ai.json). 판단의 질만 바꾼다.</summary>
-        public string AiDifficulty { get; set; } = "normal";
         /// <summary>쓸 수 있는 진형 (AI 상성 대응용). 비면 지금 진형만.</summary>
         public List<string> KnownFormations { get; set; } = new List<string>();
         /// <summary>예비 군단: 증원 이벤트(reinforce)가 올 때까지 전장 밖.</summary>

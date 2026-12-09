@@ -1,44 +1,5 @@
 {
-  "_comment": "AI 수치 (docs/design/content/ai.md). 난이도는 판단의 질만 바꾼다 (능력치를 몰래 올리지 않음). 수치는 예시.",
-  "difficultyOrder": [
-    "easy",
-    "normal",
-    "hard"
-  ],
-  "settingShift": {
-    "_comment": "전체 난이도 설정(설정 화면) → 스텝 난이도를 이 차례에서 옮길 칸 수 (ai.md 7장, R-75)",
-    "easy": -1,
-    "normal": 0,
-    "hard": 1
-  },
-  "coordinateGapCells": 4,
-  "difficulties": {
-    "easy": {
-      "thinkIntervalMultiplier": 2,
-      "skillUseChance": 0.3,
-      "counterFormationChance": 0,
-      "scouting": false
-    },
-    "normal": {
-      "thinkIntervalMultiplier": 1,
-      "skillUseChance": 0.8,
-      "counterFormationChance": 0.5,
-      "scouting": true
-    },
-    "hard": {
-      "thinkIntervalMultiplier": 1,
-      "skillUseChance": 1,
-      "counterFormationChance": 0.9,
-      "scouting": true,
-      "coordinate": true,
-      "challenges": true
-    }
-  },
-  "skills": {
-    "rallyMoraleDrop": 15,
-    "revealSearchCells": 8,
-    "challengeEdge": 10
-  },
+  "_comment": "AI 수치: 대결(연습 대결)에서 AI가 행동을 고르는 가중치. 옛 전투 AI의 난이도 · 위임 · 스킬 수치는 읽는 곳이 없어 지웠다 (2026-12-09). 수치는 예시.",
   "contest": {
     "baseWeights": {
       "attack": 30,
@@ -78,23 +39,5 @@
         "attack": 5
       }
     }
-  },
-  "delegation": {
-    "_comment": "위임 (ai.md 9장): 아군 군단을 같은 AI가 지휘. 판단 수준은 장수 능력치(지략·통솔 평균)로 정한다 (높은 기준부터).",
-    "stats": [
-      "intellect",
-      "leadership"
-    ],
-    "levels": [
-      {
-        "atLeast": 55,
-        "difficulty": "normal"
-      },
-      {
-        "atLeast": 0,
-        "difficulty": "easy"
-      }
-    ],
-    "stance": "aggressive"
   }
 }

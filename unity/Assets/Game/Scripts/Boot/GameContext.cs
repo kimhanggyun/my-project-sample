@@ -187,23 +187,20 @@ namespace Game.Unity.Boot
         // ---- 기기 설정 (E26): 세이브가 아니라 이 기기에만 (서버 검증과 무관한 값) ----
         private const string SoundKey = "prefs.sound", SpeedKey = "prefs.battleSpeed", MapStyleKey = "prefs.mapStyle";
 
-        private const string BgmKey = "prefs.bgm", SfxKey = "prefs.sfx", NotifyPrefix = "prefs.notify.";
+        private const string SfxKey = "prefs.sfx", NotifyPrefix = "prefs.notify.";
 
         private bool LegacyMuted => _saveStore.Exists(SoundKey) && _saveStore.Read(SoundKey) == "off";
         private int ReadVolume(string key) => _saveStore.Exists(key) && int.TryParse(_saveStore.Read(key), out var v) ? UnityEngine.Mathf.Clamp(v, 0, 100) : LegacyMuted ? 0 : 100;
 
-        /// <summary>배경음 · 효과음 음량 0~100 (15 시안, 기기에만, 기본 100).</summary>
-        public int BgmVolume => ReadVolume(BgmKey);
+        /// <summary>효과음 음량 0~100 (15 시안, 기기에만, 기본 100). 배경음 음량은 트는 배경음이 없어 뺐다 (2026-12-09).</summary>
         public int SfxVolume => ReadVolume(SfxKey);
 
-        public void SetBgmVolume(int v) { _saveStore.Write(BgmKey, UnityEngine.Mathf.Clamp(v, 0, 100).ToString()); ApplyVolumes(); }
         public void SetSfxVolume(int v) { _saveStore.Write(SfxKey, UnityEngine.Mathf.Clamp(v, 0, 100).ToString()); ApplyVolumes(); }
 
         /// <summary>저장한 음량을 소리에 반영 (시작할 때 · 바꿀 때).</summary>
         public void ApplyVolumes()
         {
             UnityEngine.AudioListener.volume = 1f;
-            Game.Unity.UI.Sfx.BgmVolume = BgmVolume / 100f;
             Game.Unity.UI.Sfx.SfxVolume = SfxVolume / 100f;
         }
 

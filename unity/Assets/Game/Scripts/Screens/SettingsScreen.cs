@@ -256,11 +256,6 @@ namespace Game.Unity.Screens
         private void BuildGame(RectTransform body)
         {
             var card = Section(body, "game");
-            var diff = Line(card, "難", T("ui.settings.difficulty"));
-            string current = Ctx.State.Difficulty ?? "normal";
-            var levels = new List<(string, string)>();
-            foreach (var id in Ctx.Defs.Ai.SettingShift.Keys) levels.Add((id, T("ui.difficulty." + id)));
-            Ui.MinorTabs(diff, levels, current, id => { Ctx.Do(Game.Flow.PlayerActionRunner.SetDifficulty(id)); Redraw(); }, fill: false);
             var speed = Line(card, "速", T("ui.settings.battleSpeed"));
             Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Redraw(); }, fill: false);
             // 영토 지도 색 (2026-11-29 사용자: 설정에서 지도 표시만 바꿈)
@@ -274,7 +269,6 @@ namespace Game.Unity.Screens
         private void BuildSound(RectTransform body)
         {
             var card = Section(body, "sound");
-            Volume(card, "樂", T("ui.settings.bgm"), Ctx.BgmVolume, Ctx.SetBgmVolume);
             Volume(card, "音", T("ui.settings.sfx"), Ctx.SfxVolume, v => { Ctx.SetSfxVolume(v); Sfx.Play("click"); });
         }
 

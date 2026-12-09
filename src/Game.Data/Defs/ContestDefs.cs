@@ -131,45 +131,9 @@ namespace Game.Data.Defs
         public bool RequiresFullCharge { get; internal set; }
     }
 
-    /// <summary>AI 난이도 하나 (ai.json). 판단의 질만 바꾼다.</summary>
-    public sealed class AiDifficultyDef
-    {
-        public string Id { get; internal set; }
-        public int ThinkIntervalMultiplier { get; internal set; }
-        public Fix SkillUseChance { get; internal set; }
-        public Fix CounterFormationChance { get; internal set; }
-        /// <summary>안 보이는 숨는 지형을 간파로 살피는가.</summary>
-        public bool Scouting { get; internal set; }
-        /// <summary>사령관 협공 (R-75): 앞선 군단이 뒤처진 같은 편을 기다렸다 함께 치고, 붙으면 같은 편이 싸우는 적을 함께 친다.</summary>
-        public bool Coordinate { get; internal set; }
-        /// <summary>장수가 일기토를 거는가 (R-79). 판을 크게 흔드는 수라 어려움에서만.</summary>
-        public bool Challenges { get; internal set; }
-    }
-
-    /// <summary>AI 수치 (ai.json).</summary>
+    /// <summary>AI 수치 (ai.json): 대결(연습 대결)에서 AI가 행동을 고르는 가중치. 옛 전투 AI의 난이도 · 위임 · 스킬 수치는 읽는 곳이 없어 지웠다 (2026-12-09).</summary>
     public sealed class AiRules
     {
-        public IReadOnlyDictionary<string, AiDifficultyDef> Difficulties { get; internal set; }
-        /// <summary>난이도 차례 (쉬움 → 어려움). 전체 난이도 설정이 스텝 난이도를 이 차례에서 옮긴다 (R-75).</summary>
-        public IReadOnlyList<string> DifficultyOrder { get; internal set; } = new List<string>();
-        /// <summary>전체 난이도 설정 id → 옮길 칸 수.</summary>
-        public IReadOnlyDictionary<string, int> SettingShift { get; internal set; } = new Dictionary<string, int>();
-        /// <summary>협공: 같은 편보다 이만큼(칸) 넘게 앞서면 기다린다.</summary>
-        public Fix CoordinateGapCells { get; internal set; }
-
-        /// <summary>스텝 난이도에 전체 난이도 설정을 더한다 (차례 안에서, 끝을 넘지 않게). 설정이 없거나 모르면 그대로.</summary>
-        public string Shift(string stepDifficulty, string setting)
-        {
-            if (setting == null || !SettingShift.TryGetValue(setting, out int by) || by == 0) return stepDifficulty;
-            int i = -1;
-            for (int k = 0; k < DifficultyOrder.Count; k++) if (DifficultyOrder[k] == stepDifficulty) { i = k; break; }
-            if (i < 0) return stepDifficulty;
-            return DifficultyOrder[System.Math.Max(0, System.Math.Min(DifficultyOrder.Count - 1, i + by))];
-        }
-        public Fix RallyMoraleDrop { get; internal set; }
-        public Fix RevealSearchCells { get; internal set; }
-        /// <summary>AI가 일기토를 거는 최소 능력치 차이 (R-79).</summary>
-        public Fix ChallengeEdge { get; internal set; }
         public IReadOnlyDictionary<string, int> ContestBaseWeights { get; internal set; }
         public int ContestFullChargeSpecialWeight { get; internal set; }
         public Fix ContestLowResourceAtOrBelow { get; internal set; }
@@ -179,40 +143,10 @@ namespace Game.Data.Defs
         public int ContestOpponentFullChargeRetreatBonus { get; internal set; }
         /// <summary>성향 → 기본 행동 → 가중치 가감.</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> ContestTemperamentBonus { get; internal set; }
-        /// <summary>위임 판단 수준을 정하는 장수 능력치 (평균).</summary>
-        public IReadOnlyList<string> DelegationStats { get; internal set; }
-        /// <summary>(평균 ≥ 기준, 난이도) — 높은 기준부터.</summary>
-        public IReadOnlyList<(Fix atLeast, string difficulty)> DelegationLevels { get; internal set; }
-        public string DelegationStance { get; internal set; }
-
-
-        private static Dictionary<string, int> ReadShift(JObject o)
-        {
-            var map = new Dictionary<string, int>();
-            if (o["settingShift"] is JObject sh) foreach (var p in sh.Properties()) if (!p.Name.StartsWith("_")) map[p.Name] = p.Value.Value<int>();
-            return map;
-        }
 
         internal static AiRules From(JObject o)
         {
             const string c = "ai";
-            var diffs = new Dictionary<string, AiDifficultyDef>();
-            foreach (var p in JsonUtil.RequireObject(o, "difficulties", c).Properties())
-            {
-                var d = (JObject)p.Value;
-                string ctx = c + ".difficulties." + p.Name;
-                diffs[p.Name] = new AiDifficultyDef
-                {
-                    Id = p.Name,
-                    ThinkIntervalMultiplier = (int)JsonUtil.RequireLong(d, "thinkIntervalMultiplier", ctx),
-                    SkillUseChance = JsonUtil.RequireFix(d, "skillUseChance", ctx),
-                    CounterFormationChance = JsonUtil.RequireFix(d, "counterFormationChance", ctx),
-                    Scouting = d.Value<bool?>("scouting") ?? false,
-                    Coordinate = d.Value<bool?>("coordinate") ?? false,
-                    Challenges = d.Value<bool?>("challenges") ?? false,
-                };
-            }
-            var sk = JsonUtil.RequireObject(o, "skills", c);
             var ct = JsonUtil.RequireObject(o, "contest", c);
             var weights = new Dictionary<string, int>();
             foreach (var p in JsonUtil.RequireObject(ct, "baseWeights", c + ".contest").Properties()) weights[p.Name] = p.Value.Value<int>();
@@ -223,23 +157,8 @@ namespace Game.Data.Defs
                 foreach (var q in ((JObject)p.Value).Properties()) row[q.Name] = q.Value.Value<int>();
                 temp[p.Name] = row;
             }
-            var del = JsonUtil.RequireObject(o, "delegation", c);
-            var levels = new List<(Fix, string)>();
-            foreach (JObject l in (JArray)del["levels"])
-                levels.Add((JsonUtil.RequireFix(l, "atLeast", c + ".delegation"), JsonUtil.RequireString(l, "difficulty", c + ".delegation")));
-            levels.Sort((a, b) => b.Item1.CompareTo(a.Item1));
             return new AiRules
             {
-                DifficultyOrder = JsonUtil.StringList(o, "difficultyOrder"),
-                SettingShift = ReadShift(o),
-                CoordinateGapCells = JsonUtil.FixOr(o, "coordinateGapCells", Fix.FromInt(4), c),
-                DelegationStats = JsonUtil.StringList(del, "stats"),
-                DelegationLevels = levels,
-                DelegationStance = JsonUtil.RequireString(del, "stance", c + ".delegation"),
-                Difficulties = diffs,
-                RallyMoraleDrop = JsonUtil.RequireFix(sk, "rallyMoraleDrop", c + ".skills"),
-                RevealSearchCells = JsonUtil.RequireFix(sk, "revealSearchCells", c + ".skills"),
-                ChallengeEdge = JsonUtil.FixOr(sk, "challengeEdge", Fix.FromInt(5), c + ".skills"),
                 ContestBaseWeights = weights,
                 ContestFullChargeSpecialWeight = (int)JsonUtil.RequireLong(ct, "fullChargeSpecialWeight", c),
                 ContestLowResourceAtOrBelow = JsonUtil.RequireFix(ct, "lowResourceAtOrBelow", c),

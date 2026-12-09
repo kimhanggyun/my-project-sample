@@ -33,7 +33,6 @@
         "role": "commander",
         "formation": "square",
         "ai": "defensive",
-        "difficulty": "easy",
         "supplyMinutes": 10,
         "units": [
           { "slot": "vanguard", "troopType": "infantry", "troops": 1000 },

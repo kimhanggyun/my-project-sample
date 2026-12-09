@@ -117,12 +117,6 @@ namespace Game.Flow
             // 시각 없는 등용(0)은 받지 않는다: 실패 시각이 0으로 적혀 다시 시도 대기가 걸리지 않았다 (2026-12-06 검토 7-3). 기기 · 서버는 늘 시각을 단다
             Register(new Handler(ActionKinds.PrisonerRecruit, (s, a) =>
                 a.GeneralId != null && a.DoneAtUnixSeconds > 0 && Captivity(a).TryRecruit(s, a.GeneralId, new Game.Foundation.Random.SeededRandom(a.Seed)) != Game.Campaign.Captivity.RecruitOutcome.NotAllowed));
-            Register(new Handler(ActionKinds.SetDifficulty, (s, a) =>
-            {
-                if (a.Situation == null || !defs.Ai.SettingShift.ContainsKey(a.Situation) || s.Difficulty == a.Situation) return false;
-                s.Difficulty = a.Situation;
-                return true;
-            }));
             Register(new Handler(ActionKinds.PrisonerRelease, (s, a) =>
             {
                 if (a.GeneralId == null || s.FindPrisoner(a.GeneralId) == null) return false;
@@ -293,7 +287,6 @@ namespace Game.Flow
         public static PlayerAction CreateUnit(string troopType) => new PlayerAction { Kind = ActionKinds.UnitCreate, TroopType = troopType };
         public static PlayerAction RecruitPrisoner(string generalId, ulong seed) => new PlayerAction { Kind = ActionKinds.PrisonerRecruit, GeneralId = generalId, Seed = seed };
         public static PlayerAction ReleasePrisoner(string generalId) => new PlayerAction { Kind = ActionKinds.PrisonerRelease, GeneralId = generalId };
-        public static PlayerAction SetDifficulty(string id) => new PlayerAction { Kind = ActionKinds.SetDifficulty, Situation = id };
         public static PlayerAction Purchase(string productId, string receipt) => new PlayerAction { Kind = ActionKinds.StorePurchase, ProductId = productId, Receipt = receipt };
         public static PlayerAction RestorePurchase(string productId, string receipt) => new PlayerAction { Kind = ActionKinds.StoreRestore, ProductId = productId, Receipt = receipt };
         public static PlayerAction SeeGuide(string guideId) => new PlayerAction { Kind = ActionKinds.GuideSeen, GuideId = guideId };
