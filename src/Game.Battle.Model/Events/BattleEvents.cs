@@ -18,6 +18,8 @@ namespace Game.Battle.Model.Events
     public static class EventKinds
     {
         public const string SkillUsed = "skillUsed";
+        /// <summary>포로로 잡힘 (R-66 — 구현 전, 포로 기능을 미뤄 남겨 둔다).</summary>
+        public const string Captured = "captured";
         public const string FireHit = "fireHit";
         /// <summary>용병이 배신 (R-99). 군단 = 돌아선 군단, 값 = 원래 편.</summary>
         public const string Betrayed = "betrayed";
