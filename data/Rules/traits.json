@@ -4,89 +4,37 @@
     {
       "id": "fierce",
       "nameKey": "trait.fierce",
-      "descKey": "trait.fierce.desc",
-      "effects": [
-        {
-          "type": "attackPp",
-          "value": 5,
-          "troopTag": "melee"
-        }
-      ]
+      "descKey": "trait.fierce.desc"
     },
     {
       "id": "discipline",
       "nameKey": "trait.discipline",
-      "descKey": "trait.discipline.desc",
-      "effects": [
-        {
-          "type": "moraleLossMul",
-          "value": 0.9
-        }
-      ]
+      "descKey": "trait.discipline.desc"
     },
     {
       "id": "keenEye",
       "nameKey": "trait.keenEye",
-      "descKey": "trait.keenEye.desc",
-      "effects": [
-        {
-          "type": "skillCostPct",
-          "value": -30,
-          "skills": [
-            "reveal"
-          ]
-        }
-      ]
+      "descKey": "trait.keenEye.desc"
     },
     {
       "id": "fireExpert",
       "nameKey": "trait.fireExpert",
-      "descKey": "trait.fireExpert.desc",
-      "effects": [
-        {
-          "type": "skillCostPct",
-          "value": -25,
-          "skills": [
-            "fireAttack"
-          ]
-        }
-      ]
+      "descKey": "trait.fireExpert.desc"
     },
     {
       "id": "blazeMaster",
       "nameKey": "trait.blazeMaster",
-      "descKey": "trait.blazeMaster.desc",
-      "effects": [
-        {
-          "type": "skillCostPct",
-          "value": -40,
-          "skills": [
-            "fireAttack"
-          ]
-        }
-      ]
+      "descKey": "trait.blazeMaster.desc"
     },
     {
       "id": "peerless",
       "nameKey": "trait.peerless",
-      "descKey": "trait.peerless.desc",
-      "effects": [
-        {
-          "type": "contestDamagePct",
-          "value": 20
-        }
-      ]
+      "descKey": "trait.peerless.desc"
     },
     {
       "id": "unbroken",
       "nameKey": "trait.unbroken",
-      "descKey": "trait.unbroken.desc",
-      "effects": [
-        {
-          "type": "moraleLossMul",
-          "value": 0.75
-        }
-      ]
+      "descKey": "trait.unbroken.desc"
     }
   ]
 }

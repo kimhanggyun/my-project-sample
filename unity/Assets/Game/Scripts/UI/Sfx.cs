@@ -16,20 +16,15 @@ namespace Game.Unity.UI
         private static readonly Dictionary<string, AudioClip> Clips = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, float> LastPlayed = new Dictionary<string, float>();
         private static AudioSource _oneShot;
-        private static AudioSource _loop;
         private static System.Random _rng = new System.Random(7);
-        /// <summary>효과음 · 배경(전장 소음) 음량 0~1 (설정 15, 기기에만).</summary>
-        public static float SfxVolume = 1f, BgmVolume = 1f;
+        /// <summary>효과음 음량 0~1 (설정 15, 기기에만).</summary>
+        public static float SfxVolume = 1f;
 
         public static void Init(GameObject host)
         {
             if (_oneShot != null) return;
             _oneShot = host.AddComponent<AudioSource>();
             _oneShot.playOnAwake = false;
-            _loop = host.AddComponent<AudioSource>();
-            _loop.playOnAwake = false;
-            _loop.loop = true;
-            _loop.volume = 0f;
         }
 
         /// <summary>한 번 울린다. minGap(초) 안에 같은 소리가 또 오면 건너뛴다 (겹쳐서 시끄럽지 않게).</summary>
@@ -43,24 +38,6 @@ namespace Game.Unity.UI
             if (clip == null) return;
             _oneShot.pitch = 1f;
             _oneShot.PlayOneShot(clip, Mathf.Clamp01(volume) * SfxVolume);
-        }
-
-        /// <summary>계속 깔리는 전장 소음의 크기 (0이면 멈춤). 매 프레임 불러도 된다 (부드럽게 따라간다).</summary>
-        public static void Ambience(float target, float deltaTime)
-        {
-            if (_loop == null) return;
-            if (_loop.clip == null) _loop.clip = Get("battle");
-            float v = Mathf.MoveTowards(_loop.volume, Mathf.Clamp01(target) * BgmVolume, deltaTime * 0.8f);
-            _loop.volume = v;
-            if (v > 0.001f && !_loop.isPlaying) _loop.Play();
-            else if (v <= 0.001f && _loop.isPlaying) _loop.Stop();
-        }
-
-        public static void StopAmbience()
-        {
-            if (_loop == null) return;
-            _loop.volume = 0f;
-            _loop.Stop();
         }
 
         private static AudioClip Get(string id)
@@ -88,7 +65,6 @@ namespace Game.Unity.UI
                 case "fire": return Make(id, 0.9f, Fire);
                 case "cheer": return Make(id, 1.6f, Cheer);
                 case "alert": return Make(id, 0.35f, (t, n) => Mathf.Sin(2 * Mathf.PI * (t < 0.15f ? 880f : 660f) * t) * Env(t % 0.15f, 0.005f, 0.13f) * 0.45f);
-                case "battle": return Make(id, 3.0f, Battle, loop: true);
                 default: return null;
             }
         }
@@ -182,14 +158,6 @@ namespace Game.Unity.UI
         {
             float wobble = 0.6f + 0.4f * Mathf.Sin(2 * Mathf.PI * 3.3f * t) * Mathf.Sin(2 * Mathf.PI * 1.7f * t);
             return n * 0.9f * wobble * Mathf.Clamp01(t / 0.2f) * Mathf.Clamp01((1.6f - t) / 0.6f);
-        }
-
-        private static float Battle(float t, float n)
-        {
-            // 멀리서 웅성이는 함성과 발소리 (낮은 잡음 + 느린 출렁임)
-            float swell = 0.55f + 0.25f * Mathf.Sin(2 * Mathf.PI * 0.33f * t) + 0.2f * Mathf.Sin(2 * Mathf.PI * 0.71f * t + 1f);
-            float thump = Mathf.Sin(2 * Mathf.PI * 60f * t) * Mathf.Max(0f, Mathf.Sin(2 * Mathf.PI * 1.6f * t)) * 0.15f;
-            return n * 0.55f * swell + thump;
         }
     }
 }

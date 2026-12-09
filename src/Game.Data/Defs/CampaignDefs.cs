@@ -296,7 +296,6 @@ namespace Game.Data.Defs
         public string Role { get; internal set; }
         public string Formation { get; internal set; }
         public string Ai { get; internal set; }
-        public string Difficulty { get; internal set; }
         /// <summary>군량 수량 (SupplyMinutes가 없을 때).</summary>
         public long Supply { get; internal set; }
         /// <summary>군량을 "분" 분량으로 (그 군단 병력 기준, R-6 식). 있으면 Supply보다 우선.</summary>
@@ -356,7 +355,6 @@ namespace Game.Data.Defs
                     Role = e.Value<string>("role"),
                     Formation = JsonUtil.RequireString(e, "formation", c + ".enemy"),
                     Ai = e.Value<string>("ai") ?? "aggressive",
-                    Difficulty = e.Value<string>("difficulty") ?? "normal",
                     Supply = e.Value<long?>("supply") ?? 0,
                     SupplyMinutes = e.TryGetValue("supplyMinutes", out var sm) ? JsonUtil.ToFix(sm, c + ".enemy.supplyMinutes") : (Fix?)null,
                     KnownFormations = JsonUtil.StringList(e, "knownFormations"),

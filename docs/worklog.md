@@ -574,3 +574,15 @@
   3. **설정의 난이도** (쉬움 · 보통 · 어려움): 세이브의 `Difficulty`만 바뀌고 새 전투는 읽지 않는다 (`BattleSetup.AiDifficulty`를 `CrowdBridge`가 안 봄). `ai.json`의 난이도 수치 · 위임 수준도 같이 안 쓰인다.
   4. **설정의 배경음 음량**: 전투 배경음(`Sfx.Ambience`)을 새 전투가 부르지 않아 아무 소리도 바꾸지 않는다. 앞 묶음에서 적음.
 - `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).
+
+## 2026-12-09 (데스크탑) 효과 없는 기능 빼기: 난이도 설정 · 배경음 음량 · 특성 효과 수치 (사용자 결정)
+
+앞 묶음(#375)에서 보고한 "효과 없는 기능 4건"에 대한 사용자 결정: "일단 다 지우고 나중에 추가" — 난이도 · 배경음은 설정 화면에서 빼고, 특성은 효과 수치만 지우고, 훈련도는 그대로 (승급 조건으로 쓰이는 중). 브랜치 `desktop/remove-noop-features`. 전투 결과는 그대로다 (지운 값을 읽는 곳이 없었음).
+
+- **설정의 난이도 (R-75) 지움**: 설정 화면의 "전체 난이도" 줄, 행동 `settings.difficulty` (`ActionKinds.SetDifficulty` · 처리 · `PlayerActionRunner.SetDifficulty`), 세이브의 `CampaignState.Difficulty`, `BattleSetup.AiDifficulty`, 적 군단 데이터의 `difficulty` (`flags.json` 1 · `regions.json` 7), `ai.json`의 `difficultyOrder` · `settingShift` · `difficulties` · `coordinateGapCells` · `skills` · `delegation` (101줄 → 44줄, 연습 대결 가중치 `contest`만 남음), `AiDifficultyDef` · `AiRules`의 난이도 · 위임 부분, 위임 데이터 검사, `DifficultyTests`, 문구 4개.
+  - **옛 빌드**: 설정에서 난이도를 바꾸면 서버가 모르는 행동이라 거절한다 (새 빌드에는 그 줄이 없다). 예전 세이브의 `Difficulty` 값은 읽을 때 버려진다.
+- **설정의 배경음 음량 뺌**: 설정 화면의 "배경음" 줄, `GameContext.BgmVolume` · `SetBgmVolume`, `Sfx`의 전투 배경음 (`Ambience` · `StopAmbience` · 반복 재생 소스 · 합성음 `battle`), 문구 1개. 효과음 음량은 그대로.
+- **장수 특성 효과 수치 지움**: `traits.json`의 `effects` (93줄 → 41줄)와 `TraitEffect` · `TraitDef.Effects`. 특성 이름 · 설명 키와 장수 카드의 이름표, 숨은 보상으로 받는 특성은 그대로.
+- **그대로 둔 것**: 훈련도 (훈련 → 승급 조건). 전투 공격 · 방어 보정은 원래 없고 수치는 #374에서 지웠다.
+- 문서: verification.md v2.56 — R-75 행을 지우고 머리말에 뺀 것을 적음. `main-screen.md` 설정 줄, `traits.md` 머리.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 396 · Server.Tests 64 — 지운 `DifficultyTests` 1개만큼 줄어듦), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (설정 화면에서 난이도 · 배경음 줄이 없어짐).
