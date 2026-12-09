@@ -37,6 +37,8 @@ namespace Game.Unity.Screens
         internal static Dictionary<string, TerritoryOwner> Known => Owners ?? _early;
         /// <summary>내 깃발에 나가 있는 장수 (R-109 · R-110) — 판정은 여기 한 곳에서. 목록을 아직 못 받았으면 빈 집합.</summary>
         internal static HashSet<string> OnFlags(GameContext ctx) => TerritoryFlags.GeneralsOnFlags(Known, ctx.AccountId);
+        /// <summary>내 깃발에 나가 있는 병사 (집 병종 묶음 id → 인원, R-195). 목록을 아직 못 받았으면 비어 있다.</summary>
+        internal static Dictionary<string, long> TroopsOnFlags(GameContext ctx) => TerritoryFlags.TroopsOnFlags(Known, ctx.AccountId);
 
         /// <summary>
         /// 깃발 목록을 아직 안 받았으면 한 번 받아 둔다 (메인 화면이 열릴 때). 주변 받기는 늘 내 깃발 · 연합 깃발을 함께 준다 (서버 MapScope) —
@@ -728,10 +730,9 @@ namespace Game.Unity.Screens
                 string id = gid;
                 var comp = ctx.State.FindCorps(id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id }; // 모든 군단에서 (R-175)
                 var p = places?.Find(x => x.GeneralId == id);
-                var (fn, ff) = TerritoryFlags.TroopsOf(ctx.Defs, flag, id); // 깃발 병력 (수비 복사본, R-193: 수비전에서 줄어듦 · R-194: 통솔 한도까지 충원)
-                string troopsText = fn < ff ? fn.ToString("N0") + "<size=20> / " + ff.ToString("N0") + "</size>" : fn.ToString("N0"); // 지금 / 통솔 한도 (R-194)
-                var card = SortiePrep.CorpsCard(ctx, row, comp, troopsText: troopsText, tag: p == null ? null : ctx.T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + ctx.T("ui.defBoard.ambushTag", p.AmbushPoint) : ""),
-                    tagColor: p == null ? default : FlagViews.StanceColor(p.Stance), rightPad: 72f); // 이름이 − 단추 밑으로 가지 않게
+                // 깃발 병력 (수비 복사본, R-193: 수비전에서 줄어듦 · R-194: 통솔 한도까지 충원) — 수비진형 화면과 같은 카드
+                var card = SortiePrep.FlagCorpsCard(ctx, row, flag, comp, p == null ? null : ctx.T("ui.defBoard.stance." + p.Stance) + (p.AmbushPoint > 0 ? " · " + ctx.T("ui.defBoard.ambushTag", p.AmbushPoint) : ""),
+                    p == null ? default : FlagViews.StanceColor(p.Stance), rightPad: 72f); // 이름이 − 단추 밑으로 가지 않게
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
                     if (ids.Count <= 1)

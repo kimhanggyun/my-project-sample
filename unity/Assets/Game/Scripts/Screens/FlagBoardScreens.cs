@@ -178,7 +178,7 @@ namespace Game.Unity.Screens
                 string id = gid;
                 var comp = Game.Flow.TerritoryFlags.CorpsOf(ctx.State, id) ?? new Game.Campaign.Roster.CorpsComposition { GeneralId = id };
                 var p = _board.Places.Find(x => x.GeneralId == id);
-                var card = SortiePrep.CorpsCard(ctx, row, comp, tag: p == null ? null : StanceTag(p), tagColor: p == null ? default : FlagViews.StanceColor(p.Stance));
+                var card = SortiePrep.FlagCorpsCard(ctx, row, _flag, comp, p == null ? null : StanceTag(p), p == null ? default : FlagViews.StanceColor(p.Stance)); // 인원 · 병종 = 깃발의 것 (집 편성은 0명, R-195)
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = card.GetComponent<Image>();
                 b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); OpenSheet(id); });

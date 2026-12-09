@@ -1198,6 +1198,7 @@
   "ui.troops.row.cohesion": "결속",
   "ui.troops.row.wounded": "부상",
   "ui.troops.placed": "배치 {0}",
+  "ui.troops.placedFlag": "배치 {0} · 깃발 {1}",
   "ui.troops.heal": "치료",
   "ui.troops.refillButton": "보충",
   "ui.troops.trainButton": "훈련",

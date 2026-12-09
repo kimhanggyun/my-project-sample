@@ -50,10 +50,10 @@ namespace Game.Unity.Screens
         /// 우리 부대 카드 (공통, 2026-12-03 "우리 부대 카드가 있는데 이게 최선이냐" → 출진 · 내 깃발 판이 같은 카드): 장수 초상 · 이름(★ 총대장) · 꼬리표,
         /// 아래 병종 그림 | 인원 · 병종 · 진형 아이콘 + 이름. rightPad = 오른쪽 위 둥근 표(− 복귀) 자리.
         /// </summary>
-        public static RectTransform CorpsCard(GameContext ctx, Transform row, Game.Campaign.Roster.CorpsComposition comp, System.Func<string, string> hiredTroopType = null, string tag = null, Color tagColor = default, float rightPad = 8f, string troopsText = null)
+        public static RectTransform CorpsCard(GameContext ctx, Transform row, Game.Campaign.Roster.CorpsComposition comp, System.Func<string, string> hiredTroopType = null, string tag = null, Color tagColor = default, float rightPad = 8f, string troopsText = null, string flagTroopType = null)
         {
             long troops = 0;
-            string troopType = null;
+            string troopType = flagTroopType; // 깃발에 나간 군단은 깃발의 병종 (집 편성에는 병사가 없다, R-195)
             foreach (var p in comp.Picks)
             {
                 troops += p.Troops;
@@ -107,6 +107,17 @@ namespace Game.Unity.Screens
             var fl = Ui.Label(fr, fd != null ? ctx.T(fd.NameKey) : comp.Formation ?? "", 20, TextAnchor.MiddleLeft, Palette.TextDim);
             fl.horizontalOverflow = HorizontalWrapMode.Overflow;
             return card;
+        }
+
+        /// <summary>
+        /// 깃발에 나간 군단의 카드 (내 깃발 판 · 수비진형 화면 공통): 인원 · 병종은 집 편성이 아니라 깃발의 것 (지금 / 통솔 한도, R-193 · R-194).
+        /// 파견하면 병사가 집을 떠나므로 (R-195) 집 편성으로 그리면 0명 · 병종 그림 없음이 된다 (2026-12-09 폰 캡처: 수비진형의 파견 부대가 0명).
+        /// </summary>
+        public static RectTransform FlagCorpsCard(GameContext ctx, Transform row, Game.Online.TerritoryOwner flag, Game.Campaign.Roster.CorpsComposition comp, string tag, Color tagColor, float rightPad = 8f)
+        {
+            var (now, full) = TerritoryFlags.TroopsOf(ctx.Defs, flag, comp.GeneralId);
+            string troopsText = now < full ? now.ToString("N0") + "<size=20> / " + full.ToString("N0") + "</size>" : now.ToString("N0");
+            return CorpsCard(ctx, row, comp, tag: tag, tagColor: tagColor, rightPad: rightPad, troopsText: troopsText, flagTroopType: TerritoryFlags.UnitOn(flag, comp.GeneralId).troopType);
         }
 
         /// <summary>

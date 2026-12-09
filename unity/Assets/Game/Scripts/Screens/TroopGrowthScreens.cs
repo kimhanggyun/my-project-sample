@@ -195,9 +195,20 @@ namespace Game.Unity.Screens
             long inUnits = System.Math.Min(u.Troops, GeneralUnits.UsedByOthers(ctx.State, null, u.UnitId)), reserve = u.Troops - inUnits;
             float unitRatio = u.Troops > 0 ? (float)inUnits / u.Troops : 0f, reserveRatio = u.Troops > 0 ? (float)reserve / u.Troops : 0f;
             // 값 = "9,030 (배치 3,285)" 한 줄 (2026-12-01 사용자), 예비는 막대 하늘색으로
-            string placed = "<size=" + Mathf.RoundToInt(20 * UiStyle.FontScale) + ">(" + ctx.T("ui.troops.placed", inUnits.ToString("N0")) + ")</size>";
-            Ui.GaugeRow(rows, ctx.T("ui.troops.row.troops"), unitRatio, new Color(0.247f, 0.435f, 0.69f), u.Troops.ToString("N0") + " " + Ui.Colored(placed, Palette.TextDim),
+            // 깃발에 나간 병사도 같이 "0 (배치 0 · 깃발 3,200)" — 파견하면 집을 떠나 (R-195) 여기서는 0명으로만 보였다 (2026-12-09 사용자 "원래 더 많았는데 0명")
+            long onFlags = TerritoryTabView.TroopsOnFlags(ctx).TryGetValue(u.UnitId, out long flagTroops) ? flagTroops : 0;
+            string Placed(System.Func<long, string> f) => "<size=" + Mathf.RoundToInt(20 * UiStyle.FontScale) + ">("
+                + (onFlags > 0 ? ctx.T("ui.troops.placedFlag", f(inUnits), f(onFlags)) : ctx.T("ui.troops.placed", f(inUnits))) + ")</size>";
+            var troopsRow = Ui.GaugeRow(rows, ctx.T("ui.troops.row.troops"), unitRatio, new Color(0.247f, 0.435f, 0.69f), u.Troops.ToString("N0") + " " + Ui.Colored(Placed(v => v.ToString("N0")), Palette.TextDim),
                 null, reserveRatio, bar, new Color(0.62f, 0.75f, 0.90f)); // 예비 = 하늘색 (회색이면 빈 막대처럼 보임, 캡처)
+            if (onFlags > 0)
+            {
+                // 길어져 오른쪽 버튼에 닿으면 괄호 안만 줄여 쓴다 (11.9K)
+                var valueText = troopsRow.Find("Value")?.GetComponentInChildren<Text>();
+                float valueRoom = (width - tx - 225) - 80 - 24 - bar;
+                if (valueText != null && valueText.preferredWidth > valueRoom)
+                    valueText.text = u.Troops.ToString("N0") + " " + Ui.Colored(Placed(v => Ui.Compact(v, 1000)), Palette.TextDim);
+            }
             // 부상 = 병력 + 부상병 중 부상병 몫 (옆에 [치료])
             long withWounded = u.Troops + u.Wounded;
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.wounded"), withWounded > 0 ? (float)u.Wounded / withWounded : 0f, Palette.Bad, u.Wounded.ToString("N0"), barWidth: bar);
