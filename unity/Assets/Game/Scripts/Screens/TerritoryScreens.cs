@@ -1255,20 +1255,20 @@ namespace Game.Unity.Screens
                         if (root == null) return; // 기다리는 동안 다른 탭 · 화면으로 갔다: 공성전 준비를 보내지 않는다 (전에는 보내고 화면까지 바꿨다, 2026-12-06 검토 7-27)
                         string at = ok ? Last.Point.ToString() : null;
                         string why = !ok ? ctx.T("ui.territory.failed", Last?.Reason ?? "?")
-                            : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, key, ctx.Clock.UtcNow.ToUnixTimeSeconds());
+                            : WhyText.Of(ctx, TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, key, ctx.Clock.UtcNow.ToUnixTimeSeconds()));
                         if (why != null) { Notice = why; if (root != null) app.ShowMain("territory"); return; }
                         // 공성전 준비 (R-113): 서버에 준비 시작 → 준비 시간이 있으면 카운트다운 화면, 없으면 바로 출진
                         ctx.StartSiege(new SiegeRequest { FlagKey = key, Location = at }, Loading.Wrap<SiegeResponse>(sr =>
                         {
                             if (sr == null) { Fail(ctx, ctx.T("ui.hire.failed")); if (root != null) app.ShowMain("territory"); return; }
-                            if (!sr.Ok) { Fail(ctx, sr.Reason == SiegeReasons.Busy ? ctx.T("ui.siege.busy") : sr.Message ?? ctx.T("ui.siege.cannot")); if (root != null) app.ShowMain("territory"); return; }
+                            if (!sr.Ok) { Fail(ctx, sr.Reason == SiegeReasons.Busy ? ctx.T("ui.siege.busy") : sr.Message != null ? WhyText.Of(ctx, sr.Message) : ctx.T("ui.siege.cannot")); if (root != null) app.ShowMain("territory"); return; }
                             if (sr.StartsAtUnixSeconds > ctx.Clock.UtcNow.ToUnixTimeSeconds()) app.Show(new SiegePrepScreen(key, at, def, sr.StartsAtUnixSeconds));
                             else app.Show(new TerritorySortieScreen(key, at, def));
                         }));
                     });
                 }, 100, 32);
             }
-            else Ui.Label(content, o.ProtectedUntilUnixSeconds > now ? ctx.T("ui.terr.protected", (o.ProtectedUntilUnixSeconds - now + 59) / 60) : err, 24, TextAnchor.MiddleLeft, Palette.TextDim);
+            else Ui.Label(content, o.ProtectedUntilUnixSeconds > now ? ctx.T("ui.terr.protected", (o.ProtectedUntilUnixSeconds - now + 59) / 60) : WhyText.Of(ctx, err), 24, TextAnchor.MiddleLeft, Palette.TextDim);
         }
 
         private static void Marker(GameContext ctx, RectTransform parent, Vector2 pos, Color c, string letter, float size)
@@ -1455,7 +1455,7 @@ namespace Game.Unity.Screens
             crest.anchorMin = crest.anchorMax = new Vector2(0.5f, 0.5f);
             crest.sizeDelta = new Vector2(220, 220);
             fx.Hero = holder;
-            var rnd = new System.Random((crestName ?? "alliance").GetHashCode());
+            var rnd = new System.Random((int)Game.Unity.Battle3D.GeneralLooks.Hash(crestName ?? "alliance", "crestDust")); // 고정 해시 (검토 4-10)
             for (int i = 0; i < 16; i++)
             {
                 var sp = Ui.Rect(art, "Spark");
@@ -1920,7 +1920,7 @@ namespace Game.Unity.Screens
             Ui.SetEnabled(delegated, ok);
             Ui.SetEnabled(observe, ok);
             if (!Ctx.OnlineEnabled) Ui.Label(body, Ui.Colored(T("ui.sortie.needOnline"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
-            else if (!plan.Ok) Ui.Label(body, Ui.Colored(plan.Errors.Count > 0 ? plan.Errors[0] : T("ui.sortie.cannotStart"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
+            else if (!plan.Ok) Ui.Label(body, Ui.Colored(plan.Errors.Count > 0 ? WhyText.Of(Ctx, plan.Errors[0]) : T("ui.sortie.cannotStart"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
         }
 
         private void Redraw() => App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
@@ -2006,7 +2006,7 @@ namespace Game.Unity.Screens
             if (!Ctx.Flow.Confirm(Ctx.State, plan))
             {
                 // 예전엔 아무 말 없이 같은 화면을 다시 그려 "눌러도 안 된다"로 보였음 → 까닭을 토스트로
-                string why = plan.Errors.Count > 0 ? plan.Errors[0] : T("ui.sortie.notEnough");
+                string why = plan.Errors.Count > 0 ? WhyText.Of(Ctx, plan.Errors[0]) : T("ui.sortie.notEnough");
                 Toast.Show(why, true);
                 Redraw();
                 return;

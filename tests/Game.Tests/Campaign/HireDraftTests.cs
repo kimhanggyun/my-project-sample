@@ -81,7 +81,7 @@ namespace Game.Tests.Campaign
             var bad = new HireDraft(Kit.D);
             bad.Picks.Add(new HirePick { Listing = old, CorpsIndex = 0, Count = 10 });
             Assert.Null(bad.Build(state, "field", "local", out var e2).compositions);
-            Assert.Contains("세트", e2);
+            Assert.Equal("hire.unitOnly", e2);
         }
 
     }

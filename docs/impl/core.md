@@ -42,7 +42,8 @@ Game.Flow ──────┼─ Game.Progression ──┼─▶ Game.Data �
                    Game.Services ───────────────────▶ Game.Foundation
 ```
 
-- 규칙 모듈끼리는 서로 모른다. 서로 이어야 하는 곳(출진·결과 반영)은 **Game.Flow**가 경계 객체(`BattleSetup`, `BattleResult`, `CampaignState`)로만 잇는다. 규칙은 Flow에 두지 않는다.
+- 규칙 모듈끼리는 서로 모른다. 서로 이어야 하는 곳(출진·결과 반영)은 **Game.Flow**가 경계 객체(`BattleSetup`, `BattleResult`, `CampaignState`)로만 잇는다. 한 모듈 안에서 끝나는 규칙은 그 모듈에 둔다. 세이브 · 온라인 계약 · 전투를 같이 봐야 하는 규칙 — 깃발 · 공성전(`TerritoryFlags`), 일일 경제(`DailyEconomy`), 고용(`Hiring`), 모집(`Gacha`), 유지비(`Upkeep`), 전투 밖 행동(`PlayerActions`) — 은 Flow에 있다 (예전 문장 "규칙은 Flow에 두지 않는다"는 실제와 달랐다, 2026-12-06 검토 4-9).
+- 규칙이 "안 되는 까닭"을 돌려줄 때는 문장이 아니라 까닭 코드로 (`Game.Foundation.Why`: `코드|인자…`). 화면이 문구 키 `ui.why.코드`로 바꿔 보여 준다 (`WhyText`). 코드마다 문구가 있는지는 테스트가 본다 (`DataAndServiceTests.WhyCodesHaveText`).
 - 예외 하나: `Game.Online`은 `Game.Battle.Model`을 참조한다. 서버와 주고받는 메시지에 전투 명령 기록(`CrowdCommand`)과 수비판 자리(`CrowdBoardPlace`)가 들어가기 때문이다.
 - Flow는 `Game.Data`·`Game.Foundation`도 직접 참조한다. 참고 서버(`server/Game.Server`)는 Foundation·Data·Campaign·Online·Flow를 참조한다.
 - `ArchitectureTests`가 허용되지 않은 참조(다른 규칙 모듈, Unity)를 잡는다. 허용 표는 위 그림과 같다 (`Game.Services`는 Foundation만).

@@ -32,9 +32,9 @@ namespace Game.Tests.Campaign
         {
             var defs = Game.Territory.TerritoryDefs.Load(Kit.Source);
             Assert.Null(TerritoryBattles.CheckSortie(defs, "dev_zone_a3", Here));
-            Assert.Contains("연합", TerritoryBattles.CheckSortie(defs, "dev_dong_a", Here));
-            Assert.Contains("위치", TerritoryBattles.CheckSortie(defs, "dev_zone_a1", null));
-            Assert.Contains("공격할 수 없", TerritoryBattles.CheckSortie(defs, "dev_zone_a1", "37.51,126.96")); // 나동 (구역 없음)
+            Assert.StartsWith("region.needAlliance|", TerritoryBattles.CheckSortie(defs, "dev_dong_a", Here));
+            Assert.Equal("region.noLocation", TerritoryBattles.CheckSortie(defs, "dev_zone_a1", null));
+            Assert.StartsWith("region.tooFar|", TerritoryBattles.CheckSortie(defs, "dev_zone_a1", "37.51,126.96")); // 나동 (구역 없음)
             var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
             var bad = flow.Prepare(Kit.Veteran(), new SortieRequest { StepId = "territory.dev_dong_a", Seed = 1, Location = Here });
             Assert.False(bad.Ok);

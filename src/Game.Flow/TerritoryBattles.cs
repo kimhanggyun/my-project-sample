@@ -1,3 +1,4 @@
+using Game.Foundation;
 using Game.Data.Defs;
 using Game.Data.Json;
 using Game.Foundation.Geo;
@@ -47,13 +48,13 @@ namespace Game.Flow
         public static string CheckSortie(TerritoryDefs defs, string regionId, string location, DefinitionSet d = null, Game.Campaign.CampaignState state = null)
         {
             if (FlagDefs.IsFlagKey(regionId))
-                return d == null ? "깃발 공성전은 계급을 알아야 합니다." : TerritoryFlags.CheckSiege(defs, d, state, null, null, regionId, 0);
-            if (defs == null || regionId == null || !defs.Regions.TryGetValue(regionId, out var region)) return $"없는 지역 '{regionId}'.";
-            if (defs.RequiredLegions(region) > 1) return $"'{regionId}'은 연합(군단 {defs.RequiredLegions(region)}개)이 있어야 공격할 수 있습니다.";
-            if (defs.Levels[region.Level].SeasonOnly) return $"'{regionId}'은 시즌 행사에서만 공격할 수 있습니다.";
-            if (!GeoPoint.TryParse(location, out var point)) return "위치가 없습니다.";
+                return d == null ? Why.Of("siege.needRank") : TerritoryFlags.CheckSiege(defs, d, state, null, null, regionId, 0);
+            if (defs == null || regionId == null || !defs.Regions.TryGetValue(regionId, out var region)) return Why.Of("region.none", regionId);
+            if (defs.RequiredLegions(region) > 1) return Why.Of("region.needAlliance", regionId, defs.RequiredLegions(region));
+            if (defs.Levels[region.Level].SeasonOnly) return Why.Of("region.seasonOnly", regionId);
+            if (!GeoPoint.TryParse(location, out var point)) return Why.Of("region.noLocation");
             foreach (var r in new RegionLocator(defs).Attackable(point)) if (r.Id == regionId) return null;
-            return $"지금 위치에서는 '{regionId}'을 공격할 수 없습니다.";
+            return Why.Of("region.tooFar", regionId);
         }
 
         /// <summary>맞은 제출이 영토를 차지하는가: 영토 전투이고 아군(공격자)이 이겼다 (R-46: 이기면 주인이 공격자로 바뀐다).</summary>

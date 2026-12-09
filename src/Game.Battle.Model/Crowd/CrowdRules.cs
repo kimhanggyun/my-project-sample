@@ -143,6 +143,8 @@ namespace Game.Battle.Model.Crowd
         // 공성 (R-140)
         public int GateHp { get; private set; }
         public int GateHitDamage { get; private set; }
+        /// <summary>장수가 성문을 칠 때 한 방의 배수 (R-140, 예전에는 코드에 × 2로 박혀 있었다 — 2026-12-06 검토 4-7).</summary>
+        public int GateGeneralHitMult { get; private set; }
         public long GatePlanCost { get; private set; }
         // 높이 (R-143)
         public Fix HeightMeleePpPerLevel { get; private set; }
@@ -185,6 +187,8 @@ namespace Game.Battle.Model.Crowd
         public Fix GeneralRoamRange { get; private set; }
         public int ArmyRetreatTroopPct { get; private set; }
         public Fix SkillGapIntellectPct { get; private set; }
+        /// <summary>스킬 간격이 그대로인 기준 지력 (R-144, 예전에는 코드에 50으로 박혀 있었다 — 2026-12-06 검토 4-7).</summary>
+        public int SkillGapIntellectBase { get; private set; }
         public Fix SkillGapMinPct { get; private set; }
         public Fix SkillGapMaxPct { get; private set; }
         public int GeneralGuardSharePct { get; private set; }
@@ -364,6 +368,7 @@ namespace Game.Battle.Model.Crowd
                 SlopeMaxPct = JsonUtil.RequireFix(o, "slopeMaxPct", c),
                 GateHp = (int)JsonUtil.RequireLong(o, "gateHp", c),
                 GateHitDamage = (int)JsonUtil.RequireLong(o, "gateHitDamage", c),
+                GateGeneralHitMult = (int)JsonUtil.RequireLong(o, "gateGeneralHitMult", c),
                 GatePlanCost = JsonUtil.RequireLong(o, "gatePlanCost", c),
                 GateBraceRange = JsonUtil.RequireFix(o, "gateBraceRange", c),
                 GateBracePctPerWeight = JsonUtil.RequireFix(o, "gateBracePctPerWeight", c),
@@ -391,6 +396,7 @@ namespace Game.Battle.Model.Crowd
                 GeneralRoamRange = JsonUtil.RequireFix(o, "generalRoamRange", c),
                 ArmyRetreatTroopPct = (int)JsonUtil.RequireLong(o, "armyRetreatTroopPct", c),
                 SkillGapIntellectPct = JsonUtil.RequireFix(o, "skillGapIntellectPct", c),
+                SkillGapIntellectBase = (int)JsonUtil.RequireLong(o, "skillGapIntellectBase", c),
                 SkillGapMinPct = JsonUtil.RequireFix(o, "skillGapMinPct", c),
                 SkillGapMaxPct = JsonUtil.RequireFix(o, "skillGapMaxPct", c),
                 GeneralGuardSharePct = (int)JsonUtil.RequireLong(o, "generalGuardSharePct", c),

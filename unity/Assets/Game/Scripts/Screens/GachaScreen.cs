@@ -152,7 +152,7 @@ namespace Game.Unity.Screens
                 Ui.Fill(tt.rectTransform);
             }
             // 빛 가루
-            var rnd = new System.Random(b.Id.GetHashCode());
+            var rnd = new System.Random((int)Game.Unity.Battle3D.GeneralLooks.Hash(b.Id, "bannerDust")); // string.GetHashCode는 실행 환경마다 다르다 — 같은 배너는 어디서나 같은 모양 (검토 4-10)
             for (int i = 0; i < 18; i++)
             {
                 var sp = Ui.Rect(art, "Spark");

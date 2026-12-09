@@ -1,3 +1,4 @@
+using Game.Foundation;
 using System.Collections.Generic;
 using Game.Battle.Model.Contests;
 using Game.Battle.Model.Simulation;
@@ -227,8 +228,8 @@ namespace Game.Flow
             plan.Compositions = comps;
             // 스텝에 정한 한도가 없으면 계급의 군단 판 한도 (R-184, 2026-12-03 사용자 "공격이 안 돼": 예전 기본 3개가 R-175 판 9칸보다 작아 5군단 출진이 막혔음)
             int maxCorps = step.MaxCorps ?? Army.Rank(_defs, state).Corps;
-            if (comps.Count == 0) plan.Errors.Add("출전할 군단이 없습니다.");
-            if (comps.Count > maxCorps) plan.Errors.Add($"출전 군단 {comps.Count}개가 이 스텝의 한도 {maxCorps}개를 넘습니다.");
+            if (comps.Count == 0) plan.Errors.Add(Why.Of("sortie.noCorps"));
+            if (comps.Count > maxCorps) plan.Errors.Add(Why.Of("sortie.tooManyCorps", comps.Count, maxCorps));
             plan.Errors.AddRange(CorpsValidator.Validate(_defs, state, comps));
 
             var flags = _defs.ResolveFlags(step.RuleOverrides);
@@ -303,7 +304,7 @@ namespace Game.Flow
             // 출진은 곡식을 가져가지 않는다 (2026-12-08 사용자 결정: 전투 중 군량 소비 없음 — 곡식 부담은 유지비 R-177). 내 군단 Supply = 0, 적 군단의 군량은 전리품(R-8)용으로만 남음
             if (hired != null)
                 foreach (var kv in hired.Costs)
-                    if (new Wallet(state.Wallet).Get(kv.Key) < kv.Value) plan.Errors.Add($"고용 비용이 모자랍니다 ({kv.Key} 필요 {kv.Value}).");
+                    if (new Wallet(state.Wallet).Get(kv.Key) < kv.Value) plan.Errors.Add(Why.Of("hire.cost", kv.Key, kv.Value));
 
             // 적: 영토 주인의 수비 편성이 있으면 그것으로 (R-48), 아니면 스텝 데이터
             bool ownerDefense = step.IsTerritory && request.Defense != null && request.Defense.Corps != null && request.Defense.Corps.Count > 0;
@@ -350,7 +351,7 @@ namespace Game.Flow
                     foreach (var u in c.Units)
                         if (!_defs.TroopTypes[u.TroopType].HasTag(TerrainRuleDef.NavalTag))
                         {
-                            plan.Errors.Add($"수상전에는 수군 부대만 나갈 수 있습니다 ({_defs.TroopTypes[u.TroopType].Id}). 편성 탭에서 [수상전] 편성을 만드세요.");
+                            plan.Errors.Add(Why.Of("sortie.waterOnly", _defs.TroopTypes[u.TroopType].Id));
                             goto naval_done;
                         }
                 }
@@ -370,7 +371,7 @@ namespace Game.Flow
             {
                 GeneralState g = null;
                 try { g = OnlineJson.Read<GeneralState>(dc.GeneralJson); } catch (System.Exception) { }
-                if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "") || dc.Formation == null) { errors.Add("수비 편성을 읽을 수 없습니다."); return; }
+                if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "") || dc.Formation == null) { errors.Add(Why.Of("defense.unreadable")); return; }
                 string id = "D" + (++k);
                 var cs = new CorpsSetup
                 {
@@ -389,7 +390,7 @@ namespace Game.Flow
                 {
                     UnitState u = null;
                     try { u = OnlineJson.Read<UnitState>(du.UnitJson); } catch (System.Exception) { }
-                    if (u == null || !_defs.TroopTypes.TryGetValue(u.TroopType ?? "", out var tt) || !SlotIds.IsValid(du.Slot)) { errors.Add("수비 편성의 부대를 읽을 수 없습니다."); return; }
+                    if (u == null || !_defs.TroopTypes.TryGetValue(u.TroopType ?? "", out var tt) || !SlotIds.IsValid(du.Slot)) { errors.Add(Why.Of("defense.unitUnreadable")); return; }
                     cs.Units.Add(new UnitSetup { UnitId = id + "_" + du.Slot, Slot = du.Slot, TroopType = u.TroopType, Troops = u.Troops, Cohesion = u.Cohesion, Training = u.Training,
                         Armor = du.Armor, Horse = du.Horse }); // 수비 주인의 겉모습 (R-111)
                     daily = checked(daily + u.Troops * tt.SupplyPerDay);
@@ -420,12 +421,12 @@ namespace Game.Flow
             var view = SaveJson.Read(SaveJson.Write(state)) ?? state;
             foreach (var g in hired.Generals)
             {
-                if (view.FindGeneral(g.GeneralId) != null) { errors.Add($"이미 가진 장수 '{g.GeneralId}'는 고용할 수 없습니다."); continue; }
+                if (view.FindGeneral(g.GeneralId) != null) { errors.Add(Why.Of("hire.ownedGeneral", g.GeneralId)); continue; }
                 view.Generals.Add(g);
             }
             foreach (var u in hired.Units)
             {
-                if (!HireRules.IsHiredUnit(u.UnitId) || view.FindUnit(u.UnitId) != null) { errors.Add($"고용 부대 id '{u.UnitId}'가 잘못되었습니다."); continue; }
+                if (!HireRules.IsHiredUnit(u.UnitId) || view.FindUnit(u.UnitId) != null) { errors.Add(Why.Of("hire.badUnitId", u.UnitId)); continue; }
                 view.Units.Add(u);
             }
             return view;

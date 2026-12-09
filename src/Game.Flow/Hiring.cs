@@ -1,3 +1,4 @@
+using Game.Foundation;
 using System;
 using System.Collections.Generic;
 using Game.Campaign;
@@ -173,26 +174,26 @@ namespace Game.Flow
             foreach (var use in uses)
             {
                 var l = use?.ListingId == null ? null : find(use.ListingId);
-                if (l == null || l.Version != use.Version) { error = $"고용 등록 '{use?.ListingId}'이 없거나 바뀌었습니다."; return null; }
-                if (!seen.Add(l.Id)) { error = $"같은 등록 '{l.Id}'을 두 번 고용했습니다."; return null; }
-                if (hirerAccountId != null && l.OwnerAccountId == hirerAccountId) { error = "내 등록은 고용할 수 없습니다."; return null; }
-                if (!IsPayResource(l.PayWith)) { error = "등록의 지불 자원이 잘못되었습니다."; return null; }
+                if (l == null || l.Version != use.Version) { error = Why.Of("hire.changed", use?.ListingId); return null; }
+                if (!seen.Add(l.Id)) { error = Why.Of("hire.twice", l.Id); return null; }
+                if (hirerAccountId != null && l.OwnerAccountId == hirerAccountId) { error = Why.Of("hire.mine"); return null; }
+                if (!IsPayResource(l.PayWith)) { error = Why.Of("hire.badPay"); return null; }
                 long cost;
                 if (l.Kind == HireKinds.General)
                 {
                     var g = Read<GeneralState>(l.SnapshotJson);
                     if (g != null && g.GeneralId == AvatarGeneral.GeneralId) g.GeneralId = AvatarGeneral.HiredId; // 남의 닉네임 장수는 내 닉네임 장수와 다른 틀로 (R-98)
-                    if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "")) { error = "고용 장수 스냅샷을 읽을 수 없습니다."; return null; }
-                    if (hirer?.FindGeneral(g.GeneralId) != null) { error = $"이미 가진 장수 '{g.GeneralId}'는 고용할 수 없습니다."; return null; }
+                    if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "")) { error = Why.Of("hire.generalUnreadable"); return null; }
+                    if (hirer?.FindGeneral(g.GeneralId) != null) { error = Why.Of("hire.ownedGeneral", g.GeneralId); return null; }
                     foreach (var other in forces.Generals)
-                        if (other.GeneralId == g.GeneralId) { error = $"같은 장수 '{g.GeneralId}'를 둘 고용했습니다."; return null; }
+                        if (other.GeneralId == g.GeneralId) { error = Why.Of("hire.sameGeneral", g.GeneralId); return null; }
                     forces.Generals.Add(g);
                     forces.GeneralOwners[g.GeneralId] = l.OwnerAccountId;
                     // 세트의 부대 (R-179): 등록 인원 그대로, 가격은 세트 한 번
                     if (l.IsSet)
                     {
                         var u = Read<UnitState>(l.UnitSnapshotJson);
-                        if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "") || l.Troops <= 0) { error = "고용 부대 스냅샷을 읽을 수 없습니다."; return null; }
+                        if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "") || l.Troops <= 0) { error = Why.Of("hire.unitUnreadable"); return null; }
                         u.UnitId = UnitIdOf(l.Id);
                         u.Troops = l.Troops;
                         u.Wounded = 0;
@@ -202,8 +203,8 @@ namespace Game.Flow
                     cost = l.Price;
                     forces.Uses.Add(new HireUse { ListingId = l.Id, Version = l.Version });
                 }
-                else if (l.Kind == HireKinds.Unit) { error = "부대만 고용은 없어졌습니다 (용병 = 장수 + 부대 한 세트)."; return null; }
-                else { error = "모르는 고용 종류."; return null; }
+                else if (l.Kind == HireKinds.Unit) { error = Why.Of("hire.unitOnly"); return null; }
+                else { error = Why.Of("hire.unknownKind"); return null; }
                 forces.Costs.TryGetValue(l.PayWith, out var sum);
                 forces.Costs[l.PayWith] = checked(sum + cost);
                 forces.Charges.Add(new HireCharge { ListingId = l.Id, OwnerAccountId = l.OwnerAccountId, Resource = l.PayWith, Cost = cost });

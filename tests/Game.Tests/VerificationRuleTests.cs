@@ -51,7 +51,7 @@ namespace Game.Tests
             }
             long cap = TroopCapCalculator.Cap(D.Balance, D.Generals["general_c"].Stats.Get("leadership"));
             var errors = CorpsValidator.Validate(D, state, new[] { comp });
-            if (cap < 12500) Assert.Contains(errors, e => e.Contains((12500 - cap) + " 초과"));
+            if (cap < 12500) Assert.Contains(errors, e => e == Game.Foundation.Why.Of("corps.overCap", "general_c", 12500, cap, 12500 - cap));
             else Assert.Empty(errors);
         }
 
@@ -64,9 +64,9 @@ namespace Game.Tests
             state.Units.Add(new UnitState { UnitId = "infantry", TroopType = "infantry", Troops = 100 });
             var c1 = new CorpsComposition { GeneralId = "general_a", Picks = { new TroopPick { UnitId = "infantry", Troops = 60 } } };
             var c2 = new CorpsComposition { GeneralId = "general_b", Picks = { new TroopPick { UnitId = "infantry", Troops = 60 } } };
-            Assert.Contains(CorpsValidator.Validate(D, state, new[] { c1, c2 }), e => e.Contains("보유 병력"));
+            Assert.Contains(CorpsValidator.Validate(D, state, new[] { c1, c2 }), e => Game.Foundation.Why.Is(e, "corps.overOwned"));
             c2.Picks[0].Troops = 40;
-            Assert.DoesNotContain(CorpsValidator.Validate(D, state, new[] { c1, c2 }), e => e.Contains("보유 병력"));
+            Assert.DoesNotContain(CorpsValidator.Validate(D, state, new[] { c1, c2 }), e => Game.Foundation.Why.Is(e, "corps.overOwned"));
         }
 
         [Fact(DisplayName = "R-8 궤멸·포로 군단은 군량 전량 몰수, 가져감 + 몰수 = 남은 군량")]

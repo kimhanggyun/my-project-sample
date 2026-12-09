@@ -250,7 +250,7 @@ namespace Game.Tests.Campaign
             typeof(FlagDefs).GetProperty(nameof(FlagDefs.SiegePrepSeconds)).SetValue(defs.Flags, 60L);
             long prep = defs.Flags.SiegePrepSeconds, window = defs.Flags.SiegeWindowSeconds;
 
-            Assert.Equal("공성전 준비를 먼저 해야 합니다.", TerritoryFlags.CheckSiegeReady(defs, owners, rival.RegionId, "me", Now)); // 준비 없이 낸 공성전
+            Assert.Equal("siege.notReady", TerritoryFlags.CheckSiegeReady(defs, owners, rival.RegionId, "me", Now)); // 준비 없이 낸 공성전
             var r = TerritoryFlags.StartSiege(defs, Kit.D, me, "me", owners, req, Now, (w, m) => mails.Add((w, m)));
             Assert.True(r.Ok, r.Message);
             Assert.Equal((Now + prep, Now + prep + window), (r.StartsAtUnixSeconds, r.ExpiresAtUnixSeconds));

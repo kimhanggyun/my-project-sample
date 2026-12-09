@@ -521,12 +521,12 @@ namespace Game.Battle.Model.Crowd
             return -1;
         }
 
-        /// <summary>성문을 친 한 방 (R-140): 체력 − gateHitDamage (장수는 × 2). 0이 되면 열린다 (칸을 열고 길 지도를 새로).</summary>
+        /// <summary>성문을 친 한 방 (R-140): 체력 − gateHitDamage (장수는 × gateGeneralHitMult). 0이 되면 열린다 (칸을 열고 길 지도를 새로).</summary>
         private void HitGate(CrowdSoldier s, int gi, Vec at, CrowdArmy army)
         {
             var g = Gates[gi];
             // 문 막기 (지키는 병사가 많을수록 덜 들어감) · 충차 (R-145)
-            Fix hit = Fix.FromInt(Rules.GateHitDamage * (s.IsGeneral ? 2 : 1)) * RamMult(army, g) * (Fix.FromInt(100) - GateBracePct(g)) / 100;
+            Fix hit = Fix.FromInt(Rules.GateHitDamage * (s.IsGeneral ? Rules.GateGeneralHitMult : 1)) * RamMult(army, g) * (Fix.FromInt(100) - GateBracePct(g)) / 100;
             g.Carry += hit;
             int whole = (int)g.Carry.FloorToLong();
             g.Hp -= whole;
@@ -779,7 +779,7 @@ namespace Game.Battle.Model.Crowd
             if (a.General != null) SetGeneralSlot(a);
         }
 
-        /// <summary>그 부대가 스킬을 다시 쓰기까지 틱 (R-144): skillGap × (100 − (지력 − 50) × skillGapIntellectPct)%, skillGapMinPct ~ skillGapMaxPct.</summary>
+        /// <summary>그 부대가 스킬을 다시 쓰기까지 틱 (R-144): skillGap × (100 − (지력 − skillGapIntellectBase) × skillGapIntellectPct)%, skillGapMinPct ~ skillGapMaxPct.</summary>
         /// <summary>병사 머리 위 상태 (R-152, 2026-11-25 사용자): 한 병사에 하나, 위가 먼저.</summary>
         public static class Marks
         {
@@ -821,7 +821,7 @@ namespace Game.Battle.Model.Crowd
         public int SkillGapTicksFor(CrowdArmy a)
         {
             var r = Rules;
-            Fix pct = Fix.Clamp(Fix.FromInt(100) - Fix.FromInt(a.GeneralInfo.Intellect - 50) * r.SkillGapIntellectPct, r.SkillGapMinPct, r.SkillGapMaxPct);
+            Fix pct = Fix.Clamp(Fix.FromInt(100) - Fix.FromInt(a.GeneralInfo.Intellect - r.SkillGapIntellectBase) * r.SkillGapIntellectPct, r.SkillGapMinPct, r.SkillGapMaxPct);
             return System.Math.Max(1, (int)(Fix.FromInt(r.SkillGapTicks) * pct / 100).RoundToLong());
         }
 
@@ -1706,7 +1706,7 @@ namespace Game.Battle.Model.Crowd
             dmg = Spread(dmg); // 한 방마다 흔들림 (R-154)
             _damage[e.Id] += dmg;
             NoteHit(foeArmy, side);
-            Fix fast = walkStep * Fix.FromRatio(11, 10);
+            Fix fast = walkStep * HurryStepRatio;
             bool rushed = s.Moved.LengthSquared > fast * fast && s.LastAttackTick < Tick - r.AttackTicks * 3;
             if (rushed)
             {
@@ -2003,7 +2003,7 @@ namespace Game.Battle.Model.Crowd
         {
             a.Trail.Clear();
             a.Trail.Add(a.Center);
-            var goal = a.Order == CrowdOrders.Move ? a.OrderPoint : a.Center + a.Facing * Fix.FromInt(10);
+            var goal = a.Order == CrowdOrders.Move ? a.OrderPoint : a.Center + a.Facing * MarchAheadCells;
             a.MarchOrder.Clear();
             foreach (var s in a.Soldiers) if (s.Alive && !s.IsGeneral) a.MarchOrder.Add(s);
             a.MarchOrder.Sort((p, q) =>
@@ -2057,7 +2057,7 @@ namespace Game.Battle.Model.Crowd
         private Vec ColumnPoint(CrowdArmy a, CrowdSoldier s)
         {
             int width = System.Math.Max(1, Rules.MarchWidth);
-            Fix sp = SpacingOf(a.Troop) * Fix.FromRatio(13, 10);
+            Fix sp = SpacingOf(a.Troop) * MarchSpacingRatio;
             int alive = a.AliveCount;
             if (s.IsGeneral)
             {
@@ -2103,6 +2103,14 @@ namespace Game.Battle.Model.Crowd
             return p1;
         }
 
+        // 아래는 움직임을 다듬는 값이다 (병사가 어떻게 걷고 서는가 — 이기고 지는 규칙 수치가 아니라 코드에 둔다, 2026-12-06 검토 4-7).
+        // 값을 바꾸면 기준 전투 지문이 바뀐다.
+        /// <summary>대열에서 뒤처진 병사가 따라붙을 때의 걸음 (보통 걸음의 배수).</summary>
+        private static readonly Fix HurryStepRatio = Fix.FromRatio(11, 10);
+        /// <summary>진군 명령의 목표: 지금 자리에서 보는 쪽으로 이만큼 앞 (칸).</summary>
+        private static readonly Fix MarchAheadCells = Fix.FromInt(10);
+        /// <summary>진군 줄의 병사 사이 간격 (병종 간격의 배수).</summary>
+        private static readonly Fix MarchSpacingRatio = Fix.FromRatio(13, 10);
         /// <summary>제자리 부대 병사가 자리에 이만큼 가까우면 멈춘다 (칸).</summary>
         private static readonly Fix SettleDistance = Fix.FromRatio(20, 100);
         /// <summary>제자리 부대 병사가 이만큼 틱 동안 자리에 가까워지지 못하면 그 자리에서 멈춘다.</summary>

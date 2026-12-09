@@ -930,7 +930,7 @@ namespace Game.Server
 
         protected override void Sync()
         {
-            var now = DateTime.UtcNow;
+            var now = DateTime.UtcNow; // 파일을 얼마나 자주 볼지 = 벽시계 (게임 시각이 아니다 — 멈춘 테스트 시계로는 다시 읽지 못한다, 검토 4-5)
             if (now - _checkedAt < CheckEvery) return;
             _checkedAt = now;
             string gen = ReadGen();
