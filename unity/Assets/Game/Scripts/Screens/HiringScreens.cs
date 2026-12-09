@@ -180,8 +180,7 @@ namespace Game.Unity.Screens
             long setTroops = pool == null ? 0 : System.Math.Min(pool.Troops, gu.Troops);
             HireText.SetCard(ctx, card, me.GeneralId, ctx.GeneralName(me.GeneralId), me.Level, setTroops > 0 ? pool.TroopType : null, setTroops,
                 pool == null ? 0 : HireText.TrainingPct(pool.Training.Raw), setTroops > 0 ? null : (System.Action)(() => app.ShowMain("unit")));
-            bool onFlag = false;
-            if (TerritoryTabView.Owners != null) foreach (var o in TerritoryTabView.Owners.Values) if (o.OwnerAccountId == ctx.AccountId && TerritoryFlags.GeneralsOf(o).Contains(me.GeneralId)) onFlag = true;
+            bool onFlag = TerritoryTabView.OnFlags(ctx).Contains(me.GeneralId);
             if (onFlag) Ui.Label(card, Ui.Colored(ctx.T("ui.merc.blocked"), Palette.Bad), 22);
             var rg = Ui.PrimaryButton(card, ctx.T("ui.merc.registerSet"), () => app.Show(new HirePriceScreen(HireKinds.General, me.GeneralId)), 88, 28);
             Ui.SetPrimaryEnabled(rg, !onFlag && GeneralStatus.CanDeploy(me.Status) && setTroops > 0);
@@ -203,7 +202,12 @@ namespace Game.Unity.Screens
                     HireText.PriceRow(ctx, c, l);
                     Ui.Label(c, HireText.Stats(ctx, l), 22, TextAnchor.MiddleLeft, Palette.TextDim);
                     string id = l.Id;
-                    Ui.Button(c, ctx.T("ui.hire.unregister"), () => ctx.Unregister(id, Loading.Wrap<bool?>(_ => app.ShowMain("hiring"))), 64, Palette.Danger, 24);
+                    Ui.Button(c, ctx.T("ui.hire.unregister"), () => ctx.Unregister(id, Loading.Wrap<bool?>(ok =>
+                    {
+                        app.ShowMain("hiring");
+                        if (ok == null) Toast.Error(ctx, ctx.T("ui.hire.failed"));
+                        else if (ok == false) Toast.Error(ctx, ctx.T("ui.hire.unregisterFailed"));
+                    })), 64, Palette.Danger, 24);
                 }
                 if (n == 0) Ui.EmptyNote(body, ctx.T("ui.merc.noListings"));
             });
@@ -353,9 +357,7 @@ namespace Game.Unity.Screens
             Ui.Label(Root, T("ui.hire.recommended", rec.ToString("N0"), max.ToString("N0")), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
             // 서버가 거절할 등록은 미리 알린다 (R-110): 부대 = 닉네임 장수 군단의 그 병종 칸 인원까지, 장수 = 깃발에 나가 있으면 불가
             string blocked = troops <= 0 ? T("ui.hire.result.noAvatarUnit") : null;
-            if (TerritoryTabView.Owners != null)
-                foreach (var o in TerritoryTabView.Owners.Values)
-                    if (o.OwnerAccountId == Ctx.AccountId && TerritoryFlags.GeneralsOf(o).Contains(_id)) blocked = T("ui.hire.result.onFlag");
+            if (TerritoryTabView.OnFlags(Ctx).Contains(_id)) blocked = T("ui.hire.result.onFlag");
             if (blocked != null) Ui.Label(Root, Ui.Colored(blocked, Palette.Bad), Ui.FontSmall);
             Ui.Size(Ui.Label(Root, T(_kind == HireKinds.General ? "ui.hire.price" : "ui.hire.pricePerSoldier", price.ToString("N0"), T("resource." + _payWith)), Ui.FontTitle, TextAnchor.MiddleCenter), 120);
             var row = Ui.Row(Root, "Price", Ui.ButtonHeight);

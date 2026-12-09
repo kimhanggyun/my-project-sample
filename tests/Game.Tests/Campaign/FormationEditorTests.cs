@@ -13,6 +13,32 @@ namespace Game.Tests.Campaign
     {
         private static CampaignState Fresh() => StartingKitService.CreateNewGame(Kit.D);
 
+        [Fact(DisplayName = "편성 편집: 세이브가 통째로 바뀌어도 (서버 답) 고치던 사본은 그대로, 고치지 않았으면 새 편성으로 다시 읽는다 (검토 7-33)")]
+        public void Rebase()
+        {
+            var state = Fresh();
+            string other = state.LearnedFormations.Last();
+            Assert.NotEqual(other, state.Compositions[0].Formation);
+            // 고치지 않은 편집기: 새 상태의 편성을 따른다
+            var plain = new FormationEditor(Kit.D, state);
+            var next = Fresh();
+            next.Compositions[0].Formation = other;
+            plain.Rebase(next);
+            Assert.Equal(other, plain.Draft[0].Formation);
+            Assert.False(plain.Edited());
+            // 고치던 편집기: 사본은 그대로, 저장은 새 상태에
+            var ed = new FormationEditor(Kit.D, state);
+            ed.SetFormation(0, other);
+            Assert.True(ed.Edited());
+            var server = Fresh();
+            ed.Rebase(server);
+            Assert.Equal(other, ed.Draft[0].Formation);
+            Assert.True(ed.Edited());
+            Assert.True(ed.Apply());
+            Assert.Equal(other, server.Compositions[0].Formation);
+            Assert.NotEqual(other, state.Compositions[0].Formation); // 옛 상태는 건드리지 않는다
+        }
+
         [Fact(DisplayName = "편성 편집: 사본만 고치고, 검사를 통과해야 저장된다 (R-5, 군단 병력 ≤ 통솔 한도)")]
         public void EditAndApply()
         {

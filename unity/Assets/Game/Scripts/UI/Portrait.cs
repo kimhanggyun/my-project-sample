@@ -295,6 +295,7 @@ namespace Game.Unity.UI
             if (_url == url && _tex != null) { done(); return; }
             Waiting.Add(done);
             if (_loading && _url == url) return;
+            if (_url != url) _tex = null; // 주소가 바뀌면 옛 사진을 버린다 — 새 사진을 못 받았을 때 앞 계정 사진이 그려지지 않게 (검토 7-41)
             _url = url;
             _loading = true;
             var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);

@@ -58,7 +58,8 @@ namespace Game.Unity.Screens
             picRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             var big = LookCells.Picture(Ctx, picRow, _line, showArmor, showHorse);
             Ui.Size(big, 340, 340).flexibleWidth = 0;
-            _bigPicture = big.transform.Find("Image")?.GetComponent<Image>();
+            var bigImage = big.transform.Find("Image"); // Unity 객체는 == null
+            _bigPicture = bigImage == null ? null : bigImage.GetComponent<Image>();
             _lookingText = Ui.Label(stage, "", 22, TextAnchor.MiddleCenter, Palette.TextDim);
             UpdateLooking();
 

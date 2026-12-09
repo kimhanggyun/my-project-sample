@@ -57,7 +57,24 @@ namespace Game.Unity.UI
 
         private static Font _font;
         /// <summary>내장 폰트. 한글은 OS 글꼴로 대체되어 보인다 (정식 글꼴은 화면 디자인 단계에서).</summary>
-        public static Font Font => _font != null ? _font : (_font = Resources.Load<Font>("Fonts/body") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        public static Font Font
+        {
+            get
+            {
+                // Unity 객체는 == null 로 본다 (?? 는 없는 에셋의 "가짜 null"을 못 거른다, dev-rules)
+                if (_font != null) return _font;
+                _font = Resources.Load<Font>("Fonts/body");
+                if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                return _font;
+            }
+        }
+
+        /// <summary>기본 3D 셰이더: URP Lit, 없으면 Standard.</summary>
+        public static Shader LitShader()
+        {
+            var s = Shader.Find("Universal Render Pipeline/Lit");
+            return s != null ? s : Shader.Find("Standard");
+        }
         private static Font _titleFont;
         private static bool _titleLooked;
         /// <summary>제목 글꼴 (Resources/Fonts/title, 예: 본명조). 없으면 본문 글꼴.</summary>

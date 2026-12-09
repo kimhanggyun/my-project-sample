@@ -485,3 +485,21 @@
 - **코드 변경 없음**: 7-4 (시각 0 행동 — 7-1을 고칠 때 서버가 받은 시각으로 실행하게 돼 이미 해결), 7-20f (Fix 곱셈 · 나눗셈의 음수 반올림 — `core.md`에 적혀 있고 그대로 둠, 음수 쓰는 계산을 따로 훑지는 않았다), 7-20h (Firebase 웹 API 키 제한 — 콘솔에서 사용자가 확인할 일).
 - 테스트: `GachaTests.OneGameDay`, `AllianceTests.PurgeAccount`, `ServerTests.DeleteAccountPurge`(연합), `FlagBattleFlowTests`(공성전 중 회수 · 병력 반영 주인), `TerritoryIncomeTests`(0일 때 시각 그대로), `TerritoryFlagTests`(키 문화권). 7-13 · 7-16 · 7-20c는 새 테스트 없음 (기존 테스트 + 빌드).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 392 · Server.Tests 64), Unity 빌드 통과. 폰에서는 확인하지 않음.
+
+## 2026-12-09 (데스크탑) 화면 "확인 필요" 12건 (검토 보고서 7-30 · 7-31 · 7-33 · 7-35 · 7-38 · 7-39 · 7-41 ~ 7-44 · 7-46 · 7-47)
+
+검토 보고서의 화면 쪽 "확인 필요" 묶음 (사용자 "다음 묶음 진행해"). 브랜치 `desktop/screen-checks`. 앞 묶음(규칙 · 서버 15건)은 #369로 머지 · 배포됨.
+
+- **7-30 공격 취소 결과**: 취소가 안 됐으면 그렇게 알린다 — 서버에 못 닿음 = 확인 창, 거절(준비가 이미 끝남 등) = "공격을 취소하지 못했습니다" (`ui.siege.cancelFailed`). 예전에는 늘 "취소했습니다". 뒤로 키로 나갈 때 취소를 부르는 것은 그 사이 이미 들어가 있었다.
+- **7-31 깃발에 나간 장수 판정**: 7곳에 복사돼 있던 반복문을 `TerritoryTabView.OnFlags(ctx)` · `Known` 한 곳으로. 이번 실행에서 영토 탭을 안 열었어도 알 수 있게 메인 화면이 처음 열릴 때 내 깃발 목록을 미리 받는다 (`LoadEarly` — 주변 받기를 반지름 1m로 불러 내 깃발 · 연합 깃발만. 지도는 이것을 쓰지 않는다). 남긴 것: 미리 받기가 끝나기 전에 연 화면은 다시 그리지 않는다 (다음에 그릴 때 반영).
+- **7-33 편성 초안**: 서버 답으로 세이브가 바뀔 때 편집기를 버리지 않고 새 상태 위로 옮긴다 (`FormationEditor.Rebase` — 고치던 사본은 그대로, 고치지 않았으면 새 편성으로 다시 읽음).
+- **7-35 결제 · 등록 해제**: 결제는 답이 올 때까지 공통 로딩 (다시 누르지 못함), 결과를 알린다 (성공 · 취소 = 토스트, 실패 · 결제 불가 = 확인 창. 문구 `ui.shop.bought` · `cancelled` · `failed`). 용병 등록 해제도 실패하면 확인 창 (`ui.hire.unregisterFailed`).
+- **7-38 지도 병력 합**: 받은 깃발 하나에 한 번만 센다 (지도를 옮길 때마다 부대 JSON을 다시 읽지 않게). 보고서의 "정렬 비교" 부분은 그 사이 없어져 해당 없음.
+- **7-39 자동 로그인**: 실패한 뒤에는 시작 단계가 넘어가도 다시 하지 않는다 (구글 계정 창을 취소했는데 또 뜨지 않게). 다시 하기는 타이틀의 [다시 로그인].
+- **7-41 계정이 바뀌어도 남던 것**: 프로필 사진은 주소가 바뀌면 옛 사진을 버린다. 도감 "본 것" 목록은 계정을 같이 적어 (`prefs.codexSeenOwner`), 다른 계정의 세이브를 받으면 그 계정이 이미 찾은 것을 본 것으로 다시 시작한다. 세이브를 비울 때(로그아웃 · 계정 바꾸기 · 초기화)도 목록을 비운다.
+- **7-42 개발용 [세이브 초기화]**: 이어하기 기록을 지우고 다시 시작한다.
+- **7-43 연습 탭**: 연습 규칙이 없으면 (null) 준비 중 안내.
+- **7-44 Unity 객체의 `??` · `?.`** 6곳을 `== null`로 (`Ui.Font`, `Ui.LitShader()` 새로 — 군중 전투 · 병종 그림이 같이 씀, `Sfx`, `CosmeticScreens`, `FormationScreens`). 보고서의 `CosmeticScreens:108,306`은 Unity 객체가 아니라 그대로.
+- **7-46 · 7-47 안 쓰는 것 삭제**: `TerritoryTabView.Rough` · `Pending` (문구 `ui.territory.pending` · `pendingNone`도), `GameContext.CollectTerritory` · `RegisterDefense` (화면 쪽 껍데기만 — 서버 길 · 인터페이스는 지역 방식 정리(6-5) 때 같이).
+- 테스트: `FormationEditorTests.Rebase` 추가. 화면 코드는 빌드로만 확인 — 폰에서는 확인하지 않음.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 393 · Server.Tests 64), Unity 빌드 통과. 안 쓰게 된 문구 `ui.settings.resetDone`도 지움.

@@ -434,9 +434,11 @@ namespace Game.Unity.Screens
                 _resetNote.text = T("ui.settings.resetConfirm");
                 return;
             }
+            // 이어하기 기록도 지우고 다시 시작한다 — 예전에는 토큰까지 비우고도 메모리의 서버 연결 · 화면은 옛 상태였다 (검토 7-42)
+            Ctx.ClearSuspendedBattle();
             Ctx.ResetSave();
             _confirmReset = false;
-            _resetNote.text = T("ui.settings.resetDone");
+            App.Reboot();
         }
     }
 

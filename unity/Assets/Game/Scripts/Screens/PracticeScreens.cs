@@ -27,10 +27,11 @@ namespace Game.Unity.Screens
             var svc = new PracticeService(ctx.Defs);
             var list = Ui.ScrollList(root, "Practice", 14, 16);
             Ui.Fill((RectTransform)list.parent.parent);
-            int limit = ctx.Defs.Practice.DailyLimit;
+            var rules = ctx.Defs.Practice; // 연습 규칙 파일이 없으면 null → 준비 중 안내 (검토 7-43)
+            int limit = rules == null ? 0 : rules.DailyLimit;
             long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
             var head = Ui.HeaderRow(list, ctx.T("ui.practice.title"), limit > 0 ? ctx.T("ui.practice.today", PracticeService.TodayCount(ctx.Defs, ctx.State, now), limit) : ctx.T("ui.practice.noLimit"));
-            if (!ctx.Defs.Practice.Enabled) { Ui.Label(list, ctx.T("ui.tab.comingSoon"), Ui.FontSmall); return; }
+            if (rules == null || !rules.Enabled) { Ui.Label(list, ctx.T("ui.tab.comingSoon"), Ui.FontSmall); return; }
 
             // 1) 장수 고르기 (가로 줄)
             var mine = GeneralRoster.MineFirst(ctx.State.Generals);
