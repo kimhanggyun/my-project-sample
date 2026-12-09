@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 namespace Game.Data.Defs
 {
     /// <summary>
-    /// 대결 정의 (contests.json: 일기토·논쟁, battle.md 2.7.7). 행동마다 기본 행동(as)이 있고,
+    /// 대결 정의 (contests.json: 일기토·논쟁 — 지금은 대전연습에서만, battle.md 2.7.7). 행동마다 기본 행동(as)이 있고,
     /// 결과표 outcomes[나의 기본 행동][상대의 기본 행동] = 나에게 일어나는 일 목록.
     /// </summary>
     public sealed class ContestDef
@@ -28,49 +28,9 @@ namespace Game.Data.Defs
         public Fix CritMultiplier { get; internal set; }
         public Fix StatInfluencePctPerPoint { get; internal set; }
         public Fix StatInfluenceMaxPct { get; internal set; }
-        /// <summary>끝났을 때 체력이 이 값 이하면 경상 (없으면 경상 없음).</summary>
-        public Fix? LightInjuryAtOrBelow { get; internal set; }
-        public Fix TriggerMaxStatDifference { get; internal set; }
-        public Fix TriggerChance { get; internal set; }
-        public IReadOnlyList<string> RefuseTemperaments { get; internal set; }
-        /// <summary>언제 일어나나 (R-89): "sortie" = 전투 직전 대장끼리 (기본), "encounter" = 장수 군단이 전투 중 처음 서로 마주칠 때.</summary>
-        public string TriggerWhen { get; internal set; } = WhenSortie;
-        public const string WhenSortie = "sortie";
-
-        /// <summary>마주침 대결: 마주쳤다고 보는 거리(칸), 플레이어가 답할 시간, 행동을 고를 시간, 거절하면 거절한 군단 사기 변화.</summary>
-        public Fix EncounterCells { get; internal set; }
-        public Fix EncounterOfferSec { get; internal set; }
-        public Fix EncounterDecideSec { get; internal set; }
-        /// <summary>마주침 때 같은 무력이면 거는 쪽: 이 순서에서 앞선 성향 (R-91).</summary>
-        public IReadOnlyList<string> BoldOrder { get; internal set; }
-        /// <summary>신청을 받은 장수가 응할 확률: 성향 → 확률, 없으면 AcceptDefault (R-91).</summary>
-        public IReadOnlyDictionary<string, Fix> AcceptByTemperament { get; internal set; }
-        public Fix AcceptDefault { get; internal set; }
-        /// <summary>거절 벌칙 (R-91): 거절한 군단 사기, 공격 %p와 그 시간, 같은 편 다른 군단 사기.</summary>
-        public Fix RefuseMorale { get; internal set; }
-        public Fix RefuseAttackPp { get; internal set; }
-        public Fix RefuseSec { get; internal set; }
-        public Fix RefuseAllyMorale { get; internal set; }
-
-
-        /// <summary>한 전투에 마주침 대결이 일어나는 최대 횟수.</summary>
-        public int EncounterMaxPerBattle { get; internal set; }
-        /// <summary>마주침 대결 짝: "commanders" = 양쪽 총대장끼리만 (기본), "any" = 장수 군단 아무끼리.</summary>
-        public string EncounterPairs { get; internal set; }
         /// <summary>행동 id (화면 순서).</summary>
         public IReadOnlyList<ContestActionDef> Actions { get; internal set; }
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<SkillPart>>> Outcomes { get; internal set; }
-        /// <summary>결과 종류(win, fall, retreat, draw) → 전투 영향 값.</summary>
-        public IReadOnlyDictionary<string, JObject> BattleEffects { get; internal set; }
-
-        private static Dictionary<string, Fix> AcceptTable(JObject o, string c)
-        {
-            var d = new Dictionary<string, Fix>();
-            if (o == null) return d;
-            foreach (var p in o.Properties())
-                if (p.Name != "default" && !p.Name.StartsWith("_")) d[p.Name] = JsonUtil.ToFix(p.Value, c + ".accept." + p.Name);
-            return d;
-        }
 
         /// <summary>기운(charge)이 이만큼일 때 고를 수 있는 행동 id (필살은 기운이 가득 찼을 때만).</summary>
         public List<string> AvailableFor(Fix charge)
@@ -138,9 +98,6 @@ namespace Game.Data.Defs
                 }
                 outcomes[mine.Name] = row;
             }
-            var effects = new Dictionary<string, JObject>();
-            foreach (var p in JsonUtil.RequireObject(o, "battleEffects", c).Properties()) effects[p.Name] = (JObject)p.Value.DeepClone();
-            var trig = JsonUtil.RequireObject(o, "trigger", c);
             return new ContestDef
             {
                 Id = id,
@@ -158,26 +115,8 @@ namespace Game.Data.Defs
                 CritMultiplier = JsonUtil.RequireFix(o, "critMultiplier", c),
                 StatInfluencePctPerPoint = JsonUtil.RequireFix(o, "statInfluencePctPerPoint", c),
                 StatInfluenceMaxPct = JsonUtil.RequireFix(o, "statInfluenceMaxPct", c),
-                LightInjuryAtOrBelow = o.TryGetValue("lightInjuryAtOrBelow", out var li) ? JsonUtil.ToFix(li, c) : (Fix?)null,
-                TriggerMaxStatDifference = JsonUtil.RequireFix(trig, "maxStatDifference", c + ".trigger"),
-                TriggerChance = JsonUtil.RequireFix(trig, "chance", c + ".trigger"),
-                RefuseTemperaments = JsonUtil.StringList(trig, "refuseTemperaments"),
-                TriggerWhen = trig.Value<string>("when") ?? ContestDef.WhenSortie,
-                EncounterCells = JsonUtil.FixOr(trig, "encounterCells", Fix.FromInt(8), c + ".trigger"),
-                EncounterOfferSec = JsonUtil.FixOr(trig, "offerSec", Fix.FromInt(10), c + ".trigger"),
-                EncounterDecideSec = JsonUtil.FixOr(trig, "decideSec", Fix.FromInt(30), c + ".trigger"),
-                BoldOrder = JsonUtil.StringList(trig, "boldOrder"),
-                AcceptByTemperament = AcceptTable(o["accept"] as JObject, c),
-                AcceptDefault = o["accept"] is JObject ac ? JsonUtil.FixOr(ac, "default", Fix.FromDecimal(0.5m), c + ".accept") : Fix.FromDecimal(0.5m),
-                RefuseMorale = o["refuse"] is JObject r1 ? JsonUtil.FixOr(r1, "morale", Fix.Zero, c + ".refuse") : Fix.Zero,
-                RefuseAttackPp = o["refuse"] is JObject r2 ? JsonUtil.FixOr(r2, "attackPp", Fix.Zero, c + ".refuse") : Fix.Zero,
-                RefuseSec = o["refuse"] is JObject r3 ? JsonUtil.FixOr(r3, "sec", Fix.Zero, c + ".refuse") : Fix.Zero,
-                RefuseAllyMorale = o["refuse"] is JObject r4 ? JsonUtil.FixOr(r4, "allyMorale", Fix.Zero, c + ".refuse") : Fix.Zero,
-                EncounterMaxPerBattle = (int)(trig.Value<long?>("maxPerBattle") ?? 1),
-                EncounterPairs = trig.Value<string>("pairs") ?? "commanders",
                 Actions = actions,
                 Outcomes = outcomes,
-                BattleEffects = effects,
             };
         }
     }

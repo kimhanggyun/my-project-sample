@@ -7,7 +7,7 @@ namespace Game.Battle.Model.Crowd
 {
     /// <summary>
     /// 샘플전투2 (병사 단위 전투, R-125) 수치. data/Rules/crowd.json.
-    /// 거리 단위는 칸, 시간은 초. 시험 중인 방식이라 기존 전투(combat.json)와 따로 둔다.
+    /// 거리 단위는 칸, 시간은 초. 옛 전투 수치(combat.json)와 따로 둔다 (옛 것은 포로 수치만 남기고 지움).
     /// </summary>
     public sealed class CrowdRules
     {

@@ -1,72 +1,5 @@
 {
-  "_comment": "전투 시뮬레이션 수치 (예시, 확정 전). docs/design/content/battle.md, docs/impl/core.md 5장",
-  "tickSeconds": 0.1,
-  "baseDamagePerTroopPerSecond": 0.004,
-  "statPpPerPoint": 0.5,
-  "damageVariancePp": 5,
-  "moveCellsPerSecondAtSpeed50": 1.0,
-  "contactRadius": 1.0,
-  "perceptionCells": 6,
-  "_aiEngageCells": "AI(적·위임)의 진군: 보이는 적이 이 거리(칸) 안이면 공격, 멀면 자기 줄로 곧게 (R-65, 예시)",
-  "aiEngageCells": 12,
-  "direction": {
-    "flankPp": 15,
-    "rearPp": 30,
-    "frontDot": 0.5,
-    "rearDot": -0.5
-  },
-  "height": {
-    "ppPerLevel": 10
-  },
-  "formationCounter": {
-    "corePp": 25,
-    "situationalPp": 15
-  },
-  "morale": {
-    "start": 60,
-    "leadershipFactor": 0.2,
-    "lossPerPercentTroops": 1.5,
-    "flankHitPerSecond": 0.5,
-    "recoverPerSecond": 0.2,
-    "supplyExhaustedPerSecond": 1.0
-  },
-  "retreat": {
-    "troopRatio": 0.3,
-    "_choice": "퇴각 선택 (R-93): 직접 지휘하는 플레이어 군단은 퇴각 조건(사기 ≤ 성향 기준 또는 병력 ≤ troopRatio)이 되면 askSec초 동안 [퇴각]/[버틴다]를 묻는다 (답이 없으면 퇴각). 버티면 병력 ≤ standFastTroopRatio 또는 사기 ≤ standFastMorale일 때 무너져 퇴각(rout). 스위치 retreatChoice",
-    "askSec": 8,
-    "standFastTroopRatio": 0.1,
-    "standFastMorale": 0
-  },
-  "retreatEdgeMargin": 1.5,
-  "aiThinkEveryTicks": 10,
-  "general": {
-    "mightToAttack": 0.2,
-    "leadershipToDefense": 0.2,
-    "commandRange": {
-      "_comment": "지휘 범위 (R-77): 장수(군단 중심)에서 baseCells × 통솔/50칸 안이면 장수 능력치 영향 전부, fadeCells에 걸쳐 minFactor까지 줄어든다 (예시)",
-      "baseCells": 2.5,
-      "fadeCells": 3,
-      "minFactor": 0.5
-    }
-  },
-  "training": {
-    "_comment": "부대 훈련도(0~1)가 1일 때 공격·방어 보정 %p (troop-growth.md, R-52, 예시). 훈련도 0이면 보정 없음",
-    "attackPp": 10,
-    "defensePp": 10
-  },
-  "spawnSpacingCells": 8,
-  "vision": {
-    "updateEveryTicks": 2,
-    "cellsAtStat50": 7,
-    "cellsPerStatPoint": 0.1,
-    "intellectCellsPerPoint": 0.03,
-    "cellsPerHeightLevel": 2,
-    "concealedSeenCells": 2.5,
-    "insideConcealPenaltyCells": 2
-  },
-  "skills": {
-    "pointRegenPerSecond": 0.2
-  },
+  "_comment": "옛 전투 수치 가운데 남긴 것: 포로 (R-66 — 구현 전). 포로 기능을 미뤄 수치만 남겨 둔다 — 지금 읽는 규칙 코드는 없다. 나머지 옛 전투 수치(피해 · 사기 · 시야 · 불 · 명령 · 규율 …)는 읽는 곳이 없어 지웠다 (2026-12-09). 지금 전투 수치는 crowd.json",
   "capture": {
     "checkEverySec": 1,
     "encircleRadius": 3,
@@ -79,94 +12,10 @@
     "nearbyMoraleDrop": 10,
     "duelCaptureChance": 0.5
   },
-  "fire": {
-    "spreadEverySec": 1,
-    "spreadMinDot": 0.3,
-    "troopLossPctPerSecond": 2,
-    "flammableTagMultiplier": 2,
-    "moralePerSecond": 2
-  },
-  "cohesion": {
-    "confusionResistPerPoint": 0.004,
-    "confusionDurationCutPerPoint": 0.005,
-    "maxDurationCut": 0.5
-  },
-  "warnings": {
-    "supplyLowRatio": 0.2,
-    "moraleCriticalMargin": 10
-  },
-  "advanceRoles": {
-    "_comment": "전군 진군 역할 (battle.md 4.3.2). 플레이어의 진군 명령에만. 칸 단위, 수치는 예시.",
-    "flankOffsetCells": 6,
-    "flankJoinCells": 3,
-    "rearStandoffCells": 8
-  },
-  "orders": {
-    "_comment": "명령 예약·휴식·협공 대기 (battle.md 4.3.4~4.3.5). 수치는 예시. fallBackCells = 후퇴 한 번에 뒤로 물러나는 칸 (R-60, 예시).",
-    "queueMax": 5,
-    "restMoraleMultiplier": 2,
-    "restSkillPointMultiplier": 2,
-    "coordinateWaitSec": 30,
-    "coordinateResponseSec": 10,
-    "fallBackCells": 8,
-    "_newOrders": "R-103 새 명령 (19 시안, 예시 수치): 돌격 이동 +% · 첫 접전에 상대 사기 −, 은밀 이동 % · 적 시야 %, 지키기 반지름, 엄호 따라붙는 거리 · 반지름 (칸)",
-    "chargeMovePct": 30,
-    "chargeShockMorale": 8,
-    "stealthMovePct": -30,
-    "stealthSightPct": 50,
-    "guardRadiusCells": 6,
-    "escortFollowCells": 3,
-    "escortRadiusCells": 6,
-    "holdDefensePp": 10,
-    "restSurpriseConfusionChance": 0.5,
-    "restSurpriseConfusionSec": 3
-  },
-  "discipline": {
-    "_comment": "규율 (battle.md 2.6, R-56·R-92): 통솔 위주 + 지략 일부. 규율 50이면 기본값, 높을수록 진형 전환이 빠르다. 전환 중에는 받는 피해가 늘고 주는 피해가 줄며, 진형 특성은 이전 진형을 쓰고, 소부대는 전환 시간에 걸쳐 새 자리로 옮겨 간다. 수치는 예시",
-    "leadershipWeight": 0.8,
-    "intellectWeight": 0.2,
-    "formationChangeSeconds": 3,
-    "changeCutPerPoint": 0.01,
-    "minChangeSeconds": 1,
-    "maxChangeSeconds": 6,
-    "reformingDamageTakenPp": 10,
-    "_reformingAttackPp": "전환 중 주는 피해 %p (R-92). 전환 동안 소부대는 옛 자리에서 새 자리로 실제로 걸어간다",
-    "reformingAttackPp": -10
-  },
-  "frontLine": {
-    "_comment": "전열 (battle.md 2.4.1, R-73): 근접 소부대가 앞줄에서 함께 싸우는 병력 = troopsPerUnit × (100 + 진형 정면 폭 %)/100. 잃으면 앞줄에서 빠지고 뒷줄이 1초에 한도의 refillPctPerSecond%씩 채운다. 수치는 예시",
-    "troopsPerUnit": 4000,
-    "refillPctPerSecond": 25
-  },
-  "valor": {
-    "_comment": "용맹 (battle.md 2.6, R-56): 무력 위주 + 통솔 일부. 용맹 50이면 기본값, 높을수록 병력 손실로 떨어지는 사기가 적다. 수치는 예시",
-    "mightWeight": 0.8,
-    "leadershipWeight": 0.2,
-    "moraleLossCutPerPoint": 0.005,
-    "minMoraleLossMultiplier": 0.6,
-    "maxMoraleLossMultiplier": 1.4
-  },
   "tagEffects": {
-    "_comment": "병종 태그 효과 (troops.md 2장, R-58). moraleLossMultiplier = 손실 사기 하락 배율 (그 태그 병력 비율만큼 섞는다), capturePressureMultiplier = 포위 포로 압력이 쌓이는 배율 (그 태그 부대가 살아 있으면). frontDamageTakenPp = 정면에서 받는 피해 %p (formations가 있으면 그 진형일 때만), sideDamageTakenPp = 측면·배후에서 받는 피해 %p. 수치는 예시",
-    "elite": {
-      "moraleLossMultiplier": 0.8
-    },
+    "_comment": "capturePressureMultiplier = 포위 포로 압력이 쌓이는 배율 (그 태그 부대가 살아 있으면)",
     "bodyguard": {
       "capturePressureMultiplier": 0.5
-    },
-    "wall": {
-      "frontDamageTakenPp": -25,
-      "formations": [
-        "circle",
-        "line"
-      ],
-      "sideDamageTakenPp": 10
-    }
-  },
-  "battleTypes": {
-    "_comment": "전장 유형별 규칙 (R-85, battle.md 10장). formationPct = 진형 상성·특성치 효과 비율 %. 수상전은 배다리 위 난전이라 대형이 흐트러진다 (예시)",
-    "naval": {
-      "formationPct": 50
     }
   }
 }

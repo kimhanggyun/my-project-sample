@@ -324,10 +324,9 @@ namespace Game.Data.Defs
         public IReadOnlyList<string> DefeatConditions { get; private set; }
         /// <summary>권장 장수 레벨 (출진 화면 안내, E22). 없으면 0 = 표시 안 함.</summary>
         public int RecommendedLevel { get; private set; }
-        /// <summary>규칙 스위치·balance·combat 덮어쓰기 (스텝 단계).</summary>
+        /// <summary>규칙 스위치·balance 덮어쓰기 (스텝 단계).</summary>
         public JObject RuleOverrides { get; private set; }
         public JObject BalanceOverrides { get; private set; }
-        public JObject CombatOverrides { get; private set; }
         public IReadOnlyList<StepEnemyCorpsDef> Enemy { get; private set; }
         /// <summary>승리 시 출전 장수 경험치 (전투 레벨업 배율 적용 전).</summary>
         public long RewardExp { get; private set; }
@@ -383,7 +382,6 @@ namespace Game.Data.Defs
                 RecommendedLevel = o.Value<int?>("recommendedLevel") ?? 0,
                 RuleOverrides = o["rules"] as JObject,
                 BalanceOverrides = o["balance"] as JObject,
-                CombatOverrides = o["combat"] as JObject,
                 Enemy = enemy,
                 RewardExp = (o["rewards"] as JObject)?.Value<long?>("exp") ?? 0,
             };

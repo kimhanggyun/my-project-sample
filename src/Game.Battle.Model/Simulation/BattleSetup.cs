@@ -15,7 +15,6 @@ namespace Game.Battle.Model.Simulation
         public MapDef Map { get; set; }
         /// <summary>스텝·규칙 세트 덮어쓰기를 적용한 값.</summary>
         public BalanceData Balance { get; set; }
-        public CombatRules Combat { get; set; }
         public RuleFlags Flags { get; set; }
         public ulong Seed { get; set; }
         /// <summary>시간 제한 (분). 다 되면 남은 병력 비율로 판정.</summary>
@@ -92,7 +91,7 @@ namespace Game.Battle.Model.Simulation
         public long Troops { get; set; }
         /// <summary>부대 결속 (0~100).</summary>
         public Fix Cohesion { get; set; }
-        /// <summary>부대 훈련도 (0~1, R-52). 공격·방어 보정 (combat.json training).</summary>
+        /// <summary>부대 훈련도 (0~1, R-52). 새 전투는 읽지 않는다 (공격·방어 보정은 옛 전투의 것 — 구현 전).</summary>
         public Fix Training { get; set; }
         /// <summary>겉모습 (치장, cosmetics.md 7장, R-108): 입은 갑옷 · 말 색 id. **규칙 계산 · 상태 해시는 읽지 않는다** (그림만). 없으면 기본.</summary>
         public string Armor { get; set; }

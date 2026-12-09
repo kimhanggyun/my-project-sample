@@ -142,7 +142,6 @@ namespace Game.Flow
             setup.Defs = _defs;
             setup.Map = MapDef.Load(_source, step.Map);
             setup.Balance = _defs.ResolveBalance(step.BalanceOverrides);
-            setup.Combat = _defs.ResolveCombat(step.CombatOverrides);
             setup.Flags = _defs.ResolveFlags(step.RuleOverrides);
         }
 
@@ -236,7 +235,6 @@ namespace Game.Flow
                 Defs = _defs,
                 Map = map,
                 Balance = balance,
-                Combat = _defs.ResolveCombat(step.CombatOverrides),
                 Flags = flags,
                 Seed = request.Seed,
                 MaxMinutes = step.MaxMinutes,

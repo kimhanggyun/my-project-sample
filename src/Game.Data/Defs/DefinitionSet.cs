@@ -34,9 +34,8 @@ namespace Game.Data.Defs
         public JObject RuleFlagDefinitions { get; private set; }
         public JObject BalanceCommon { get; private set; }
 
-        /// <summary>전투 수치 (combat.json).</summary>
+        /// <summary>옛 전투 수치 가운데 남긴 포로 수치 (combat.json, R-66 구현 전).</summary>
         public CombatRules Combat { get; private set; }
-        public JObject CombatCommon { get; private set; }
         /// <summary>지형 id → 이동 규칙.</summary>
         public IReadOnlyDictionary<string, TerrainRuleDef> TerrainRules { get; private set; }
         public IReadOnlyList<TroopCounterRule> TroopCounters { get; private set; }
@@ -58,10 +57,6 @@ namespace Game.Data.Defs
         public TraitRules Traits { get; private set; } = TraitRules.None;
         /// <summary>부대 키우기 (Rules/troopGrowth.json, 없으면 훈련·승급 없음).</summary>
         public TroopGrowthRules TroopGrowth { get; private set; } = TroopGrowthRules.None;
-
-        /// <summary>스텝·규칙 세트 덮어쓰기를 적용한 전투 수치 (balance와 같은 순서).</summary>
-        public CombatRules ResolveCombat(JObject stepOverride = null, JObject ruleSetOverride = null) =>
-            CombatRules.From(BalanceResolver.Resolve(CombatCommon, stepOverride, ruleSetOverride));
 
         /// <summary>공통 balance만 적용한 값. 스텝·규칙 세트 덮어쓰기는 <see cref="ResolveBalance"/>.</summary>
         public BalanceData Balance { get; private set; }
@@ -186,8 +181,7 @@ namespace Game.Data.Defs
             set.BalanceCommon = Read(RulesDir + "balance.json");
             set.Balance = BalanceData.From(set.BalanceCommon);
 
-            set.CombatCommon = Read(RulesDir + "combat.json");
-            set.Combat = CombatRules.From(set.CombatCommon);
+            set.Combat = CombatRules.From(Read(RulesDir + "combat.json"));
 
             var terrainRules = new Dictionary<string, TerrainRuleDef>();
             foreach (var p in JsonUtil.RequireObject(Read(RulesDir + "terrainRules.json"), "terrain", "terrainRules.json").Properties())

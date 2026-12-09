@@ -3,6 +3,7 @@
 > 기준일: 2026-11-04 (main `38aebcf`) · 관련: [verification.md](verification.md), [planning-notes.md](planning-notes.md), [../impl/core.md](../impl/core.md)
 > 지금 데이터에 들어 있는 값은 모두 **예시**다. 이 문서는 "무엇이 아직 정해지지 않았고, 지금 임시로 무엇이 들어 있으며, 무엇부터 정하면 좋은가"를 한곳에 모은다.
 > 값을 정하면 데이터 파일을 고치고 이 표의 상태를 "확정"으로 바꾼다. 규칙 테스트(R)는 데이터 값을 읽으므로 수치를 바꿔도 깨지지 않는다. 기준 전투는 정답 파일을 다시 저장한다 (`UPDATE_GOLDEN=1`).
+> 2026-12-09: 옛 전투 수치(`combat.json`의 피해 · 사기 · 시야 · 명령 · 규율 · 용맹 · 태그 효과 · 불 · 결속 · 높이 · AI 거리)와 `contests.json`의 전투 중 대결 발생 값은 읽는 코드가 없어 데이터에서 지웠다 (`combat.json`에는 포로 `capture`만 남음). 아래 표에서 `combat.json`을 가리키는 값은 다시 만들 때 참고용이다 — 지금 전투 수치는 `crowd.json`.
 
 ---
 
