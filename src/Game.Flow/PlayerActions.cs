@@ -232,8 +232,13 @@ namespace Game.Flow
         public bool Apply(CampaignState state, PlayerAction action)
         {
             if (state == null || action?.Kind == null || !_handlers.TryGetValue(action.Kind, out var h)) return false;
+            long upkeepWas = state.UpkeepAtUnixSeconds;
             if (action.DoneAtUnixSeconds > 0) CatchUp(state, action.DoneAtUnixSeconds);
-            return h.Apply(state, action);
+            if (h.Apply(state, action)) return true;
+            // 실패한 행동이 유지비 정산을 시작시키지 않게 (2026-12-06 검토 5-8): 기기는 실패한 행동을 기록에 넣지 않으니 서버는 그 시각에 시작하지 않는다.
+            // 시작 전이었으면 CatchUp은 시작 시각만 찍었다 (곡식은 그대로). 나머지 시간 경과(회복 · 석방)는 화면을 열 때와 같은 것이라 둔다
+            if (upkeepWas <= 0) state.UpkeepAtUnixSeconds = 0;
+            return false;
         }
 
         /// <summary>

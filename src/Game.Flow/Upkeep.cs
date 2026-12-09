@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Campaign;
 using Game.Campaign.Roster;
+using Game.Campaign.Troops;
 using Game.Data.Defs;
 using Game.Economy;
 
@@ -12,6 +13,8 @@ namespace Game.Flow
     /// 모자라면 남은 곡식을 다 쓰고 굶기 시작 (첫 못 낸 시간의 시작 시각). 굶은 지 유예(graceHours)가 지나고 하루마다 병력의 desertPctPerDay%가 떠난다
     /// (병종마다 같은 비율, 부대에 안 든 예비 병력부터 — 장수 부대는 남는 병력이 모자랄 때만 GeneralUnits.Clamp로 줄어듦), 전체 병력이 floorTroops 아래로는 안 내려감.
     /// 정산은 정시(1시간 칸) 단위라 언제 몇 번 나눠 정산해도 같은 답 (기기가 화면을 열 때 · 서버가 행동을 적용할 때 같이 맞음).
+    /// 이탈을 셀 때는 그 시각까지 회복이 끝난 부상병(R-61)을 먼저 병력으로 돌린다 — 화면을 열 때마다 회복해 둔 기기와, 다음 행동 시각에 한꺼번에
+    /// 정산한 뒤 회복하는 서버가 같은 인원을 세도록 (2026-12-06 검토 5-4: 예전에는 서버가 회복 전 병력의 10%를 셌다).
     /// </summary>
     public static class Upkeep
     {
@@ -69,7 +72,11 @@ namespace Game.Flow
                     if (have > 0) wallet.TrySpend(ResourceIds.Supply, have);
                     if (s.StarveSinceUnixSeconds <= 0) s.StarveSinceUnixSeconds = from;
                     long starved = to - s.StarveSinceUnixSeconds - c.UpkeepGraceHours * Hour;
-                    if (starved > 0 && starved % Day == 0) Desert(defs, s, to);
+                    if (starved > 0 && starved % Day == 0)
+                    {
+                        foreach (var u in s.Units) CasualtyService.RecoverDue(u, to);
+                        Desert(defs, s, to);
+                    }
                 }
                 s.UpkeepAtUnixSeconds = to;
             }

@@ -52,9 +52,9 @@ namespace Game.Tests.Campaign
             var s = Kit.Veteran();
             Upkeep.Settle(Kit.D, s, T0, start: false);
             Assert.Equal(0, s.UpkeepAtUnixSeconds);
-            var a = PlayerActionRunner.SeeGuide("x");
+            var a = PlayerActionRunner.DismissTroops(s.Units.First(u => u.Troops > 1).UnitId, 1);
             a.DoneAtUnixSeconds = T0 + 10;
-            new PlayerActionRunner(Kit.D).Apply(s, a);
+            Assert.True(new PlayerActionRunner(Kit.D).Apply(s, a));
             Assert.Equal(T0, s.UpkeepAtUnixSeconds);
         }
 
@@ -109,6 +109,59 @@ namespace Game.Tests.Campaign
             Upkeep.Settle(Kit.D, b, T0 + 9 * D + 5, start: false);
             Assert.Equal(SaveJson.Write(a), SaveJson.Write(b));
             Assert.True(a.DesertedTroops > 0);
+        }
+
+        [Fact(DisplayName = "R-176 이탈은 그 시각까지 회복된 부상병을 넣어 센다 (검토 5-4): 화면을 열 때마다 나눠 정산 · 회복한 기기 = 한꺼번에 정산한 서버")]
+        public void DesertionCountsRecovered()
+        {
+            CampaignState Make()
+            {
+                var s = Kit.Veteran();
+                SetSupply(s, 0);
+                var u = s.Units[0];
+                u.Wounded = 5_000;
+                u.WoundedRecoverAtUnixSeconds = T0 + 10 * H + 5; // 이탈(T0 + 48시간) 전에 회복
+                var late = s.Units[1];
+                late.Wounded = 3_000;
+                late.WoundedRecoverAtUnixSeconds = T0 + 48 * H + 5; // 이탈 뒤에 회복 → 그 이탈에는 안 들어감
+                Upkeep.Settle(Kit.D, s, T0, start: true);
+                return s;
+            }
+            // 서버: 행동 시각에 한꺼번에 (정산 → 회복, PlayerActionRunner.CatchUp의 차례)
+            var server = Make();
+            long healthy = Troops(server);
+            new PlayerActionRunner(Kit.D).CatchUp(server, T0 + 50 * H);
+            // 기기: 화면을 열 때마다 (정산 → 회복, StoryFlow.Tick의 차례)
+            var device = Make();
+            foreach (long at in new[] { T0 + 3 * H, T0 + 11 * H, T0 + 30 * H, T0 + 48 * H + 1, T0 + 50 * H })
+            {
+                Upkeep.Settle(Kit.D, device, at, start: false);
+                StoryFlow.CatchUp(Kit.D, Kit.D.ResolveFlags(), device, at);
+            }
+            long expectLoss = (healthy + 5_000) / 10;
+            Assert.Equal(expectLoss, server.DesertedTroops);
+            Assert.Equal(expectLoss, device.DesertedTroops);
+            Assert.Equal(SaveJson.Write(server), SaveJson.Write(device));
+        }
+
+        [Fact(DisplayName = "R-176 실패한 행동은 유지비 정산을 시작시키지 않는다 (검토 5-8) — 서버는 실패한 행동을 받지 않으므로")]
+        public void FailedActionDoesNotStart()
+        {
+            var s = Kit.Veteran();
+            var r = new PlayerActionRunner(Kit.D);
+            var bad = PlayerActionRunner.DismissTroops("no_such_unit", 1);
+            bad.DoneAtUnixSeconds = T0 + 10;
+            Assert.False(r.Apply(s, bad));
+            Assert.Equal(0, s.UpkeepAtUnixSeconds);
+            // 이미 시작한 뒤의 실패는 정산을 되돌리지 않는다 (시간 경과는 그대로)
+            var ok = PlayerActionRunner.DismissTroops(s.Units.First(u => u.Troops > 1).UnitId, 1);
+            ok.DoneAtUnixSeconds = T0 + 10;
+            Assert.True(r.Apply(s, ok));
+            Assert.Equal(T0, s.UpkeepAtUnixSeconds);
+            SetSupply(s, 10_000_000);
+            bad.DoneAtUnixSeconds = T0 + 2 * H + 10;
+            Assert.False(r.Apply(s, bad));
+            Assert.Equal(T0 + 2 * H, s.UpkeepAtUnixSeconds);
         }
 
         [Fact(DisplayName = "R-177 병사 해산: 1 ≤ 인원 ≤ 병력, 부상병은 그대로, 장수 부대는 예비가 모자랄 때만 줄어든다")]
