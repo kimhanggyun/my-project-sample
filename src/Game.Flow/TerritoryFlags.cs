@@ -614,6 +614,31 @@ namespace Game.Flow
             return set;
         }
 
+        /// <summary>
+        /// 내 깃발에 나가 있는 병사 (집 병종 묶음 id → 인원, R-195): 집을 떠난 군단(FromHome)만 센다 — 예전 사본 군단은 집 병력이 줄지 않았다.
+        /// 병력 화면이 "깃발 N"으로 보여 준다 (2026-12-09 사용자: 파견한 병종이 집에 0명으로만 보여 사라진 줄 알았음).
+        /// </summary>
+        public static Dictionary<string, long> TroopsOnFlags(IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId)
+        {
+            var sums = new Dictionary<string, long>(StringComparer.Ordinal);
+            if (owners == null || accountId == null) return sums;
+            foreach (var o in owners.Values)
+            {
+                if (o == null || !FlagDefs.IsFlagKey(o.RegionId) || o.OwnerAccountId != accountId) continue;
+                foreach (var dc in o.Defense?.Corps ?? new List<DefenseCorps>())
+                {
+                    if (!dc.FromHome) continue;
+                    foreach (var du in dc.Units ?? new List<DefenseUnit>())
+                    {
+                        var u = ReadUnit(du);
+                        if (u?.UnitId == null || u.Troops <= 0) continue;
+                        sums[u.UnitId] = (sums.TryGetValue(u.UnitId, out long n) ? n : 0) + u.Troops;
+                    }
+                }
+            }
+            return sums;
+        }
+
         /// <summary>꽂기 요청의 장수들 (겹친 것 빼고 차례대로, 없으면 GeneralId 하나).</summary>
         public static List<string> RequestGenerals(PlantRequest req)
         {

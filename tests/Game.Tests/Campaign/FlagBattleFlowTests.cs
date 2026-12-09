@@ -580,6 +580,24 @@ namespace Game.Tests.Campaign
             Assert.Empty(TerritoryFlags.RefillRows(Kit.D, state, flag));
         }
 
+        [Fact(DisplayName = "R-195 깃발에 나간 병사 세기: 내 깃발의 집을 떠난 군단만, 집 병종 묶음별로 (병력 화면의 \"깃발 N\")")]
+        public void TroopsOnFlagsCount()
+        {
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            Assert.Empty(TerritoryFlags.TroopsOnFlags(owners, "me"));
+            Assert.Empty(TerritoryFlags.TroopsOnFlags(null, "me"));
+            var flag = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, new PlantRequest { Location = Here, GeneralId = "general_a" }, Now).Flag;
+            var (uid, _, n) = TerritoryFlags.UnitOn(flag, "general_a");
+            Assert.True(n > 0);
+            var mine = TerritoryFlags.TroopsOnFlags(owners, "me");
+            Assert.Equal(n, mine[uid]);
+            Assert.Single(mine);
+            Assert.Empty(TerritoryFlags.TroopsOnFlags(owners, "rival")); // 남의 깃발은 세지 않음
+            flag.Defense.Corps[0].FromHome = false; // 예전 사본 군단: 집 병력이 줄지 않았으므로 세지 않음
+            Assert.Empty(TerritoryFlags.TroopsOnFlags(owners, "me"));
+        }
+
         [Fact(DisplayName = "R-194 · R-195 깃발 병력 옮기기 (flag.troops): + = 집 예비에서 (곡식 없음, 남는 예비까지), − = 집으로, 서버 = 내 깃발 · FromHome · 같은 묶음 · 1 ≤ 결과 ≤ 통솔 한도, 반영하면 판 + 1")]
         public void FlagTroopsMove()
         {
