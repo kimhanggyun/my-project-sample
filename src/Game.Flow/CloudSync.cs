@@ -292,6 +292,8 @@ namespace Game.Flow
     /// <summary>
     /// 가짜 온라인 (서비스 설정 online = fake): 서버 없이 기기 안에서 같은 규칙(세이브 Revision, 전투 검증 R-40)을 흉내 낸다.
     /// 화면 흐름을 서버 없이 확인할 때 쓴다.
+    /// 한계 (2026-12-06 검토 5-11, 일부러 둠): 기기에 남기는 것은 세이브뿐이다 — 깃발 장부 · 우편 · 출석 · 고용 이력 · 쓴 영수증은 메모리라,
+    /// 앱을 다시 켜면 출석을 또 받고 안 받은 우편 · 깃발이 사라진다. 다시 켠 뒤에도 이어지는 것을 확인하려면 참고 서버(online = http)로.
     /// </summary>
     public sealed class LocalOnlineService : IOnlineService
     {
@@ -318,7 +320,7 @@ namespace Game.Flow
             _source = source;
             _time = time;
             _persist = persist;
-            _actions = new PlayerActionRunner(defs);
+            _actions = new PlayerActionRunner(defs) { Toggles = () => Content }; // 꺼진 배너 · 상품은 여기서도 거절 (참고 서버와 같게, 검토 5-9)
             _hire = new HireRules(defs);
             LoadFakeMarket();
             if (persist != null && persist.Exists(PersistKey))
@@ -398,7 +400,9 @@ namespace Game.Flow
             if (s == null || s.BaseRevision != _save.Revision) { done?.Invoke(new ActionVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = Copy(_save) }); return; }
             // 우편 받기: 내 우편함에 같은 자원·양으로 있어야 (참고 서버와 같은 검사)
             var claimed = new HashSet<string>(StringComparer.Ordinal);
-            var receipts = new ReceiptCheck(true, _usedReceipts); // 기기 안 가짜 서버: 가짜 영수증만 (R-64)
+            // 기기 안 가짜 서버: 가짜 영수증만 (R-64). 쓴 것으로 적는 것은 참고 서버처럼 묶음이 통과해 세이브를 바꾼 뒤에만 (검토 5-10) —
+            // 예전에는 검사하는 순간 적어, 같은 묶음의 뒤 행동이 거절돼도 영수증이 쓴 것으로 남았다
+            var receipts = new ReceiptCheck(new FakeReceiptVerifier(), tx => _usedReceipts.Contains(tx));
             var moves = new TerritoryFlags.TroopMoves(); // 깃발 병력 옮기기 (R-195, 참고 서버와 같은 검사)
             bool ServerCheck(PlayerAction x)
             {
@@ -414,6 +418,7 @@ namespace Game.Flow
             {
                 Keep(new CloudSave { Revision = _save.Revision + 1, Json = json, SavedAtUnixSeconds = at });
                 _mail.RemoveAll(m => claimed.Contains(m.Id));
+                foreach (var r in receipts.Pending) _usedReceipts.Add(r.TransactionId);
                 foreach (var key in moves.Flags) moves.Apply(_defs, _owners, key, AccountId);
             }
             v.Save = Copy(_save);

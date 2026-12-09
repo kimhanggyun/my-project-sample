@@ -189,6 +189,7 @@ namespace Game.Unity.Screens
             {
                 var action = match.ToAction(ctx.Clock.UtcNow.ToUnixTimeSeconds());
                 var copy = SaveJson.Read(SaveJson.Write(ctx.State));
+                ctx.Actions.CatchUp(copy, action.DoneAtUnixSeconds); // 실제 적용(Do)처럼 그 시각까지의 시간 경과를 먼저 — 그 사이 부상이 풀리면 결과가 달라졌다 (검토 5-12)
                 var outcome = svc.Apply(copy, action); // 화면 표시용 미리보기
                 bool saved = outcome != null && ctx.Do(action);
                 app.Show(new PracticeScreen(generalId, contestId, outcome, saved));

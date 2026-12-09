@@ -503,3 +503,16 @@
 - **7-46 · 7-47 안 쓰는 것 삭제**: `TerritoryTabView.Rough` · `Pending` (문구 `ui.territory.pending` · `pendingNone`도), `GameContext.CollectTerritory` · `RegisterDefense` (화면 쪽 껍데기만 — 서버 길 · 인터페이스는 지역 방식 정리(6-5) 때 같이).
 - 테스트: `FormationEditorTests.Rebase` 추가. 화면 코드는 빌드로만 확인 — 폰에서는 확인하지 않음.
 - `dotnet test GameCore.sln` 통과 (Game.Tests 393 · Server.Tests 64), Unity 빌드 통과. 안 쓰게 된 문구 `ui.settings.resetDone`도 지움.
+
+## 2026-12-09 (데스크탑) 기기 · 서버 어긋남 후보 6건 (검토 보고서 5-4 · 5-8 ~ 5-12)
+
+검토 보고서 5장에서 남아 있던 6건 (사용자 "다음 묶음 진행해"). 브랜치 `desktop/sync-checks`. 앞 묶음(화면 12건)은 #370으로 머지됨.
+
+- **5-4 이탈 병력 수** (R-176): 이탈을 셀 때 그 시각까지 회복이 끝난 부상병을 먼저 병력으로 돌린다 (`Upkeep.Settle`). 화면을 열 때마다 나눠 정산 · 회복한 기기와, 다음 행동 시각에 한꺼번에 정산하는 서버가 같은 인원을 센다. **서버 쪽 숫자가 바뀜**: 예전 서버는 회복 전 병력의 10%를 셌다 (기기와 달랐던 쪽).
+- **5-8 실패한 행동** (R-176): 실패한 행동은 유지비 정산을 시작시키지 않는다 (`PlayerActionRunner.Apply`가 시작 시각을 되돌림). 시간 경과(회복 · 석방)는 화면을 열 때와 같은 것이라 그대로 둔다. 예전 테스트 하나가 실패하는 행동(없는 안내 id)으로 시작을 확인하고 있어 성공하는 행동으로 바꿨다.
+- **5-9 가짜 서버 켜고 끄기**: 행동 처리에 운영 켜고 끄기(`Content`)를 연결 — 꺼진 배너 · 상품을 가짜 서버도 거절.
+- **5-10 가짜 서버 영수증**: 묶음이 통과해 세이브를 바꾼 뒤에만 쓴 것으로 적는다 (참고 서버와 같게).
+- **5-11 가짜 서버가 남기는 것**: 고치지 않고 한계를 클래스 주석에 적음 (세이브만 디스크에 — 깃발 장부 · 우편 · 출석 · 고용 이력 · 쓴 영수증은 메모리. 개발 전용이라 일부러 둠).
+- **5-12 연습 대결 미리보기**: 미리보기도 실제 적용처럼 그 시각까지의 시간 경과를 먼저 한다. 보고서의 모집 쪽("Do 결과를 보지 않음")은 #368에서 모집을 서버 결과를 기다리게 바꾸면서 이미 없어졌다.
+- 테스트: `UpkeepTests.DesertionCountsRecovered` · `FailedActionDoesNotStart`, `CloudSyncTests.FakeServerLikeReference`.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 396 · Server.Tests 64), Unity 빌드 통과. 폰에서는 확인하지 않음.

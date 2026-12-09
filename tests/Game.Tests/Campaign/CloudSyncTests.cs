@@ -53,5 +53,31 @@ namespace Game.Tests.Campaign
             b.LoadSave(x => again = x);
             Assert.Equal(2, again.Revision);
         }
+
+        [Fact(DisplayName = "가짜 서버도 참고 서버처럼 (검토 5-9 · 5-10): 꺼진 상품은 거절, 영수증은 묶음이 통과했을 때만 쓴 것으로")]
+        public void FakeServerLikeReference()
+        {
+            var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
+            CloudSave save = null;
+            fake.SignIn(_ => { });
+            fake.LoadSave(x => save = x);
+            string receipt = ReceiptCheck.FakePrefix + "gold_pack_small:once";
+            ActionVerdict v = null;
+            // 같은 묶음의 뒤 행동이 거절되면 영수증은 타지 않는다
+            fake.SubmitActions(new ActionSubmission { BaseRevision = save.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", receipt), PlayerActionRunner.DismissTroops("no_such_unit", 1) } }, x => v = x);
+            Assert.False(v.Valid);
+            fake.SubmitActions(new ActionSubmission { BaseRevision = v.Save.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", receipt) } }, x => v = x);
+            Assert.True(v.Valid, v.Reason);
+            // 통과한 뒤에는 쓴 영수증
+            fake.SubmitActions(new ActionSubmission { BaseRevision = v.Save.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", receipt) } }, x => v = x);
+            Assert.False(v.Valid);
+            // 운영에서 끈 상품은 가짜 서버도 받지 않는다
+            fake.Content = new ContentToggles { Items = { new ContentToggle { Kind = ContentKinds.Product, Id = "gold_pack_small", Off = true } } };
+            fake.SubmitActions(new ActionSubmission { BaseRevision = v.Save.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", ReceiptCheck.FakePrefix + "gold_pack_small:off") } }, x => v = x);
+            Assert.False(v.Valid);
+            fake.Content = new ContentToggles();
+            fake.SubmitActions(new ActionSubmission { BaseRevision = v.Save.Revision, Actions = { PlayerActionRunner.Purchase("gold_pack_small", ReceiptCheck.FakePrefix + "gold_pack_small:off") } }, x => v = x);
+            Assert.True(v.Valid, v.Reason);
+        }
     }
 }
