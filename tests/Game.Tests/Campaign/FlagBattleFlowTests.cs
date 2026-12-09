@@ -90,7 +90,7 @@ namespace Game.Tests.Campaign
             var five = new List<Game.Campaign.Roster.CorpsComposition>();
             for (int i = 0; i < 5; i++) five.Add(Game.Campaign.Roster.FormationEditor.Copy(state.Compositions[i % state.Compositions.Count]));
             var plan = new StoryFlow(Kit.D, Kit.Source, Kit.Clock()).Prepare(state, new SortieRequest { StepId = TerritoryBattles.StepIdOf(rival.RegionId), Seed = 5, Location = Here, Defense = rival.Defense, Compositions = five });
-            Assert.DoesNotContain(plan.Errors, e => e.Contains("한도"));
+            Assert.DoesNotContain(plan.Errors, e => Game.Foundation.Why.Is(e, "corps.overCap") || Game.Foundation.Why.Is(e, "sortie.tooManyCorps"));
             Assert.Equal(9, Game.Campaign.Roster.Army.Rank(Kit.D, state).Corps);
         }
 

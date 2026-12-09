@@ -1,3 +1,4 @@
+using Game.Foundation;
 using System.Collections.Generic;
 using Game.Campaign;
 using Game.Campaign.Roster;
@@ -52,7 +53,7 @@ namespace Game.Flow
             foreach (var p in Picks)
             {
                 var l = p.Listing;
-                if (l == null || p.CorpsIndex < 0 || p.CorpsIndex >= comps.Count) { error = "고용을 넣을 군단이 없습니다."; return (null, null); }
+                if (l == null || p.CorpsIndex < 0 || p.CorpsIndex >= comps.Count) { error = Why.Of("hire.noCorps"); return (null, null); }
                 byId[l.Id] = l;
                 var comp = comps[p.CorpsIndex];
                 if (l.Kind == HireKinds.General)
@@ -69,7 +70,7 @@ namespace Game.Flow
                 else
                 {
                     // R-159: 한 군단 = 병종 하나 → 고용 부대는 그 군단의 병종을 대신한다 (내 병력은 이번 출진에서 빠짐). 한 군단에 고용 부대 하나
-                    if (comp.Picks.Exists(x => x.Hired)) { error = "한 군단에는 고용 부대를 하나만 넣을 수 있습니다."; return (null, null); }
+                    if (comp.Picks.Exists(x => x.Hired)) { error = Why.Of("hire.oneHired"); return (null, null); }
                     comp.Picks.Clear();
                     comp.Picks.Add(new TroopPick { UnitId = HireRules.UnitIdOf(l.Id), Troops = p.Count, Hired = true });
                     uses.Add(new HireUse { ListingId = l.Id, Version = l.Version, Count = p.Count });

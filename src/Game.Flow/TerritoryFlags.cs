@@ -1,3 +1,4 @@
+using Game.Foundation;
 using System;
 using System.Collections.Generic;
 using Game.Campaign;
@@ -765,10 +766,10 @@ namespace Game.Flow
         /// </summary>
         public static string SortieOnFlag(BattleSubmission s, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId)
         {
-            if (s?.Compositions == null) return "깃발전 출진에는 편성이 있어야 합니다.";
+            if (s?.Compositions == null) return Why.Of("sortie.noFormation");
             if (owners == null) return null;
             var on = GeneralsOnFlags(owners, accountId);
-            foreach (var c in s.Compositions) if (c != null && on.Contains(c.GeneralId)) return "깃발에 나간 장수는 출진할 수 없습니다.";
+            foreach (var c in s.Compositions) if (c != null && on.Contains(c.GeneralId)) return Why.Of("sortie.onFlag");
             return null;
         }
 
@@ -842,16 +843,16 @@ namespace Game.Flow
             string flagKey, long now)
         {
             var fd = territory?.Flags;
-            if (fd == null || !FlagDefs.TryParseKey(flagKey, out var cell)) return $"없는 깃발 '{flagKey}'.";
+            if (fd == null || !FlagDefs.TryParseKey(flagKey, out var cell)) return Why.Of("siege.noFlag", flagKey);
             if (owners != null)
             {
-                if (!owners.TryGetValue(flagKey, out var o)) return $"없는 깃발 '{flagKey}'.";
-                if (o.OwnerAccountId == accountId) return "내 깃발은 칠 수 없습니다.";
-                if (o.ProtectedUntilUnixSeconds > now) return "공성전 뒤 보호 중인 깃발입니다.";
-                if (!OverlapsMine(fd, owners, accountId, o)) return "내 깃발 원과 겹치지 않는 깃발은 칠 수 없습니다 (가까이 깃발을 먼저 꽂으세요).";
+                if (!owners.TryGetValue(flagKey, out var o)) return Why.Of("siege.noFlag", flagKey);
+                if (o.OwnerAccountId == accountId) return Why.Of("siege.mine");
+                if (o.ProtectedUntilUnixSeconds > now) return Why.Of("siege.protected");
+                if (!OverlapsMine(fd, owners, accountId, o)) return Why.Of("siege.noOverlap");
                 // 오프라인 수비 보호 (R-168): 주인이 오늘 깃발을 dailyLossCap개 잃었으면 그날은 그만 · 계급 차가 rankGapMax를 넘으면 못 침
-                if (fd.DailyLossCap > 0 && o.LossDay == DayOf(defs, now) && o.LossCount >= fd.DailyLossCap) return "이 주인은 오늘 깃발을 많이 잃어 내일까지 보호 중입니다.";
-                if (fd.RankGapMax > 0 && o.OwnerRank > 0 && (state?.LordLevel ?? 1) - o.OwnerRank > fd.RankGapMax) return "계급 차이가 너무 커서 칠 수 없습니다.";
+                if (fd.DailyLossCap > 0 && o.LossDay == DayOf(defs, now) && o.LossCount >= fd.DailyLossCap) return Why.Of("siege.lossCap");
+                if (fd.RankGapMax > 0 && o.OwnerRank > 0 && (state?.LordLevel ?? 1) - o.OwnerRank > fd.RankGapMax) return Why.Of("siege.rankGap");
             }
             return null;
         }
@@ -893,9 +894,9 @@ namespace Game.Flow
         {
             var fd = territory?.Flags;
             if (fd == null || fd.SiegePrepSeconds <= 0) return null;
-            if (owners == null || !owners.TryGetValue(flagKey ?? "", out var o) || o.SiegeAttackerId != accountId) return "공성전 준비를 먼저 해야 합니다.";
-            if (now < o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds) return "공성전 준비 중입니다.";
-            if (now > o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds + fd.SiegeWindowSeconds) return "공성전 준비 시간이 지났습니다. 다시 준비하세요.";
+            if (owners == null || !owners.TryGetValue(flagKey ?? "", out var o) || o.SiegeAttackerId != accountId) return Why.Of("siege.notReady");
+            if (now < o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds) return Why.Of("siege.preparing");
+            if (now > o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds + fd.SiegeWindowSeconds) return Why.Of("siege.expired");
             return null;
         }
 

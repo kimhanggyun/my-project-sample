@@ -1,3 +1,4 @@
+using Game.Foundation;
 using System.Collections.Generic;
 using Game.Battle.Model.Simulation;
 using Game.Data.Rules;
@@ -131,9 +132,9 @@ namespace Game.Flow
         {
             if (uses == null || uses.Count == 0) return null;
             var (used, cooldowns) = Status(b, log, at);
-            if (used + uses.Count > b.HireDailyMax) return $"하루 고용 수 {b.HireDailyMax}을 넘습니다 (지난 24시간 {used}).";
+            if (used + uses.Count > b.HireDailyMax) return Why.Of("hire.dailyMax", b.HireDailyMax, used);
             foreach (var u in uses)
-                if (u != null && cooldowns.TryGetValue(u.ListingId ?? "", out var until)) return $"등록 '{u.ListingId}'은 {until}까지 다시 고용할 수 없습니다.";
+                if (u != null && cooldowns.TryGetValue(u.ListingId ?? "", out var until)) return Why.Of("hire.cooldown", u.ListingId, until);
             return null;
         }
 

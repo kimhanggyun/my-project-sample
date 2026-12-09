@@ -210,5 +210,33 @@ namespace Game.Tests
             Assert.True(w.TrySpend(ResourceIds.Gold, 10));
             Assert.Equal(0, w.Get(ResourceIds.Gold));
         }
+
+        [Fact(DisplayName = "문구는 데이터 (검토 4-6): 규칙 코드가 내는 까닭 코드(Why.Of)마다 화면 문구 ui.why.코드가 있고, 문구의 칸 수는 인자 수를 넘지 않는다")]
+        public void WhyCodesHaveText()
+        {
+            var d = Real();
+            var use = new System.Text.RegularExpressions.Regex(@"Why\.Of\(""([A-Za-z.]+)""((?:[^()]|\([^()]*\))*)\)");
+            int seen = 0;
+            foreach (var file in System.IO.Directory.GetFiles(System.IO.Path.Combine(RepoRoot, "src"), "*.cs", System.IO.SearchOption.AllDirectories))
+            {
+                if (file.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar) || file.EndsWith("Why.cs")) continue;
+                foreach (System.Text.RegularExpressions.Match m in use.Matches(System.IO.File.ReadAllText(file)))
+                {
+                    seen++;
+                    string key = "ui.why." + m.Groups[1].Value;
+                    Assert.True(d.Strings.ContainsKey(key), "문구 없음: " + key + " (" + System.IO.Path.GetFileName(file) + ")");
+                    // 인자 수 = 맨 바깥 쉼표 수 (괄호 안 쉼표는 뺀다)
+                    int args = 0, depth = 0;
+                    foreach (char ch in m.Groups[2].Value) { if (ch == '(') depth++; else if (ch == ')') depth--; else if (ch == ',' && depth == 0) args++; }
+                    for (int i = args; i < args + 4; i++) Assert.False(d.Strings[key].Contains("{" + i + "}"), key + ": 문구의 칸 {" + i + "}에 넣을 인자가 없음");
+                }
+            }
+            Assert.True(seen >= 50, "까닭 코드를 찾지 못함: " + seen);
+            // 안 쓰는 까닭 문구도 없다
+            var codes = new HashSet<string>();
+            foreach (var file in System.IO.Directory.GetFiles(System.IO.Path.Combine(RepoRoot, "src"), "*.cs", System.IO.SearchOption.AllDirectories))
+                foreach (System.Text.RegularExpressions.Match m in use.Matches(System.IO.File.ReadAllText(file))) codes.Add("ui.why." + m.Groups[1].Value);
+            foreach (var k in d.Strings.Keys) if (k.StartsWith("ui.why.", StringComparison.Ordinal)) Assert.True(codes.Contains(k), "쓰는 곳 없는 까닭 문구: " + k);
+        }
     }
 }

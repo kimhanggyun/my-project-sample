@@ -94,6 +94,7 @@ namespace Game.Server
             {
                 lock (gate)
                 {
+                    // 인증서 캐시 기한은 구글 응답의 max-age = 벽시계 (게임 시각 ITimeProvider가 아니다, 검토 4-5)
                     if (DateTimeOffset.UtcNow < until) return cached;
                     try
                     {

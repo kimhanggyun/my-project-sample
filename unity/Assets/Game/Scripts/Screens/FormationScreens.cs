@@ -183,7 +183,7 @@ namespace Game.Unity.Screens
             {
                 var c = ed.Draft[i];
                 var cell = cells[Mathf.Clamp(c.BoardRow ?? 0, 0, 2), Mathf.Clamp(c.BoardCol ?? 0, 0, 2)];
-                bool warn = errors.Exists(e => e.Contains("'" + c.GeneralId + "'"));
+                bool warn = errors.Exists(e => Game.Foundation.Why.Mentions(e, c.GeneralId));
                 CorpsCell(app, root, cell, i, warn, targets, onFlags.Contains(c.GeneralId));
             }
             if (_spot.HasValue) Ui.Hint(body, Ui.Colored(ctx.T("ui.army.pickHint", ctx.T("ui.board.spot." + _spot.Value.row + _spot.Value.col)), Palette.Good), 54);
@@ -196,7 +196,7 @@ namespace Game.Unity.Screens
             _openSheet = false;
             if (ed.Draft.Count == 0) Ui.Hint(body, ctx.T("ui.army.newHint"), 50);
             if (ed.Draft.Exists(c => onFlags.Contains(c.GeneralId) || Out(ctx, c))) Ui.Hint(body, ctx.T("ui.army.onFlagHint"), 50);
-            if (errors.Count > 0) Ui.ErrorLine(body, errors[0] + (errors.Count > 1 ? ctx.T("ui.formation.moreErrors", errors.Count - 1) : ""), 60);
+            if (errors.Count > 0) Ui.ErrorLine(body, WhyText.Of(ctx, errors[0]) + (errors.Count > 1 ? ctx.T("ui.formation.moreErrors", errors.Count - 1) : ""), 60);
             return errors;
         }
 
@@ -575,7 +575,7 @@ namespace Game.Unity.Screens
         {
             var ed = ctx.Formation;
             var errors = ed.Errors();
-            if (errors.Count > 0) return errors[0];
+            if (errors.Count > 0) return WhyText.Of(ctx, errors[0]);
             if (!ctx.Do(PlayerActionRunner.SaveFormation(ed.Situation, ed.Draft))) return ctx.T("ui.cmd.rejected");
             ctx.DiscardFormationDraft();
             return null;

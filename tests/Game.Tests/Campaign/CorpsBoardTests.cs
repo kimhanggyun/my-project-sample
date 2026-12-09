@@ -28,9 +28,9 @@ namespace Game.Tests.Campaign
             Assert.Equal(new[] { false, true, false }, ed.Draft.Select(c => c.Commander));
             Assert.Empty(ed.Errors());
             ed.Draft[0].BoardRow = 0; ed.Draft[0].BoardCol = 1; // 겹침
-            Assert.Contains(ed.Errors(), e => e.Contains("다른 군단"));
+            Assert.Contains(ed.Errors(), e => Game.Foundation.Why.Is(e, "corps.spotTaken"));
             ed.Draft[0].BoardRow = 3;
-            Assert.Contains(ed.Errors(), e => e.Contains("3×3 밖"));
+            Assert.Contains(ed.Errors(), e => Game.Foundation.Why.Is(e, "corps.spotOut"));
         }
 
         [Fact(DisplayName = "R-95 자동 편성: 계급 군단 수까지 통솔 큰 장수, 남은 병력이 많은 병종부터 칸 수·통솔 한도까지, 자리·총대장도 채운다")]

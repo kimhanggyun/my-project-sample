@@ -61,7 +61,7 @@ namespace Game.Tests.Campaign
             Assert.True(ed2.SetPick(0, "infantry", 30_000));
             Assert.False(ed2.SetPick(0, "spearman", 100)); // 병종 둘째 칸은 없음
             Assert.True(ed2.Troops(0) > ed2.Cap(0));
-            Assert.Contains(ed2.Errors(), e => e.Contains("한도"));
+            Assert.Contains(ed2.Errors(), e => Game.Foundation.Why.Is(e, "corps.overCap"));
             Assert.False(ed2.Apply());
             Assert.Equal(state.LearnedFormations.Last(), state.Compositions[0].Formation); // 저장된 편성은 그대로
         }
@@ -110,11 +110,11 @@ namespace Game.Tests.Campaign
             ed.SetPick(0, "infantry", 2000);
             ed.SetPick(1, "infantry", 2000); // 합 4,000 > 보병 3,000
             Assert.Equal(2000, ed.UsedElsewhere(0, "infantry"));
-            Assert.Contains(ed.Errors(), e => e.Contains("보유 병력"));
+            Assert.Contains(ed.Errors(), e => Game.Foundation.Why.Is(e, "corps.overOwned"));
             ed.SetPick(1, "infantry", 1000);
             Assert.Empty(ed.Errors());
             ed.Draft[1].Picks.Add(new TroopPick { UnitId = "infantry", Troops = 1 });
-            Assert.Contains(ed.Errors(), e => e.Contains("두 칸"));
+            Assert.Contains(ed.Errors(), e => Game.Foundation.Why.Is(e, "corps.troopTwice"));
         }
 
         [Fact(DisplayName = "R-33 · R-176 징병·모병은 인원 한도 없이 비용만큼, 비용이 모자라면 아무것도 바뀌지 않는다")]

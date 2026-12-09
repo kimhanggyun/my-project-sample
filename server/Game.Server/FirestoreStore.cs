@@ -113,7 +113,8 @@ namespace Game.Server
             return Convert.ToHexString(b).ToLowerInvariant();
         }
 
-        private static long Seq() => DateTime.UtcNow.Ticks; // 같은 모음 안 넣은 순서 (정렬용)
+        // 같은 모음 안 넣은 순서 (정렬용). 게임 시각(ITimeProvider)이 아니라 벽시계를 일부러 쓴다: 테스트의 멈춘 시계로는 순서가 같아진다 (2026-12-06 검토 4-5)
+        private static long Seq() => DateTime.UtcNow.Ticks;
 
         private DocumentReference Token(string t) => _db.Collection("tokens").Document(Id(t));
         private DocumentReference Login(string key) => _db.Collection("logins").Document(Id(key));

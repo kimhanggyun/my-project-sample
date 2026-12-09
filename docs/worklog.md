@@ -516,3 +516,19 @@
 - **5-12 연습 대결 미리보기**: 미리보기도 실제 적용처럼 그 시각까지의 시간 경과를 먼저 한다. 보고서의 모집 쪽("Do 결과를 보지 않음")은 #368에서 모집을 서버 결과를 기다리게 바꾸면서 이미 없어졌다.
 - 테스트: `UpkeepTests.DesertionCountsRecovered` · `FailedActionDoesNotStart`, `CloudSyncTests.FakeServerLikeReference`.
 - `dotnet test GameCore.sln` 통과 (Game.Tests 396 · Server.Tests 64), Unity 빌드 통과. 폰에서는 확인하지 않음.
+
+## 2026-12-09 (데스크탑) 규칙 위반 확인 6건 (검토 보고서 4-5 ~ 4-10)
+
+검토 보고서 4장의 "확인 필요" 6건 (사용자 "다음 묶음 진행해"). 브랜치 `desktop/rule-checks`. 앞 묶음(기기 · 서버 어긋남 6건)은 #371로 머지됨.
+
+- **4-6 규칙 코드의 한국어 문구** (가장 큰 것): 규칙이 "안 되는 까닭"을 문장이 아니라 까닭 코드로 돌려준다 — 새 `Game.Foundation.Why` (`코드|인자…`), 화면은 `WhyText.Of`가 문구 키 `ui.why.코드`로 바꿔 보여 준다 (인자의 장수 · 병종 · 자원 · 진형 id는 이름으로). 바꾼 곳 57개: 편성 검사 (`CorpsValidator` 17) · 공성전 · 깃발전 출진 (`TerritoryFlags` 12, `TerritoryBattles` 6) · 출진 준비 (`StoryFlow` 8) · 고용 (`Hiring` 10, `HireBook` 2, `HireDraft` 2). 문구 55개를 `strings.ko.json`에 더함. 판정은 그대로다 (돌려주는 글만 바뀜).
+  - 화면에서 달라지는 것: 편성 오류 · 공격 불가 · 출진 불가 안내가 장수 id (`general_b`) 대신 이름으로 나온다. 편성판의 군단 경고 표시는 문장에서 `'id'`를 찾던 것을 까닭의 인자로 본다.
+  - 서버가 보내는 공성전 거절 글(`SiegeResponse.Message`)도 코드가 된다. **옛 빌드**는 이 코드를 그대로 보여 준다 (예: `siege.protected`) — 새 빌드를 받아야 문장으로 보인다.
+  - 남긴 것: 데이터 검사 오류(`DataValidator` · `Cosmetics` · `DailyEconomy` · `Secrets`의 Validate)와 예외 글은 개발자가 보는 것이라 한국어 그대로.
+  - `DataAndServiceTests.WhyCodesHaveText`: `src/`의 `Why.Of("코드"…)`마다 문구가 있는지, 문구의 칸 수가 인자를 넘지 않는지, 쓰는 곳 없는 `ui.why.*`가 없는지 본다.
+- **4-7 코드에 박힌 전투 수치**: 이기고 지는 데 쓰는 둘은 `crowd.json`으로 — `gateGeneralHitMult`(2, 장수의 성문 타격 배수) · `skillGapIntellectBase`(50, 스킬 간격 기준 지력). 값은 그대로라 전투 결과도 그대로. 걸음 × 1.1 · 진군 목표 10칸 · 간격 × 1.3은 움직임을 다듬는 값이라 코드에 두되 이름 붙인 상수로 (`HurryStepRatio` · `MarchAheadCells` · `MarchSpacingRatio`, 멈춤 · 풀림 거리는 이미 상수).
+- **4-10 겉모습 난수 씨앗**: `string.GetHashCode()` 대신 고정 해시 (`GeneralLooks.Hash`) — 모집 배너 빛 가루 · 연합 문장 가루. 모양이 한 번 바뀐다 (겉모습뿐).
+- **4-9 문서**: `core.md` 2장의 "규칙은 Flow에 두지 않는다"를 실제 구조대로 고침 (여러 모듈을 같이 봐야 하는 규칙은 Flow에 있다). 까닭 코드 규칙을 `core.md` · `dev-rules.md`에 적음. 규칙을 모듈로 옮기는 큰 정리는 하지 않았다.
+- **코드 변경 없음 (주석만)**: 4-5 서버 기반 코드의 `DateTime.UtcNow` 3곳 — 넣은 순서 번호 · 파일 다시 읽기 간격 · 구글 인증서 캐시 기한은 게임 시각이 아니라 벽시계가 맞다 (멈춘 테스트 시계로는 순서가 같아지거나 다시 읽지 못한다). 까닭을 주석으로 적음.
+- **하지 않음**: 4-8 코드 상수로 둔 규칙 수치 (오프라인 72시간 · 탈퇴 유예 7일 · 부계정 20 등) — 기기와 서버가 같은 코드를 써서 어긋나지 않는다. 운영 중에 바꿔야 할 값이 정해지면 그때 데이터로 (사용자 결정 필요: 어떤 값을 운영에서 바꿀지).
+- `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과. 문장을 비교하던 기존 테스트 12곳은 코드 비교로 바꿈. 폰에서는 확인하지 않음.
