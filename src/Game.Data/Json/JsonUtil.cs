@@ -99,8 +99,6 @@ namespace Game.Data.Json
             }
             return result;
         }
-
-        public static string Invariant(long v) => v.ToString(CultureInfo.InvariantCulture);
     }
 
     public sealed class DataException : Exception

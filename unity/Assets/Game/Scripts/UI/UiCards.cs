@@ -23,7 +23,7 @@ namespace Game.Unity.UI
 
         public sealed class TroopInfo
         {
-            public string UnitId, TroopType, Name, TierName;
+            public string UnitId, TroopType, Name;
             public int Tier;
             public long Troops, Cap, Wounded;
             public int TrainingPct;

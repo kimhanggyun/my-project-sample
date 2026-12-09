@@ -57,8 +57,6 @@ namespace Game.Battle.Model.Simulation
         public string GeneralId { get; internal set; }
         public string CorpsId { get; internal set; }
         public string CapturedByTeam { get; internal set; }
-        /// <summary>"encircled"(포위) 또는 "duel"(일기토 패배).</summary>
-        public string Cause { get; internal set; }
         public bool BrainwashBonus { get; internal set; }
     }
 

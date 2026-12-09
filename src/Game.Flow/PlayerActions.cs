@@ -253,18 +253,6 @@ namespace Game.Flow
             StoryFlow.CatchUp(_defs, _flags, state, at);
         }
 
-        /// <summary>
-        /// 행동 묶음을 차례로 적용한다. 하나라도 안 되면 그 순번을 돌려주고 state는 쓰지 말아야 한다 (일부가 이미 바뀌었을 수 있다 → 호출하는 쪽이 사본에 적용).
-        /// 모두 되면 -1.
-        /// </summary>
-        public int ApplyAll(CampaignState state, IReadOnlyList<PlayerAction> actions)
-        {
-            if (actions == null || actions.Count == 0 || actions.Count > MaxPerSubmission) return 0;
-            for (int i = 0; i < actions.Count; i++)
-                if (!Apply(state, actions[i])) return i;
-            return -1;
-        }
-
         // ---- 화면이 행동을 만드는 곳 ----
 
         public static PlayerAction SaveFormation(string situation, IEnumerable<CorpsComposition> draft) =>

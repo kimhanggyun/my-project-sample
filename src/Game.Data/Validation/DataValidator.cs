@@ -137,32 +137,6 @@ namespace Game.Data.Validation
             return errors;
         }
 
-        /// <summary>스텝 검사: 맵·적 장수·진형·병종·칸·AI가 데이터에 있고, 적 군단 병력이 한도 안이다.</summary>
-        public static List<string> ValidateStep(DefinitionSet d, StepDef s, MapDef map)
-        {
-            var errors = ValidateMap(d, map);
-            string c = $"스텝 '{s.Id}'";
-            CheckString(d, s.NameKey, errors);
-            if (s.Enemy.Count == 0) errors.Add($"{c}: 적 군단이 없습니다.");
-            var ids = new HashSet<string>();
-            foreach (var e in s.Enemy)
-            {
-                if (!ids.Add(e.Id)) errors.Add($"{c}: 적 군단 id '{e.Id}' 중복.");
-                if (!d.Generals.ContainsKey(e.General)) errors.Add($"{c}: 없는 적 장수 '{e.General}'.");
-                if (!d.Formations.ContainsKey(e.Formation)) errors.Add($"{c}: 없는 진형 '{e.Formation}'.");
-                if (!d.Ai.Difficulties.ContainsKey(e.Difficulty)) errors.Add($"{c}: 없는 AI 난이도 '{e.Difficulty}'.");
-                foreach (var f in e.KnownFormations) if (!d.Formations.ContainsKey(f)) errors.Add($"{c}: 없는 진형 '{f}'.");
-                var slots = new HashSet<string>();
-                foreach (var u in e.Units)
-                {
-                    if (!SlotIds.IsValid(u.Slot) || !slots.Add(u.Slot)) errors.Add($"{c}: 군단 '{e.Id}'의 칸 '{u.Slot}'가 없거나 중복.");
-                    if (!d.TroopTypes.ContainsKey(u.TroopType)) errors.Add($"{c}: 없는 병종 '{u.TroopType}'.");
-                    if (u.Troops < 0 || u.Troops > d.Balance.UnitMaxTroops) errors.Add($"{c}: 군단 '{e.Id}' 부대 병력 {u.Troops}가 범위를 벗어남.");
-                }
-            }
-            return errors;
-        }
-
         /// <summary>맵 검사: 지형 id가 이동 규칙에 있고, 시작 위치가 맵 안의 지나갈 수 있는 칸이며, 퇴각 방향이 올바르다.</summary>
         public static List<string> ValidateMap(DefinitionSet d, MapDef map)
         {

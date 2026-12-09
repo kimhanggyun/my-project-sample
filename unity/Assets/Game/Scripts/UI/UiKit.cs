@@ -282,8 +282,6 @@ namespace Game.Unity.UI
             Changed();
         }
 
-        public static Color DataColor(string name) => DataColors.TryGetValue(name, out var c) ? c : ThemeColor(name, Color.magenta);
-
         public static void ResetAll()
         {
             foreach (var p in new List<JProperty>(_devColors.Properties())) ResetDevColor(p.Name);

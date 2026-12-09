@@ -84,18 +84,6 @@ namespace Game.Unity.Battle3D
             return models != null;
         }
 
-        public bool TryGet(string key, out ArtModel model)
-        {
-            model = TryGet(key, out var list, out _, out _) ? list[0] : null;
-            return model != null;
-        }
-
-        /// <summary>모델의 팀 색 섞는 비율 (0 = 원래 색, 1 = 팀 색).</summary>
-        /// <summary>탈것에 탄 사람 높이 (아트 목록 riderY, 없으면 fallback).</summary>
-        public float RiderYOf(string key, float fallback) => key != null && _entries.TryGetValue(key, out var e) && e.RiderY.HasValue ? e.RiderY.Value : fallback;
-
-        public float TintOf(string key) => key != null && _entries.TryGetValue(key, out var e) ? e.Tint : 0.6f;
-
         private ArtModel Load(string path, Entry e)
         {
             string cacheKey = path + "|" + e.Height + "|" + e.Yaw + "|" + e.PoseFrom + "|" + e.PoseClip;
@@ -321,20 +309,6 @@ namespace Game.Unity.Battle3D
             }
             m.enableInstancing = true;
             return m;
-        }
-
-        /// <summary>팀 색을 섞은 재질 묶음 (모델 원래 색 × 팀 색 비율).</summary>
-        public Material[] Tinted(ArtModel model, Color color, float tint)
-        {
-            var mats = new Material[model.Materials.Length];
-            for (int i = 0; i < mats.Length; i++)
-            {
-                var m = Own(new Material(model.Materials[i]));
-                if (m.HasProperty("_BaseColor") || m.HasProperty("_Color")) m.color = m.color * Color.Lerp(Color.white, color, tint);
-                m.enableInstancing = true;
-                mats[i] = m;
-            }
-            return mats;
         }
 
         private static Bounds Transform(Bounds b, Matrix4x4 m)

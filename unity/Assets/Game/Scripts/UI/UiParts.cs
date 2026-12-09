@@ -549,12 +549,6 @@ namespace Game.Unity.UI
         }
 
         /// <summary>
-        /// 고르는 작은 메뉴: 기준 버튼 아래(또는 위)에 줄 목록. 줄마다 글자 (+ 오른쪽 작은 글자), 못 고르는 줄은 흐림. 고르면 닫고 실행.
-        /// </summary>
-        /// <summary>고르기 메뉴 오른쪽 값을 재화 아이콘 + 값으로 (2026-12-01 사용자: 재화는 늘 아이콘): right 자리에 이 글자를 넣는다.</summary>
-        public static string ResTag(string resourceId, string value) => "@" + resourceId + ":" + value;
-
-        /// <summary>
         /// 비용 버튼 (역할 button.cost): [이름 · 재화 아이콘 값] 한 줄 (재화는 늘 아이콘, 2026-12-01 사용자). 모자라면 값이 빨강.
         /// </summary>
         public static Button CostButton(GameContext ctx, Transform parent, string label, string resourceId, long amount, Action onClick, float height = 80, Color? color = null, int fontSize = 26)
@@ -764,118 +758,6 @@ namespace Game.Unity.UI
             Size(gap, 44, -1, -1, 1);
             SmallInfo(stats, onInfo);
             UiKit.DressCard(card, innerImg, "card.general.standard", gradeColor); // 카드 체계 (ui-kit.md 4.4)
-            return card;
-        }
-
-        /// <summary>장수 상세 카드에 더 그릴 값 (경험 막대 · 꼬리표 · 레벨마다 성장).</summary>
-        public sealed class GeneralDetailExtra
-        {
-            public float ExpRatio;
-            public string ExpText;
-            public readonly List<(string text, Color color)> Tags = new List<(string, Color)>();
-            /// <summary>능력치마다 "+0.4/Lv" (leadership · might · intellect 순서, 없으면 null).</summary>
-            public string[] Growth = new string[3];
-        }
-
-        /// <summary>
-        /// 장수 상세 카드 (2026-11-27 사용자 "이미 장수 카드가 있는데 있는 걸 활용해"): 목록 장수 카드와 같은 말 — 등급 색 테두리 · 왼쪽 위 등급 꼬리표 ·
-        /// 움푹한 그림 칸(초상) · 이름 · Lv · 능력치 아이콘 줄 — 을 화면 폭으로 펼치고 경험 막대 · 꼬리표 · 레벨마다 성장을 더함.
-        /// </summary>
-        public static RectTransform GeneralDetailCard(GameContext ctx, Transform parent, GeneralCardData d, GeneralDetailExtra x, float height = 340f)
-        {
-            const float B = 4f, Pic = 300f;
-            var card = Rect(parent, "GeneralDetail_" + d.Id);
-            Size(card, height);
-            var gradeColor = GradeLabel.ColorOf(d.Grade);
-            var border = Background(card, gradeColor);
-            border.sprite = UiShapes.Rounded(18);
-            border.type = Image.Type.Sliced;
-            border.raycastTarget = false;
-            var inner = Rect(card, "Inner");
-            Fill(inner);
-            inner.offsetMin = new Vector2(B, B);
-            inner.offsetMax = new Vector2(-B, -B);
-            var innerImg = Background(inner, Palette.Card);
-            innerImg.sprite = UiShapes.Rounded(13);
-            innerImg.type = Image.Type.Sliced;
-            innerImg.raycastTarget = false;
-            bool dim = d.StatusText != null;
-
-            float picH = height - 28f;
-            var pic = Place(Rect(card, "PortraitBox"), 14, 14, Pic, picH);
-            var picBg = Background(pic, Palette.PictureBack);
-            picBg.sprite = UiShapes.Rounded(12);
-            picBg.type = Image.Type.Sliced;
-            picBg.raycastTarget = false;
-            UiKit.PictureWell(picBg);
-            var portrait = new Portrait(pic, 220);
-            portrait.Rect.anchorMin = portrait.Rect.anchorMax = new Vector2(0.5f, 0.5f);
-            portrait.Rect.sizeDelta = new Vector2(220, 220);
-            portrait.Show(d.Id, d.Name, Palette.Ally);
-            foreach (var g in portrait.Rect.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
-            if (!string.IsNullOrEmpty(d.GradeName))
-            {
-                var tag = Place(Rect(card, "Grade"), 14, 14, 96, 44);
-                var tagImg = Background(tag, gradeColor);
-                tagImg.sprite = UiShapes.Rounded(10);
-                tagImg.type = Image.Type.Sliced;
-                tagImg.raycastTarget = false;
-                var tt = Label(tag, d.GradeName, 24, TextAnchor.MiddleCenter, OnAccent);
-                tt.fontStyle = FontStyle.Bold;
-                Fill(tt.rectTransform);
-            }
-            if (dim)
-            {
-                var strip = Place(Rect(card, "Status"), 14, 14 + picH - 50, Pic, 50);
-                Background(strip, d.StatusColor).raycastTarget = false;
-                var st = Label(strip, d.StatusText, 26, TextAnchor.MiddleCenter, OnAccent);
-                st.fontStyle = FontStyle.Bold;
-                Fill(st.rectTransform);
-            }
-
-            // 오른쪽: 이름 · Lv / 꼬리표 / 경험 막대 / 능력치 (아이콘 + 값 + 성장)
-            float tx = 14 + Pic + 24;
-            var right = Rect(card, "Right");
-            right.anchorMin = new Vector2(0, 0); right.anchorMax = new Vector2(1, 1);
-            right.offsetMin = new Vector2(tx, 18); right.offsetMax = new Vector2(-22, -18);
-            var col = Column(right, 10, 0);
-            col.childForceExpandWidth = true;
-            var top = Row(right, "Name", 56, 10);
-            top.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var name = Label(top, d.Name, 40, TextAnchor.MiddleLeft, dim ? Palette.TextDim : Palette.Text);
-            name.fontStyle = FontStyle.Bold;
-            name.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Size(name, 56, -1, -1, 1);
-            Size(Label(top, "Lv." + d.Level, 30, TextAnchor.MiddleRight, Palette.TextDim), 56, 120).flexibleWidth = 0;
-            if (x != null && x.Tags.Count > 0)
-            {
-                var tags = Row(right, "Tags", 40, 8);
-                tags.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                foreach (var (text, color) in x.Tags) Size(Tag(tags, text, color, 20, 38), 38, Mathf.Max(80, text.Length * 22 + 30)).flexibleWidth = 0;
-                Size(Rect(tags, "Gap"), 38, -1, -1, 1);
-            }
-            if (x != null)
-            {
-                var exp = Gauge(right, Palette.Ally, 18);
-                SetGauge(exp, Mathf.Clamp01(x.ExpRatio));
-                Label(right, x.ExpText ?? "", 22, TextAnchor.MiddleLeft, Palette.TextDim);
-            }
-            var stats = Row(right, "Stats", 56, 18);
-            stats.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            int i = 0;
-            foreach (var (id, v) in new[] { ("leadership", d.Leadership), ("might", d.Might), ("intellect", d.Intellect) })
-            {
-                string grow = x?.Growth != null && i < x.Growth.Length ? x.Growth[i] : null;
-                i++;
-                var cell = Row(stats, "Stat_" + id, 56, 6);
-                cell.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                Icons.Make(ctx, cell, id, 42);
-                var t = Label(cell, v + (grow != null ? "  " + Colored(grow, Palette.Good) : ""), 30, TextAnchor.MiddleLeft, Palette.Text);
-                t.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Size(t, 56, -1, -1, 1);
-                Size(cell, 56, -1, -1, 1);
-            }
-            UiKit.DressCard(card, innerImg, "card.general.detail", gradeColor); // 카드 체계 (ui-kit.md 4.4)
             return card;
         }
 
@@ -1270,49 +1152,6 @@ namespace Game.Unity.UI
         /// <summary>세그먼트 탭 (예전 이름, 2026-11-27부터 = 중분류 <see cref="MidTabs"/>). height · width는 쓰지 않음 (단계 값으로).</summary>
         public static RectTransform SegmentTabs(Transform parent, IList<(string id, string label)> items, string selected, Action<string> onSelect, float height = 58, float width = 150)
             => MidTabs(parent, items, selected, onSelect);
-
-        /// <summary>예전 세그먼트 (판 버튼 줄) — 꾸미기 화면에서 variant "button"을 고를 때만.</summary>
-        private static RectTransform OldSegmentTabs(Transform parent, IList<(string id, string label)> items, string selected, Action<string> onSelect, float height = 58, float width = 150)
-        {
-            string sv = UiKit.Spec("tabs.segment").Variant;
-            if (sv != null && sv != "button")
-            {
-                var strip = Row(parent, "SegmentTabs", UiKit.Spec("tabs.segment").Num("height", height), 8);
-                var sh = strip.GetComponent<HorizontalLayoutGroup>();
-                sh.childForceExpandWidth = false;
-                sh.childAlignment = TextAnchor.MiddleLeft;
-                UiKit.TabStrip(strip, items, selected, onSelect, "tabs.segment", "button", height, width, 8);
-                return strip;
-            }
-            var row = Row(parent, "SegmentTabs", height, 8);
-            var h = row.GetComponent<HorizontalLayoutGroup>();
-            h.childForceExpandWidth = false;
-            h.childAlignment = TextAnchor.MiddleLeft;
-            foreach (var it in items)
-            {
-                var item = it;
-                bool on = item.id == selected;
-                var b = Button(row, item.label, () => onSelect?.Invoke(item.id), height, on ? Palette.ButtonActive : Palette.Button, 24);
-                Size(b, height, width).flexibleWidth = 0;
-                if (on) b.GetComponentInChildren<Text>().color = OnAccent;
-                Styled(b, on ? "tabs.segment.on" : "tabs.segment");
-            }
-            return row;
-        }
-
-        /// <summary>
-        /// 그림 세그먼트 탭 (역할 tabs.segment.art, 2026-11-26 시안 B): 칸마다 흐린 뒷배경 그림(<see cref="SegmentArt"/>, 영역에 맞게 줄임 — 자르지 않음),
-        /// 가운데 굵은 글자 + 글자 뒤 둥근 그림자 + 글자 테두리. 고른 칸 = 강조색 바탕 · 밝은 강조 테두리 · 밑줄. 그림이 없는 id는 글자만.
-        /// </summary>
-        public static RectTransform ArtSegmentTabs(Transform parent, IList<(string id, string label)> items, string selected, Action<string> onSelect, float height = 96, float width = 300)
-        {
-            var row = Row(parent, "ArtSegmentTabs", UiKit.Spec("tabs.art").Num("height", height), 18);
-            var h = row.GetComponent<HorizontalLayoutGroup>();
-            h.childForceExpandWidth = false;
-            h.childAlignment = TextAnchor.MiddleCenter;
-            UiKit.TabStrip(row, items, selected, onSelect, "tabs.art", "art", height, width);
-            return row;
-        }
 
         /// <summary>미니 카드 상태: 보통 / 흐림(다 씀·놓임) / 경고(넘침).</summary>
         public enum MiniState { Normal, Dim, Warn }

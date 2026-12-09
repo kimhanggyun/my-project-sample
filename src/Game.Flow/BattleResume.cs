@@ -182,7 +182,7 @@ namespace Game.Flow
         {
             int cap = (int)Math.Max(0, Math.Min(int.MaxValue, w.Tick));
             var b = CrowdBattle.Replay(w.Rules, w.Setup, w.Defs.TroopTypes, w.Defs.TroopCounters, w.Defs.Skills, w.Commands, cap);
-            foreach (var c in w.Commands) if (c.Tick == b.Tick && b.Tick >= w.Tick) b.Apply(c); // 그 틱 명령까지 내린 상태 (CrowdSorties.RunTo와 같음)
+            foreach (var c in w.Commands) if (c.Tick == b.Tick && b.Tick >= w.Tick) b.Apply(c); // 그 틱 명령까지 내린 상태
             if (b.IsOver || b.Tick != w.Tick || b.Commands.Count != w.Commands.Count) return null; // 기록과 다르게 흘렀다
             return new ResumedBattle { Plan = w.Plan, Crowd = b, CrowdSetup = w.Setup, MapId = w.MapId };
         }

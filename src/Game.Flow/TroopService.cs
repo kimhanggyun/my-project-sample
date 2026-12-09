@@ -97,17 +97,6 @@ namespace Game.Flow
             return false;
         }
 
-        /// <summary>"u" + 두 자리 이상 번호. 지금 있는 번호 중 가장 큰 것 + 1.</summary>
-        internal static string NextUnitId(CampaignState state)
-        {
-            int max = 0;
-            foreach (var u in state.Units)
-                if (u.UnitId != null && u.UnitId.Length > 1 && u.UnitId[0] == 'u' && int.TryParse(u.UnitId.Substring(1), out var n) && n > max) max = n;
-            string id;
-            do { id = "u" + (++max).ToString("D2"); } while (state.FindUnit(id) != null);
-            return id;
-        }
-
         /// <summary>
         /// 편성 인원까지 보충 (R-61, army-v2.md 4장): 출진에 쓰일 편성(계급의 군단·칸 수까지)에 적힌 병종마다
         /// 적힌 인원 합 − (병력 + 부상병)만큼, 그 병종 최대 병력(계급)까지. 실제 보충은 병종마다 징병 행동.

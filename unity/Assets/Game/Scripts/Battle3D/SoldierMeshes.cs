@@ -264,7 +264,6 @@ namespace Game.Unity.Battle3D
 
         public static readonly Color GoldColor = new Color(0.95f, 0.76f, 0.26f);
         public static readonly Color GeneralHorseColor = new Color(0.9f, 0.88f, 0.84f);
-        public static readonly Color PalanquinWoodColor = new Color(0.45f, 0.28f, 0.16f);
 
         /// <summary>탈것 위에 탄 사람의 엉덩이 높이 (장수 크기 배율 적용 전, 칸 단위). 아트 장수 모델을 올릴 때도 쓴다.</summary>
         public static float RiderLift(string mount) => (mount == Game.Data.Defs.MountRules.Palanquin ? 0.13f : 0.17f) * GeneralScale;
@@ -371,8 +370,5 @@ namespace Game.Unity.Battle3D
             m.RecalculateBounds();
             return Built[key] = m;
         }
-
-        /// <summary>쓰러진 병사 표시 (낮고 납작한 상자).</summary>
-        public static readonly Vector3 FallenScale = new Vector3(0.12f, 0.035f, 0.26f);
     }
 }

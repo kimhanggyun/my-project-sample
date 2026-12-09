@@ -219,9 +219,6 @@ namespace Game.Flow
             return Math.Max(0, Math.Min(rows[index].Short, rows[index].Pool - others));
         }
 
-        /// <summary>예전 사본 군단(FromHome 아님)이 있는 깃발 (R-195 전 파견): 인원을 바꿀 수 없고, 회수 뒤 다시 보내면 새 규칙.</summary>
-        public static bool HasCopyCorps(TerritoryOwner flag) => flag?.Defense?.Corps != null && flag.Defense.Corps.Exists(dc => !dc.FromHome);
-
         /// <summary>
         /// 파견 = 집을 떠남 (R-195, 2026-12-06 사용자): 그 장수들의 깃발 군단을 FromHome으로 하고, 부대 인원만큼 집 병종 묶음에서 뺀다 (집에 모자라면 깃발 쪽을 있는 만큼으로).
         /// 장수 부대는 비운다 (진형은 그대로 — 돌아오면 다시 채움). 집에 없는 묶음(용병 등)은 그대로 둔다. 이미 FromHome인 군단은 건너뜀.

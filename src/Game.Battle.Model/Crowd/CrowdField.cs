@@ -215,9 +215,6 @@ namespace Game.Battle.Model.Crowd
 
         private int MaxTicksNow => _maxTicks > 0 ? _maxTicks : FlagDefender >= 0 ? (int)(Rules.FlagMaxSeconds / Rules.TickSeconds).FloorToLong() : Rules.MaxTicks;
 
-        /// <summary>이 전투의 시간 제한 (틱, 화면의 남은 시간).</summary>
-        public int TickLimit => MaxTicksNow;
-
         private void UpdateFlag()
         {
             if (FlagDefender < 0 || !FlagPos.HasValue) return;
@@ -520,8 +517,6 @@ namespace Game.Battle.Model.Crowd
             }
         }
 
-        /// <summary>그 칸이 지금 타는지 (화면).</summary>
-        public bool IsBurning(int col, int row) => Burning.ContainsKey(row * Terrain.Map.Width + col);
         /// <summary>그 칸이 다 탔는지 (화면).</summary>
         public bool IsBurnt(int col, int row) => _burnt.Contains(row * Terrain.Map.Width + col);
     }

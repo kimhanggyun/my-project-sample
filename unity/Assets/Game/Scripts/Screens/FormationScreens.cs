@@ -1119,16 +1119,6 @@ namespace Game.Unity.Screens
             });
         }
 
-        /// <summary>꼬리표를 레이아웃 밖 모서리에 붙임.</summary>
-        private static void Corner(RectTransform parent, RectTransform tag, Vector2 corner, Vector2 offset)
-        {
-            var le = tag.GetComponent<LayoutElement>();
-            le.ignoreLayout = true;
-            tag.anchorMin = tag.anchorMax = tag.pivot = corner;
-            tag.anchoredPosition = offset;
-            tag.sizeDelta = new Vector2(Mathf.Max(96, tag.GetComponentInChildren<Text>().preferredWidth + 36), tag.sizeDelta.y > 0 ? tag.sizeDelta.y : 38);
-        }
-
         /// <summary>
         /// 병종 · 인원 판 (아래에서 올라옴): 병종 미니 카드(그 장수가 쓸 수 있는 남은 인원)에서 고르고, − 인원 + [최대](통솔 한도 · 남은 인원까지), [정하기].
         /// 판은 두고 안만 다시 그린다.

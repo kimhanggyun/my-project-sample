@@ -192,9 +192,6 @@ namespace Game.Flow
             return i < 0 ? subUnitId : subUnitId.Substring(0, i);
         }
 
-        /// <summary>스텝 데이터의 팀 이름("player"/"enemy") → 전투 팀 id.</summary>
-        private static string StepTeam(string t) => t == "enemy" ? EnemyTeam : PlayerTeam;
-
         /// <summary>
         /// 출진: 시간 경과 (Tick) + 출진 준비를 한 시각으로 — 서버는 출진 시각 하나로 둘을 한다 (BattleVerifier).
         /// 기기가 시계를 따로 읽으면 그 사이에 초가 넘어가 회복 · 기한이 걸릴 때 출진 준비가 서버와 달라진다 (2026-12-06 검토 5-13).
@@ -590,9 +587,6 @@ namespace Game.Flow
                 Traits = new List<string>(g.LearnedTraits),
             };
         }
-
-        /// <summary>스텝 데이터의 팀 이름 ("player"/"enemy") → 전투 팀 id.</summary>
-        private static string TeamOf(string t) => t == "player" ? PlayerTeam : t == "enemy" ? EnemyTeam : t;
 
         private static bool HasCommander(BattleSetup s)
         {

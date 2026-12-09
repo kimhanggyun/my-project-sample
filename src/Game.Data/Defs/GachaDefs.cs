@@ -32,10 +32,6 @@ namespace Game.Data.Defs
         public long StartsAtUnixSeconds { get; internal set; }
         public long EndsAtUnixSeconds { get; internal set; }
         public bool Limited => EndsAtUnixSeconds > 0 || StartsAtUnixSeconds > 0;
-
-        /// <summary>그 시각에 열려 있다 (시작 ≤ 지금 &lt; 끝). 상시 배너는 늘 true.</summary>
-        public bool OpenAt(long nowUnixSeconds) =>
-            (StartsAtUnixSeconds <= 0 || nowUnixSeconds >= StartsAtUnixSeconds) && (EndsAtUnixSeconds <= 0 || nowUnixSeconds < EndsAtUnixSeconds);
     }
 
     /// <summary>

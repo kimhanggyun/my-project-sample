@@ -17,6 +17,7 @@ namespace Game.Tests.Campaign
         {
             var svc = Svc();
             Assert.Empty(svc.Validate());
+            Assert.Empty(svc.ValidateRewards()); // 얻는 길 맞춤 검사 (R-111) — 부르는 곳이 없었다 (2026-12-06 검토 1-12)
             var goldShop = svc.Items.Where(i => i.PriceGold != null).Select(i => i.Id);
             Assert.Equal(new[] { "armor_brown", "horse_navy", "armor_iron", "armor_crimson", "armor_coin_white", "armor_coin_black", "armor_coin_gold", "armor_coin_red" }, goldShop); // 첫 목록 (엽전) + 이야기 보상이던 철 · 진홍 갑옷 (이야기 제거, 2026-11-29) + 상품 세트 샘플 (R-150). 결제 치장은 R-111
             Assert.Equal("infantry", CosmeticService.LineOf(Kit.D, "guard"));

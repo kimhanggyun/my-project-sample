@@ -524,9 +524,6 @@ namespace Game.Unity.Screens
             rt.GetComponent<Image>().sprite = UiShapes.Circle;
         }
 
-        /// <summary>깃발에 나간 장수 이름들 (R-109, 여럿이면 " · "로).</summary>
-        private static string GeneralNames(GameContext ctx, TerritoryOwner o) => string.Join(" · ", TerritoryFlags.GeneralsOf(o).ConvertAll(id => ctx.GeneralName(id)));
-
         /// <summary>꽂기 판에서 고른 장수들 (판을 다시 그려도 유지).</summary>
         private static readonly List<string> _plantPick = new List<string>();
 

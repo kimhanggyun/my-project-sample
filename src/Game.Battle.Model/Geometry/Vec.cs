@@ -27,9 +27,6 @@ namespace Game.Battle.Model.Geometry
             return len == Fix.Zero ? Zero : new Vec(X / len, Y / len);
         }
 
-        /// <summary>앞 방향이 이 벡터일 때의 오른쪽 방향 (화면 y가 아래쪽인 좌표계).</summary>
-        public Vec RightOf() => new Vec(-Y, X);
-
         public static Fix DistanceSquared(Vec a, Vec b) => (a - b).LengthSquared;
 
         public bool Equals(Vec o) => X == o.X && Y == o.Y;

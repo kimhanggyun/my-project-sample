@@ -74,7 +74,6 @@ namespace Game.Online
             _game = gameCode;
         }
 
-        public string GameCode => _game;
         public string Token { get; private set; }
         public string AccountId { get; private set; }
         /// <summary>로그인되어 있으면 true (요청은 그래도 실패할 수 있다).</summary>

@@ -75,16 +75,6 @@ namespace Game.Flow
             return CrowdBattle.Replay(CrowdRules.Load(source), setup, defs.TroopTypes, defs.TroopCounters, defs.Skills, commands, cap);
         }
 
-        /// <summary>
-        /// 그 틱까지 다시 돌린 전투 (이어하기 · 녹화 보기를 앞에서부터): 기록의 그 틱 명령까지 내린 상태 (다음은 Step).
-        /// </summary>
-        public static CrowdBattle RunTo(DefinitionSet defs, IDataSource source, CrowdSetup setup, IReadOnlyList<CrowdCommand> commands, long tick)
-        {
-            var b = Replay(defs, source, setup, commands, tick);
-            foreach (var c in commands ?? new List<CrowdCommand>()) if (c.Tick == b.Tick && b.Tick >= tick) b.Apply(c);
-            return b;
-        }
-
         /// <summary>끝난 전투 → 결과 반영용 결과 (명령 기록 포함).</summary>
         public static Game.Battle.Model.Simulation.BattleResult Result(CrowdBattle b, SortiePlan plan) =>
             CrowdBridge.ToResult(b, plan.Setup, StoryFlow.PlayerTeam, StoryFlow.EnemyTeam);

@@ -68,20 +68,5 @@ namespace Game.Unity.Battle3D
 
         /// <summary>색 이름 → 색 (R-149 SoldierLook).</summary>
         public static bool TryNamed(string name, out Color c) { c = default; return name != null && Named.TryGetValue(name, out c); }
-
-        /// <summary>팀 색과 가까우면(색 거리 &lt; 0.25) 채도를 낮추고 어둡게 (팀 구분 유지).</summary>
-        public static Color AwayFromTeams(Color c, params Color[] teams)
-        {
-            foreach (var t in teams)
-            {
-                float d = Mathf.Abs(c.r - t.r) + Mathf.Abs(c.g - t.g) + Mathf.Abs(c.b - t.b);
-                if (d >= 0.25f) continue;
-                float gray = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
-                var o = Color.Lerp(new Color(gray, gray, gray), c, 0.35f) * 0.7f;
-                o.a = 1f;
-                return o;
-            }
-            return c;
-        }
     }
 }

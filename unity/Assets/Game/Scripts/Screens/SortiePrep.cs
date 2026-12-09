@@ -14,28 +14,6 @@ namespace Game.Unity.Screens
     /// </summary>
     internal static class SortiePrep
     {
-        /// <summary>내 닉네임 장수가 척후 파견을 안다 → 적 병력 정확히 (10 시안).</summary>
-        public static bool Scout(GameContext ctx)
-        {
-            var me = ctx.State.FindGeneral(AvatarGeneral.GeneralId);
-            return me != null && me.LearnedSkills.Contains("scoutDispatch");
-        }
-
-        public static void Enemies(GameContext ctx, Transform card, SortiePlan plan)
-        {
-            bool exact = Scout(ctx);
-            if (exact) Ui.Label(card, Ui.Colored(ctx.T("ui.sortie.scout"), Palette.Ally), 22);
-            foreach (var c in plan.Setup.Corps)
-            {
-                if (c.Team != StoryFlow.EnemyTeam) continue;
-                long troops = 0;
-                foreach (var u in c.Units) troops += u.Troops;
-                string n = exact ? troops.ToString("N0") : "~" + SortieAdvice.Rough(troops).ToString("N0");
-                string f = ctx.Defs.Formations.TryGetValue(c.Formation ?? "", out var fd) ? ctx.T(fd.NameKey) : c.Formation;
-                Ui.Label(card, Ui.Colored(ctx.GeneralName(c.General?.Id), Palette.Enemy) + "  " + n + "  · " + f + (c.Reserve ? "  (" + ctx.T("ui.corps.reserve") + ")" : ""), Ui.FontSmall);
-            }
-        }
-
         public static long PlayerTroops(SortiePlan plan)
         {
             long t = 0;
@@ -48,18 +26,6 @@ namespace Game.Unity.Screens
             long t = 0;
             foreach (var c in plan.Setup.Corps) if (c.Team == StoryFlow.EnemyTeam) foreach (var u in c.Units) t += u.Troops;
             return t;
-        }
-
-        /// <summary>구역 카드 오른쪽 위 작은 ⓘ (하얀 바탕, 카드 ⓘ와 같은 꼴): 누르면 그 구역 설명 말풍선 (10 시안 "글자는 줄이고 설명은 ⓘ", 2026-11-29 사용자: 초록 ⓘ 없앰).</summary>
-        public static void Info(GameContext ctx, RectTransform card, string key)
-        {
-            string text = ctx.T(key);
-            var b = Ui.SmallInfo(card, anchor => Ui.TextTip((RectTransform)anchor.GetComponentInParent<Canvas>().rootCanvas.transform, anchor, text), 40);
-            var rt = (RectTransform)b.transform;
-            rt.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
-            rt.sizeDelta = new Vector2(40f, 40f); // 레이아웃 밖이라 크기를 직접 (안 정하면 100 × 100으로 커져 숫자를 덮음, 캡처 2026-11-29)
-            rt.anchoredPosition = new Vector2(-10f, -10f);
         }
 
         /// <summary>내 군단 카드 줄 (공통): 군단마다 <see cref="CorpsCard"/>. 용병 · 깃발 파견 꼬리표.</summary>
@@ -214,35 +180,6 @@ namespace Game.Unity.Screens
             Ui.Column(col, 2, 0).childAlignment = TextAnchor.MiddleLeft;
             return col;
         }
-
-        /// <summary>안개 띠 (공통): 큰 "?" + "수비 병력 · 배치는 알 수 없음" + "부딪혀 봐야 안다". 남의 깃발 판 · 출진 화면.</summary>
-        public static void Fog(GameContext ctx, RectTransform hero, float h)
-        {
-            var col = Band(hero, h, 70f);
-            var r = Ui.Row(col, "Fog", h - 20f, 16);
-            r.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var q = Ui.Label(r, "?", 64, TextAnchor.MiddleCenter, new Color(1f, 0.45f, 0.38f));
-            q.font = Ui.TitleFont; q.fontStyle = FontStyle.Bold; q.raycastTarget = false;
-            Ui.Size(q, h - 20f, 54).flexibleWidth = 0;
-            var tc = Ui.Rect(r, "Text");
-            Ui.Size(tc, h - 20f, -1, -1, 1);
-            Ui.Column(tc, 2, 0).childAlignment = TextAnchor.MiddleLeft;
-            var a = Ui.Label(tc, ctx.T("ui.sortie.fog"), 28, TextAnchor.MiddleLeft, Color.white);
-            a.fontStyle = FontStyle.Bold; a.horizontalOverflow = HorizontalWrapMode.Overflow; a.raycastTarget = false;
-            Ui.Size(a, 38);
-            var b = Ui.Label(tc, ctx.T("ui.sortie.fogSub"), 20, TextAnchor.MiddleLeft, new Color(1f, 1f, 1f, 0.62f));
-            b.horizontalOverflow = HorizontalWrapMode.Overflow; b.raycastTarget = false;
-            Ui.Size(b, 28);
-        }
-
-        /// <summary>깃발전 이기는 법 칩 셋 (공통).</summary>
-        public static List<(string, Color)> RuleChips(GameContext ctx) => new List<(string, Color)>
-        {
-            (ctx.T("ui.sortie.rule.capture"), new Color(0.22f, 0.45f, 0.26f)),
-            (ctx.T("ui.sortie.rule.rout"), new Color(0.22f, 0.45f, 0.26f)),
-            (ctx.T("ui.sortie.rule.hold"), new Color(0.55f, 0.18f, 0.15f)),
-        };
 
         /// <summary>RawImage 그림을 판에 꽉 차게 (비율 유지, 넘치는 쪽을 가운데 기준으로 자름).</summary>
         private sealed class CoverUv : MonoBehaviour

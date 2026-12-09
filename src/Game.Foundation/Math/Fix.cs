@@ -11,7 +11,6 @@ namespace Game.Foundation.Math
     /// </summary>
     public readonly struct Fix : IEquatable<Fix>, IComparable<Fix>
     {
-        public const int Decimals = 4;
         public const long One = 10000;
 
         public readonly long Raw;

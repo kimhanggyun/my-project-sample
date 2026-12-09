@@ -87,22 +87,5 @@ namespace Game.Flow
                 }
             return (comps, hired);
         }
-
-        /// <summary>
-        /// 부대 고용 기본 인원 (R-24 일부): 등록 인원과 그 군단 장수 한도의 남은 자리 중 작은 쪽.
-        /// 군량으로 먹일 수 있는지는 출진 준비가 본다 (군량이 모자라면 출진 불가로 보인다).
-        /// </summary>
-        public long DefaultCount(CampaignState state, string battleType, HireListing unitListing, int corpsIndex)
-        {
-            var (comps, hired) = Build(state, battleType, null, out var error);
-            if (comps == null || corpsIndex < 0 || corpsIndex >= comps.Count) return 0;
-            var comp = comps[corpsIndex];
-            var general = hired?.Generals.Find(g => g.GeneralId == comp.GeneralId) ?? state.FindGeneral(comp.GeneralId);
-            if (general == null) return 0;
-            long cap = TroopCapCalculator.Cap(_defs.Balance, CorpsValidator.EffectiveStat(_defs, general, "leadership"));
-            long used = 0;
-            foreach (var pk in comp.Picks) if (pk.Hired) used += pk.Troops; // R-159: 고용 부대는 내 병종을 대신하므로 내 병력은 자리를 차지하지 않음
-            return System.Math.Max(0, System.Math.Min(unitListing.Troops, cap - used));
-        }
     }
 }

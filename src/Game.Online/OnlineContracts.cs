@@ -853,8 +853,6 @@ namespace Game.Online
         public const string NotAvatar = "notAvatar";
         /// <summary>닉네임 장수가 영토 깃발에 나가 있어 장수·부대 모두 등록할 수 없다 (hiring-v2.md 1장, R-110).</summary>
         public const string OnFlag = "onFlag";
-        /// <summary>부대는 닉네임 장수가 기본 편성에서 직접 이끄는 병종만 (hiring-v2.md 1장, R-110).</summary>
-        public const string NotAvatarCorps = "notAvatarCorps";
         /// <summary>부대만 등록은 없음 — 용병은 닉네임 장수 + 그 부대 한 세트 (R-179).</summary>
         public const string SetOnly = "setOnly";
         /// <summary>닉네임 장수에게 부대가 없음 (병종 없음 · 0명, R-179).</summary>
