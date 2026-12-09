@@ -548,3 +548,15 @@
 - **다음 묶음으로 넘긴 것**: 6-17 · 2-9 옛 전투 데이터 정의 — `BattleDefs.cs`의 옛 전투 수치 약 70개 (`combat.json`)와 `contests.json`의 `battleEffects` · `actionMap` · `accept`는 읽기만 하고 쓰는 곳이 없다. 데이터 파일 · 읽는 코드 · 문서를 같이 고쳐야 해서 따로 한다. 2-2 (접두어로 조립하는 문구 447개)는 정리 대상이 아니다.
 - 문서: `hiring-v2.md`에서 없어진 `HireRules.AvatarLeads` 언급을 뺌.
 - `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).
+
+## 2026-12-09 (데스크탑) 옛 전투 데이터 정리 (검토 보고서 6-17 · 2-9)
+
+검토 보고서의 "옛 전투 데이터 정의가 남음" (사용자 "다음 묶음 진행해"). 브랜치 `desktop/old-battle-defs`. 앞 묶음(안 쓰는 코드 정리)은 #373으로 머지됨. 게임 동작은 그대로다 — 지운 값은 읽는 코드가 하나도 없었다.
+
+- **`combat.json` (173줄 → 22줄) · `CombatRules`**: 옛 전투 수치 90개 (피해 · 방향 · 높이 · 진형 상성 배율 · 사기 · 퇴각 · 시야 · 책략 점수 · 불 · 결속 · 경고 · 역할 진군 · 명령 예약 · 규율 · 용맹 · 전열 · 태그 효과 · 전장 유형)와 읽는 코드를 지움. `setup.Combat` · `defs.Combat`의 값을 읽는 곳이 `src/` · 서버 · 화면 · 테스트 어디에도 없었다 (새 전투는 `crowd.json`). 같이 지운 길: `BattleSetup.Combat`, `DefinitionSet.ResolveCombat` · `CombatCommon`, 스텝의 `combat` 덮어쓰기 (`StepDef.CombatOverrides` — 쓰는 데이터 없음), `TagDamageTaken`.
+- **포로 수치는 남김**: `combat.json`의 `capture` 10개와 `tagEffects.bodyguard.capturePressureMultiplier` — 포로는 "미룸, 코드는 그대로"(2026-12-08 결정 4)라 읽는 코드가 없어도 둔다. `CombatRules`는 이 값만 읽는 작은 클래스가 됐다.
+- **`contests.json` (340줄 → 262줄) · `ContestDef`** (2-9): 전투 중 대결의 발생(`trigger`) · 응답(`accept` · `refuse`) · 전투 영향(`battleEffects`) · `actionMap` · `lightInjuryAtOrBelow`와 속성 18개를 지움. 발생 판정 코드(`ContestTrigger`)는 앞 묶음에서 이미 지웠고, 남은 대결은 연습 대결뿐이다 (행동 · 결과표 · 피해 값은 그대로).
+- **문서**: verification.md v2.55 — R-52의 "훈련도 전투 보정"을 "구현 전"으로 (아래). `open-values.md` 머리에 "`combat.json`을 가리키는 값은 참고용" 한 줄, `troops.md` 태그 효과 · `troop-growth.md` · `architecture.md`의 대결 엔진 설명.
+- **알게 된 것 (고치지 않음)**: **훈련도는 지금 전투에서 공격 · 방어를 올리지 않는다.** 보정은 옛 전투에만 있었고 새 전투(`CrowdBridge`)는 `UnitSetup.Training`을 읽지 않는다 — 훈련은 승급 조건으로만 쓰인다. 넣을지는 사용자 결정 (수치 · 균형이 걸림).
+- **남은 같은 종류 (하지 않음)**: 읽기만 하고 쓰는 곳이 없는 정의가 더 있다 — `ai.json` (난이도별 생각 간격 · 스킬 확률 · 일기토 걸기 등 약 12개), `formations.json`의 옛 진형 특성치 9개 (`breakthroughPp` · `frontWidthPct` 등), `skills.json` (2-8), `traits.json` 4개, `terrainRules.json` (`conceals` · `burnsTo` · `burnSec`), `temperaments.json` `retreatMorale`, 맵의 `retreatEdges`, `campaign.json` (`recruit*` · `exp*` · `recommendedLevel` 등 7개). 파일마다 데이터 · 문서를 같이 봐야 해서 따로 한다.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).
