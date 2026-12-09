@@ -66,7 +66,8 @@ namespace Game.Unity.UI
         private static AudioClip Get(string id)
         {
             if (Clips.TryGetValue(id, out var c)) return c;
-            c = Resources.Load<AudioClip>("Audio/" + id) ?? Synth(id);
+            c = Resources.Load<AudioClip>("Audio/" + id);
+            if (c == null) c = Synth(id); // Unity 객체는 == null
             Clips[id] = c;
             return c;
         }

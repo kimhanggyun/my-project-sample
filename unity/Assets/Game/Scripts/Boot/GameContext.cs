@@ -770,8 +770,6 @@ namespace Game.Unity.Boot
         /// <summary>지도 보기: 보는 가운데("위도,경도") · 반경(m) 주변 + 내 깃발 + 연합원 깃발만 (db.md 8.1, 읽기 줄이기).</summary>
         public void LoadTerritoryAround(string at, long radiusM, Action<TerritoryResponse> done) => Online.GetTerritoryAround(at, radiusM, done);
 
-        /// <summary>내 지역의 쌓인 수입을 우편으로 (R-47). 받기는 우편함에서.</summary>
-        public void CollectTerritory(Action<MailListResponse> done) => Online.CollectTerritory(done);
         /// <summary>깃발 하나만 수입 받기 (지도의 수입 표시 · 깃발 판).</summary>
         public void CollectFlag(string regionId, Action<MailListResponse> done) => Online.CollectFlag(regionId, done);
 
@@ -783,8 +781,6 @@ namespace Game.Unity.Boot
         public void ManageAlliance(string action, string accountId, Action<AllianceResponse> done) =>
             Online.ManageAlliance(new AllianceManageRequest { Action = action, AccountId = accountId }, done);
 
-        /// <summary>내 지역에 지금 기본 편성을 수비 편성으로 등록 (서버 세이브 기준, R-48).</summary>
-        public void RegisterDefense(string regionId, Action<DefenseResponse> done) => Flush(_ => Online.RegisterDefense(new DefenseRequest { RegionId = regionId }, done)); // 남은 기록 먼저 (5-2)
 
         /// <summary>
         /// 깃발 꽂기 · 추가 파견 (R-96 · R-115). 병사가 집을 떠나므로 (R-195) 남은 기록을 먼저 올리고 그 판(BaseRevision)으로 보낸다.
@@ -963,7 +959,8 @@ namespace Game.Unity.Boot
             State = state;
             Link.Revision = revision;
             if (Online is HttpOnlineService http) { Link.AccountId = http.AccountId; Link.Token = http.Token; }
-            _formation = null;
+            _formation?.Rebase(state); // 고치던 편성은 그대로 (검토 7-33)
+            KeepCodexSeenFor(Link.AccountId);
             Save();
             WriteLink();
         }
@@ -1049,7 +1046,8 @@ namespace Game.Unity.Boot
         }
 
         // ---- 도감 NEW (13 시안): 새로 찾은 숨은 보상은 눌러 볼 때까지 NEW. 기기에 본 것 목록 ----
-        private const string CodexSeenKey = "prefs.codexSeen";
+        private const string CodexSeenKey = "prefs.codexSeen", CodexSeenOwnerKey = "prefs.codexSeenOwner";
+        private const string NoOwner = "-";
         private HashSet<string> _codexSeen;
         private HashSet<string> CodexSeen
         {
@@ -1066,6 +1064,21 @@ namespace Game.Unity.Boot
                 }
                 return _codexSeen;
             }
+        }
+
+        /// <summary>
+        /// 본 것 목록은 계정의 것 (2026-12-06 검토 7-41): 다른 계정의 세이브를 받으면 그 계정이 이미 찾은 것을 본 것으로 다시 시작한다
+        /// (예전에는 앞 계정이 본 id 때문에 새 계정에서 NEW가 빠졌다). 주인을 적기 전의 목록은 지금 계정 것으로 본다.
+        /// </summary>
+        private void KeepCodexSeenFor(string accountId)
+        {
+            if (string.IsNullOrEmpty(accountId)) return;
+            string owner = _saveStore.Exists(CodexSeenOwnerKey) ? _saveStore.Read(CodexSeenOwnerKey) : null;
+            if (owner == accountId) return;
+            _saveStore.Write(CodexSeenOwnerKey, accountId);
+            if (string.IsNullOrEmpty(owner)) return;
+            _codexSeen = new HashSet<string>(State?.FoundSecrets ?? new List<string>());
+            _saveStore.Write(CodexSeenKey, string.Join(",", _codexSeen));
         }
 
         public bool CodexIsNew(string secretId) => State != null && State.FoundSecrets.Contains(secretId) && !CodexSeen.Contains(secretId);
@@ -1130,6 +1143,10 @@ namespace Game.Unity.Boot
             State = StartingKitService.CreateNewGame(Defs);
             _formation = null;
             Saves.Save(State);
+            // 도감 "본 것"도 새로 (새 게임 = 찾은 것 없음). 다음에 받는 세이브의 계정이 주인이 된다 (검토 7-41)
+            _codexSeen = new HashSet<string>();
+            _saveStore.Write(CodexSeenKey, "");
+            _saveStore.Write(CodexSeenOwnerKey, NoOwner);
             // 서버와의 연결도 새로 (다음 시작에 서버 세이브를 받는다)
             Link = new OnlineLink();
             WriteLink();

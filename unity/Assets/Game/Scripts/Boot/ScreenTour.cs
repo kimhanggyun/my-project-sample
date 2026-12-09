@@ -97,7 +97,7 @@ namespace Game.Unity.Boot
             shots.Add(("15b_profile", () => new ProfileScreen(), 0.5f));
             shots.Add(("22_main_practice", () => new MainScreen("practice"), 0f));
             // 대결 화면 (2026-12-03 사용자: 화려하게 · 가운데 카운트): 연습 일기토를 열고 카운트 중 · 공개 뒤를 찍는다 (결과는 반영하지 않음)
-            if (Ctx.State.Generals.Count > 0 && Ctx.Defs.Practice.Enabled && Ctx.Defs.Contests.ContainsKey("duel"))
+            if (Ctx.State.Generals.Count > 0 && Ctx.Defs.Practice != null && Ctx.Defs.Practice.Enabled && Ctx.Defs.Contests.ContainsKey("duel"))
             {
                 Game.Unity.Screens.ContestScreen Duel()
                 {

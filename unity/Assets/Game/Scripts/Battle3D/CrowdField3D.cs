@@ -1043,7 +1043,7 @@ namespace Game.Unity.Battle3D
         {
             if (_template == null) _template = Resources.Load<Material>("Materials/GameLit");
             if (_template == null && GraphicsSettings.defaultRenderPipeline != null) _template = GraphicsSettings.defaultRenderPipeline.defaultMaterial;
-            var m = _template != null ? new Material(_template) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            var m = _template != null ? new Material(_template) : new Material(Game.Unity.UI.Ui.LitShader());
             m.color = color;
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
             m.mainTexture = null;

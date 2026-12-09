@@ -86,7 +86,8 @@ namespace Game.Unity.Boot
         {
             var ctx = Context;
             string step = ctx.Startup.Next(finished, ctx.StartupRecord, ctx.OnlineEnabled); // 서버가 켜져 있으면 버전 · 점검 확인 (R-118)
-            if (step != Game.Flow.StartupSteps.SignIn && ctx.StartupRecord.SignInMethod != null && !ctx.Auth.IsSignedIn)
+            // 실패한 뒤에는 다시 하지 않는다 — 구글 계정 창을 취소했는데 다음 단계에서 또 뜨지 않게. 다시 하기는 타이틀의 [다시 로그인] (검토 7-39)
+            if (step != Game.Flow.StartupSteps.SignIn && ctx.StartupRecord.SignInMethod != null && !ctx.Auth.IsSignedIn && !ctx.SignInFailed)
                 ctx.AutoSignIn(ctx.StartupRecord.SignInMethod); // 타이틀의 서버 동기화는 이것이 끝난 뒤 (StartSync가 기다림)
             switch (step)
             {

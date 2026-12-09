@@ -28,6 +28,34 @@ namespace Game.Unity.Screens
         private const float LocationFreshSeconds = 600f;
         internal static Dictionary<string, TerritoryOwner> Owners;
         /// <summary>
+        /// 영토 탭을 열기 전에 받아 둔 내 깃발 · 연합 깃발 (2026-12-06 검토 7-31): 예전에는 이번 실행에서 영토 탭을 안 열었으면 깃발 목록이 없어
+        /// "깃발에 나간 장수"를 모르고 (용병 등록 버튼이 켜지고 편성 불가 표시가 빠짐) 지나갔다. 지도는 이것을 쓰지 않는다 (Owners만).
+        /// </summary>
+        private static Dictionary<string, TerritoryOwner> _early;
+        private static bool _earlyAsked;
+        /// <summary>지금 아는 깃발 목록 (영토 탭이 받은 것, 없으면 미리 받은 것, 그것도 없으면 null).</summary>
+        internal static Dictionary<string, TerritoryOwner> Known => Owners ?? _early;
+        /// <summary>내 깃발에 나가 있는 장수 (R-109 · R-110) — 판정은 여기 한 곳에서. 목록을 아직 못 받았으면 빈 집합.</summary>
+        internal static HashSet<string> OnFlags(GameContext ctx) => TerritoryFlags.GeneralsOnFlags(Known, ctx.AccountId);
+
+        /// <summary>
+        /// 깃발 목록을 아직 안 받았으면 한 번 받아 둔다 (메인 화면이 열릴 때). 주변 받기는 늘 내 깃발 · 연합 깃발을 함께 준다 (서버 MapScope) —
+        /// 전체를 받지 않으려고 반지름 1m로 묻는다. 못 받았으면 다음에 다시.
+        /// </summary>
+        internal static void LoadEarly(GameContext ctx)
+        {
+            if (Owners != null || _early != null || _earlyAsked || !ctx.OnlineEnabled) return;
+            _earlyAsked = true;
+            ctx.LoadTerritoryAround("0,0", 1, res =>
+            {
+                _earlyAsked = false;
+                if (res?.Owners == null) return;
+                var owners = new Dictionary<string, TerritoryOwner>();
+                foreach (var o in res.Owners) owners[o.RegionId] = o;
+                _early = owners;
+            });
+        }
+        /// <summary>
         /// 열려 있는 내 깃발 판 (지도): 화면을 몇 번 다시 그려도 그 판을 다시 연다 — 복귀 · 추가 파견 · 징수 · 충원 뒤에도 그대로.
         /// 한 번만 다시 열면 뒤따르는 다시 그리기 (주변 깃발 · 이름 받기)가 판을 지웠다 (2026-12-07 사용자 "회수했는데 판이 닫히면 어떻게 하냐 · 추가해도 · 징수 눌러도").
         /// 잊는 때: 바깥을 눌러 닫음 · 다른 판이나 화면으로 넘어감 · 깃발이 없어짐 · 다른 탭.
@@ -41,7 +69,7 @@ namespace Game.Unity.Screens
         /// </summary>
         internal static void ForgetAccount()
         {
-            Owners = null; _sheetFlag = null; Notice = null; NamesFetched = false;
+            Owners = null; _early = null; _earlyAsked = false; _sheetFlag = null; Notice = null; NamesFetched = false;
             MyAllianceId = null; AllianceChecked = false;
             _plantPick.Clear(); _plantArmy = null; _plantMap = null;
         }
@@ -458,11 +486,15 @@ namespace Game.Unity.Screens
         /// <summary>깃발 수비 스냅샷의 병력 합.</summary>
         private static long Troops(TerritoryOwner o)
         {
-            long t = 0;
             if (o?.Defense?.Corps == null) return 0;
+            // 받은 깃발 하나에 한 번만 센다 (부대마다 JSON을 읽는다 — 지도를 옮길 때마다 다시 세지 않게, 검토 7-38). 서버에서 다시 받으면 새 객체라 다시 센다
+            if (TroopSums.TryGetValue(o, out var known)) return (long)known;
+            long t = 0;
             foreach (var c in o.Defense.Corps) foreach (var u in c.Units) t += OnlineJson.Read<Game.Campaign.Roster.UnitState>(u.UnitJson)?.Troops ?? 0;
+            TroopSums.Add(o, t);
             return t;
         }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerritoryOwner, object> TroopSums = new System.Runtime.CompilerServices.ConditionalWeakTable<TerritoryOwner, object>();
 
         /// <summary>반지름 → 계급 첫 글자 (깃 글자).</summary>
         private static string RankLetter(GameContext ctx, long radius)
@@ -473,18 +505,7 @@ namespace Game.Unity.Screens
             return string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1);
         }
 
-        /// <summary>병력 어림 (정찰): 천 단위로 내려 "약 n천".</summary>
-        private static string Rough(long troops) => troops < 1000 ? "1천 미만" : "약 " + (troops / 1000).ToString("N0") + "천";
-
         private static string FormatKm(long m) => m >= 1000 ? (m / 1000f).ToString("0.#") + "km" : m + "m";
-
-        private static string Pending(GameContext ctx, TerritoryOwner o)
-        {
-            if (o.Pending == null || o.Pending.Count == 0) return ctx.T("ui.territory.pendingNone");
-            var parts = new List<string>();
-            foreach (var kv in o.Pending) parts.Add(ctx.T("resource." + kv.Key) + " " + kv.Value.ToString("N0"));
-            return ctx.T("ui.territory.pending", string.Join(" · ", parts));
-        }
 
         // ---- 지도 그림 조각 ----
         private static RectTransform Box(RectTransform parent, Vector2 pos, Vector2 size, Color c)
@@ -1774,10 +1795,12 @@ namespace Game.Unity.Screens
         {
             if (_done) return;
             _done = true;
-            Ctx.CancelSiege(_flagKey, Loading.Wrap<bool?>(_ =>
+            Ctx.CancelSiege(_flagKey, Loading.Wrap<bool?>(ok =>
             {
-                TerritoryTabView.Notice = T("ui.siege.cancelled");
+                // 취소가 안 됐으면 그렇게 알린다 (검토 7-30): 서버에 못 닿음 = 확인 창, 거절 (준비가 이미 끝남 등) = 안내. 예전에는 늘 "취소했습니다"
+                if (ok != null) TerritoryTabView.Notice = T(ok.Value ? "ui.siege.cancelled" : "ui.siege.cancelFailed");
                 App.ShowMain("territory");
+                if (ok == null) Game.Unity.UI.Toast.Error(Ctx, T("ui.hire.failed"));
             }));
         }
 
@@ -1931,7 +1954,7 @@ namespace Game.Unity.Screens
         /// <summary>출진 못 하는 까닭 (null = 나감): 파견 중 · 부상 · 포로 · 병력 없음.</summary>
         private string Why(Game.Campaign.Roster.CorpsComposition c)
         {
-            var on = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, Ctx.AccountId) : new HashSet<string>();
+            var on = TerritoryTabView.OnFlags(Ctx);
             if (on.Contains(c.GeneralId)) return T("ui.terr.busyShort");
             var g = Ctx.State.FindGeneral(c.GeneralId);
             if (g == null) return T("ui.terr.cantDeploy");

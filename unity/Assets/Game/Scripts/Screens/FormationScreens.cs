@@ -64,7 +64,7 @@ namespace Game.Unity.Screens
             var rank = Army.Rank(ctx.Defs, ctx.State);
             var (header, body, footer) = Ui.PageLayout(root);
             ScrollMemory.Keep(body, "formation." + (ed.Situation ?? ""));
-            var onFlags = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, ctx.AccountId) : new HashSet<string>();
+            var onFlags = TerritoryTabView.OnFlags(ctx);
 
             // ---- 고정 머리: 제목 [자동 편성] · 군단 탭 [1군단][2군단]…[+ 추가] · 전용 지형 (R-175) ----
             var top = Ui.HeaderRow(header, ctx.T("ui.seg.formation"), ctx.T("ui.army.unitsOf", ed.Draft.Count, rank.Corps));
@@ -155,7 +155,8 @@ namespace Game.Unity.Screens
             {
                 // 판 머리줄: 왼쪽 "▲ 방향", 오른쪽 [전용 ▾] [자동 편성]
                 var board = (RectTransform)cells[0, 0].parent;
-                var hl = board.Find("Header")?.GetComponentInChildren<Text>();
+                var header = board.Find("Header"); // Unity 객체는 == null (?. 는 파괴된 객체를 못 거른다)
+                var hl = header == null ? null : header.GetComponentInChildren<Text>();
                 if (hl != null) { hl.alignment = TextAnchor.MiddleLeft; hl.rectTransform.offsetMin = new Vector2(22f, hl.rectTransform.offsetMin.y); }
                 boardButtons.SetParent(board, false);
                 boardButtons.anchorMin = boardButtons.anchorMax = boardButtons.pivot = new Vector2(1f, 1f);
@@ -602,7 +603,7 @@ namespace Game.Unity.Screens
         internal static int Mode;
 
         internal static HashSet<string> OnFlags(GameContext ctx) =>
-            TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, ctx.AccountId) : new HashSet<string>();
+            TerritoryTabView.OnFlags(ctx);
 
         internal static bool HasTroop(GameContext ctx, string gid)
         {
@@ -723,7 +724,7 @@ namespace Game.Unity.Screens
             Ui.SecondaryButton(bulk, ctx.T("ui.unit.autoAll"), () => AutoAll(app, root), 72, 26);
             Ui.SecondaryButton(bulk, ctx.T("ui.unit.refillAll"), () => RefillAll(app, root), 72, 26);
 
-            var onFlags = TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, ctx.AccountId) : new HashSet<string>();
+            var onFlags = TerritoryTabView.OnFlags(ctx);
             int shown = 0;
             foreach (var g in Game.Flow.GeneralRoster.MineFirst(ctx.State.Generals)) // 나 먼저 (R-182)
             {
@@ -810,7 +811,7 @@ namespace Game.Unity.Screens
 
         /// <summary>부대를 못 바꾸는 까닭 (깃발 파견 · 포로), 바꿀 수 있으면 null. 공용 부대 판도 같이 씀.</summary>
         internal static string BusyOf(GameContext ctx, GeneralState g) =>
-            g == null ? null : Busy(ctx, g, TerritoryTabView.Owners != null ? TerritoryFlags.GeneralsOnFlags(TerritoryTabView.Owners, ctx.AccountId) : new HashSet<string>());
+            g == null ? null : Busy(ctx, g, TerritoryTabView.OnFlags(ctx));
 
         /// <summary>부대를 못 바꾸는 까닭 (깃발 파견 · 포로), 바꿀 수 있으면 null.</summary>
         private static string Busy(GameContext ctx, GeneralState g, HashSet<string> onFlags)
@@ -1072,8 +1073,9 @@ namespace Game.Unity.Screens
         /// <summary>그 장수가 나가 있는 내 깃발 (영토 목록에서, 없으면 null).</summary>
         internal static TerritoryOwner FlagOf(GameContext ctx, string gid)
         {
-            if (TerritoryTabView.Owners == null) return null;
-            foreach (var o in TerritoryTabView.Owners.Values)
+            var known = TerritoryTabView.Known;
+            if (known == null) return null;
+            foreach (var o in known.Values)
                 if (o != null && o.OwnerAccountId == ctx.AccountId && TerritoryFlags.GeneralsOf(o).Contains(gid)) return o;
             return null;
         }

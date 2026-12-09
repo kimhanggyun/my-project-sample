@@ -67,10 +67,10 @@ namespace Game.Unity.Screens
         {
             if (plan.Compositions == null || plan.Compositions.Count == 0) return;
             var row = Ui.HScrollRow(parent, "Army", CardH, 12, 4);
+            var onFlags = TerritoryTabView.OnFlags(ctx);
             foreach (var comp in plan.Compositions)
             {
-                bool onFlag = false;
-                if (TerritoryTabView.Owners != null) foreach (var o in TerritoryTabView.Owners.Values) if (o.OwnerAccountId == ctx.AccountId && TerritoryFlags.GeneralsOf(o).Contains(comp.GeneralId)) onFlag = true;
+                bool onFlag = onFlags.Contains(comp.GeneralId);
                 bool hired = comp.GeneralId == AvatarGeneral.HiredId || ctx.State.FindGeneral(comp.GeneralId) == null;
                 CorpsCard(ctx, row, comp, uid => plan.Hired?.Units.Find(u => u.UnitId == uid)?.TroopType,
                     hired ? ctx.T("ui.formation.hired") : onFlag ? ctx.T("ui.terr.busyShort") : null, hired ? Palette.Ally : Palette.Bad);

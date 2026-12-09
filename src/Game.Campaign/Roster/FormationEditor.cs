@@ -15,7 +15,7 @@ namespace Game.Campaign.Roster
         public static readonly IReadOnlyList<string> Roles = new[] { "vanguard", "flank", "rear" };
 
         private readonly DefinitionSet _defs;
-        private readonly CampaignState _state;
+        private CampaignState _state;
 
         public List<CorpsComposition> Draft { get; } = new List<CorpsComposition>();
         /// <summary>고치는 상황 id (null = 기본 편성).</summary>
@@ -62,13 +62,29 @@ namespace Game.Campaign.Roster
         }
 
         /// <summary>저장할 것이 있는지: 고쳤거나, 상황별 편성이 아직 없는데 새로 만들려는 경우.</summary>
-        public bool Changed()
+        public bool Changed() => !HasPreset || Edited();
+
+        /// <summary>사본이 저장된 편성과 다른가 (상황별 편성이 아직 없다는 것만으로는 아니다).</summary>
+        public bool Edited()
         {
-            if (!HasPreset) return true;
             var saved = Saved();
             if (Draft.Count != saved.Count) return true;
             for (int i = 0; i < Draft.Count; i++) if (!Same(Draft[i], saved[i])) return true;
             return false;
+        }
+
+        /// <summary>
+        /// 상태가 통째로 바뀜 (서버 답으로 세이브를 바꿀 때): 고치던 사본은 그대로 새 상태 위에 두고, 고치지 않았으면 새 상태의 편성으로 다시 읽는다.
+        /// 예전에는 편집기를 버려, 앞선 행동의 서버 답이 편성을 고치는 도중에 오면 고치던 것이 말없이 사라졌다 (2026-12-06 검토 7-33).
+        /// 그 사이 없어진 장수 · 부대는 저장할 때의 검사(Errors)가 알린다.
+        /// </summary>
+        public void Rebase(CampaignState state)
+        {
+            bool edited = Edited();
+            _state = state;
+            if (edited) return;
+            Draft.Clear();
+            foreach (var c in Saved()) Draft.Add(Copy(c));
         }
 
         // ---- 군단 ----

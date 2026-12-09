@@ -106,7 +106,7 @@ namespace Game.Unity.UI
         {
             if (_template == null) _template = Resources.Load<Material>("Materials/GameLit");
             if (_template == null && GraphicsSettings.defaultRenderPipeline != null) _template = GraphicsSettings.defaultRenderPipeline.defaultMaterial;
-            var m = _template != null ? new Material(_template) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            var m = _template != null ? new Material(_template) : new Material(Ui.LitShader());
             m.color = c;
             m.mainTexture = null;
             return m;

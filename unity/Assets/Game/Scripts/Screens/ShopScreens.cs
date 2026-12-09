@@ -257,13 +257,17 @@ namespace Game.Unity.Screens
         private static void Buy(GameApp app, string productId)
         {
             var ctx = app.Context;
-            ctx.Store.Purchase(productId, outcome =>
+            // 답이 올 때까지 공통 로딩 (그동안 다시 누르지 못한다), 결과는 알린다 (2026-12-06 검토 7-35 — 예전에는 실패 · 취소 때 말없이 다시 그렸다)
+            ctx.Store.Purchase(productId, Loading.Wrap<PurchaseOutcome>(outcome =>
             {
                 // 실제 스토어는 영수증을 돌려준다 (백엔드를 정한 뒤 IStoreService에 더함). 지금은 개발용 가짜 영수증.
-                if (outcome == PurchaseOutcome.Succeeded)
-                    ctx.Do(PlayerActionRunner.Purchase(productId, ReceiptCheck.FakePrefix + productId + ":" + ctx.NewSeed()));
+                bool ok = outcome == PurchaseOutcome.Succeeded
+                    && ctx.Do(PlayerActionRunner.Purchase(productId, ReceiptCheck.FakePrefix + productId + ":" + ctx.NewSeed()));
                 app.ShowMain(TabId);
-            });
+                if (ok) Toast.Show(ctx.T("ui.shop.bought"));
+                else if (outcome == PurchaseOutcome.Cancelled) Toast.Show(ctx.T("ui.shop.cancelled"), true);
+                else Toast.Error(ctx, ctx.T(outcome == PurchaseOutcome.Unavailable ? "ui.shop.unavailable" : "ui.shop.failed"));
+            }));
         }
     }
 }
