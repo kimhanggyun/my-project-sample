@@ -560,3 +560,17 @@
 - **알게 된 것 (고치지 않음)**: **훈련도는 지금 전투에서 공격 · 방어를 올리지 않는다.** 보정은 옛 전투에만 있었고 새 전투(`CrowdBridge`)는 `UnitSetup.Training`을 읽지 않는다 — 훈련은 승급 조건으로만 쓰인다. 넣을지는 사용자 결정 (수치 · 균형이 걸림).
 - **남은 같은 종류 (하지 않음)**: 읽기만 하고 쓰는 곳이 없는 정의가 더 있다 — `ai.json` (난이도별 생각 간격 · 스킬 확률 · 일기토 걸기 등 약 12개), `formations.json`의 옛 진형 특성치 9개 (`breakthroughPp` · `frontWidthPct` 등), `skills.json` (2-8), `traits.json` 4개, `terrainRules.json` (`conceals` · `burnsTo` · `burnSec`), `temperaments.json` `retreatMorale`, 맵의 `retreatEdges`, `campaign.json` (`recruit*` · `exp*` · `recommendedLevel` 등 7개). 파일마다 데이터 · 문서를 같이 봐야 해서 따로 한다.
 - `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).
+
+## 2026-12-09 (데스크탑) 남은 안 읽는 데이터 정의 확인 (옛 진형 특성치 삭제 + 효과 없는 기능 4건 보고)
+
+앞 묶음(#374)에서 "같은 종류로 남은 것"으로 적어 둔 정의를 하나씩 확인했다 (사용자 "다음 묶음 진행해"). 브랜치 `desktop/unread-defs`. 지운 것은 적고, 대부분은 결정이 걸려 있어 남겼다. 게임 동작은 그대로다.
+
+- **지운 것**: 옛 진형 특성치 — `FormationStats` (돌파 · 포위 · 원거리 · 정면/측면/배후 방어 · 이동 · 범위 피해 · 응집 · 정면 폭 10개)와 `formations.json`의 `stats` (R-72는 지운 규칙, 읽는 곳 없음. 새 전투의 진형 효과는 `crowd.json`) · `StepDef.RecommendedLevel` (쓰는 데이터 · 화면 없음). `army-v2.md`의 "진형 특성치는 지금처럼" 문장을 고침.
+- **확인하고 남긴 것 (쓰이고 있었음 — 앞 기록이 틀렸다)**: `campaign.json`의 `recruit*` · `defaultMaxCorps`, `levels.json`의 `expBase` · `expPerLevel`은 `RecruitQuality` · `RankFor` · `ExpToNext`가 읽는다. `GeneralDef.Mount` · `ProductDef.Convenience` · `StatBlock.Explicit`도 데이터 모듈 안에서 쓴다.
+- **남긴 것 (까닭)**: `terrainRules.json` `conceals` (숨는 지형 = 새 전투 2단계 계획, battle-crowd.md) · `burnsTo` · `burnSec` (데이터 검사가 봄) · 맵의 `retreatEdges` (맵 16개 · 맵 만드는 쪽 형식) · `temperaments.json` `retreatMorale` · `skills.json` 옛 스킬 속성 (2-8, 스킬째 볼 때) · 포로 수치.
+- **효과 없는 기능 4건 (고치지 않음 — 사용자 결정)**: 화면이나 데이터에는 있는데 지금 전투가 읽지 않아 아무것도 바꾸지 않는다.
+  1. **훈련도**: 전투 공격 · 방어 보정이 없다 (승급 조건으로만 쓰임). 앞 묶음에서 적음.
+  2. **장수 특성 효과**: `traits.json`의 효과(공격 · 방어 %p 등)를 적용하는 코드가 없다 (R-67은 지운 규칙). 특성은 장수 카드의 이름표로만 보인다 — 숨은 보상으로 받는 특성 (불굴 · 맹장)도 이름뿐이다.
+  3. **설정의 난이도** (쉬움 · 보통 · 어려움): 세이브의 `Difficulty`만 바뀌고 새 전투는 읽지 않는다 (`BattleSetup.AiDifficulty`를 `CrowdBridge`가 안 봄). `ai.json`의 난이도 수치 · 위임 수준도 같이 안 쓰인다.
+  4. **설정의 배경음 음량**: 전투 배경음(`Sfx.Ambience`)을 새 전투가 부르지 않아 아무 소리도 바꾸지 않는다. 앞 묶음에서 적음.
+- `dotnet test GameCore.sln` 통과 (Game.Tests 397 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개. 폰에서는 확인하지 않음 (화면 동작을 바꾼 것은 없음).

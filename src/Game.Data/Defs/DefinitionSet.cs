@@ -124,7 +124,6 @@ namespace Game.Data.Defs
                     Crowd = (string)f["crowd"] ?? "line",
                     Suits = f["suits"] is JArray suits ? suits.ToObject<List<string>>() : new List<string>(),
                     Slots = ReadSlots(f),
-                    Stats = FormationStats.From(f["stats"] as JObject, "formations.stats"),
                 };
                 AddUnique(formations, def.Id, def, "formations.json");
             }

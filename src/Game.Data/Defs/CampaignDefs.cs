@@ -322,8 +322,6 @@ namespace Game.Data.Defs
         public int? MaxCorps { get; private set; }
         public Fix MaxMinutes { get; private set; }
         public IReadOnlyList<string> DefeatConditions { get; private set; }
-        /// <summary>권장 장수 레벨 (출진 화면 안내, E22). 없으면 0 = 표시 안 함.</summary>
-        public int RecommendedLevel { get; private set; }
         /// <summary>규칙 스위치·balance 덮어쓰기 (스텝 단계).</summary>
         public JObject RuleOverrides { get; private set; }
         public JObject BalanceOverrides { get; private set; }
@@ -379,7 +377,6 @@ namespace Game.Data.Defs
                 MaxCorps = o.Value<int?>("maxCorps"),
                 MaxMinutes = JsonUtil.FixOr(o, "maxMinutes", Fix.FromInt(10), c),
                 DefeatConditions = o["defeatConditions"] != null ? JsonUtil.StringList(o, "defeatConditions") : new List<string> { "annihilation", "commander" },
-                RecommendedLevel = o.Value<int?>("recommendedLevel") ?? 0,
                 RuleOverrides = o["rules"] as JObject,
                 BalanceOverrides = o["balance"] as JObject,
                 Enemy = enemy,
