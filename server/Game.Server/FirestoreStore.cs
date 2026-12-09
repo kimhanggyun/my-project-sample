@@ -364,6 +364,7 @@ namespace Game.Server
             DeleteAll(Player(g, a).Collection("hireLog"));
             Player(g, a).DeleteAsync().GetAwaiter().GetResult();
             DeleteAll(G(g, "territory").WhereEqualTo("owner", a));
+            WithAlliances(g, AllianceScope.Account(a), al => Game.Flow.AllianceBook.Purge(al, a)); // 연합 구성원 · 대표 · 신청에서도 뺀다 (2026-12-06 검토 7-17)
             DeleteAll(G(g, "listings").WhereEqualTo("owner", a));
             DeleteAll(G(g, "sharedReplays").WhereEqualTo("owner", a));
             foreach (var d in G(g, "hireReplays").WhereArrayContains("viewers", a).GetSnapshotAsync().GetAwaiter().GetResult().Documents)

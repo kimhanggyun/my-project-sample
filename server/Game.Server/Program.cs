@@ -69,9 +69,14 @@ app.MapGet("/v1/games/resolve", (string app, GameRegistry r) =>
 });
 // 계정 (공통): 닉네임
 // 내 계정: 들어오면 삭제 요청을 취소한다 (R-102, 7일 유예 안에 다시 로그인)
+long lastPurge = long.MinValue; // 삭제 훑기를 마지막으로 돈 시각 (이 서버 인스턴스)
 app.MapGet(OnlineRoutes.Me, (HttpRequest req, IPlatformStore p, MasterAccounts masters) =>
 {
-    p.PurgeDeleted(Now());
+    // 유예가 끝난 삭제 요청 훑기: /me마다 돌던 것을 PurgeEverySeconds에 한 번으로 (유예가 7일이라 늦어도 그만큼 — 2026-12-06 검토 7-17)
+    long purgeNow = Now(), last = System.Threading.Interlocked.Read(ref lastPurge);
+    if ((last == long.MinValue || purgeNow - last >= AccountDeletion.PurgeEverySeconds || purgeNow < last)
+        && System.Threading.Interlocked.CompareExchange(ref lastPurge, purgeNow, last) == last)
+        p.PurgeDeleted(purgeNow);
     return Authed(req, p, id => { p.Touch(id, Now()); return Json(new ProfileResponse { AccountId = id, Nickname = p.NicknameOf(id), IsMaster = masters.Contains(id), Role = masters.RoleOf(id), DeletionCancelled = p.CancelDeletion(id), Linked = p.IsLinked(id) }); });
 });
 // 구글 연동 (R-105): 게스트 계정에 구글을 붙인다. 그 구글이 이미 다른 계정 것이면 409 taken (진행을 섞지 않는다)

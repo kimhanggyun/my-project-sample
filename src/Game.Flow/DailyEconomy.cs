@@ -7,6 +7,27 @@ using Newtonsoft.Json.Linq;
 
 namespace Game.Flow
 {
+    /// <summary>
+    /// 게임의 "하루" (verification R-112): 서버 시각을 economy.json dayStartUtcOffsetHours만큼 옮긴 날짜 (9 = 한국 자정에 바뀜).
+    /// 출석 · 교환 · 무료 모집 · 연습 횟수 · 깃발 하루 잃는 상한이 모두 이 하루를 쓴다 — 예전에는 무료 모집 · 연습 · 깃발 상한만 UTC 자정(한국 09시)에 바뀌었다 (2026-12-06 검토 7-20).
+    /// </summary>
+    public static class GameDay
+    {
+        public const long SecondsPerDay = 86400;
+
+        public static long OffsetSeconds(DefinitionSet defs)
+        {
+            var o = defs?.EconomyDoc;
+            return (o?["dayStartUtcOffsetHours"]?.Type == JTokenType.Integer ? (long)o["dayStartUtcOffsetHours"] : 0) * 3600;
+        }
+
+        /// <summary>그 시각의 날 번호.</summary>
+        public static long Of(DefinitionSet defs, long unixSeconds) => (unixSeconds + OffsetSeconds(defs)) / SecondsPerDay;
+
+        /// <summary>다음 하루가 시작하는 시각.</summary>
+        public static long NextAt(DefinitionSet defs, long unixSeconds) => (Of(defs, unixSeconds) + 1) * SecondsPerDay - OffsetSeconds(defs);
+    }
+
     /// <summary>출석 보상 하루치 (economy.json attendance.cycle).</summary>
     public sealed class AttendanceReward
     {
@@ -63,7 +84,7 @@ namespace Game.Flow
         {
             _defs = defs;
             var o = defs?.EconomyDoc;
-            OffsetSeconds = (o?["dayStartUtcOffsetHours"]?.Type == JTokenType.Integer ? (long)o["dayStartUtcOffsetHours"] : 0) * 3600;
+            OffsetSeconds = GameDay.OffsetSeconds(defs);
             var att = o?["attendance"] as JObject;
             MissedResets = att?["missedResets"]?.Type == JTokenType.Boolean && (bool)att["missedResets"];
             var cycle = new List<AttendanceReward>();

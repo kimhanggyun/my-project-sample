@@ -126,11 +126,11 @@ namespace Game.Flow
         }
 
         /// <summary>오늘 남은 무료 모집 수 (R-100). 날이 바뀌면 다시 freeDaily.</summary>
-        public static int FreeLeft(CampaignState state, GachaBannerDef b, long nowUnixSeconds)
+        public static int FreeLeft(DefinitionSet defs, CampaignState state, GachaBannerDef b, long nowUnixSeconds)
         {
             if (b == null || b.FreeDaily <= 0) return 0;
             int used = 0;
-            if (state.GachaFreeDay >= PracticeService.DayOf(nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.Id, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 DrawFree)
+            if (state.GachaFreeDay >= GameDay.Of(defs, nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.Id, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 DrawFree)
             return System.Math.Max(0, b.FreeDaily - used);
         }
 
@@ -140,8 +140,8 @@ namespace Game.Flow
             var r = new GachaResult();
             if (bannerId == null || !_defs.Gacha.Banners.TryGetValue(bannerId, out var b)) { r.Reason = NoBanner; return r; }
             if (Closes(b, nowUnixSeconds)) { r.Reason = Closed; return r; }
-            if (FreeLeft(state, b, nowUnixSeconds) <= 0) { r.Reason = NoFree; return r; }
-            long day = PracticeService.DayOf(nowUnixSeconds);
+            if (FreeLeft(_defs, state, b, nowUnixSeconds) <= 0) { r.Reason = NoFree; return r; }
+            long day = GameDay.Of(_defs, nowUnixSeconds);
             // 날이 앞으로 갈 때만 비운다: "다르면" 비우면 어제 · 오늘 (또는 시각 0)을 번갈아 보내 한도를 매번 비울 수 있었다 (2026-12-06 검토 7-1)
             if (day > state.GachaFreeDay) { state.GachaFreeDay = day; state.GachaFreeUsed.Clear(); }
             state.GachaFreeUsed.TryGetValue(b.Id, out var n);

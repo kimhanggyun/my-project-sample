@@ -120,10 +120,36 @@ namespace Game.Tests.Campaign
             Assert.Equal(a.GachaPity["standard"], SaveJson.Read(SaveJson.Write(a)).GachaPity["standard"]);
         }
     
+        [Fact(DisplayName = "하루는 한 곳에서 (검토 7-20): 무료 모집 · 연습 · 깃발 상한의 날 = 출석 · 교환과 같은 날 (dayStartUtcOffsetHours, 한국 자정) — 자정 전 10초에 쓴 무료는 자정 뒤 10초에 다시 열린다")]
+        public void OneGameDay()
+        {
+            long offset = GameDay.OffsetSeconds(Kit.D);
+            Assert.Equal(9 * 3600, offset); // economy.json dayStartUtcOffsetHours
+            long midnight = 86400L * 20000 - offset;
+            var eco = new DailyEconomy(Kit.D);
+            foreach (long t in new[] { midnight - 10, midnight, midnight + 10, midnight + 86399 })
+            {
+                Assert.Equal(eco.DayOf(t), GameDay.Of(Kit.D, t));
+                Assert.Equal(eco.DayOf(t), PracticeService.DayOf(Kit.D, t));
+                Assert.Equal(eco.DayOf(t), TerritoryFlags.DayOf(Kit.D, t));
+            }
+            Assert.Equal(GameDay.Of(Kit.D, midnight - 10) + 1, GameDay.Of(Kit.D, midnight + 10));
+            Assert.Equal(midnight + 86400, GameDay.NextAt(Kit.D, midnight + 10));
+            var b = Kit.D.Gacha.Banners["standard"];
+            var s = Rich(0);
+            var runner = new PlayerActionRunner(Kit.D);
+            Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 1, midnight - 10)));
+            Assert.Equal(0, GachaService.FreeLeft(Kit.D, s, b, midnight - 5));
+            Assert.Equal(1, GachaService.FreeLeft(Kit.D, s, b, midnight + 10));
+            // 예전 기준(UTC 자정 = 한국 09시)에서는 날이 바뀌지 않는다
+            Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 2, midnight + 10)));
+            Assert.Equal(0, GachaService.FreeLeft(Kit.D, s, b, midnight + offset + 10));
+        }
+
         [Fact(DisplayName = "모집 시드는 서버가 정한다 (검토 7-3): 서버 검증이 기기 시드를 서버 값과 섞어 쓰고 쓴 시드를 돌려준다 — 서버 값이 다르면 시드도 다름, 그 시드로 다시 하면 같은 세이브, 서버가 정하지 않는 행동은 0")]
         public void ServerMixesSeed()
         {
-            long day = 86400L * 20000;
+            long day = 86400L * 20000 - GameDay.OffsetSeconds(Kit.D); // 게임 날이 바뀌는 시각 (한국 자정)
             string start = SaveJson.Write(Rich());
             Game.Online.ActionVerdict Run(System.Func<ulong> server, out string json, out Game.Online.ActionSubmission sub)
             {
@@ -222,20 +248,20 @@ namespace Game.Tests.Campaign
             var b = Kit.D.Gacha.Banners["standard"];
             Assert.Equal(1, b.FreeDaily);
             var s = Rich(0);
-            long day = 86400L * 20000;
-            Assert.Equal(1, GachaService.FreeLeft(s, b, day + 10));
+            long day = 86400L * 20000 - GameDay.OffsetSeconds(Kit.D); // 게임 날이 바뀌는 시각 (한국 자정)
+            Assert.Equal(1, GachaService.FreeLeft(Kit.D, s, b, day + 10));
             var r = svc.DrawFree(s, "standard", 7, day + 10);
             Assert.True(r.Ok);
             Assert.Single(r.Pulls);
             Assert.Equal(0, s.Wallet.TryGetValue(ResourceIds.Gem, out var g) ? g : 0);
             Assert.Equal(1, s.GachaPity["standard"]);
-            Assert.Equal(0, GachaService.FreeLeft(s, b, day + 500));
+            Assert.Equal(0, GachaService.FreeLeft(Kit.D, s, b, day + 500));
             var json = SaveJson.Write(s);
             var again = svc.DrawFree(s, "standard", 8, day + 500);
             Assert.False(again.Ok);
             Assert.Equal(GachaService.NoFree, again.Reason);
             Assert.Equal(json, SaveJson.Write(s));
-            Assert.Equal(1, GachaService.FreeLeft(s, b, day + 86400));
+            Assert.Equal(1, GachaService.FreeLeft(Kit.D, s, b, day + 86400));
             Assert.True(svc.DrawFree(s, "standard", 9, day + 86400).Ok);
         }
 
@@ -245,15 +271,15 @@ namespace Game.Tests.Campaign
             var runner = new PlayerActionRunner(Kit.D);
             var b = Kit.D.Gacha.Banners["standard"];
             var s = Rich(0);
-            long day = 86400L * 20000;
+            long day = 86400L * 20000 - GameDay.OffsetSeconds(Kit.D); // 게임 날이 바뀌는 시각 (한국 자정)
             Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 1, day + 30)));
             // 어제 · 시각 0 · 다시 오늘: 날이 "다르면" 비우던 때는 번갈아 보낼 때마다 한도가 비었다
             Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 2, day - 30)));
             Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 3, 0)));
             Assert.False(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 4, day + 60)));
-            Assert.Equal(0, GachaService.FreeLeft(s, b, day - 30));
+            Assert.Equal(0, GachaService.FreeLeft(Kit.D, s, b, day - 30));
             // 다음 날은 다시
-            Assert.Equal(1, GachaService.FreeLeft(s, b, day + 86400 + 5));
+            Assert.Equal(1, GachaService.FreeLeft(Kit.D, s, b, day + 86400 + 5));
             Assert.True(runner.Apply(s, PlayerActionRunner.DrawGachaFree("standard", 5, day + 86400 + 5)));
 
             // 서버: 시각 없는 행동(0)은 받은 시각으로 실행 — 0과 지금을 섞은 묶음에서도 하루 한 번뿐

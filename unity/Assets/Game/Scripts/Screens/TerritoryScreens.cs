@@ -1222,7 +1222,7 @@ namespace Game.Unity.Screens
             FlagViews.RulesRow(ctx, content, false);
             string loc = Last != null && Last.Ok ? Last.Point.ToString() : null;
             // 위치를 모르면 [공격]을 누를 때 동의 · 확인한 뒤 검사 (위치는 공격 · 꽂기 때만)
-            string err = loc == null ? null : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, o.RegionId, loc, now);
+            string err = loc == null ? null : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, o.RegionId, now);
             if (err == null)
             {
                 string key = o.RegionId; var def = o.Defense;
@@ -1234,7 +1234,7 @@ namespace Game.Unity.Screens
                         if (root == null) return; // 기다리는 동안 다른 탭 · 화면으로 갔다: 공성전 준비를 보내지 않는다 (전에는 보내고 화면까지 바꿨다, 2026-12-06 검토 7-27)
                         string at = ok ? Last.Point.ToString() : null;
                         string why = !ok ? ctx.T("ui.territory.failed", Last?.Reason ?? "?")
-                            : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, key, at, ctx.Clock.UtcNow.ToUnixTimeSeconds());
+                            : TerritoryFlags.CheckSiege(ctx.Territory, ctx.Defs, ctx.State, ctx.AccountId, Owners, key, ctx.Clock.UtcNow.ToUnixTimeSeconds());
                         if (why != null) { Notice = why; if (root != null) app.ShowMain("territory"); return; }
                         // 공성전 준비 (R-113): 서버에 준비 시작 → 준비 시간이 있으면 카운트다운 화면, 없으면 바로 출진
                         ctx.StartSiege(new SiegeRequest { FlagKey = key, Location = at }, Loading.Wrap<SiegeResponse>(sr =>

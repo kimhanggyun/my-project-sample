@@ -37,6 +37,20 @@ namespace Game.Tests.Campaign
             var neg = f.CellOf(new GeoPoint(-100, -100));
             Assert.Equal(-f.CellLatE6 / 2, neg.LatE6);
             Assert.False(FlagDefs.TryParseKey("flag:abc", out _));
+            // 키의 숫자는 기기 언어 설정과 무관 (검토 7-19): 음수 기호가 다른 문화권에서도 같은 키 · 다시 읽힘
+            var was = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                var odd = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+                odd.NumberFormat.NegativeSign = "~";
+                System.Globalization.CultureInfo.CurrentCulture = odd;
+                string key = FlagDefs.KeyOf(neg);
+                Assert.DoesNotContain("~", key);
+                Assert.Contains("-", key);
+                Assert.True(FlagDefs.TryParseKey(key, out var negBack));
+                Assert.Equal(neg, negBack);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = was; }
         }
 
         [Fact(DisplayName = "R-96 거리: 위도 0.0089도(약 991m)는 1km 안, 0.0091도(약 1,013m)는 밖")]
@@ -190,18 +204,18 @@ namespace Game.Tests.Campaign
             var state = Kit.Veteran();
             var rival = Other("rival", "37.568,126.978", 3000);
             var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival };
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now)); // 내 깃발이 없다
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Now)); // 내 깃발이 없다
             var mine = Other("me", "37.62,126.978", 3000); // 약 5.8km 떨어짐: 3km + 3km 원이 겹침
             owners[mine.RegionId] = mine;
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, "37.9,127.5", Now)); // 내 위치가 멀어도 됨
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Now)); // 내 위치가 멀어도 됨
             mine.RadiusM = 1000; // 1km + 3km < 5.8km: 안 겹침
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Now));
             mine.RadiusM = 3000;
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "rival", owners, rival.RegionId, Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "rival", owners, rival.RegionId, Now));
             rival.ProtectedUntilUnixSeconds = Now + 1;
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now));
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, rival.RegionId, Here, Now));
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, "region:x", Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Now));
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, rival.RegionId, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", null, "region:x", Now));
         }
 
         [Fact(DisplayName = "R-172 내 깃발 원과 안 겹친 남의 원 안: 공격이 아니라 그냥 꽂힘 (원은 겹쳐도 됨) → 그 다음엔 겹친 곳을 칠 수 있음, 남의 깃발이 선 칸은 occupied")]
@@ -214,7 +228,7 @@ namespace Game.Tests.Campaign
             var r = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_a"), Now);
             Assert.True(r.Ok, r.Reason);
             Assert.Equal(2, owners.Count);
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Here, Now)); // 이제 겹침
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, state, "me", owners, rival.RegionId, Now)); // 이제 겹침
             var hit = TerritoryFlags.Plant(Defs, Kit.D, state, "me", null, owners, Req("general_b", "37.5675,126.978"), Now);
             Assert.Equal((PlantReasons.Siege, rival.RegionId), (hit.Reason, hit.AttackKey));
         }

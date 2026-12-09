@@ -50,6 +50,9 @@ namespace Game.Tests.Campaign
             Assert.Equal(new[] { ("gold", 10L), ("supply", 2000L) }, got.Select(m => (m.Resource, m.Amount)).OrderBy(x => x.Resource));
             Assert.All(got, m => Assert.Equal((MailKinds.TerritoryIncome, "dev_zone_a1"), (m.Kind, m.RegionId)));
             Assert.Equal(3600, owners["dev_zone_a1"].CollectedUnixSeconds);
+            // 쌓인 것이 아직 없으면 (1초치 = 내림 0) 받은 시각을 옮기지 않는다 — 자주 눌러도 수입이 사라지지 않게 (검토 7-20b)
+            Assert.Empty(TerritoryLedger.Collect(d, owners, "A", 3601, Send));
+            Assert.Equal(3600, owners["dev_zone_a1"].CollectedUnixSeconds);
 
             mails.Clear();
             TerritoryLedger.Capture(d, owners, "dev_zone_a1", "B", 5400, Send); // B가 빼앗음: A에게 30분치

@@ -17,7 +17,8 @@ namespace Game.Data.Defs
         public IReadOnlyDictionary<string, StatDefinition> Stats { get; private set; }
         public IReadOnlyDictionary<string, TroopTypeDef> TroopTypes { get; private set; }
         public IReadOnlyDictionary<string, FormationDef> Formations { get; private set; }
-        /// <summary>공격 진형 id → 유리한 상대 진형 id 집합.</summary>
+        /// <summary>진형 id — formations.json에 적힌 차례 (기본 진형 등 "첫 진형"을 고를 때. 사전 열거 순서에 기대지 않게, 2026-12-06 검토 7-20d).</summary>
+        public IReadOnlyList<string> FormationOrder { get; private set; } = new List<string>();
         /// <summary>지형 id → 병종 태그 → 전투 보정(%p).</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, Fix>> TerrainCombat { get; private set; }
         public IReadOnlyDictionary<string, GeneralDef> Generals { get; private set; }
@@ -133,6 +134,9 @@ namespace Game.Data.Defs
                 AddUnique(formations, def.Id, def, "formations.json");
             }
             set.Formations = formations;
+            var formationOrder = new List<string>();
+            foreach (JObject f in RequireArray(formationsDoc, "formations", "formations.json")) formationOrder.Add(JsonUtil.RequireString(f, "id", "formations"));
+            set.FormationOrder = formationOrder;
 
             var terrain = new Dictionary<string, IReadOnlyDictionary<string, Fix>>();
             var terrainDoc = JsonUtil.RequireObject(Read(RulesDir + "terrainCombat.json"), "terrain", "terrainCombat.json");

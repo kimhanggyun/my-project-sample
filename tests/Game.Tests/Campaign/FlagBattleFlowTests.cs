@@ -254,15 +254,15 @@ namespace Game.Tests.Campaign
             for (int i = 0; i <= cap; i++) { var f = Rival(at: lats[i] + ",126.978"); owners[f.RegionId] = f; flags.Add(f); }
             for (int i = 0; i < cap; i++)
             {
-                Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, flags[i].RegionId, Here, Now));
+                Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, flags[i].RegionId, Now));
                 TerritoryFlags.AfterSiege(Defs, Kit.D, owners, flags[i].RegionId, true, "me", me, "general_a", Now + i, (w, m) => { }, null, remove: true);
             }
             var last = flags[cap];
             Assert.Equal(cap, last.LossCount);
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, last.RegionId, Here, Now + 100));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, last.RegionId, Now + 100));
             // 다음 날은 다시
-            long tomorrow = (TerritoryFlags.DayOf(Now) + 1) * 86400 + 10;
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, last.RegionId, Here, tomorrow));
+            long tomorrow = GameDay.NextAt(Kit.D, Now) + 10;
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, last.RegionId, tomorrow));
         }
 
         [Fact(DisplayName = "R-168 계급 차: 공격자 계급 − 주인 계급 > rankGapMax면 못 침 (예전 깃발 = 계급 0은 봄 안 함)")]
@@ -273,14 +273,14 @@ namespace Game.Tests.Campaign
             var mine = Rival("me", Here);
             var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival, [mine.RegionId] = mine }; // 겹친 내 깃발 (R-172)
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax;
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Here, Now));
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax - 1;
-            if (rival.OwnerRank > 0) Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Here, Now));
+            if (rival.OwnerRank > 0) Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
             me.LordLevel = rival.OwnerRank + Flags.RankGapMax + 5;
             rival.OwnerRank = 1;
-            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Here, Now));
+            Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
             rival.OwnerRank = 0;
-            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Here, Now));
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
         }
 
         [Fact(DisplayName = "R-167 수비판 저장: 내 깃발 장수만 · 칸 겹침 없음 · 아는 자세 · 함정 수 상한, 되면 판 + 1, 장수를 더하거나 회수해도 남음")]
@@ -313,6 +313,13 @@ namespace Game.Tests.Campaign
             // 공격받는 중엔 못 바꿈
             flag.SiegeAttackerId = "x"; flag.SiegeStartedAtUnixSeconds = Now; // 지금 살아 있는 공성전
             Assert.Equal(PlantReasons.UnderSiege, TerritoryFlags.SetBoard(Defs, "me", owners, R(Board()), Now).Reason);
+            // 회수도 못 함 (검토 7-8) — 깃발 · 세이브 그대로. 공성전 시간이 지나면 다시 됨
+            int placesBefore = flag.Defense.Board.Places.Count;
+            Assert.Equal(RecallReasons.UnderSiege, TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId }, Now + 20, (w, m) => { }).Reason);
+            Assert.True(owners.ContainsKey(flag.RegionId));
+            Assert.Equal(placesBefore, flag.Defense.Board.Places.Count);
+            long over = Now + Flags.SiegePrepSeconds + Flags.SiegeWindowSeconds + 1;
+            Assert.True(TerritoryFlags.Recall(Defs, Kit.D, state, "me", owners, new RecallRequest { FlagKey = flag.RegionId }, over, (w, m) => { }).Ok);
         }
 
         [Fact(DisplayName = "R-188 매복 지점: boardAmbushMax개까지 · 자리 범위, 자리의 번호는 지점 수 안 · 지점 하나에 한 부대, 회수해도 남음")]
@@ -607,7 +614,8 @@ namespace Game.Tests.Campaign
             Assert.True(moves.Check(Defs, Kit.D, owners, "me", Move(4), Now));
             Assert.False(moves.Check(Defs, Kit.D, owners, "me", Move(-(n - 6)), Now)); // 앞 행동을 이어서 봄: 0명
             long ver = flag.Defense.Version;
-            Assert.True(moves.Apply(Kit.D, owners, key));
+            Assert.False(moves.Apply(Kit.D, owners, key, "other")); // 그 사이 주인이 바뀌었으면 반영하지 않는다 (검토 7-9)
+            Assert.True(moves.Apply(Kit.D, owners, key, "me"));
             Assert.Equal(n - 6, TerritoryFlags.UnitOn(flag, "general_a").now);
             Assert.Equal(ver + 1, flag.Defense.Version);
             // 예전 사본 군단은 바꿀 수 없음

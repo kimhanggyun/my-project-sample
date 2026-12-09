@@ -27,7 +27,7 @@ namespace Game.Flow
             // 포로: 처리할 포로가 있음
             if (s.Prisoners.Count > 0) on.Add("prisoner");
             // 연습 대결: 오늘 남은 횟수
-            if (defs.Practice.DailyLimit > 0 && PracticeService.TodayCount(s, nowUnixSeconds) < defs.Practice.DailyLimit) on.Add("practice");
+            if (defs.Practice.DailyLimit > 0 && PracticeService.TodayCount(defs, s, nowUnixSeconds) < defs.Practice.DailyLimit) on.Add("practice");
             return on;
         }
     }

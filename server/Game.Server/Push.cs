@@ -116,7 +116,10 @@ namespace Game.Server
                 var res = _http.SendAsync(req).GetAwaiter().GetResult();
                 if (res.IsSuccessStatusCode) return PushSendResult.Sent;
                 string text = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                if ((int)res.StatusCode == 404 || text.Contains("UNREGISTERED") || text.Contains("INVALID_ARGUMENT")) return PushSendResult.InvalidToken;
+                // 무효 토큰 = 404 · UNREGISTERED, 또는 INVALID_ARGUMENT 가운데 토큰을 가리키는 것만.
+                // 예전에는 INVALID_ARGUMENT를 모두 무효 토큰으로 봐, 알림 내용이 잘못됐을 때도 멀쩡한 토큰을 지웠다 (2026-12-06 검토 7-16)
+                bool badToken = text.Contains("INVALID_ARGUMENT") && (text.Contains("registration token") || text.Contains("message.token"));
+                if ((int)res.StatusCode == 404 || text.Contains("UNREGISTERED") || badToken) return PushSendResult.InvalidToken;
                 return PushSendResult.Failed;
             }
             catch (Exception) { return PushSendResult.Failed; }
@@ -170,18 +173,22 @@ namespace Game.Server
             {
                 var (title, body) = PushRules.Render(_defs, m);
                 var data = new Dictionary<string, string> { ["kind"] = m.Kind, ["regionId"] = m.RegionId ?? "" };
-                sent += _store.WithPush(_game, m.AccountId, p =>
+                // 저장소에서는 설정 · 토큰만 읽고, 보내기는 잠금 · 트랜잭션 밖에서 (2026-12-06 검토 7-16):
+                // 예전에는 안에서 보내 FCM 응답을 기다리는 동안 메모리 · 폴더 저장소 전체가 잠겼고, Firestore는 트랜잭션이 다시 돌면 같은 알림이 두 번 갔다
+                var tokens = _store.WithPush(_game, m.AccountId, p =>
                 {
-                    if (!p.Settings.Allows(m.Kind)) return 0;
-                    int n = 0;
-                    foreach (var t in p.Tokens.ToArray())
-                    {
-                        var r = _sender.Send(t.Token, title, body, data);
-                        if (r == PushSendResult.Sent) n++;
-                        else if (r == PushSendResult.InvalidToken) p.Tokens.Remove(t);
-                    }
-                    return n;
+                    var list = new List<string>();
+                    if (p.Settings.Allows(m.Kind)) foreach (var t in p.Tokens) list.Add(t.Token);
+                    return list;
                 });
+                var dead = new List<string>();
+                foreach (var token in tokens)
+                {
+                    var r = _sender.Send(token, title, body, data);
+                    if (r == PushSendResult.Sent) sent++;
+                    else if (r == PushSendResult.InvalidToken) dead.Add(token);
+                }
+                if (dead.Count > 0) _store.WithPush(_game, m.AccountId, p => p.Tokens.RemoveAll(t => dead.Contains(t.Token)));
             }
             return sent;
         }

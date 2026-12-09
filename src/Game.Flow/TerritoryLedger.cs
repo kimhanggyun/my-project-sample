@@ -56,8 +56,10 @@ namespace Game.Flow
             {
                 if (regionId != null && o.RegionId != regionId) continue;
                 if (o.OwnerAccountId != accountId || AccruedOf(defs, o.RegionId, o.CollectedUnixSeconds, now) == null) continue;
+                int before = sent.Count;
                 foreach (var m in MailsFor(defs, o.RegionId, o, now)) { sendMail(accountId, m); sent.Add(m); }
-                o.CollectedUnixSeconds = now;
+                // 받은 것이 있을 때만 받은 시각을 옮긴다: 쌓인 양이 아직 1 미만(내림 0)인데 시각만 옮기면 자주 받을수록 수입이 사라졌다 (2026-12-06 검토 7-20b)
+                if (sent.Count > before) o.CollectedUnixSeconds = now;
             }
             return sent;
         }
