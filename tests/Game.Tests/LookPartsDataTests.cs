@@ -134,6 +134,11 @@ namespace Game.Tests
                 Assert.True(o["rightTilt"].Type == JTokenType.String
                     && double.TryParse((string)o["rightTilt"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double deg) && deg >= 0 && deg <= 60,
                     where + ".rightTilt: \"0\"~\"60\" (글자로 적은 도) — " + o["rightTilt"]);
+            // 병종 그림에서만 숙이는 각도 (0~80도 — 2026-12-13 창끝이 그림에 들어오게)
+            if (o["pictureTilt"] != null)
+                Assert.True(o["pictureTilt"].Type == JTokenType.String
+                    && double.TryParse((string)o["pictureTilt"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double pdeg) && pdeg >= 0 && pdeg <= 80,
+                    where + ".pictureTilt: \"0\"~\"80\" (글자로 적은 도) — " + o["pictureTilt"]);
         }
 
         private static void Ref(Dictionary<string, JObject> parts, string id, string letters, string where)

@@ -38,6 +38,11 @@ namespace Game.Unity.Battle3D
         /// 손이 돌리는 축이라 세트가 창을 다른 창으로 바꿔도 같은 각도로 든다.
         /// </summary>
         public float RightTilt;
+        /// <summary>
+        /// 병종 그림을 찍을 때만 오른손 무기를 앞으로 숙이는 각도 (도, 0 = 전투 자세 그대로 — 차림의 pictureTilt, 2026-12-13 사용자
+        /// "창끝이 안 보임, 무기를 사면 창끝 모양이 다른데"). 긴 창을 깊이 숙여 겨누면 사람을 크게 찍으면서 창끝까지 그림에 들어온다. 전투 모형은 그대로.
+        /// </summary>
+        public float PictureTilt;
 
         /// <summary>색을 고를 수 있는 자리 (꾸미기 탭 차례).</summary>
         public static readonly string[] ColorSlots = { "main", "trim", "hat", "cape", "shield", "plume", "legs", "horse" };
@@ -45,7 +50,7 @@ namespace Game.Unity.Battle3D
         /// <summary>같은 차림 하나 더 (꾸미기 탭이 부품 하나만 바꿔 그려 볼 때).</summary>
         public SoldierLook Clone()
         {
-            var o = new SoldierLook { Mounted = Mounted, General = General, Commander = Commander, Person = Person, Line = Line, Library = Library, RightTilt = RightTilt };
+            var o = new SoldierLook { Mounted = Mounted, General = General, Commander = Commander, Person = Person, Line = Line, Library = Library, RightTilt = RightTilt, PictureTilt = PictureTilt };
             foreach (var kv in Wear) o.Wear[kv.Key] = kv.Value;
             foreach (var kv in Colors) o.Colors[kv.Key] = kv.Value;
             return o;
@@ -123,12 +128,16 @@ namespace Game.Unity.Battle3D
             return look;
         }
 
+        private static float Degrees(IReadOnlyDictionary<string, string> outfit, string key) =>
+            outfit.TryGetValue(key, out var text) && float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float deg) ? deg : 0f;
+
         /// <summary>차림 한 벌 (부위 → 번호, loadout = 무기 묶음 먼저 펼침).</summary>
         public void ApplyOutfit(IReadOnlyDictionary<string, string> outfit)
         {
             if (outfit == null) return;
             if (outfit.TryGetValue("loadout", out var lid)) ApplyLoadout(lid);
-            RightTilt = outfit.TryGetValue("rightTilt", out var tilt) && float.TryParse(tilt, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float deg) ? deg : 0f;
+            RightTilt = Degrees(outfit, "rightTilt");
+            PictureTilt = Degrees(outfit, "pictureTilt");
             foreach (var s in LookPartLibrary.Slots)
                 if (outfit.TryGetValue(s, out var id)) Set(s, id);
         }
