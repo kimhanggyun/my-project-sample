@@ -93,6 +93,8 @@ namespace Game.Unity.Battle3D
         /// <summary>병사 모형 크기 (자리 간격 0.45에 맞춰 촘촘한 무리로 보이게).</summary>
         private const float ModelScale = 1.6f;
         private const float GeneralModelScale = 1.0f;
+        /// <summary>옆으로 누운 장수(말 몸 반 너비)가 땅에 묻히지 않게 올리는 높이.</summary>
+        private const float GeneralLieLift = 0.07f;
 
         public CrowdField3D(CrowdBattle battle)
         {
@@ -428,13 +430,15 @@ namespace Game.Unity.Battle3D
                 {
                     if (s.DiedTick < 0) continue; // 도망쳐 전장 밖으로 나감 (R-128) — 그리지 않음
                     float age = now - s.DiedTick * tickSec;
-                    if (age > FallSeconds + SinkSeconds) continue;
+                    // 쓰러진 장수는 가라앉지 않고 그 자리에 옆으로 누운 채 남는다 (2026-12-13 사용자 "우리편 장수 또 지하로 숨었네"
+                    // — 장수가 땅속으로 꺼져 사라지면 숨은 것처럼 보임). 병사는 예전처럼 가라앉아 사라진다.
+                    if (age > FallSeconds + SinkSeconds && !s.IsGeneral) continue;
                     float fall = Mathf.Clamp01(age / FallSeconds);
-                    float sink = Mathf.Clamp01((age - FallSeconds) / SinkSeconds);
+                    float sink = s.IsGeneral ? 0f : Mathf.Clamp01((age - FallSeconds) / SinkSeconds);
                     var back = Quaternion.Euler(0f, _yaw[i], 0f);
                     p += back * Vector3.back * (0.18f * (1f - (1f - fall) * (1f - fall)));
-                    p.y = standY + 0.06f * Mathf.Sin(Mathf.PI * fall) - 0.35f * sink * sink;
-                    var rot = back * Quaternion.Euler(-80f * fall * fall, 0f, 0f);
+                    p.y = standY + 0.06f * Mathf.Sin(Mathf.PI * fall) - 0.35f * sink * sink + (s.IsGeneral ? GeneralLieLift * fall * fall : 0f);
+                    var rot = s.IsGeneral ? back * Quaternion.Euler(0f, 0f, 86f * fall * fall) : back * Quaternion.Euler(-80f * fall * fall, 0f, 0f);
                     (s.IsGeneral ? (age < FlashSeconds ? TroopBatch("infantry", 2, 2) : GeneralBatch(s, true))
                         : SoldierBatch(s, age < FlashSeconds ? 2 : s.Team, age < FlashSeconds ? 2 : 1)).Add(p, rot);
                     continue;

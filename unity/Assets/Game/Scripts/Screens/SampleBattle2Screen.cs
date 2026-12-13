@@ -371,6 +371,12 @@ namespace Game.Unity.Screens
         private void Choice(RectTransform row, string text, bool on, System.Action act) =>
             Ui.Size(Ui.Button(row, text, act, 68, on ? Palette.ButtonActive : Palette.Button, 22), flexibleWidth: 1);
 
+        /// <summary>
+        /// 장수가 없는 까닭 (2026-12-13 사용자 "우리편 장수 또 지하로 숨었네"): 전장 밖으로 빠져나감 (R-138, 부대가 무너지거나 크게 다쳐 달아남 — 화면에서 사라짐)
+        /// = "장수 이탈", 싸우다 쓰러짐 = "장수 쓰러짐". 전에는 둘 다 "장수 잃음"이라 사라진 장수가 숨은 것처럼 보였다.
+        /// </summary>
+        private string NoGeneralText(CrowdArmy a) => T(a.General.FledTick >= 0 ? "ui.sample2.generalFled" : "ui.sample2.noGeneral");
+
         /// <summary>장수 이름표: 우리 = "★중군 보병", 적 = "적 중군 창병", 위임이면 "· 자동".</summary>
         private string TagName(CrowdArmy a)
         {
@@ -378,7 +384,7 @@ namespace Game.Unity.Screens
             string s = (a.Team == CrowdBattle.Enemy ? T("ui.sample2.enemyTag") + " " : "") + (a.IsCommander ? "★" : "") + GeneralLabel(a) + " " + T("troop." + a.Troop.Id);
             if (a.GeneralEscaping && a.General.Alive) s += " · " + T("ui.crowd.generalEscaping");
             else if (a.GeneralPulledBack && a.General.Alive && !a.Routed) s += " · " + T("ui.crowd.generalCommanding");
-            if (!a.General.Alive) s += " · " + T("ui.sample2.noGeneral"); // 장수 없는 부대 이름표 (2026-12-02 사용자: 장수가 땅속에서 싸우는 줄)
+            if (!a.General.Alive) s += " · " + NoGeneralText(a); // 장수 없는 부대 이름표 (2026-12-02 사용자: 장수가 땅속에서 싸우는 줄)
             if (a.SiegeTask != null) s += " · " + SiegeLabel(a, a.SiegeTask); // 공성 명령 (R-145)
             if (a.Team == CrowdBattle.Ally && a.Delegated) s += " · " + T("ui.sample2.auto");
             if (a.Marching) s += " · " + T("ui.sample2.marching");
@@ -772,7 +778,7 @@ namespace Game.Unity.Screens
         {
             if (a.Routed) return Ui.Colored(T("ui.sample2.routed"), Palette.Bad);
             if (a.GeneralEscaping && a.General.Alive) return Ui.Colored(T("ui.crowd.generalEscaping"), Palette.Bad); // 장수 혼자 빠지는 중 (부대는 남음)
-            if (!a.General.Alive) return Ui.Colored(T("ui.sample2.noGeneral"), Palette.Bad);
+            if (!a.General.Alive) return Ui.Colored(NoGeneralText(a), Palette.Bad);
             string m = T("ui.sample2.morale", System.Math.Max(0, (int)a.Morale.FloorToLong()));
             if (a.GeneralPulledBack) m += " " + T("ui.crowd.generalCommanding");
             if (a.Encircled) m += " " + T("ui.sample2.encircled");
