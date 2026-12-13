@@ -126,11 +126,20 @@ namespace Game.Unity.UI
 
         private static Sprite Render(Game.Unity.Battle3D.SoldierLook look, Mesh mesh, bool side)
         {
+            // 겨눈 자세 (2026-12-13 사용자 "창끝이 안 보임 → 1안"): 긴 창을 든 병종은 그림에서만 창을 앞으로 깊이 숙여 든 모형으로 찍고,
+            // 틀은 화면에 보이는 크기에 딱 맞춘다 — 사람을 크게 찍으면서 창끝까지 들어온다 (전투 모형은 그대로)
+            bool posed = !look.General && look.PictureTilt > 0f && look.Of(LookPartLibrary.SlotRight) != null;
+            if (posed)
+            {
+                var pose = look.Clone();
+                pose.RightTilt = look.PictureTilt;
+                mesh = LookMeshes.Body(pose, true);
+            }
             // 겉모습 (R-150): 전투(샘플전투2)와 같은 모양 · 색. 색 없는 자리는 아군 색 · 어두운 아군 색 (미리보기)
             var slots = LookMeshes.ColorsOf(mesh);
             var mats = new Material[slots.Length];
             for (int i = 0; i < slots.Length; i++) mats[i] = NewMaterial(look.ColorFor(slots[i], AllyColor, AllyDark));
-            return Shoot(mesh, mats, side, look.Mounted, Size, look.General ? null : BodyFrame(look, mesh));
+            return Shoot(mesh, mats, side, look.Mounted, Size, look.General || posed ? null : BodyFrame(look, mesh), posed);
         }
 
         /// <summary>긴 무기로 친다: 무기까지 넣은 틀이 몸만의 틀보다 이만큼 넘게 클 때.</summary>
@@ -162,14 +171,41 @@ namespace Game.Unity.UI
             return new Bounds(c, Vector3.one * (half * 2f));
         }
 
+        /// <summary>
+        /// 사진기(<see cref="Snap"/>: 가운데에서 dir 쪽, 위 = 세계의 위)에서 보이는 모형의 틀: 꼭짓점을 화면 가로 · 세로로 내려 잰 가운데와
+        /// 반 높이 (둘레 여백 18%). 깊이 방향 길이는 치지 않아, 앞으로 숙인 창이 틀을 키우지 않는다.
+        /// </summary>
+        private static Bounds ViewFrame(Mesh mesh, Vector3 dir)
+        {
+            var fwd = -dir.normalized;
+            var right = Vector3.Cross(Vector3.up, fwd).normalized;
+            var up = Vector3.Cross(fwd, right);
+            var c = mesh.bounds.center;
+            float u0 = float.MaxValue, u1 = float.MinValue, w0 = float.MaxValue, w1 = float.MinValue;
+            foreach (var v in mesh.vertices)
+            {
+                var d = v - c;
+                float u = Vector3.Dot(d, right), w = Vector3.Dot(d, up);
+                if (u < u0) u0 = u;
+                if (u > u1) u1 = u;
+                if (w < w0) w0 = w;
+                if (w > w1) w1 = w;
+            }
+            if (u0 > u1) return mesh.bounds;
+            float half = Mathf.Max(u1 - u0, w1 - w0) * 0.5f * 1.18f;
+            return new Bounds(c + right * ((u0 + u1) * 0.5f) + up * ((w0 + w1) * 0.5f), Vector3.one * (half * 2f));
+        }
+
         /// <param name="mounted">말 탄 모습의 앞 그림은 비스듬히 (정면이면 말이 가늘게 보여 장수 카드가 좁음 — 2026-11-24 캡처 51).</param>
         /// <param name="frame">찍을 틀 (가운데 · 반 높이 = extents.y). null = 모형 전체에 맞춤.</param>
-        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size, Bounds? frame = null)
+        /// <param name="fit">사진기에서 보이는 크기에 딱 맞춤 (<see cref="ViewFrame"/>) — 사진기 쪽으로 뻗은 것(숙인 창)의 깊이는 치지 않는다.</param>
+        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size, Bounds? frame = null, bool fit = false)
         {
-            var b = frame ?? mesh.bounds;
-            float half = frame.HasValue ? frame.Value.extents.y : Half(b);
             // 사람 = 거의 앞모습 (병종 그림 PNG처럼), 말 = 옆모습
             var dir = side ? new Vector3(-1f, 0.25f, 0.35f) : mounted ? new Vector3(-0.75f, 0.3f, 0.8f) : new Vector3(-0.22f, 0.12f, 1f);
+            if (fit) frame = ViewFrame(mesh, dir);
+            var b = frame ?? mesh.bounds;
+            float half = frame.HasValue ? frame.Value.extents.y : Half(b);
             var tex = Snap(mesh, mats, b.center, half, dir, size, size);
             tex.name = "troop_" + mesh.name;
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);

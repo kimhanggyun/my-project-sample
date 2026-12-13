@@ -2370,19 +2370,22 @@
       "hat": "H12",
       "armor": "A02",
       "loadout": "L02",
-      "rightTilt": "25"
+      "rightTilt": "25",
+      "pictureTilt": "45"
     },
     "pikeman": {
       "hat": "H03",
       "armor": "A02",
       "loadout": "L07",
-      "rightTilt": "25"
+      "rightTilt": "25",
+      "pictureTilt": "58"
     },
     "pikeWall": {
       "hat": "H04",
       "armor": "A03",
       "loadout": "L07",
-      "rightTilt": "25"
+      "rightTilt": "25",
+      "pictureTilt": "58"
     },
     "archer": {
       "hat": "H12",
