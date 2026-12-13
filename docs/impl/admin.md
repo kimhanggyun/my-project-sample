@@ -30,6 +30,7 @@
 | 버전 · 점검 안내 (R-118) | 최소 · 최신 앱 버전, 점검 켜기(문구 키 · 끝 시각). 저장하면 바로 `GET /v1/status`에 나온다. 지우기(Clear)면 서버 설정 값으로 | `GET` · `POST /v1/admin/notice` (몸 `AdminStatusNotice`: Override · Clear) |
 | 모집 배너 (R-122) | 배너마다 켬 · 끔, 기간 덮어쓰기 (비우면 데이터 기간), 지금 열림. 저장하면 공개 `GET /v1/games/{game}/content`에 바로 나오고 서버가 꺼진 배너 모집을 거절. 기기는 앱을 다시 켤 때 받는다 | `GET` · `POST /v1/admin/games/{game}/banners` (몸 `AdminBannersRequest.Items`) |
 | 상점 상품 (R-123) | 결제 상품 · 엽전 · 금괴 치장마다 종류 · 가격 · 데이터 기본(기본 켬/끔, 바꿈) · **표출** 체크. 저장하면 공개 `/content`에 바로 나오고 서버가 꺼진 상품 구매를 거절 (영구 상품 복원은 됨). 기본 끔 = 새로 등록한 상품 | `GET` · `POST /v1/admin/games/{game}/products` (몸 `AdminBannersRequest.Items`: Id · Off) |
+| 쿠폰 (R-197) | 쿠폰 목록 (코드 · 보상 · 기한 · 쓴 횟수 / 전체 횟수 · 메모) + [고치기] · [지우기], 아래 [쿠폰 만들기] (코드 · 기한 · 전체 횟수 · 곡식 · 엽전 · 금괴 · 메모). 같은 코드로 다시 만들면 내용만 바뀌고 쓴 횟수는 그대로. 유저는 내 정보 화면에서 코드를 넣고, 보상은 우편으로 받는다. 관리자만 (서브 관리자 403) | `GET` · `POST /v1/admin/games/{game}/coupons`, `DELETE …/coupons/{code}` (`AdminCouponList`) |
 | 결제 검증 (R-124, [상점 상품] 탭 아래) | [서버 설정 그대로] · [끔] · [가짜 허용] + 저장, 서버 설정 · 지금 쓰는 것 · 허용 여부 표시. 가짜 허용 중이면 페이지 맨 위 빨간 띠. 바꾸기는 관리자만 (서브 관리자는 보기). 서버 설정 `ALLOW_ADMIN_RECEIPT`=false(출시)면 듣지 않음 (422) | `GET` · `POST /v1/admin/games/{game}/receipts` (몸 `{ Override: null \| "off" \| "fake" }`) |
 | 수입 가득 푸시 (R-119) | 수입이 다 찬 깃발 주인에게 알림 보내기 (보낸 기기 수). 예약(Cloud Scheduler)이 한 시간마다 부른다 | `POST /v1/admin/games/{game}/push/sweep` |
 

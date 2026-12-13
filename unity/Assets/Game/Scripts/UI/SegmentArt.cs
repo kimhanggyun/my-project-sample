@@ -463,6 +463,118 @@ namespace Game.Unity.UI
                         Add(s, ink, "M" + F(gx - 5) + " " + F(gy + 13) + " Q" + F(gx) + " " + F(gy + 2) + " " + F(gx + 5) + " " + F(gy + 13) + "Z");
                     }
                     return s;
+                // ---- 설정 · 내 정보 · 마스터 줄 아이콘 (2026-12-13 사용자: 한자 아이콘 대신 그림) ----
+                case "ico.trash": // 지우기: 뚜껑 · 손잡이 · 통
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRect(s, Ink.K, 9.5f, 2.5f, 5, 2.5f);
+                    AddRect(s, Ink.K, 4, 5, 16, 2.2f);
+                    Add(s, Ink.K, "M6 8.5 L18 8.5 L17 21.5 L7 21.5Z");
+                    AddRect(s, Ink.M, 9.4f, 11, 1.4f, 7.5f);
+                    AddRect(s, Ink.M, 13.2f, 11, 1.4f, 7.5f);
+                    return s;
+                case "ico.restore": // 되돌리기: 끊긴 고리 + 화살촉
+                    {
+                        s.W = 24; s.H = 24; s.Scale = 6;
+                        var arc = new List<Vector2>();
+                        const int steps = 28;
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            float a = Mathf.Deg2Rad * (-60f + 300f * i / steps);
+                            arc.Add(new Vector2(12 + Mathf.Cos(a) * 9.2f, 12.5f + Mathf.Sin(a) * 9.2f));
+                        }
+                        for (int i = steps; i >= 0; i--)
+                        {
+                            float a = Mathf.Deg2Rad * (-60f + 300f * i / steps);
+                            arc.Add(new Vector2(12 + Mathf.Cos(a) * 6.8f, 12.5f + Mathf.Sin(a) * 6.8f));
+                        }
+                        s.Shapes.Add(new Shape(Ink.K, new List<List<Vector2>> { arc }));
+                        Add(s, Ink.K, "M11.5 1.2 L20.5 4.6 L13.2 10.2Z");
+                        return s;
+                    }
+                case "ico.mail": // 문의: 봉투
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRect(s, Ink.K, 2.5f, 5.5f, 19, 13.5f);
+                    Add(s, Ink.M, "M2.5 5.5 L12 13 L21.5 5.5 L21.5 7.8 L12 15.3 L2.5 7.8Z");
+                    return s;
+                case "ico.doc": // 약관: 접힌 문서 + 줄
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M5.5 2.5 L15 2.5 L19 6.5 L19 21.5 L5.5 21.5Z");
+                    AddRect(s, Ink.M, 8, 9.5f, 8.5f, 1.5f);
+                    AddRect(s, Ink.M, 8, 13, 8.5f, 1.5f);
+                    AddRect(s, Ink.M, 8, 16.5f, 5.5f, 1.5f);
+                    return s;
+                case "ico.info": // 버전: 동그라미 속 i
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddEllipse(s, Ink.K, 12, 12, 10, 10);
+                    AddEllipse(s, Ink.M, 12, 7.2f, 1.6f, 1.6f);
+                    AddRect(s, Ink.M, 10.8f, 10.4f, 2.4f, 7.4f);
+                    return s;
+                case "ico.sound": // 소리: 스피커 + 물결
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M2.5 9.5 L7 9.5 L12.5 4.5 L12.5 19.5 L7 14.5 L2.5 14.5Z");
+                    Add(s, Ink.K, "M15 8.6 Q17.6 12 15 15.4 L16.5 16.6 Q19.8 12 16.5 7.4Z");
+                    Add(s, Ink.M, "M18.2 5.8 Q22.4 12 18.2 18.2 L19.7 19.4 Q24.4 12 19.7 4.6Z");
+                    return s;
+                case "ico.fast": // 빠르기: 오른쪽 겹 화살
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3 4 L11 12 L3 20 L3 16.5 L7.5 12 L3 7.5Z");
+                    Add(s, Ink.K, "M12 4 L20 12 L12 20 L12 16.5 L16.5 12 L12 7.5Z");
+                    return s;
+                case "ico.pin": // 위치: 지도 핀
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M12 2 Q19 2 19 9 Q19 13.5 12 22 Q5 13.5 5 9 Q5 2 12 2Z");
+                    AddEllipse(s, Ink.M, 12, 9, 2.8f, 2.8f);
+                    return s;
+                case "ico.link": // 연동: 맞물린 고리 둘
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRing(s, Ink.K, 8.5f, 12, 6, 4.4f, 2f);
+                    AddRing(s, Ink.K, 15.5f, 12, 6, 4.4f, 2f);
+                    return s;
+                case "ico.exit": // 로그아웃: 문틀 + 나가는 화살
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3.5 3 L13 3 L13 5.2 L5.7 5.2 L5.7 18.8 L13 18.8 L13 21 L3.5 21Z");
+                    Add(s, Ink.K, "M10 10.9 L17 10.9 L17 7.5 L22 12 L17 16.5 L17 13.1 L10 13.1Z");
+                    return s;
+                case "ico.id": // 계정 번호: #
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRect(s, Ink.K, 7.5f, 3.5f, 2.2f, 17);
+                    AddRect(s, Ink.K, 14.3f, 3.5f, 2.2f, 17);
+                    AddRect(s, Ink.K, 3.5f, 7.5f, 17, 2.2f);
+                    AddRect(s, Ink.K, 3.5f, 14.3f, 17, 2.2f);
+                    return s;
+                case "ico.user": // 계정: 사람 하나
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddEllipse(s, Ink.K, 12, 7.8f, 4.4f, 4.4f);
+                    Add(s, Ink.K, "M3.5 21.5 Q12 8.5 20.5 21.5Z");
+                    return s;
+                case "ico.save": // 저장 위치: 디스크
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3.5 3.5 L17 3.5 L20.5 7 L20.5 20.5 L3.5 20.5Z");
+                    AddRect(s, Ink.M, 7.5f, 3.5f, 8, 5);
+                    AddRect(s, Ink.M, 7, 12.5f, 10, 8);
+                    return s;
+                case "ico.ticket": // 쿠폰: 양옆이 패인 표 + 절취선
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M2.5 6.5 L21.5 6.5 L21.5 10 Q19.5 12 21.5 14 L21.5 17.5 L2.5 17.5 L2.5 14 Q4.5 12 2.5 10Z");
+                    AddRect(s, Ink.M, 14.4f, 8, 1.3f, 2);
+                    AddRect(s, Ink.M, 14.4f, 11, 1.3f, 2);
+                    AddRect(s, Ink.M, 14.4f, 14, 1.3f, 2);
+                    return s;
+                case "ico.card": // 결제: 카드
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRect(s, Ink.K, 2.5f, 5.5f, 19, 13);
+                    AddRect(s, Ink.M, 2.5f, 8.5f, 19, 2.6f);
+                    AddRect(s, Ink.M, 5, 14, 5.5f, 1.8f);
+                    return s;
+                case "ico.check": // 확인 표시
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3.5 12.5 L6.5 9.5 L10.5 13.5 L17.5 5.5 L20.5 8.5 L10.5 19.5Z");
+                    return s;
+                case "ico.crown": // 마스터: 관
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3 7.5 L7.5 12 L12 4.5 L16.5 12 L21 7.5 L19.5 17.5 L4.5 17.5Z");
+                    AddRect(s, Ink.K, 4.5f, 19, 15, 2);
+                    return s;
                 case "ico.globe": // 지도 (작은 지구본)
                     s.W = 24; s.H = 24; s.Scale = 6;
                     AddRing(s, Ink.K, 12, 12, 10, 10, 1.8f);

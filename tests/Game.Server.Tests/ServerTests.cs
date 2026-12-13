@@ -272,6 +272,44 @@ namespace Game.Server.Tests
             // 실제 유저 · 남이 바꿔 타기는 안 됨
             Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync(OnlineRoutes.MasterAltSwitch(user.AccountId), null)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync(OnlineRoutes.MasterAltSwitch(created.Alt.AccountId), null)).StatusCode);
+
+            // 지우기 (2026-12-13): 남 · 실제 유저 · 가짜 계정 자신은 못 지움, 만든 마스터가 지우면 바로 사라지고 그 토큰도 끝
+            Assert.Equal(HttpStatusCode.Forbidden, (await other.DeleteAsync(OnlineRoutes.MasterAlt(created.Alt.AccountId))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.DeleteAsync(OnlineRoutes.MasterAlt(user.AccountId))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await alt.DeleteAsync(OnlineRoutes.MasterAlt(created.Alt.AccountId))).StatusCode);
+            await alt.GetAsync(OnlineRoutes.Save(ServerSetup.DefaultGame)); // 게임 자료가 있는 계정
+            Assert.True((await Read<AltDeleteResponse>(await c.DeleteAsync(OnlineRoutes.MasterAlt(created.Alt.AccountId)))).Ok);
+            Assert.Empty((await Read<AltListResponse>(await c.GetAsync(OnlineRoutes.MasterAlts))).Alts);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await alt.GetAsync(OnlineRoutes.Me)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.DeleteAsync(OnlineRoutes.MasterAlt(created.Alt.AccountId))).StatusCode); // 이미 없음
+            Assert.Equal(HttpStatusCode.OK, (await other.GetAsync(OnlineRoutes.Me)).StatusCode); // 다른 계정은 그대로
+            var again = await Read<AltCreateResponse>(await c.PostAsync(OnlineRoutes.MasterAlts, Body(new AltCreateRequest { Nickname = name }))); // 그 이름을 다시 쓸 수 있다
+            Assert.True(again.Ok, again.Reason);
+        }
+
+        [Fact(DisplayName = "R-180 마스터 꽂기 범위: 마스터는 범위 밖도 꽂고, 요청에 KeepRange(위치 무시 끔)를 실으면 일반 계정처럼 outOfRange. 일반 계정은 늘 범위를 본다")]
+        public async Task MasterPlantRange()
+        {
+            string game = ServerSetup.DefaultGame;
+            async Task<(HttpClient c, SignInResponse who, string gid, long rev)> Guest()
+            {
+                var cl = _factory.CreateClient();
+                var w = OnlineJson.Read<SignInResponse>(await (await cl.PostAsync(OnlineRoutes.GuestSignIn, null)).Content.ReadAsStringAsync());
+                cl.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", w.Token);
+                var cloud = await Read<CloudSave>(await cl.GetAsync(OnlineRoutes.Save(game)));
+                return (cl, w, SaveJson.Read(cloud.Json).CompositionsFor(null)[0].GeneralId, cloud.Revision);
+            }
+            const string here = "35.1012,128.9001", far = "35.1912,128.9001"; // 약 10km (첫 계급 반지름 1km)
+            var (user, _, ugid, urev) = await Guest();
+            var no = await Read<PlantResponse>(await user.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, Target = far, GeneralId = ugid, BaseRevision = urev })));
+            Assert.Equal(PlantReasons.OutOfRange, no.Reason);
+
+            var (master, who, gid, rev) = await Guest();
+            _factory.Services.GetRequiredService<MasterAccounts>().Add(who.AccountId);
+            var kept = await Read<PlantResponse>(await master.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, Target = far, GeneralId = gid, BaseRevision = rev, KeepRange = true })));
+            Assert.Equal(PlantReasons.OutOfRange, kept.Reason);
+            var ok = await Read<PlantResponse>(await master.PostAsync(OnlineRoutes.TerritoryPlant(game), Body(new PlantRequest { Location = here, Target = far, GeneralId = gid, BaseRevision = rev })));
+            Assert.True(ok.Ok, ok.Reason);
         }
 
         [Fact(DisplayName = "R-41 행동 제출: 서버가 같은 규칙으로 적용(200), 안 되는 행동은 422, 옛 세이브는 409")]

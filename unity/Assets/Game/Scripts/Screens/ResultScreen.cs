@@ -133,7 +133,7 @@ namespace Game.Unity.Screens
             ring.offsetMin = new Vector2(10f, 10f); ring.offsetMax = new Vector2(-10f, -10f);
             var ri = ring.gameObject.AddComponent<Image>();
             ri.sprite = UiKit.Ring(85, 4); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.color = new Color(1f, 1f, 1f, 0.55f); ri.raycastTarget = false;
-            var glyph = Ui.Label(_stamp, won ? "勝" : "敗", 104, TextAnchor.MiddleCenter, Color.white);
+            var glyph = Ui.Label(_stamp, Ctx.T(won ? "ui.result.stampWin" : "ui.result.stampLose"), 104, TextAnchor.MiddleCenter, Color.white); // 한글 한 글자 (화면에 한자를 쓰지 않음)
             glyph.font = Ui.TitleFont;
             glyph.raycastTarget = false;
             Ui.Fill(glyph.rectTransform);

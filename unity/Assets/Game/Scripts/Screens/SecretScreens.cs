@@ -117,12 +117,12 @@ namespace Game.Unity.Screens
         {
             switch (cat)
             {
-                case "story": return "書";
-                case "battle": return "戰";
-                case "duel": return "劍";
-                case "land": return "旗";
-                case "merc": return "傭";
-                default: return "全";
+                case "story": return "ico.codex";
+                case "battle": return "ico.battle";
+                case "duel": return "ico.sword";
+                case "land": return "ico.flag";
+                case "merc": return "ico.group";
+                default: return "ico.skill";
             }
         }
 
@@ -151,16 +151,19 @@ namespace Game.Unity.Screens
                 var tile = Ui.Card(row, def.Id, 12, 4);
                 Ui.Size(tile, 340, 300, -1, 1);
                 tile.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-                Ui.Label(tile, Ui.Colored(CatIcon(e.Category), Palette.TextDim), 22, TextAnchor.MiddleLeft).font = Ui.TitleFont;
+                // 분류 표시: 왼쪽 위 작은 그림 (2026-12-13 한자 글자 대신)
+                var catRow = Ui.Rect(tile, "Cat");
+                Ui.Size(catRow, 28);
+                var catPic = Icons.Centered(catRow, CatIcon(e.Category), 26, Palette.TextDim).rectTransform;
+                catPic.anchorMin = catPic.anchorMax = catPic.pivot = new Vector2(0f, 0.5f);
+                catPic.anchoredPosition = Vector2.zero;
                 var stamp = Ui.Rect(tile, "Stamp");
                 Ui.Size(stamp, 130, 130);
                 string id = def.Id;
                 if (e.Found)
                 {
                     Ui.Background(stamp, Seal).sprite = UiShapes.Circle;
-                    var seal = Ui.Label(stamp, def.RewardSkill != null ? "技" : "性", 56, TextAnchor.MiddleCenter, Color.white);
-                    seal.font = Ui.TitleFont;
-                    Ui.Fill(seal.rectTransform);
+                    Icons.Centered(stamp, def.RewardSkill != null ? "ico.skill" : "ico.user", 72, Color.white); // 스킬 = 별, 특성 = 사람
                     Ui.Label(tile, SecretText.Name(Ctx, id), 24, TextAnchor.MiddleCenter);
                     Ui.Tag(tile, T(def.RewardSkill != null ? "ui.codex.skill" : "ui.codex.trait"), Palette.Ally, 18, 34);
                     if (Ctx.CodexIsNew(id)) NewMark(tile); // 새로 찾은 것 (13 시안 3): 눌러 볼 때까지
@@ -197,9 +200,7 @@ namespace Game.Unity.Screens
             var stamp = Ui.Rect(card, "Stamp");
             Ui.Size(stamp, 230, 230);
             Ui.Background(stamp, Seal).sprite = UiShapes.Circle;
-            var bigSeal = Ui.Label(stamp, def.RewardSkill != null ? "技" : "性", 100, TextAnchor.MiddleCenter, Color.white);
-            bigSeal.font = Ui.TitleFont;
-            Ui.Fill(bigSeal.rectTransform);
+            Icons.Centered(stamp, def.RewardSkill != null ? "ico.skill" : "ico.user", 128, Color.white);
             Ui.Label(card, SecretText.Name(Ctx, def.Id), Ui.FontTitle - 14, TextAnchor.MiddleCenter);
             var tags = Ui.Row(card, "Tags", 48, 8);
             Ui.Spacer(tags, 0, 1);

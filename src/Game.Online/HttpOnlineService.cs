@@ -124,6 +124,10 @@ namespace Game.Online
         public void SwitchToAlt(string accountId, Action<SignInResponse> done) =>
             _transport.Send("POST", OnlineRoutes.MasterAltSwitch(accountId), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<SignInResponse>(body) : null));
 
+        /// <summary>가짜 계정 지우기 (R-181): 됐으면 true, 서버가 거절하면 false, 닿지 않으면 null.</summary>
+        public void DeleteAlt(string accountId, Action<bool?> done) =>
+            _transport.Send("DELETE", OnlineRoutes.MasterAlt(accountId), null, Token, (status, body) => done?.Invoke(status == 200 ? true : status == 403 ? false : (bool?)null));
+
         public void GetTime(Action<ServerTimeResponse> done) =>
             _transport.Send("GET", OnlineRoutes.Time, null, null, (status, body) => done?.Invoke(status == 200 ? Parse<ServerTimeResponse>(body) : null));
 
@@ -183,6 +187,9 @@ namespace Game.Online
 
         public void AttendanceStatus(Action<AttendanceResponse> done) =>
             _transport.Send("GET", OnlineRoutes.Attendance(_game), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<AttendanceResponse>(body) : null));
+
+        public void RedeemCoupon(string code, Action<CouponResponse> done) =>
+            _transport.Send("POST", OnlineRoutes.Coupon(_game), OnlineJson.Write(new CouponRequest { Code = code }), Token, (status, body) => done?.Invoke(status == 200 ? Parse<CouponResponse>(body) : null));
 
         public void GetTerritory(Action<TerritoryResponse> done) =>
             _transport.Send("GET", OnlineRoutes.Territory(_game), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<TerritoryResponse>(body) : null));

@@ -44,6 +44,8 @@ namespace Game.Online
         public const string MasterAlts = "/v1/master/alts";
         /// <summary>가짜 계정으로 바꿔 타기 (POST): 그 마스터가 만든 계정이면 그 계정의 새 토큰 (<see cref="SignInResponse"/>).</summary>
         public static string MasterAltSwitch(string accountId) => "/v1/master/alts/" + Uri.EscapeDataString(accountId ?? "") + "/switch";
+        /// <summary>가짜 계정 지우기 (DELETE): 그 마스터가 만든 계정만, 유예 없이 바로 (R-181).</summary>
+        public static string MasterAlt(string accountId) => "/v1/master/alts/" + Uri.EscapeDataString(accountId ?? "");
         /// <summary>닉네임 미리 확인 (H7, 인증 없음 · 토큰이 있으면 내 이름은 사용 중으로 치지 않음): GET ?name=.</summary>
         public const string NicknameCheck = "/v1/nicknames/check";
         /// <summary>계정 삭제 요청 (15 시안, R-102): 7일 유예, 그 안에 다시 로그인하면 취소.</summary>
@@ -67,6 +69,8 @@ namespace Game.Online
         public static string PushToken(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/push/token";
         /// <summary>출석 (POST, R-112).</summary>
         public static string Attendance(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/attendance";
+        /// <summary>쿠폰 쓰기 (POST, 본문 <see cref="CouponRequest"/>, R-197).</summary>
+        public static string Coupon(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/coupon";
         /// <summary>영토 주인 목록 (차지는 영토 전투 제출로, R-46).</summary>
         public static string Territory(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/territory";
         /// <summary>지도 보기: 가운데 · 반경 주변만 (없으면 전체).</summary>
@@ -586,6 +590,8 @@ namespace Game.Online
         public string GeneralId { get; set; }
         /// <summary>꽂을 장수들 (R-109, 1명 이상). 없으면 GeneralId 하나.</summary>
         public List<string> GeneralIds { get; set; }
+        /// <summary>마스터 계정도 꽂기 범위를 본다 (R-180, 마스터 탭 [위치 무시]를 끈 것). 일반 계정은 늘 범위를 보므로 뜻이 없다.</summary>
+        public bool KeepRange { get; set; }
         /// <summary>있으면 새로 꽂지 않고 이 내 깃발에 장수를 더 보낸다 (추가 파견, R-115). 위치는 보지 않는다.</summary>
         public string FlagKey { get; set; }
         /// <summary>깃발전 전장 (R-168, flags.json maps 중 하나). 없거나 모르는 맵이면 기본 맵.</summary>
@@ -919,6 +925,8 @@ namespace Game.Online
         public const string AdminGift = "adminGift";
         /// <summary>복귀 선물 (R-176): 오래 출석하지 않다 출석하면 (economy.json comeback). 자원 · 양.</summary>
         public const string Comeback = "comeback";
+        /// <summary>쿠폰 보상 (R-197): 자원 · 양, Note = 쿠폰 코드.</summary>
+        public const string Coupon = "coupon";
     }
 
     /// <summary>출석 결과 (R-112). 받았으면 Mail이 우편함에 들어가 있다.</summary>
@@ -933,6 +941,44 @@ namespace Game.Online
         public bool Comeback { get; set; }
         /// <summary>다음 하루가 시작하는 시각 (unix 초, 화면 남은 시간용).</summary>
         public long NextDayAtUnixSeconds { get; set; }
+    }
+
+    /// <summary>가짜 계정 지우기 답 (R-181).</summary>
+    public sealed class AltDeleteResponse
+    {
+        public bool Ok { get; set; }
+    }
+
+    /// <summary>쿠폰 쓰기 (R-197).</summary>
+    public sealed class CouponRequest
+    {
+        public string Code { get; set; }
+    }
+
+    public sealed class CouponReward
+    {
+        public string Resource { get; set; }
+        public long Amount { get; set; }
+    }
+
+    public sealed class CouponResponse
+    {
+        /// <summary>ok · unknown(없는 코드) · used(이 계정이 이미 씀) · expired(기한 지남) · soldOut(전체 횟수 다 참).</summary>
+        public string Result { get; set; }
+        /// <summary>보낸 보상 (우편으로 감, 받기는 우편 목록에서).</summary>
+        public List<CouponReward> Rewards { get; set; } = new List<CouponReward>();
+    }
+
+    public static class CouponResults
+    {
+        public const string Ok = "ok";
+        public const string Unknown = "unknown";
+        public const string Used = "used";
+        public const string Expired = "expired";
+        public const string SoldOut = "soldOut";
+        /// <summary>관리자 만들기 거절: 코드 모양 · 보상.</summary>
+        public const string BadCode = "badCode";
+        public const string BadReward = "badReward";
     }
 
     public static class AttendanceResults
@@ -1188,6 +1234,8 @@ namespace Game.Online
         void CheckIn(Action<AttendanceResponse> done);
         /// <summary>출석 상태 보기 (R-185, 받지 않음): ready(오늘 받을 차례) · already(오늘 받은 차례) · off. 닿지 않으면 null.</summary>
         void AttendanceStatus(Action<AttendanceResponse> done);
+        /// <summary>쿠폰 쓰기 (R-197): 되면 보상 우편. 닿지 않으면 null.</summary>
+        void RedeemCoupon(string code, Action<CouponResponse> done);
         /// <summary>푸시 알림 설정 읽기 · 저장 (R-119). 닿지 않으면 null.</summary>
         void GetPushSettings(Action<PushSettings> done);
         void SetPushSettings(PushSettings settings, Action<PushSettings> done);
@@ -1258,6 +1306,7 @@ namespace Game.Online
         public void GetMail(Action<MailListResponse> done) => done?.Invoke(null);
         public void CheckIn(Action<AttendanceResponse> done) => done?.Invoke(null);
         public void AttendanceStatus(Action<AttendanceResponse> done) => done?.Invoke(null);
+        public void RedeemCoupon(string code, Action<CouponResponse> done) => done?.Invoke(null);
         public void GetPushSettings(Action<PushSettings> done) => done?.Invoke(null);
         public void SetPushSettings(PushSettings settings, Action<PushSettings> done) => done?.Invoke(null);
         public void RegisterPushToken(PushTokenRequest request, Action<bool?> done) => done?.Invoke(null);

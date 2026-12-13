@@ -341,7 +341,7 @@ namespace Game.Unity.Screens
                 {
                     if (!ok || root == null) return;
                     var now = Last.Point;
-                    if (!ctx.IsMaster && !flags.Within(now, flags.CellOf(target), myRadius)) { Toast(map, ctx.T("ui.terr.plant.outOfRange")); return; } // 마스터는 범위 밖도 (R-180)
+                    if (!ctx.PlantAnywhere && !flags.Within(now, flags.CellOf(target), myRadius)) { Toast(map, ctx.T("ui.terr.plant.outOfRange")); return; } // 마스터는 범위 밖도 (R-180)
                     OpenPlantSheet(app, root, now, target, myRadius);
                 });
             };
@@ -383,7 +383,10 @@ namespace Game.Unity.Screens
                 JoinPrompt();
             });
             if (TourJoinPrompt) { TourJoinPrompt = false; if (!hasAlliance) JoinPrompt(); }
-            MapButton(left, "ico.attend", null, () => app.Show(new AttendanceScreen())); // 출석 (2026-12-03 사용자: 우편함에서 떼어 냄)
+            var attend = MapButton(left, "ico.attend", null, () => app.Show(new AttendanceScreen())); // 출석 (2026-12-03 사용자: 우편함에서 떼어 냄)
+            // 오늘 도장을 찍기 전이면 번쩍이는 금빛 고리 + 붉은 점, 찍었으면 작은 확인 표시 (2026-12-13 사용자). 서버에 닿지 않으면 그대로
+            AttendMark(ctx, attend);
+            ctx.RefreshAttendance(() => { if (attend != null) AttendMark(ctx, attend); });
             var right = MapBar(map, new Vector2(1f, 1f), new Vector2(-12, -12));
             var plus = MapButton(right, null, "+", () => { Zoom = Mathf.Max(0, Zoom - 1); app.ShowMain("territory"); });
             if (Zoom <= 0) Dim(plus);
@@ -614,7 +617,7 @@ namespace Game.Unity.Screens
             go = Ui.PrimaryButton(foot, "", () =>
             {
                 var req = reinforce ? new PlantRequest { FlagKey = reinforceKey, GeneralIds = new List<string>(_plantPick) }
-                    : new PlantRequest { Location = here.ToString(), Target = target.ToString(), GeneralIds = new List<string>(_plantPick), MapId = _plantMap };
+                    : new PlantRequest { Location = here.ToString(), Target = target.ToString(), GeneralIds = new List<string>(_plantPick), MapId = _plantMap, KeepRange = !ctx.MasterIgnoreRange };
                 close();
                 var end = Loading.Begin(); // 공통 로딩 (H5): 꽂기 → 장부 다시 받기까지
                 ctx.PlantFlag(req, r =>
@@ -940,6 +943,66 @@ namespace Game.Unity.Screens
 
         /// <summary>켜기 · 끄기 버튼 (보일 깃발): 켜짐 = 초록 원 · 흰 아이콘, 꺼짐 = 한지 원 · 흐린 아이콘.</summary>
         private static void MapToggle(RectTransform bar, string icon, bool on, System.Action tap) => MapButton(bar, icon, null, tap, on);
+
+        private static readonly Color AttendGilt = new Color(0.86f, 0.66f, 0.2f);
+
+        /// <summary>
+        /// 출석 버튼 표시: 오늘 받을 차례 = 달력을 인주색으로 + 금빛 고리 (두 겹이 번갈아 퍼짐) + 오른쪽 위 붉은 점, 오늘 받음 = 오른쪽 아래 초록 확인 표시, 모름 = 없음.
+        /// </summary>
+        private static void AttendMark(GameContext ctx, RectTransform button)
+        {
+            foreach (string name in new[] { "AttendFx", "AttendMark" })
+            {
+                var old = button.Find(name);
+                if (old != null) { old.name = "Old"; Object.Destroy(old.gameObject); }
+            }
+            var icon = button.Find("Icon");
+            bool? due = ctx.AttendanceDue;
+            if (icon != null) icon.GetComponent<Image>().color = due == true ? Palette.Seal : Palette.TextDim;
+            if (due == null) return;
+            var mark = Ui.Fill(Ui.Rect(button, "AttendMark")); // 버튼 위: 붉은 점 · 확인 표시
+            if (due == true)
+            {
+                var fx = Ui.Fill(Ui.Rect(button, "AttendFx")); // 버튼 둘레: 금빛 고리 + 퍼지는 두 겹
+                for (int k = 0; k < 2; k++)
+                {
+                    var wave = Ui.Fill(Ui.Rect(fx, "Wave" + k));
+                    var wi = wave.gameObject.AddComponent<Image>();
+                    wi.sprite = UiKit.Ring(64, 6); wi.type = Image.Type.Sliced; wi.fillCenter = false; wi.raycastTarget = false;
+                    wi.color = AttendGilt;
+                    var p = wave.gameObject.AddComponent<PulseFx>();
+                    p.Target = wi; p.Phase = k * 0.5f;
+                }
+                var top = Ui.Fill(Ui.Rect(fx, "Ring"));
+                top.offsetMin = new Vector2(-3, -3); top.offsetMax = new Vector2(3, 3);
+                var ti = top.gameObject.AddComponent<Image>();
+                ti.sprite = UiKit.Ring(64, 5); ti.type = Image.Type.Sliced; ti.fillCenter = false; ti.raycastTarget = false;
+                ti.color = AttendGilt;
+                var dot = Ui.Rect(mark, "Dot");
+                dot.anchorMin = dot.anchorMax = dot.pivot = new Vector2(1f, 1f);
+                dot.sizeDelta = new Vector2(22, 22);
+                dot.anchoredPosition = new Vector2(2, 2);
+                var di = Ui.Background(dot, Palette.Seal);
+                di.sprite = UiShapes.Circle;
+                di.raycastTarget = false;
+                mark.SetAsLastSibling();
+                return;
+            }
+            var badge = Ui.Rect(mark, "Done");
+            badge.anchorMin = badge.anchorMax = badge.pivot = new Vector2(1f, 0f);
+            badge.sizeDelta = new Vector2(28, 28);
+            badge.anchoredPosition = new Vector2(4, -4);
+            var bi = Ui.Background(badge, Palette.Good);
+            bi.sprite = UiShapes.Circle;
+            bi.raycastTarget = false;
+            var chk = Ui.Rect(badge, "Check");
+            chk.anchorMin = chk.anchorMax = chk.pivot = new Vector2(0.5f, 0.5f);
+            chk.sizeDelta = new Vector2(18, 18);
+            var ci = Ui.Background(chk, Ui.OnAccent);
+            ci.sprite = SegmentArt.Icon("ico.check");
+            ci.preserveAspect = true;
+            ci.raycastTarget = false;
+        }
 
         /// <summary>지도 둥근 버튼 하나: icon(코드 아이콘 "ico.*", "locate" = 내 위치 과녁) 또는 글자(+ · −). on이면 초록.</summary>
         private static RectTransform MapButton(RectTransform bar, string icon, string glyph, System.Action tap, bool on = false)
@@ -1409,7 +1472,8 @@ namespace Game.Unity.Screens
             var inner = Ui.Fill(Ui.Rect(c, "Inner"));
             inner.offsetMin = new Vector2(size * 0.07f, size * 0.07f); inner.offsetMax = new Vector2(-size * 0.07f, -size * 0.07f);
             var ii = Ui.Background(inner, color); ii.sprite = UiShapes.Circle; ii.raycastTarget = false;
-            var g = Ui.Label(inner, string.IsNullOrEmpty(name) ? "盟" : name.Substring(0, 1), Mathf.RoundToInt(size * 0.48f), TextAnchor.MiddleCenter, Ui.OnAccent);
+            if (string.IsNullOrEmpty(name)) { Icons.Centered(inner, "ico.alliance", size * 0.52f, Ui.OnAccent); return c; } // 이름 없는 문장 = 연합 그림
+            var g = Ui.Label(inner, name.Substring(0, 1), Mathf.RoundToInt(size * 0.48f), TextAnchor.MiddleCenter, Ui.OnAccent);
             g.font = Ui.TitleFont;
             g.raycastTarget = false;
             Ui.Fill(g.rectTransform);

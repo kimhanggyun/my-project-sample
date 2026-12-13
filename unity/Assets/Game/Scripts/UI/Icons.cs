@@ -7,7 +7,7 @@ namespace Game.Unity.UI
 {
     /// <summary>
     /// 자원·능력치 아이콘 (main-screen.md 1장, 2026-11-13): 그림이 있으면 `Resources/Ui/icons/&lt;id&gt;` (Sprite),
-    /// 없으면 낙관 판에 한 글자 (문구 `ui.icon.&lt;id&gt;`: 糧·錢·玉·統·武·智). id: supply, gold, gem, leadership, might, intellect.
+    /// 없으면 낙관 판에 한 글자 (문구 `ui.icon.&lt;id&gt;`: 한글 한 글자). id: supply, gold, gem, leadership, might, intellect.
     /// </summary>
     public static class Icons
     {
@@ -29,6 +29,21 @@ namespace Game.Unity.UI
         {
             if (Loaded.TryGetValue(id, out var s)) return s;
             return Loaded[id] = Resources.Load<Sprite>("Ui/icons/" + id);
+        }
+
+        /// <summary>코드 그림 아이콘 ("ico.*") 한 장을 부모 가운데에 (레이아웃에 끼지 않음). 글자 도장 대신 쓴다 — 화면에 한자를 쓰지 않음 (2026-12-13).</summary>
+        public static Image Centered(Transform parent, string icoId, float size, Color color)
+        {
+            var pic = Ui.Rect(parent, "Pic_" + icoId);
+            pic.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
+            pic.sizeDelta = new Vector2(size, size);
+            pic.anchoredPosition = Vector2.zero;
+            var img = Ui.Background(pic, color);
+            img.sprite = SegmentArt.Icon(icoId);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            return img;
         }
 
         /// <summary>아이콘 하나 (정사각형 size).</summary>
@@ -94,6 +109,26 @@ namespace Game.Unity.UI
     /// 스크롤 자리 기억 (2026-11-28 사용자: 누르면 목록이 맨 앞 · 맨 위로 돌아감). 화면을 통째로 다시 그리는 목록(버튼마다 ShowMain)에 붙이면
     /// 같은 key의 목록이 다시 생길 때 마지막 자리로 (앱이 켜져 있는 동안). 레이아웃이 끝난 뒤 한 번 맞춤.
     /// </summary>
+    /// <summary>번쩍이는 고리 (2026-12-13 출석 아이콘): 커지며 사라지기를 되풀이한다. Phase로 여러 겹을 엇갈리게.</summary>
+    public sealed class PulseFx : MonoBehaviour
+    {
+        public Graphic Target;
+        public float Period = 1.5f, Grow = 0.45f, Phase;
+        private float _t;
+
+        private void OnEnable() { _t = Phase; }
+
+        private void Update()
+        {
+            _t = (_t + Time.unscaledDeltaTime / Period) % 1f;
+            transform.localScale = Vector3.one * (1f + Grow * _t);
+            if (Target == null) return;
+            var c = Target.color;
+            c.a = (1f - _t) * 0.9f;
+            Target.color = c;
+        }
+    }
+
     public sealed class ScrollMemory : MonoBehaviour
     {
         private static readonly Dictionary<string, Vector2> Saved = new Dictionary<string, Vector2>();

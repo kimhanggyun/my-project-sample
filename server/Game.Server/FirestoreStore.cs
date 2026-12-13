@@ -662,6 +662,18 @@ namespace Game.Server
 
         // ================= 출석 · 푸시 · 결제 기록 =================
 
+        // ---- 쿠폰 (R-197): 목록 = games/{게임}/config/coupons, 계정이 쓴 코드 = 플레이어 문서의 cpn ----
+        public T WithCoupons<T>(string gameCode, string accountId, Func<Game.Flow.CouponBook, Game.Flow.CouponUse, T> use) => Atomic(() =>
+        {
+            var bookRef = G(gameCode, "config").Document("coupons");
+            var book = FromJ<Game.Flow.CouponBook>(Read(bookRef)) ?? new Game.Flow.CouponBook();
+            var mine = accountId == null ? new Game.Flow.CouponUse() : FromJ<Game.Flow.CouponUse>(Read(Player(gameCode, accountId)), "cpn") ?? new Game.Flow.CouponUse();
+            var result = use(book, mine);
+            Put(bookRef, new Dictionary<string, object> { ["j"] = J(book) });
+            if (accountId != null) Put(Player(gameCode, accountId), new Dictionary<string, object> { ["cpn"] = J(mine) }, merge: true);
+            return result;
+        });
+
         public T WithAttendance<T>(string gameCode, string accountId, Func<Game.Flow.AttendanceRecord, T> use) => Atomic(() =>
         {
             var r = Player(gameCode, accountId);
@@ -776,6 +788,14 @@ namespace Game.Server
             var players = new Dictionary<(string g, string a), Dictionary<string, object>>();
             foreach (var g in s.Attendance ?? new Dictionary<string, Dictionary<string, Game.Flow.AttendanceRecord>>())
                 foreach (var kv in g.Value) players[(g.Key, kv.Key)] = new Dictionary<string, object> { ["att"] = J(kv.Value) };
+            foreach (var g in s.Coupons ?? new Dictionary<string, Game.Flow.CouponBook>())
+                if (g.Value != null) W("coupons", G(g.Key, "config").Document("coupons"), new Dictionary<string, object> { ["j"] = J(g.Value) });
+            foreach (var g in s.CouponUses ?? new Dictionary<string, Dictionary<string, Game.Flow.CouponUse>>())
+                foreach (var kv in g.Value)
+                {
+                    if (!players.TryGetValue((g.Key, kv.Key), out var d)) players[(g.Key, kv.Key)] = d = new Dictionary<string, object>();
+                    d["cpn"] = J(kv.Value);
+                }
             foreach (var g in s.Push ?? new Dictionary<string, Dictionary<string, PushProfile>>())
                 foreach (var kv in g.Value)
                 {

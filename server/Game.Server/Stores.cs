@@ -117,6 +117,10 @@ namespace Game.Server
         /// <summary>계정의 출석 기록을 잠근 채 읽거나 고친다 (고친 뒤 저장, 없으면 새 기록). 우편을 보내도 된다.</summary>
         T WithAttendance<T>(string gameCode, string accountId, Func<Game.Flow.AttendanceRecord, T> use);
 
+        // ---- 쿠폰 (게임별, R-197) ----
+        /// <summary>게임의 쿠폰 목록 + 그 계정이 쓴 코드 (accountId가 null이면 빈 기록 — 관리자가 목록만 고칠 때)를 한 번에 읽고 고친다.</summary>
+        T WithCoupons<T>(string gameCode, string accountId, Func<Game.Flow.CouponBook, Game.Flow.CouponUse, T> use);
+
         // ---- 푸시 (게임별, R-119) ----
         /// <summary>계정의 푸시 설정 · 토큰을 잠근 채 읽거나 고친다 (고친 뒤 저장, 없으면 새 것 = 모두 켬 · 토큰 없음).</summary>
         T WithPush<T>(string gameCode, string accountId, Func<PushProfile, T> use);
@@ -209,6 +213,10 @@ namespace Game.Server
             /// <summary>게임 코드 → 공유 녹화 (올린 순서).</summary>
             /// <summary>게임 코드 → (계정 → 출석 기록, R-112).</summary>
             public Dictionary<string, Dictionary<string, Game.Flow.AttendanceRecord>> Attendance { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.AttendanceRecord>>();
+            /// <summary>게임 코드 → 쿠폰 목록 (R-197).</summary>
+            public Dictionary<string, Game.Flow.CouponBook> Coupons { get; set; } = new Dictionary<string, Game.Flow.CouponBook>();
+            /// <summary>게임 코드 → (계정 → 쓴 쿠폰 코드, R-197).</summary>
+            public Dictionary<string, Dictionary<string, Game.Flow.CouponUse>> CouponUses { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.CouponUse>>();
             /// <summary>게임 코드 → 고용된 전투 녹화 (오래된 것 먼저, R-120).</summary>
             public Dictionary<string, List<HireReplayEntry>> HireReplays { get; set; } = new Dictionary<string, List<HireReplayEntry>>();
             /// <summary>게임 코드 → (계정 → 푸시 설정 · 토큰, R-119).</summary>
@@ -407,6 +415,7 @@ namespace Game.Server
                 foreach (var g in Data.Mail.Values) Drop(g, (k, v) => gone.Contains(k));
                 foreach (var g in Data.HireLogs.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Attendance != null) foreach (var g in Data.Attendance.Values) Drop(g, (k, v) => gone.Contains(k));
+                if (Data.CouponUses != null) foreach (var g in Data.CouponUses.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Push != null) foreach (var g in Data.Push.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.HireReplays != null) foreach (var l in Data.HireReplays.Values) { foreach (var e in l) e.Viewers.RemoveAll(gone.Contains); l.RemoveAll(e => e.Viewers.Count == 0); }
                 foreach (var g in Data.Territory.Values) Drop(g, (k, v) => v != null && gone.Contains(v.OwnerAccountId));
@@ -766,6 +775,25 @@ namespace Game.Server
                 foreach (var r in ReceiptBook(gameCode).Values) if (r.AccountId == accountId) list.Add(r);
                 list.Sort((x, y) => x.AtUnixSeconds.CompareTo(y.AtUnixSeconds));
                 return list;
+            }
+        }
+
+        public T WithCoupons<T>(string gameCode, string accountId, Func<Game.Flow.CouponBook, Game.Flow.CouponUse, T> use)
+        {
+            lock (Fresh())
+            {
+                if (Data.Coupons == null) Data.Coupons = new Dictionary<string, Game.Flow.CouponBook>(); // 예전 저장 파일
+                if (Data.CouponUses == null) Data.CouponUses = new Dictionary<string, Dictionary<string, Game.Flow.CouponUse>>();
+                if (!Data.Coupons.TryGetValue(gameCode, out var book) || book == null) Data.Coupons[gameCode] = book = new Game.Flow.CouponBook();
+                var mine = new Game.Flow.CouponUse();
+                if (accountId != null)
+                {
+                    if (!Data.CouponUses.TryGetValue(gameCode, out var g)) Data.CouponUses[gameCode] = g = new Dictionary<string, Game.Flow.CouponUse>();
+                    if (!g.TryGetValue(accountId, out mine) || mine == null) g[accountId] = mine = new Game.Flow.CouponUse();
+                }
+                var r = use(book, mine);
+                Persist();
+                return r;
             }
         }
 

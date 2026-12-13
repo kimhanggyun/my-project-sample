@@ -38,6 +38,12 @@ namespace Game.Server
         AttendanceResponse CheckIn(string accountId);
         /// <summary>출석 상태 보기 (R-185, 받지 않음).</summary>
         AttendanceResponse AttendanceStatus(string accountId);
+        /// <summary>쿠폰 쓰기 (R-197): 되면 보상 우편.</summary>
+        CouponResponse RedeemCoupon(string accountId, string code);
+        /// <summary>관리자: 쿠폰 목록 · 만들기(같은 코드면 고침, 답 = ok · badCode · badReward) · 지우기.</summary>
+        List<Coupon> AdminCoupons();
+        string SaveCoupon(Coupon coupon);
+        bool RemoveCoupon(string code);
 
         // ---- 운영 켜고 끄기 (R-122) ----
         /// <summary>지금 켜고 끄기 (공개, 기기가 시작 때 받는다).</summary>
@@ -514,6 +520,13 @@ namespace Game.Server
             _store.WithAttendance(Code, accountId, rec => new DailyEconomy(_defs).CheckIn(rec, Now, m => _store.AddMail(Code, accountId, m)));
         public AttendanceResponse AttendanceStatus(string accountId) =>
             _store.WithAttendance(Code, accountId, rec => new DailyEconomy(_defs).Status(rec, Now));
+
+        // ---- 쿠폰 (R-197) ----
+        public CouponResponse RedeemCoupon(string accountId, string code) =>
+            _store.WithCoupons(Code, accountId, (book, mine) => Coupons.Redeem(book, mine, code, Now, m => _store.AddMail(Code, accountId, m)));
+        public List<Coupon> AdminCoupons() => _store.WithCoupons(Code, null, (book, _) => new List<Coupon>(book.Items));
+        public string SaveCoupon(Coupon coupon) => _store.WithCoupons(Code, null, (book, _) => Coupons.Save(book, coupon));
+        public bool RemoveCoupon(string code) => _store.WithCoupons(Code, null, (book, _) => Coupons.Remove(book, code));
         public TerritoryResponse Territory(string accountId) => TerritoryAround(accountId, null, 0);
 
         /// <summary>지도 주변 읽기 반경의 상한 (m). 이보다 넓게 보면(많이 축소) 전체를 읽는다 — 드문 경우.</summary>
@@ -568,7 +581,7 @@ namespace Game.Server
         {
             LoadOrCreate(accountId);
             var alliances = _store.ReadAlliances(Code);
-            bool master = Masters.Contains(accountId); // 마스터는 꽂기 범위 밖도 (R-180)
+            bool master = Masters.Contains(accountId) && !(req?.KeepRange ?? false); // 마스터는 꽂기 범위 밖도 (R-180) — 마스터 탭 [위치 무시]를 끄면 범위를 본다
             return _store.WithTerritory(Code, PlantScope(accountId, req), owners =>
             {
                 var cur = _store.GetSave(Code, accountId);

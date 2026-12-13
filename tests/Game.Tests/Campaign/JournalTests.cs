@@ -34,6 +34,7 @@ namespace Game.Tests.Campaign
             public void GetMail(Action<MailListResponse> done) { if (Down) done(null); else _inner.GetMail(done); }
             public void CheckIn(Action<AttendanceResponse> done) { if (Down) done(null); else _inner.CheckIn(done); }
             public void AttendanceStatus(Action<AttendanceResponse> done) { if (Down) done(null); else _inner.AttendanceStatus(done); }
+            public void RedeemCoupon(string code, Action<CouponResponse> done) { if (Down) done(null); else _inner.RedeemCoupon(code, done); }
             public void GetPushSettings(Action<PushSettings> done) { if (Down) done(null); else _inner.GetPushSettings(done); }
             public void SetPushSettings(PushSettings settings, Action<PushSettings> done) { if (Down) done(null); else _inner.SetPushSettings(settings, done); }
             public void RegisterPushToken(PushTokenRequest request, Action<bool?> done) { if (Down) done(null); else _inner.RegisterPushToken(request, done); }
