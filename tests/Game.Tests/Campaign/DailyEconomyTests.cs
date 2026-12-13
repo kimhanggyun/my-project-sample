@@ -15,7 +15,7 @@ namespace Game.Tests.Campaign
         private static readonly long T0 = Kit.Clock().UtcNow.ToUnixTimeSeconds();
         private const long Day = 86400;
 
-        [Fact(DisplayName = "R-112 출석: 하루 한 번 (서버 시각, 하루는 한국 자정에 바뀜), 차례대로 우편, 빠져도 이어서, 끝나면 처음부터")]
+        [Fact(DisplayName = "R-112 출석: 하루 한 번 (서버 시각, 하루는 한국 자정에 바뀜), 차례대로 우편, 달 안에서는 빠져도 이어서")]
         public void Attendance()
         {
             var eco = new DailyEconomy(Kit.D);
@@ -32,10 +32,38 @@ namespace Game.Tests.Campaign
             Assert.Single(sent);
             Assert.Equal(1, eco.CheckIn(rec, T0 + 15 * 3600, sent.Add).Index);                            // 자정 지나면 다음 날
             Assert.Equal(2, eco.CheckIn(rec, T0 + 15 * 3600 + 3 * Day, sent.Add).Index);                  // 며칠 빠져도 이어서 (missedResets false)
-            long t = T0 + 15 * 3600 + 3 * Day;
-            for (int i = 3; i < eco.Cycle.Count; i++) { t += Day; Assert.Equal(i, eco.CheckIn(rec, t, sent.Add).Index); }
-            Assert.Equal(0, eco.CheckIn(rec, t + Day, sent.Add).Index); // 한 바퀴 끝 → 처음
+            Assert.Equal(3, sent.Count);
+        }
+
+        [Fact(DisplayName = "R-196 출석은 달마다 처음부터: 달이 바뀌면 첫 칸, 28칸을 다 채운 뒤 남은 날은 after 보상, 다음 달 1일에 다시 첫 칸")]
+        public void AttendanceMonthly()
+        {
+            var eco = new DailyEconomy(Kit.D);
+            Assert.Equal(28, eco.Cycle.Count); // 어느 달이든 다 채울 수 있는 길이
+            Assert.NotNull(eco.After);
+            var rec = new AttendanceRecord();
+            var sent = new System.Collections.Generic.List<Mail>();
+            long nov5 = T0 + 15 * 3600, dec1 = nov5 + 26 * Day; // 한국 11월 5일 0시 · 12월 1일 0시
+            Assert.Equal(26, DailyEconomy.DaysLeftInMonth(eco.DayOf(T0))); // 11월 4일 → 30일까지 26일
+            Assert.Equal(DailyEconomy.MonthOf(eco.DayOf(T0)), DailyEconomy.MonthOf(eco.DayOf(dec1 - 1)));
+            Assert.Equal(DailyEconomy.MonthOf(eco.DayOf(T0)) + 1, DailyEconomy.MonthOf(eco.DayOf(dec1)));
+
+            Assert.Equal(0, eco.CheckIn(rec, T0, sent.Add).Index);
+            Assert.Equal(1, eco.CheckIn(rec, dec1 - 1, sent.Add).Index);              // 11월 30일: 같은 달이면 이어서
+            Assert.Equal((AttendanceResults.Ready, 0), (eco.Status(rec, dec1).Result, eco.Status(rec, dec1).Index)); // 달이 바뀜 → 첫 칸 (보기)
+            Assert.Equal(2, rec.Next);                                                // 보기만으로는 기록 그대로 (11월에 두 번)
+            for (int i = 0; i < 28; i++) Assert.Equal(i, eco.CheckIn(rec, dec1 + i * Day, sent.Add).Index); // 12월 1 ~ 28일
+            Assert.Equal((eco.Cycle[27].Resource, eco.Cycle[27].Amount), (sent[sent.Count - 1].Resource, sent[sent.Count - 1].Amount));
             Assert.Contains(sent, m => m.Resource == ResourceIds.Gem);
+
+            var extra = eco.CheckIn(rec, dec1 + 28 * Day, sent.Add);                  // 12월 29일: 다 채운 뒤
+            Assert.Equal((AttendanceResults.Ok, 28), (extra.Result, extra.Index));
+            Assert.Equal((MailKinds.Attendance, eco.After.Resource, eco.After.Amount), (extra.Mail.Kind, extra.Mail.Resource, extra.Mail.Amount));
+            var seen = eco.Status(rec, dec1 + 28 * Day + 60);
+            Assert.Equal((AttendanceResults.Already, 28), (seen.Result, seen.Index));
+            Assert.Equal(29, eco.CheckIn(rec, dec1 + 30 * Day, sent.Add).Index);      // 12월 31일 (30일은 빠짐): 차례 = 이번 달 출석 횟수, 보상은 after
+            Assert.Equal(0, eco.CheckIn(rec, dec1 + 31 * Day, sent.Add).Index);       // 1월 1일: 다시 첫 칸
+            Assert.Equal((eco.Cycle[0].Resource, eco.Cycle[0].Amount), (sent[sent.Count - 1].Resource, sent[sent.Count - 1].Amount));
         }
 
         [Fact(DisplayName = "R-185 출석 상태 보기: 받지 않고 ready(오늘 받을 차례) · already(오늘 받은 차례), 기록은 그대로")]
