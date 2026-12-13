@@ -129,6 +129,11 @@ namespace Game.Tests
             Ref(parts, (string)o["left"], "BD", where + ".left");
             Ref(parts, (string)o["tack"], "M", where + ".tack");
             if (o["loadout"] != null) Assert.True(loads.Contains((string)o["loadout"]), where + ".loadout: 없는 묶음 " + o["loadout"]);
+            // 오른손 무기를 앞으로 기울인 각도 (글자로 적은 수, 0~60도 — 2026-12-13 창 · 장창)
+            if (o["rightTilt"] != null)
+                Assert.True(o["rightTilt"].Type == JTokenType.String
+                    && double.TryParse((string)o["rightTilt"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double deg) && deg >= 0 && deg <= 60,
+                    where + ".rightTilt: \"0\"~\"60\" (글자로 적은 도) — " + o["rightTilt"]);
         }
 
         private static void Ref(Dictionary<string, JObject> parts, string id, string letters, string where)

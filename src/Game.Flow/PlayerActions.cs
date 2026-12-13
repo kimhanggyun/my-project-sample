@@ -306,7 +306,7 @@ namespace Game.Flow
         public static PlayerAction ResetGuides() => new PlayerAction { Kind = ActionKinds.GuideReset };
         public static PlayerAction BuyCosmetic(string id) => new PlayerAction { Kind = ActionKinds.CosmeticBuy, CosmeticId = id };
         /// <param name="id">null = 벗기 (기본 모습).</param>
-        public static PlayerAction EquipCosmetic(string line, string kind, string id) => new PlayerAction { Kind = ActionKinds.CosmeticEquip, TroopType = line, Situation = kind, CosmeticId = id };
+        public static PlayerAction EquipCosmetic(string troop, string kind, string id) => new PlayerAction { Kind = ActionKinds.CosmeticEquip, TroopType = troop, Situation = kind, CosmeticId = id };
         public static PlayerAction Exchange(string from, string to, long amount, long nowUnixSeconds) =>
             new PlayerAction { Kind = ActionKinds.Exchange, PayWith = from, Situation = to, Count = amount, DoneAtUnixSeconds = nowUnixSeconds };
         public static PlayerAction UnlockSkillLearn(string skillId) => new PlayerAction { Kind = ActionKinds.SkillUnlockLearn, SkillId = skillId };

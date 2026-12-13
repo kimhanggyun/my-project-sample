@@ -99,7 +99,7 @@ namespace Game.Unity.Battle3D
                 foreach (var slot in LookPartLibrary.Slots)
                 {
                     if (slot == LookPartLibrary.SlotTack && !look.Mounted) continue;
-                    AddPart(b, lib.Find(look.Of(slot)), lift);
+                    AddPart(b, lib.Find(look.Of(slot)), lift, slot == LookPartLibrary.SlotRight ? look.RightTilt : 0f);
                 }
                 if (look.Commander) AddPart(b, lib.Find(lib.CommanderExtra), lift);
             }
@@ -158,16 +158,24 @@ namespace Game.Unity.Battle3D
         }
 
         /// <summary>부품 하나만 (꾸미기 탭 · 검사용, 원점 = 붙는 자리 그대로).</summary>
-        public static void AddPart(Builder b, LookPart part, float lift)
+        /// <param name="tilt">붙는 자리를 축으로 부품 전체를 앞으로 기울임 (도, <see cref="SoldierLook.RightTilt"/>).</param>
+        public static void AddPart(Builder b, LookPart part, float lift, float tilt = 0f)
         {
             if (part == null) return;
+            var lean = Quaternion.Euler(tilt, 0f, 0f);
             foreach (var p in part.Pieces)
             {
                 if (p.At == null || !Anchors.TryGetValue(p.At, out var at)) continue;
                 if (!HorseAnchor(p.At)) at.y += lift;
-                b.Add(p.Shape, p.Color, at + p.Pos, p.Size, p.Rot);
-                if (p.Mirror) b.Add(p.Shape, p.Color, at + new Vector3(-p.Pos.x, p.Pos.y, p.Pos.z), p.Size, new Vector3(p.Rot.x, -p.Rot.y, -p.Rot.z));
+                AddPiece(b, p, at, p.Pos, p.Rot, tilt, lean);
+                if (p.Mirror) AddPiece(b, p, at, new Vector3(-p.Pos.x, p.Pos.y, p.Pos.z), new Vector3(p.Rot.x, -p.Rot.y, -p.Rot.z), tilt, lean);
             }
+        }
+
+        private static void AddPiece(Builder b, LookPiece p, Vector3 at, Vector3 pos, Vector3 rot, float tilt, Quaternion lean)
+        {
+            if (tilt == 0f) { b.Add(p.Shape, p.Color, at + pos, p.Size, rot); return; }
+            b.Add(p.Shape, p.Color, at + lean * pos, p.Size, (lean * Quaternion.Euler(rot)).eulerAngles);
         }
 
         /// <summary>사람 몸 (갑옷 없는 웃옷 = main): 어깨 넓고 허리 좁은 몸통, 팔, 손, 목, 얼굴, 허리띠. 탄 사람은 다리를 말 옆구리로.</summary>

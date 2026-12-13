@@ -102,7 +102,7 @@ namespace Game.Campaign
         /// <summary>지금까지 떠난 병사 수 · 마지막으로 떠난 시각 (화면 알림용).</summary>
         public long DesertedTroops { get; set; }
         public long DesertedAtUnixSeconds { get; set; }
-        /// <summary>치장 (cosmetics.md 4장, R-108): 가진 갑옷 · 말 색 id, 계열 id → 입은 갑옷 · 말 색. 예전 세이브는 빈 것 = 기본 모습.</summary>
+        /// <summary>치장 (cosmetics.md 4장, R-108): 가진 갑옷 · 말 색 id, 병종 id → 입은 갑옷 · 말 색 ("" = 기본 모습을 고름, R-198). 적히지 않은 병종은 계열(첫 병종 id)의 것을 따른다 — 예전 세이브는 계열 id만. 빈 것 = 기본 모습.</summary>
         public List<string> OwnedCosmetics { get; set; } = new List<string>();
         public Dictionary<string, string> EquippedArmor { get; set; } = new Dictionary<string, string>();
         public Dictionary<string, string> EquippedHorse { get; set; } = new Dictionary<string, string>();
