@@ -9,13 +9,15 @@ using UnityEngine.UI;
 namespace Game.Unity.Screens
 {
     /// <summary>
-    /// 꾸미기 (cosmetics.md 6장, 치장 1단계): 병종 계열 하나의 갑옷 한 벌 · 말 색을 고르고 산다.
+    /// 꾸미기 (cosmetics.md 6장, 치장 1단계): 병종 하나의 갑옷 한 벌 · 말 색을 고르고 산다 (R-198: 병종마다 따로 — 보병을 바꿔도 방패병은 그대로).
     /// 위 = 큰 미리보기 (누른 칸을 입혀 본 모습, 전투 병사 인형을 찍은 그림), 아래 = 갑옷 칸 줄 · 말 칸 줄(기병).
     /// 칸 = 기본 · 가진 것([입기]) · 안 가진 것([엽전 n] 사면 바로 입음). 겉모습만 (전투 능력 같음).
     /// </summary>
     public sealed class CosmeticScreen : GameScreen
     {
-        private readonly string _line;
+        /// <summary>꾸미는 병종. _line = 그 병종의 계열 (입을 수 있는 치장 · 말 탄 계열인지).</summary>
+        private readonly string _troop;
+        private string _line;
         private readonly string _previewArmor, _previewHorse;
         private readonly bool _hasPreview;
         /// <summary>목록 스크롤 위치 (입기 · 사기 뒤 다시 그려도 그 자리, 2026-11-27 사용자 "누르면 첫 번째로 올라감"). 새로 열면 맨 위.</summary>
@@ -28,18 +30,19 @@ namespace Game.Unity.Screens
         private readonly List<(string kind, string id, Image bg)> _cells = new List<(string, string, Image)>();
 
         /// <param name="notice">결과 알림 → 공통 토스트 (2026-11-20: 위 글줄 대신).</param>
-        public CosmeticScreen(string line, string notice = null, bool bad = false) { _line = line; if (notice != null) Toast.Show(notice, bad); }
+        public CosmeticScreen(string troop, string notice = null, bool bad = false) { _troop = troop; _line = troop; if (notice != null) Toast.Show(notice, bad); }
 
-        private CosmeticScreen(string line, string notice, string previewArmor, string previewHorse)
+        private CosmeticScreen(string troop, string notice, string previewArmor, string previewHorse)
         {
-            _line = line; if (notice != null) Toast.Show(notice); _previewArmor = previewArmor; _previewHorse = previewHorse; _hasPreview = true;
+            _troop = troop; _line = troop; if (notice != null) Toast.Show(notice); _previewArmor = previewArmor; _previewHorse = previewHorse; _hasPreview = true;
         }
 
         public override void Build()
         {
             var svc = Ctx.Cosmetics;
-            string wornArmor = CosmeticService.Worn(Ctx.State, _line, CosmeticKinds.Armor);
-            string wornHorse = CosmeticService.Worn(Ctx.State, _line, CosmeticKinds.Horse);
+            _line = CosmeticService.LineOf(Ctx.Defs, _troop) ?? _troop;
+            string wornArmor = CosmeticService.Worn(Ctx.Defs, Ctx.State, _troop, CosmeticKinds.Armor);
+            string wornHorse = CosmeticService.Worn(Ctx.Defs, Ctx.State, _troop, CosmeticKinds.Horse);
             string showArmor = _hasPreview ? _previewArmor : wornArmor, showHorse = _hasPreview ? _previewHorse : wornHorse;
             bool mounted = ContainsLine(CosmeticService.MountedLines, _line);
 
@@ -50,13 +53,13 @@ namespace Game.Unity.Screens
             MainScreen.TopBar(App, Root);
             var page = Ui.Rect(Root, "Page");
             Ui.Size(page, flexibleHeight: 1);
-            var (header, body, _, right) = Ui.TitledPage(page, T("ui.cos.title", FormationTabView.TroopName(Ctx, _line)), () => App.ShowMain("troop"));
+            var (header, body, _, right) = Ui.TitledPage(page, T("ui.cos.title", FormationTabView.TroopName(Ctx, _troop)), () => App.ShowMain("troop"));
 
             // 큰 미리보기: 머리(고정)에 — 아래 목록을 내려도 올라가지 않음 (2026-11-27 사용자)
             var stage = Ui.Card(header, "Preview", 10, 4);
             var picRow = Ui.Row(stage, "Pic", 340, 0);
             picRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-            var big = LookCells.Picture(Ctx, picRow, _line, showArmor, showHorse);
+            var big = LookCells.Picture(Ctx, picRow, _line, showArmor, showHorse, _troop);
             Ui.Size(big, 340, 340).flexibleWidth = 0;
             var bigImage = big.transform.Find("Image"); // Unity 객체는 == null
             _bigPicture = bigImage == null ? null : bigImage.GetComponent<Image>();
@@ -106,7 +109,7 @@ namespace Game.Unity.Screens
         {
             if (kind == CosmeticKinds.Armor) _tryArmor = id; else _tryHorse = id;
             if (_bigPicture != null)
-                _bigPicture.sprite = TroopPictureRenderer.For(Ctx, _line, _tryArmor, _tryHorse) ?? Resources.Load<Sprite>("Ui/troops/" + _line);
+                _bigPicture.sprite = TroopPictureRenderer.ForTroop(Ctx, _troop, _line, _tryArmor, _tryHorse) ?? Resources.Load<Sprite>("Ui/troops/" + _line);
             foreach (var (k, cid, bg) in _cells)
                 if (bg != null && k == kind) bg.color = cid == id ? Palette.CellOn : Palette.Card;
             UpdateLooking();
@@ -162,7 +165,7 @@ namespace Game.Unity.Screens
             Ui.Column(cell, 4, 8);
             // 칸 그림: 그 갑옷(또는 말)을 입힌 모습
             string a = kind == CosmeticKinds.Armor ? id : showArmor, h = kind == CosmeticKinds.Horse ? id : showHorse;
-            var pic = LookCells.Picture(Ctx, cell, _line, a, h).rectTransform;
+            var pic = LookCells.Picture(Ctx, cell, _line, a, h, _troop).rectTransform;
             Ui.Size(pic, 220, flexibleWidth: 1); // 칸 너비를 채움 (그림은 비율 유지 · 가운데)
             var nm = Ui.Label(cell, d == null ? T("ui.cos.default") : T(d.NameKey), 24, TextAnchor.MiddleCenter);
             nm.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -263,9 +266,9 @@ namespace Game.Unity.Screens
 
         private void Wear(string kind, string id)
         {
-            bool ok = Ctx.Do(PlayerActionRunner.EquipCosmetic(_line, kind, id));
+            bool ok = Ctx.Do(PlayerActionRunner.EquipCosmetic(_troop, kind, id));
             _keepScroll = true;
-            App.Show(new CosmeticScreen(_line, ok ? T("ui.cos.wore") : T("ui.cmd.rejected"), !ok));
+            App.Show(new CosmeticScreen(_troop, ok ? T("ui.cos.wore") : T("ui.cmd.rejected"), !ok));
         }
 
         private void BuyAndWear(CosmeticService svc, string kind, CosmeticDef d)
@@ -276,9 +279,9 @@ namespace Game.Unity.Screens
             if (d.PriceGem != null && w.Get(ResourceIds.Gem) < d.PriceGem.Value) { Toast.Show(T("ui.cos.notEnough.gem"), true); return; }
             var box = Ui.Confirm(Root, T(d.NameKey), T("ui.cos.buyConfirm2"), T("ui.cos.buy"), () =>
             {
-                bool ok = Ctx.Do(PlayerActionRunner.BuyCosmetic(d.Id)) && Ctx.Do(PlayerActionRunner.EquipCosmetic(_line, kind, d.Id));
+                bool ok = Ctx.Do(PlayerActionRunner.BuyCosmetic(d.Id)) && Ctx.Do(PlayerActionRunner.EquipCosmetic(_troop, kind, d.Id));
                 _keepScroll = true;
-                App.Show(new CosmeticScreen(_line, ok ? T("ui.cos.boughtWore") : T("ui.cmd.rejected"), !ok));
+                App.Show(new CosmeticScreen(_troop, ok ? T("ui.cos.boughtWore") : T("ui.cmd.rejected"), !ok));
             }, (T("ui.common.cancel"), () => { }));
             // 값은 재화 아이콘 줄로 (2026-12-01 사용자) — 본문 바로 아래
             var price = Ui.Row(box, "Price", 60, 8);
@@ -293,7 +296,8 @@ namespace Game.Unity.Screens
     public static class LookCells
     {
         /// <summary>그 모습의 병종 그림 (못 찍으면 미리 그린 PNG).</summary>
-        public static Image Picture(GameContext ctx, Transform parent, string line, string armor, string horse)
+        /// <param name="troop">그 병종 모양으로 (방패병 = 긴 방패 …). null = 계열의 첫 병종 모양.</param>
+        public static Image Picture(GameContext ctx, Transform parent, string line, string armor, string horse, string troop = null)
         {
             var box = Ui.Rect(parent, "Picture");
             var bg = Ui.Background(box, Palette.PictureBack);
@@ -304,7 +308,7 @@ namespace Game.Unity.Screens
             Ui.Fill(img.rectTransform);
             img.preserveAspect = true;
             img.raycastTarget = false;
-            img.sprite = TroopPictureRenderer.For(ctx, line, armor, horse) ?? Resources.Load<Sprite>("Ui/troops/" + line);
+            img.sprite = TroopPictureRenderer.ForTroop(ctx, troop ?? line, line, armor, horse) ?? Resources.Load<Sprite>("Ui/troops/" + line);
             return bg;
         }
 

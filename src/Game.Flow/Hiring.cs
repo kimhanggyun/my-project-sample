@@ -128,10 +128,9 @@ namespace Game.Flow
                 listing.TroopType = u.TroopType;
                 listing.Troops = troops;
                 listing.TrainingRaw = u.Training.Raw;
-                // 겉모습 (R-111): 주인이 그 계열에 입힌 치장을 같이 보낸다 (빌린 쪽 전투에서 그 모습으로)
-                string line = CosmeticService.LineOf(_defs, u.TroopType);
-                listing.Armor = CosmeticService.Worn(owner, line, CosmeticKinds.Armor);
-                listing.Horse = CosmeticService.Worn(owner, line, CosmeticKinds.Horse);
+                // 겉모습 (R-111 · R-198): 주인이 그 병종에 입힌 치장을 같이 보낸다 (빌린 쪽 전투에서 그 모습으로)
+                listing.Armor = CosmeticService.Worn(_defs, owner, u.TroopType, CosmeticKinds.Armor);
+                listing.Horse = CosmeticService.Worn(_defs, owner, u.TroopType, CosmeticKinds.Horse);
                 recommended = RecommendedSetPrice(g, u, troops, req.PayWith);
             }
             else if (req.Kind == HireKinds.Unit) return Fail(HireReasons.SetOnly); // 부대만 등록은 없어짐 (R-179)

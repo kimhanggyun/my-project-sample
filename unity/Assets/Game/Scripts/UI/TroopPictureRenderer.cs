@@ -28,7 +28,7 @@ namespace Game.Unity.UI
             string line = CosmeticService.LineOf(ctx.Defs, troopType);
             if (line == null) return null;
             // 승급 병종은 그 병종 모양으로 (방패병 = 긴 방패 …, 2026-12-01 캡처: 계열(보병) 모양으로 찍히던 것 고침)
-            return ForTroop(ctx, troopType, line, CosmeticService.Worn(ctx.State, line, CosmeticKinds.Armor), CosmeticService.Worn(ctx.State, line, CosmeticKinds.Horse));
+            return ForTroop(ctx, troopType, line, CosmeticService.Worn(ctx.Defs, ctx.State, troopType, CosmeticKinds.Armor), CosmeticService.Worn(ctx.Defs, ctx.State, troopType, CosmeticKinds.Horse));
         }
 
         /// <summary>계열 · 갑옷 · 말 조합의 그림 (꾸미기 미리보기는 안 가진 것도 입혀 본다).</summary>
@@ -130,14 +130,44 @@ namespace Game.Unity.UI
             var slots = LookMeshes.ColorsOf(mesh);
             var mats = new Material[slots.Length];
             for (int i = 0; i < slots.Length; i++) mats[i] = NewMaterial(look.ColorFor(slots[i], AllyColor, AllyDark));
-            return Shoot(mesh, mats, side, look.Mounted);
+            return Shoot(mesh, mats, side, look.Mounted, Size, look.General ? null : BodyFrame(look, mesh));
+        }
+
+        /// <summary>긴 무기로 친다: 무기까지 넣은 틀이 몸만의 틀보다 이만큼 넘게 클 때.</summary>
+        private const float LongWeapon = 1.15f;
+
+        /// <summary>모형을 다 넣는 틀의 반 높이 (가로 · 깊이는 비스듬히 보이는 만큼 어림, 둘레 여백 18%).</summary>
+        private static float Half(Bounds b) => Mathf.Max(b.extents.y, b.extents.x * 1.1f, b.extents.z * 0.9f) * 1.18f;
+
+        /// <summary>
+        /// 병사 그림의 틀 (2026-12-13 사용자 "장창병은 창 때문에 사람이 작아 보임 · 창병도"): 긴 무기(창 · 장창)를 든 병사는
+        /// 오른손 무기를 뺀 몸 크기에 맞춘다 — 어떤 무기를 들어도 사람 크기가 같고, 창끝은 그림 밖으로 잘린다.
+        /// 몸이 다 들어가는 안에서 틀을 무기 쪽으로 옮겨 무기를 되도록 많이 보인다. 긴 무기가 아니면 null (예전처럼 전체에 맞춤).
+        /// </summary>
+        private static Bounds? BodyFrame(Game.Unity.Battle3D.SoldierLook look, Mesh mesh)
+        {
+            if (look.Of(LookPartLibrary.SlotRight) == null) return null;
+            var bare = look.Clone();
+            bare.Wear.Remove(LookPartLibrary.SlotRight);
+            var body = LookMeshes.Body(bare, true).bounds;
+            var full = mesh.bounds;
+            float half = Half(body);
+            if (Half(full) <= half * LongWeapon) return null;
+            float room = half / 1.18f;
+            var reach = new Vector3(room / 1.1f, room, room / 0.9f); // 틀 가운데에서 몸 끝까지 둘 수 있는 거리 (축마다)
+            var c = full.center;
+            c.x = Mathf.Clamp(c.x, body.max.x - reach.x, Mathf.Max(body.max.x - reach.x, body.min.x + reach.x));
+            c.y = Mathf.Clamp(c.y, body.max.y - reach.y, Mathf.Max(body.max.y - reach.y, body.min.y + reach.y));
+            c.z = Mathf.Clamp(c.z, body.max.z - reach.z, Mathf.Max(body.max.z - reach.z, body.min.z + reach.z));
+            return new Bounds(c, Vector3.one * (half * 2f));
         }
 
         /// <param name="mounted">말 탄 모습의 앞 그림은 비스듬히 (정면이면 말이 가늘게 보여 장수 카드가 좁음 — 2026-11-24 캡처 51).</param>
-        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size)
+        /// <param name="frame">찍을 틀 (가운데 · 반 높이 = extents.y). null = 모형 전체에 맞춤.</param>
+        private static Sprite Shoot(Mesh mesh, Material[] mats, bool side, bool mounted = false, int size = Size, Bounds? frame = null)
         {
-            var b = mesh.bounds;
-            float half = Mathf.Max(b.extents.y, b.extents.x * 1.1f, b.extents.z * 0.9f) * 1.18f;
+            var b = frame ?? mesh.bounds;
+            float half = frame.HasValue ? frame.Value.extents.y : Half(b);
             // 사람 = 거의 앞모습 (병종 그림 PNG처럼), 말 = 옆모습
             var dir = side ? new Vector3(-1f, 0.25f, 0.35f) : mounted ? new Vector3(-0.75f, 0.3f, 0.8f) : new Vector3(-0.22f, 0.12f, 1f);
             var tex = Snap(mesh, mats, b.center, half, dir, size, size);

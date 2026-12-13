@@ -41,8 +41,8 @@ namespace Game.Flow
     }
 
     /// <summary>
-    /// 치장 (cosmetics.md, verification R-108): 병종 계열마다 갑옷 한 벌 · 말 색. 겉모습만 — 전투 계산 · 상태 해시에 들어가지 않는다.
-    /// 사기는 엽전 · 금괴 (결제 상품은 상점 결제 흐름에서, 1단계 첫 목록은 엽전만), 하나 사면 입을 수 있는 모든 계열에 입힌다.
+    /// 치장 (cosmetics.md, verification R-108 · R-198): 병종마다 갑옷 한 벌 · 말 색. 겉모습만 — 전투 계산 · 상태 해시에 들어가지 않는다.
+    /// 사기는 엽전 · 금괴 (결제 상품은 상점 결제 흐름에서, 1단계 첫 목록은 엽전만), 하나 사면 입을 수 있는 모든 병종에 입힌다.
     /// </summary>
     public sealed class CosmeticService
     {
@@ -51,6 +51,8 @@ namespace Game.Flow
         public static readonly IReadOnlyList<string> PersonLines = new[] { "infantry", "spearman", "archer", "cavalry", "scout", "engineer" };
         /// <summary>말 탄 계열.</summary>
         public static readonly IReadOnlyList<string> MountedLines = new[] { "cavalry" };
+        /// <summary>세이브에 적는 "기본 모습을 골랐다" (R-198): 계열의 첫 병종이 입은 것을 따르지 않는다는 표시.</summary>
+        public const string None = "";
 
         private readonly DefinitionSet _defs;
         private readonly Dictionary<string, CosmeticDef> _items = new Dictionary<string, CosmeticDef>(System.StringComparer.Ordinal);
@@ -115,7 +117,7 @@ namespace Game.Flow
 
         /// <summary>
         /// 병종의 치장 계열: 부모를 따라 올라간 1단계 병종 (공병 태그면 engineer). 사람 병사 계열이 아니면 null (투석기 · 배).
-        /// 승급한 병종(2·3단계)도 계열의 치장을 그대로 입는다.
+        /// 계열은 입을 수 있는 치장(<see cref="CanWear"/>)과 인형 몸을 정한다. 입은 것은 병종마다 따로 (R-198, <see cref="Worn"/>).
         /// </summary>
         public static string LineOf(DefinitionSet defs, string troopType)
         {
@@ -179,24 +181,48 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 입히기: id가 그 종류의 치장이면 그 계열에 입힌다 (가진 것 · 입을 수 있는 것만). 벗기기 = kind + id null.
-        /// 이미 그 모습이면 false (바뀐 것이 없음).
+        /// 입히기 (R-198, 2026-12-13 사용자 "보병 · 방패병이 같이 바뀜 → 각자"): id가 그 종류의 치장이면 **그 병종에만** 입힌다
+        /// (가진 것 · 그 병종의 계열이 입을 수 있는 것만). 기본 모습으로 = kind + id null. 이미 그 모습이면 false (바뀐 것이 없음).
+        /// 예전 세이브는 계열 id(= 계열의 첫 병종 id)에만 적혀 있고 승급 병종은 그것을 따라 입는다 (<see cref="Worn"/>).
+        /// 그래서 첫 병종을 바꿀 때는 따라 입던 승급 병종에 지금 모습을 먼저 적어 둔다 — 다른 병종의 모습은 바뀌지 않는다.
         /// </summary>
-        public bool Equip(CampaignState s, string line, string kind, string id)
+        public bool Equip(CampaignState s, string troop, string kind, string id)
         {
-            if (line == null || (kind != CosmeticKinds.Armor && kind != CosmeticKinds.Horse)) return false;
+            if (troop == null || (kind != CosmeticKinds.Armor && kind != CosmeticKinds.Horse)) return false;
+            string line = _defs == null ? null : LineOf(_defs, troop);
+            if (line == null) return false;
             var map = kind == CosmeticKinds.Horse ? s.EquippedHorse : s.EquippedArmor;
-            if (id == null)
+            if (id != null)
             {
-                if (!map.ContainsKey(line)) return false;
-                map.Remove(line);
-                return true;
+                var d = Find(id);
+                if (d == null || d.Kind != kind || !Owns(s, id) || !CanWear(d, line)) return false;
             }
-            var d = Find(id);
-            if (d == null || d.Kind != kind || !Owns(s, id) || !CanWear(d, line)) return false;
-            if (map.TryGetValue(line, out var now) && now == id) return false;
-            map[line] = id;
+            if (WornIn(map, troop, line) == id) return false;
+            if (troop == line)
+            {
+                map.TryGetValue(line, out var was);
+                foreach (var t in LineTroops(line))
+                    if (t != line && !map.ContainsKey(t)) map[t] = was ?? None;
+                if (id == null) map.Remove(line); else map[line] = id;
+            }
+            else if (id == null && !map.ContainsKey(line)) map.Remove(troop); // 따를 것이 없으면 적지 않아도 기본
+            else map[troop] = id ?? None;
             return true;
+        }
+
+        /// <summary>그 계열의 병종 id (id 차례 — 어느 기기 · 서버에서나 같은 차례).</summary>
+        private List<string> LineTroops(string line)
+        {
+            var list = new List<string>();
+            foreach (var kv in _defs.TroopTypes) if (LineOf(_defs, kv.Key) == line) list.Add(kv.Key);
+            list.Sort(System.StringComparer.Ordinal);
+            return list;
+        }
+
+        private static string WornIn(Dictionary<string, string> map, string troop, string line)
+        {
+            if (!map.TryGetValue(troop, out var id) && !map.TryGetValue(line, out id)) return null;
+            return string.IsNullOrEmpty(id) ? null : id;
         }
 
         /// <summary>
@@ -218,12 +244,14 @@ namespace Game.Flow
             return list;
         }
 
-        /// <summary>그 계열이 입은 것 (없으면 null = 기본).</summary>
-        public static string Worn(CampaignState s, string line, string kind)
+        /// <summary>
+        /// 그 병종이 입은 것 (없으면 null = 기본, R-198): 그 병종에 적힌 것 → 없으면 계열(첫 병종)에 적힌 것. 사람 병사가 아니면 null.
+        /// </summary>
+        public static string Worn(DefinitionSet defs, CampaignState s, string troop, string kind)
         {
+            string line = defs == null || s == null || troop == null ? null : LineOf(defs, troop);
             if (line == null) return null;
-            var map = kind == CosmeticKinds.Horse ? s.EquippedHorse : s.EquippedArmor;
-            return map.TryGetValue(line, out var id) ? id : null;
+            return WornIn(kind == CosmeticKinds.Horse ? s.EquippedHorse : s.EquippedArmor, troop, line);
         }
 
         /// <summary>데이터 검사 (cosmetics.md 3장): 종류 · 계열 · 가격 하나 · 플레이로 얻는 공용 갑옷 하나 이상.</summary>

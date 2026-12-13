@@ -33,6 +33,11 @@ namespace Game.Unity.Battle3D
         public bool Commander;
         /// <summary>부품 목록 (조립할 때).</summary>
         public LookPartLibrary Library;
+        /// <summary>
+        /// 오른손 무기를 앞으로 기울여 든 각도 (도, 0 = 세워 듦 — 차림의 rightTilt, 2026-12-13 사용자 "창을 앞으로 기울일 수 있나").
+        /// 손이 돌리는 축이라 세트가 창을 다른 창으로 바꿔도 같은 각도로 든다.
+        /// </summary>
+        public float RightTilt;
 
         /// <summary>색을 고를 수 있는 자리 (꾸미기 탭 차례).</summary>
         public static readonly string[] ColorSlots = { "main", "trim", "hat", "cape", "shield", "plume", "legs", "horse" };
@@ -40,7 +45,7 @@ namespace Game.Unity.Battle3D
         /// <summary>같은 차림 하나 더 (꾸미기 탭이 부품 하나만 바꿔 그려 볼 때).</summary>
         public SoldierLook Clone()
         {
-            var o = new SoldierLook { Mounted = Mounted, General = General, Commander = Commander, Person = Person, Line = Line, Library = Library };
+            var o = new SoldierLook { Mounted = Mounted, General = General, Commander = Commander, Person = Person, Line = Line, Library = Library, RightTilt = RightTilt };
             foreach (var kv in Wear) o.Wear[kv.Key] = kv.Value;
             foreach (var kv in Colors) o.Colors[kv.Key] = kv.Value;
             return o;
@@ -60,6 +65,7 @@ namespace Game.Unity.Battle3D
                 var sb = new StringBuilder();
                 foreach (var s in LookPartLibrary.Slots) sb.Append(Of(s) ?? "-").Append('|');
                 sb.Append(Mounted ? 'm' : '-').Append(General ? 'g' : '-').Append(Commander ? 'c' : '-');
+                if (RightTilt != 0f) sb.Append('t').Append(RightTilt.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
                 return sb.ToString();
             }
         }
@@ -122,6 +128,7 @@ namespace Game.Unity.Battle3D
         {
             if (outfit == null) return;
             if (outfit.TryGetValue("loadout", out var lid)) ApplyLoadout(lid);
+            RightTilt = outfit.TryGetValue("rightTilt", out var tilt) && float.TryParse(tilt, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float deg) ? deg : 0f;
             foreach (var s in LookPartLibrary.Slots)
                 if (outfit.TryGetValue(s, out var id)) Set(s, id);
         }

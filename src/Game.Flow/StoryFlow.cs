@@ -284,9 +284,8 @@ namespace Game.Flow
                     }
                     else
                     {
-                        string line = CosmeticService.LineOf(_defs, u.TroopType);
-                        armor = CosmeticService.Worn(state, line, CosmeticKinds.Armor);
-                        horse = CosmeticService.Worn(state, line, CosmeticKinds.Horse);
+                        armor = CosmeticService.Worn(_defs, state, u.TroopType, CosmeticKinds.Armor); // 그 병종이 입은 것 (R-198)
+                        horse = CosmeticService.Worn(_defs, state, u.TroopType, CosmeticKinds.Horse);
                     }
                     cs.Units.Add(new UnitSetup { UnitId = u.UnitId + SubUnitMark + st.Slot, Slot = st.Slot, TroopType = u.TroopType, Troops = st.Troops, Cohesion = u.Cohesion, Training = u.Training,
                         Armor = armor, Horse = horse });

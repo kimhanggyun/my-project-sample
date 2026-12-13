@@ -148,12 +148,9 @@ namespace Game.Unity.Battle3D
             string armor = e.Armor, horse = e.Horse;
             if (ctx?.State != null && ctx.Defs != null && (armor == null || horse == null))
             {
-                string line = CosmeticService.LineOf(ctx.Defs, troopId);
-                if (line != null)
-                {
-                    armor = armor ?? CosmeticService.Worn(ctx.State, line, CosmeticKinds.Armor);
-                    horse = horse ?? CosmeticService.Worn(ctx.State, line, CosmeticKinds.Horse);
-                }
+                // 그 병종이 입은 것 (R-198: 병종마다 따로)
+                armor = armor ?? CosmeticService.Worn(ctx.Defs, ctx.State, troopId, CosmeticKinds.Armor);
+                horse = horse ?? CosmeticService.Worn(ctx.Defs, ctx.State, troopId, CosmeticKinds.Horse);
             }
             var look = SoldierLook.Resolve(ctx, troopId, armor, horse);
             ApplyOverrides(look, e);
