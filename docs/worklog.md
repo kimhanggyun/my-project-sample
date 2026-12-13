@@ -627,3 +627,4 @@
 - 테스트 `DailyEconomyTests.AttendanceMonthly` (11월 → 12월 넘어가기, 12월 28칸, 29 · 31일 추가 보상, 1월 1일 첫 칸). 문서: verification.md v2.58 (R-196, R-112 · R-185 줄), economy.md, open-values.md.
 - 화면은 Unity 빌드로만 확인 — 폰에서 봐야 한다 (칸 크기 · 큰 숫자 줄 · 확인 표시 모양).
 - `dotnet test GameCore.sln` 통과 (Game.Tests 402 · Server.Tests 64), Unity 빌드 통과, 안 쓰는 문구 0개.
+- PR 검사 `firestore-tests`가 실패: Firestore 에뮬레이터가 Java 25 이상을 요구하게 바뀜 (12-09까지는 21로 통과) → `.github/workflows/core-tests.yml`의 Java를 21 → 25로.
