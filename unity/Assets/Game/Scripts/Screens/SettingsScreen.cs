@@ -120,9 +120,23 @@ namespace Game.Unity.Screens
             var dot = Ui.Rect(row, "Icon");
             Ui.Size(dot, 56, 56).flexibleWidth = 0;
             Ui.Background(dot, new Color(0.9f, 0.86f, 0.78f)).sprite = UiShapes.Circle;
-            var glyph = Ui.Label(dot, icon, 26, TextAnchor.MiddleCenter, enabled ? Palette.Text : Palette.TextDim);
-            glyph.font = Ui.TitleFont; // 한자 아이콘은 제목 글꼴(본명조)에 있다
-            Ui.Fill(glyph.rectTransform);
+            if (icon != null && icon.StartsWith("ico."))
+            {
+                // 그림 아이콘 (2026-12-13 사용자: 한자 아이콘 대신 그림 — 화면에 한자를 쓰지 않음)
+                var pic = Ui.Rect(dot, "Pic");
+                pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
+                pic.sizeDelta = new Vector2(32, 32);
+                var img = Ui.Background(pic, enabled ? (nameColor ?? Palette.Text) : Palette.TextDim);
+                img.sprite = SegmentArt.Icon(icon);
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+            }
+            else
+            {
+                var glyph = Ui.Label(dot, icon, 26, TextAnchor.MiddleCenter, enabled ? Palette.Text : Palette.TextDim);
+                glyph.font = Ui.TitleFont;
+                Ui.Fill(glyph.rectTransform);
+            }
             var col = Ui.Rect(row, "Name");
             Ui.Size(col, flexibleWidth: 1);
             Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
@@ -177,18 +191,18 @@ namespace Game.Unity.Screens
             var card = Section(body, "account");
             string method = Ctx.StartupRecord?.SignInMethod ?? "guest";
             bool guest = Ctx.IsGuestAccount;
-            Line(card, guest ? "客" : method == "apple" ? "A" : "G", T(guest ? "ui.signIn.method.guest" : "ui.signIn.method." + (method == "guest" ? "google" : method)),
+            Line(card, guest ? "ico.user" : method == "apple" ? "A" : "G", T(guest ? "ui.signIn.method.guest" : "ui.signIn.method." + (method == "guest" ? "google" : method)),
                 mark: T(guest ? "ui.settings.guest" : "ui.settings.linked"), markColor: guest ? Palette.TextDim : Palette.Good);
             // 구글 연동 (R-105): 기기를 바꾸거나 앱을 지워도 이어서 할 수 있게 (추천)
             if (guest && Ctx.OnlineEnabled)
-                Line(card, "連", T("ui.settings.linkGoogle"), null, Palette.Good, LinkGoogle, mark: T("ui.settings.recommend"), markColor: Palette.Good);
+                Line(card, "ico.link", T("ui.settings.linkGoogle"), null, Palette.Good, LinkGoogle, mark: T("ui.settings.recommend"), markColor: Palette.Good);
             if (Ctx.OnlineEnabled && Ctx.AccountId != null)
             {
-                var id = Line(card, "番", T("ui.settings.accountId"), Ctx.AccountId);
+                var id = Line(card, "ico.id", T("ui.settings.accountId"), Ctx.AccountId);
                 Small(id, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Ctx.AccountId; Replace(new SettingsScreen(T("ui.settings.copied"))); });
             }
-            Line(card, "出", T("ui.settings.logout"), go: ConfirmLogout);
-            Line(card, "削", T("ui.settings.deleteAccount"), null, Palette.Bad, DeleteDialog, Ctx.OnlineEnabled);
+            Line(card, "ico.exit", T("ui.settings.logout"), go: ConfirmLogout);
+            Line(card, "ico.trash", T("ui.settings.deleteAccount"), null, Palette.Bad, DeleteDialog, Ctx.OnlineEnabled);
         }
 
         /// <summary>
@@ -256,10 +270,10 @@ namespace Game.Unity.Screens
         private void BuildGame(RectTransform body)
         {
             var card = Section(body, "game");
-            var speed = Line(card, "速", T("ui.settings.battleSpeed"));
+            var speed = Line(card, "ico.fast", T("ui.settings.battleSpeed"));
             Ui.MinorTabs(speed, new[] { ("1", "×1"), ("2", "×2"), ("4", "×4") }, Ctx.DefaultBattleSpeed.ToString(), id => { Ctx.SetDefaultBattleSpeed(int.Parse(id)); Redraw(); }, fill: false);
             // 영토 지도 색 (2026-11-29 사용자: 설정에서 지도 표시만 바꿈)
-            var map = Line(card, "圖", T("ui.settings.mapStyle"));
+            var map = Line(card, "ico.globe", T("ui.settings.mapStyle"));
             var styles = new List<(string, string)>();
             foreach (var s in GeoBackdrop.Styles(Ctx)) styles.Add((s.Id, T(s.NameKey)));
             Ui.MinorTabs(map, styles, GeoBackdrop.Current(Ctx).Id, id => { Ctx.SetMapStyle(id); Redraw(); }, fill: false);
@@ -269,7 +283,7 @@ namespace Game.Unity.Screens
         private void BuildSound(RectTransform body)
         {
             var card = Section(body, "sound");
-            Volume(card, "音", T("ui.settings.sfx"), Ctx.SfxVolume, v => { Ctx.SetSfxVolume(v); Sfx.Play("click"); });
+            Volume(card, "ico.sound", T("ui.settings.sfx"), Ctx.SfxVolume, v => { Ctx.SetSfxVolume(v); Sfx.Play("click"); });
         }
 
         /// <summary>소리 줄: 아이콘 원 · 이름 · − 막대(먹색) + · 값. 오른쪽 스위치 = 끄기 · 켜기 (끄면 0, 켜면 100).</summary>
@@ -295,7 +309,7 @@ namespace Game.Unity.Screens
             {
                 string kind = k;
                 bool on = Ctx.NotifyOn(kind);
-                var row = Line(card, "鈴", T("ui.settings.notify." + kind));
+                var row = Line(card, "ico.bell", T("ui.settings.notify." + kind));
                 Ui.Switch(row, on, () => { var end = Loading.Begin(); Ctx.SetNotify(kind, !on, ok => { end(); if (!ok) Toast.Error(Ctx, T("ui.hire.failed")); Redraw(); }); }); // 서버 저장을 기다림 (H5), 못 하면 되돌리고 확인 창 (검토 7-34)
             }
         }
@@ -306,7 +320,7 @@ namespace Game.Unity.Screens
             var card = Section(body, "location");
             bool available = Ctx.Location != null && Ctx.Location.IsAvailable;
             // 권한은 기기 설정에서만 바꿀 수 있다 (한 번 거절하면 앱이 다시 묻지 못함) → 줄을 누르면 기기 설정
-            Line(card, "地", T("ui.settings.locationPerm"), null, null, OpenAppSettings,
+            Line(card, "ico.pin", T("ui.settings.locationPerm"), null, null, OpenAppSettings,
                 mark: T(available ? "ui.settings.allowed" : "ui.settings.off"), markColor: available ? Palette.Good : Palette.TextDim);
         }
 
@@ -340,9 +354,9 @@ namespace Game.Unity.Screens
             var card = Section(body, "purchase");
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             bool adFree = Ctx.State.AdFreeForever || Ctx.State.AdFreeUntilUnixSeconds > now;
-            if (adFree) Line(card, "広", T("ui.settings.adFree"), mark: T("ui.settings.inUse"), markColor: Palette.Good);
-            else Line(card, "広", T("ui.settings.adFree"), go: () => App.ShowMain("shop"));
-            Line(card, "復", T("ui.settings.restore"), null, null, () =>
+            if (adFree) Line(card, "ico.shop", T("ui.settings.adFree"), mark: T("ui.settings.inUse"), markColor: Palette.Good);
+            else Line(card, "ico.shop", T("ui.settings.adFree"), go: () => App.ShowMain("shop"));
+            Line(card, "ico.restore", T("ui.settings.restore"), null, null, () =>
             {
                 if (Ctx.Store == null) return;
                 var end = Loading.Begin(); // 스토어 확인 → 서버 복원까지 (H5)
@@ -354,7 +368,7 @@ namespace Game.Unity.Screens
         private void BuildHelp(RectTransform body)
         {
             var card = Section(body, "help");
-            Line(card, "導", T("ui.settings.guidesAgain"), go: () =>
+            Line(card, "ico.codex", T("ui.settings.guidesAgain"), go: () =>
             {
                 bool ok = Ctx.Do(Game.Flow.PlayerActionRunner.ResetGuides());
                 Replace(new SettingsScreen(T(ok ? "ui.settings.guidesReset" : "ui.settings.guidesNone")));
@@ -364,13 +378,13 @@ namespace Game.Unity.Screens
                 string key = k;
                 Ctx.Startup.Links.TryGetValue(key, out var url);
                 bool has = !string.IsNullOrEmpty(url);
-                Line(card, key == "contact" ? "問" : "約", T("ui.settings." + key), null, null, () =>
+                Line(card, key == "contact" ? "ico.mail" : "ico.doc", T("ui.settings." + key), null, null, () =>
                 {
                     if (key == "contact" && Ctx.AccountId != null) GUIUtility.systemCopyBuffer = Ctx.AccountId; // 문의에 계정 번호가 같이 가게
                     Application.OpenURL(url);
                 }, has, mark: has ? null : T("ui.settings.soon"));
             }
-            var ver = Line(card, "版", T("ui.settings.versionLine"));
+            var ver = Line(card, "ico.info", T("ui.settings.versionLine"));
             Ui.Size(Ui.Label(ver, Application.version, 24, TextAnchor.MiddleRight, Palette.TextDim), width: 200);
         }
 
@@ -401,7 +415,7 @@ namespace Game.Unity.Screens
                 Ui.Button(styles, T(kv.Value), () => { Ctx.SetStyleOverride(id); App.Reboot(); }, 80, id == UiStyle.Current ? Palette.ButtonActive : (Color?)null, 24);
             }
 
-            var save = Line(card, "存", T("ui.settings.savePath"), Application.persistentDataPath);
+            var save = Line(card, "ico.save", T("ui.settings.savePath"), Application.persistentDataPath);
             Small(save, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = Application.persistentDataPath; Replace(new SettingsScreen(T("ui.settings.copied"))); });
             foreach (var kv in Ctx.ServiceChoices) Ui.Label(card, kv.Key + ": " + kv.Value, 20, TextAnchor.MiddleLeft, Palette.TextDim);
             Ui.Button(card, T("ui.settings.reset"), OnReset, 80, Palette.Danger, 26);
@@ -471,7 +485,12 @@ namespace Game.Unity.Screens
             var change = Ui.SecondaryButton(row, T("ui.settings.change"), () => App.Show(new NicknameScreen()), 84, 26);
             Ui.Size(change, width: 180).flexibleWidth = 0;
             Ui.SetEnabled(change, Ctx.OnlineEnabled);
-            if (Ctx.OnlineEnabled) Ctx.LoadProfile(p => { if (name != null && p?.Nickname != null) name.text = p.Nickname; });
+            RectTransform masterSlot = null;
+            if (Ctx.OnlineEnabled) Ctx.LoadProfile(p =>
+            {
+                if (name != null && p?.Nickname != null) name.text = p.Nickname;
+                if (masterSlot != null && p != null && p.IsMaster && masterSlot.childCount == 0) MasterCard(masterSlot);
+            });
 
             // 계정: 꼬리표 하나 + (게스트면) 연동 버튼 · 계정 번호 [복사]
             var acc = Ui.Card(body, "Account", 18, 10);
@@ -497,6 +516,90 @@ namespace Game.Unity.Screens
             Tile(rec, "ico.march", T("ui.profile.hoursMinutes", play / 3600, play % 3600 / 60), T("ui.profile.playTime"));
             long since = Ctx.StartupRecord?.TermsAcceptedAtUnixSeconds ?? 0;
             Tile(rec, "ico.flag", since > 0 ? System.DateTimeOffset.FromUnixTimeSeconds(since).ToLocalTime().ToString("yyyy.MM.dd") : "-", T("ui.profile.since"));
+
+            CouponCard(body);
+            PayCard(body);
+            // 마스터 카드 (2026-12-13 사용자 "개발 서버든 실제 서버든 계정 페이지에 마스터 설정도"): 서버가 마스터라고 한 계정에만 보인다
+            masterSlot = Ui.Rect(body, "MasterSlot");
+            Ui.Column(masterSlot, 0, 0);
+            masterSlot.gameObject.SetActive(false); // 빈 자리가 목록 간격을 먹지 않게
+            if (Ctx.IsMaster) MasterCard(masterSlot);
+        }
+
+        /// <summary>카드 머리: 그림 아이콘 + 굵은 제목 (+ 오른쪽 꼬리표).</summary>
+        private RectTransform Head(RectTransform card, string icon, string title, Color ink, string mark = null)
+        {
+            var head = Ui.Row(card, "Head", 48, 12);
+            var hh = head.GetComponent<HorizontalLayoutGroup>();
+            hh.childForceExpandWidth = false; hh.childForceExpandHeight = false; hh.childAlignment = TextAnchor.MiddleLeft;
+            var pic = Ui.Rect(head, "Icon");
+            Ui.Size(pic, 40, 40).flexibleWidth = 0;
+            var img = Ui.Background(pic, ink);
+            img.sprite = SegmentArt.Icon(icon);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            var t = Ui.Label(head, title, 28, TextAnchor.MiddleLeft, ink);
+            t.fontStyle = FontStyle.Bold;
+            Ui.Size(t, 48, -1, -1, 1);
+            if (mark != null) Ui.Tag(head, mark, Palette.TextDim, 20, 44).GetComponent<LayoutElement>().flexibleWidth = 0;
+            return head;
+        }
+
+        /// <summary>
+        /// 쿠폰 (R-197, 2026-12-13 사용자): 코드 + [받기] → 서버가 보상을 우편으로 보낸다. 서버가 거절하면 (없는 코드 · 이미 씀 · 기한 · 횟수) 확인 팝업.
+        /// </summary>
+        private void CouponCard(RectTransform body)
+        {
+            var card = Ui.Card(body, "Coupon", 20, 10);
+            Head(card, "ico.ticket", T("ui.coupon.title"), Palette.Text);
+            var row = Ui.Row(card, "Row", 84, 10);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            var input = Ui.TextInput(row, T("ui.coupon.placeholder"), Game.Flow.Coupons.MaxLength, 84, 28);
+            input.GetComponent<Image>().color = Palette.PictureBack;
+            Ui.Size(input, 84, -1, -1, 1);
+            var take = Ui.PrimaryButton(row, T("ui.coupon.take"), () =>
+            {
+                string code = input.text?.Trim();
+                if (string.IsNullOrEmpty(code)) { Toast.Show(T("ui.coupon.empty"), bad: true); return; }
+                var end = Loading.Begin();
+                Ctx.RedeemCoupon(code, r =>
+                {
+                    end();
+                    if (r == null) { Toast.Error(Ctx, T("ui.hire.failed")); return; }
+                    if (r.Result != Game.Online.CouponResults.Ok) { Toast.Error(Ctx, T("ui.coupon." + r.Result)); return; }
+                    var sum = new System.Collections.Generic.SortedDictionary<string, long>(System.StringComparer.Ordinal);
+                    foreach (var rw in r.Rewards) sum[rw.Resource] = (sum.TryGetValue(rw.Resource, out var v) ? v : 0) + rw.Amount;
+                    if (input != null) input.text = "";
+                    Toast.Show(T("ui.coupon.ok", MailScreen.Amounts(Ctx, sum)));
+                });
+            }, 84, 26);
+            Ui.Size(take, 84, 180).flexibleWidth = 0;
+            Ui.SetPrimaryEnabled(take, Ctx.OnlineEnabled);
+            Ui.Label(card, T(Ctx.OnlineEnabled ? "ui.coupon.hint" : "ui.coupon.offline"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
+        }
+
+        /// <summary>결제 (자리만, 2026-12-13 사용자 "일단 영역 확보"): 구매 내역은 준비 중. 구매 복원은 설정에 있다.</summary>
+        private void PayCard(RectTransform body)
+        {
+            var card = Ui.Card(body, "Pay", 20, 8);
+            Head(card, "ico.card", T("ui.profile.pay"), Palette.Text);
+            var row = Ui.Row(card, "History", 60, 10);
+            var rh = row.GetComponent<HorizontalLayoutGroup>();
+            rh.childForceExpandWidth = false; rh.childForceExpandHeight = false; rh.childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(Ui.Label(row, T("ui.profile.payHistory"), 25, TextAnchor.MiddleLeft, Palette.TextDim), 60, -1, -1, 1);
+            Ui.Tag(row, T("ui.settings.soon"), Palette.TextDim, 20, 44).GetComponent<LayoutElement>().flexibleWidth = 0;
+            Ui.Label(card, T("ui.profile.payNote"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
+        }
+
+        /// <summary>마스터 카드 (검정): 관 아이콘 · "마스터 계정입니다" · [마스터 도구 열기] → 마스터 탭.</summary>
+        private void MasterCard(RectTransform slot)
+        {
+            slot.gameObject.SetActive(true);
+            var card = Ui.Card(slot, "Master", 22, 12);
+            card.GetComponent<Image>().color = Palette.ButtonActive;
+            Head(card, "ico.crown", T("ui.profile.master"), Ui.OnAccent);
+            Ui.Label(card, T("ui.profile.masterNote"), 21, TextAnchor.MiddleLeft, new Color(Ui.OnAccent.r, Ui.OnAccent.g, Ui.OnAccent.b, 0.62f));
+            Ui.SecondaryButton(card, T("ui.profile.masterOpen"), () => App.ShowMain("master"), 84, 26);
         }
 
         /// <summary>기록 칸: 위 아이콘(코드 그림, 먹색) · 가운데 큰 값 · 아래 작은 이름.</summary>

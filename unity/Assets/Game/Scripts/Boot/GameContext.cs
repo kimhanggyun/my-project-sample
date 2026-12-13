@@ -374,6 +374,16 @@ namespace Game.Unity.Boot
 
         public void SetMapStyle(string id) => _saveStore.Write(MapStyleKey, id ?? "");
 
+        private const string MasterIgnoreRangeKey = "prefs.masterIgnoreRange";
+
+        /// <summary>마스터 [위치 무시] 스위치 (R-180, 이 기기 설정, 2026-12-13 사용자 "스위치 on/off, default는 on"): 켜면 내 위치 범위 밖에도 꽂는다.</summary>
+        public bool MasterIgnoreRange => !_saveStore.Exists(MasterIgnoreRangeKey) || _saveStore.Read(MasterIgnoreRangeKey) != "0";
+
+        public void SetMasterIgnoreRange(bool on) => _saveStore.Write(MasterIgnoreRangeKey, on ? "1" : "0");
+
+        /// <summary>꽂기 범위를 건너뛰나: 서버 마스터이고 [위치 무시]가 켜짐. 끄면 요청에 KeepRange를 실어 서버도 범위를 본다.</summary>
+        public bool PlantAnywhere => IsMaster && MasterIgnoreRange;
+
         private static Dictionary<string, string> ReadServiceChoices(IDataSource config, string file)
         {
             var choices = new Dictionary<string, string>();
@@ -817,9 +827,38 @@ namespace Game.Unity.Boot
         public void SetLocationConsent(bool on) => _saveStore.Write(LocationConsentKey, on ? "1" : "0");
 
         /// <summary>출석 (R-112): 서버가 오늘 보상을 우편으로. 닿지 않으면 null.</summary>
-        public void CheckIn(Action<AttendanceResponse> done) => Online.CheckIn(done);
+        public void CheckIn(Action<AttendanceResponse> done) => Online.CheckIn(r => { NoteAttendance(r); done?.Invoke(r); });
         /// <summary>출석 상태 보기 (R-185, 받지 않음). 닿지 않으면 null.</summary>
-        public void AttendanceStatus(Action<AttendanceResponse> done) => Online.AttendanceStatus(done);
+        public void AttendanceStatus(Action<AttendanceResponse> done) => Online.AttendanceStatus(r => { NoteAttendance(r); done?.Invoke(r); });
+
+        // ---- 영토 지도의 출석 아이콘 (2026-12-13 사용자 "출석 도장 찍기 전에는 테두리에 번쩍번쩍한 효과") ----
+        private bool? _attendDue;
+        private long _attendUntil;
+        private float _attendAskedAt = -999f;
+
+        /// <summary>오늘 출석을 아직 안 받았나: true = 받을 차례, false = 오늘 받음 (· 출석 없음), null = 모름 (서버 없음 · 아직 안 물음 · 날이 바뀜).</summary>
+        public bool? AttendanceDue =>
+            _attendDue == false && _attendUntil > 0 && Clock.UtcNow.ToUnixTimeSeconds() >= _attendUntil ? null : _attendDue;
+
+        private void NoteAttendance(AttendanceResponse r)
+        {
+            if (r == null) return;
+            _attendDue = r.Result == AttendanceResults.Ready;
+            _attendUntil = r.NextDayAtUnixSeconds;
+        }
+
+        /// <summary>출석 상태를 서버에 묻는다 (영토 탭에 들어올 때): 오늘 받은 것을 알면 묻지 않고, 그 밖에는 1분에 한 번만. 값이 바뀌면 changed.</summary>
+        public void RefreshAttendance(Action changed)
+        {
+            if (!OnlineEnabled || AttendanceDue == false) return;
+            if (UnityEngine.Time.realtimeSinceStartup - _attendAskedAt < 60f) return;
+            _attendAskedAt = UnityEngine.Time.realtimeSinceStartup;
+            var before = AttendanceDue;
+            AttendanceStatus(r => { if (AttendanceDue != before) changed?.Invoke(); });
+        }
+
+        /// <summary>쿠폰 쓰기 (R-197): 되면 보상 우편. 닿지 않으면 null.</summary>
+        public void RedeemCoupon(string code, Action<CouponResponse> done) => Online.RedeemCoupon(code, done);
         /// <summary>공성전 준비 시작 (R-113): 준비 시간 뒤 출진. 닿지 않으면 null.</summary>
         public void StartSiege(SiegeRequest request, Action<SiegeResponse> done) => Flush(_ => Online.StartSiege(request, done)); // 남은 기록 먼저 (5-2: 서버가 세이브의 장수 · 편성을 본다)
         public void CancelSiege(string flagKey, Action<bool?> done) => Online.CancelSiege(flagKey, done);
@@ -888,6 +927,12 @@ namespace Game.Unity.Boot
         public void CreateAlt(string nickname, Action<AltCreateResponse> done)
         {
             if (Online is HttpOnlineService http) http.CreateAlt(nickname, done); else done?.Invoke(null);
+        }
+
+        /// <summary>가짜 계정 지우기 (R-181): 됐으면 true, 서버가 거절하면 false, 닿지 않으면 null.</summary>
+        public void DeleteAlt(string accountId, Action<bool?> done)
+        {
+            if (Online is HttpOnlineService http) http.DeleteAlt(accountId, done); else done?.Invoke(null);
         }
 
         /// <summary>

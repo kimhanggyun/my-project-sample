@@ -666,6 +666,13 @@ namespace Game.Flow
 
         public void AttendanceStatus(Action<AttendanceResponse> done) => done?.Invoke(new DailyEconomy(_defs).Status(_attendance, Now));
 
+        /// <summary>쿠폰 (가짜: 메모리, 서버와 같은 규칙 — R-197). 시험용 쿠폰은 여기에 넣어 둔다 (<see cref="Coupons.Save"/>).</summary>
+        public CouponBook TestCoupons { get; } = new CouponBook();
+        private readonly CouponUse _couponUse = new CouponUse();
+
+        public void RedeemCoupon(string code, Action<CouponResponse> done) =>
+            done?.Invoke(Coupons.Redeem(TestCoupons, _couponUse, code, Now, m => SendMail(AccountId, m)));
+
         /// <summary>고용된 전투 녹화 (가짜: 메모리, R-120).</summary>
         private readonly Dictionary<string, string> _hireReplays = new Dictionary<string, string>();
         public void GetHireReplay(string id, Action<HireReplayResponse> done) =>

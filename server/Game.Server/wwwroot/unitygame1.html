@@ -70,6 +70,7 @@
       <button data-tab="notice">버전 · 점검</button>
       <button data-tab="banners">모집 배너</button>
       <button data-tab="products">상점 상품</button>
+      <button data-tab="coupons">쿠폰</button>
     </nav>
     <div class="row"><span class="dim">게임</span><select id="game"></select><button class="sub" id="reload">새로고침</button></div>
 
@@ -117,6 +118,17 @@
       <p class="dim">배포 없이 켜고 끕니다. 끄면 게임 모집 목록에서 빠지고 서버가 모집을 거절합니다. 기간을 비우면 데이터 기간 그대로입니다. 기기는 앱을 다시 켤 때 새 값을 받습니다.</p>
       <div class="scroll"><table id="bannerTable"></table></div>
       <div class="row"><button id="bSave">저장</button><span id="bMsg"></span></div>
+    </div>
+
+    <div id="tab-coupons" class="card hidden">
+      <h2>쿠폰 (R-197)</h2>
+      <p class="dim">게임의 내 정보 화면에서 코드를 넣으면 보상이 우편으로 갑니다. 한 계정은 같은 코드를 한 번만 씁니다. 코드는 영문 · 숫자 · - · _ 4 ~ 20자 (대문자로 맞춤). 같은 코드로 다시 만들면 내용만 바뀌고 쓴 횟수는 그대로입니다.</p>
+      <div class="scroll"><table id="couponTable"></table></div>
+      <h2>쿠폰 만들기</h2>
+      <div class="row"><span class="dim">코드</span><input id="cpCode" placeholder="예: WELCOME2026" maxlength="20"><span class="dim">기한</span><input id="cpEnds" type="datetime-local"><span class="dim">전체 횟수 (0 = 제한 없음)</span><input id="cpMax" type="number" min="0" value="0" style="width:100px"></div>
+      <div class="row"><span class="dim">곡식</span><input id="cpSupply" type="number" min="0" value="0" style="width:120px"><span class="dim">엽전</span><input id="cpGold" type="number" min="0" value="0" style="width:120px"><span class="dim">금괴</span><input id="cpGem" type="number" min="0" value="0" style="width:120px"></div>
+      <div class="row"><span class="dim">메모</span><input id="cpNote" placeholder="관리자만 보는 메모" style="flex:1;min-width:200px"></div>
+      <div class="row"><button id="cpSave">만들기 · 고치기</button><span id="cpMsg"></span></div>
     </div>
 
     <div id="tab-products" class="card hidden">
@@ -255,13 +267,14 @@
   async function tab(name, preloaded) {
     current = name;
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-    for (const t of ["status", "accounts", "mail", "territory", "notice", "banners", "products"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+    for (const t of ["status", "accounts", "mail", "territory", "notice", "banners", "products", "coupons"]) $("tab-" + t).classList.toggle("hidden", t !== name);
     try {
       if (name === "status") drawStatus(preloaded || (await api("/v1/admin/status")).data);
       if (name === "accounts") { accounts = (await api("/v1/admin/accounts")).data.Accounts || []; drawAccounts(); }
       if (name === "territory") drawTerritory((await api("/v1/admin/games/" + $("game").value + "/territory")).data);
       if (name === "notice") drawNotice((await api("/v1/admin/notice")).data);
       if (name === "banners") drawBanners((await api("/v1/admin/games/" + $("game").value + "/banners")).data);
+      if (name === "coupons") drawCoupons((await api("/v1/admin/games/" + $("game").value + "/coupons")).data);
       if (name === "products") { drawProducts((await api("/v1/admin/games/" + $("game").value + "/products")).data); drawReceipts((await api("/v1/admin/games/" + $("game").value + "/receipts")).data); }
     } catch (e) { /* api가 화면을 바꿈 */ }
   }
@@ -422,6 +435,48 @@
       $("bMsg").className = r.status === 200 ? "good" : "bad";
       $("bMsg").textContent = r.status === 200 ? "저장했습니다." : "실패 (" + r.status + ")";
       if (r.status === 200) drawBanners(r.data);
+    } catch (e) { }
+  };
+
+  // ---- 쿠폰 (R-197): GET/POST /v1/admin/games/{game}/coupons, DELETE …/coupons/{code} ----
+  const resourceName = { supply: "곡식", gold: "엽전", gem: "금괴" };
+  const couponReason = { ok: "저장했습니다.", badCode: "코드는 영문 · 숫자 · - · _ 4 ~ 20자입니다.", badReward: "보상을 하나 이상, 양은 1 이상으로 넣어 주세요.", unknown: "없는 쿠폰입니다." };
+  function drawCoupons(d) {
+    const t = $("couponTable"); t.innerHTML = "";
+    t.append(el("tr", null, ...["코드", "보상", "기한", "쓴 횟수", "메모", ""].map(h => el("th", null, h))));
+    const now = Date.now() / 1000;
+    for (const c of (d && d.Coupons) || []) {
+      const over = (c.EndsAtUnixSeconds && now >= c.EndsAtUnixSeconds) || (c.MaxUses && c.Used >= c.MaxUses);
+      const del = el("button", { class: "sub" }, "지우기");
+      del.onclick = async () => {
+        if (!confirm(c.Code + " 쿠폰을 지울까요? 이미 받은 보상은 그대로입니다.")) return;
+        try { const r = await api("/v1/admin/games/" + $("game").value + "/coupons/" + encodeURIComponent(c.Code), { method: "DELETE" }); if (r.status === 200) drawCoupons(r.data); } catch (e) { }
+      };
+      const edit = el("button", { class: "sub" }, "고치기");
+      edit.onclick = () => {
+        $("cpCode").value = c.Code; $("cpEnds").value = toLocalInput(c.EndsAtUnixSeconds); $("cpMax").value = c.MaxUses || 0; $("cpNote").value = c.Note || "";
+        for (const k of ["supply", "gold", "gem"]) $("cp" + k[0].toUpperCase() + k.slice(1)).value = ((c.Rewards || []).find(x => x.Resource === k) || {}).Amount || 0;
+      };
+      t.append(el("tr", null,
+        el("td", null, c.Code),
+        el("td", null, (c.Rewards || []).map(x => (resourceName[x.Resource] || x.Resource) + " " + Number(x.Amount).toLocaleString("ko-KR")).join(" · ")),
+        el("td", { class: over ? "bad" : "" }, c.EndsAtUnixSeconds ? dateText(c.EndsAtUnixSeconds) + "까지" : "기한 없음"),
+        el("td", { class: over ? "bad" : "" }, c.Used + (c.MaxUses ? " / " + c.MaxUses : "")),
+        el("td", null, c.Note || ""),
+        el("td", null, edit, del)));
+    }
+    if (!d || !d.Coupons || d.Coupons.length === 0) t.append(el("tr", null, el("td", { colspan: 6, class: "dim" }, "아직 만든 쿠폰이 없습니다.")));
+  }
+  $("cpSave").onclick = async () => {
+    const rewards = [];
+    for (const [k, id] of [["supply", "cpSupply"], ["gold", "cpGold"], ["gem", "cpGem"]]) { const n = Math.floor(Number($(id).value) || 0); if (n > 0) rewards.push({ Resource: k, Amount: n }); }
+    const body = { Code: $("cpCode").value, Rewards: rewards, EndsAtUnixSeconds: fromLocalInput($("cpEnds").value) || 0, MaxUses: Math.max(0, Math.floor(Number($("cpMax").value) || 0)), Note: $("cpNote").value || null };
+    try {
+      const r = await api("/v1/admin/games/" + $("game").value + "/coupons", { method: "POST", body });
+      const reason = (r.data && r.data.Reason) || "";
+      $("cpMsg").className = r.status === 200 ? "good" : "bad";
+      $("cpMsg").textContent = couponReason[reason] || "실패 (" + r.status + ")";
+      if (r.data && r.data.Coupons) drawCoupons(r.data);
     } catch (e) { }
   };
 

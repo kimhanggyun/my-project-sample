@@ -53,6 +53,7 @@
 | `DELETE /v1/games/{game}/hire/listings/{id}` | 내 등록 해제 (남의 것·없는 것은 404) | 204 |
 | `GET /v1/games/{game}/mail` | 내 우편 (고용 보상). 받기는 행동 `mail.claim` | `MailListResponse` |
 | `POST /v1/games/{game}/attendance` | 출석 (하루 한 번, 서버 시각, R-112). 받으면 보상 우편(`attendance`). 기록은 저장소 `WithAttendance` (세이브 밖) | `AttendanceResponse` (`ok` / `already` / `off`) |
+| `POST /v1/games/{game}/coupon` | 쿠폰 쓰기 (R-197, 본문 `CouponRequest` Code). 되면 보상 우편(`coupon`). 쿠폰 목록 · 계정이 쓴 코드는 저장소 `WithCoupons` (세이브 밖 — 메모리 `Coupons` · `CouponUses`, Firestore `games/{게임}/config/coupons` · 플레이어 문서 `cpn`). 거절도 200 | `CouponResponse` (`ok` / `unknown` / `used` / `expired` / `soldOut`) |
 | `GET` · `POST /v1/games/{game}/push/settings` | 푸시 알림 설정 (R-119): attacked · allyHelp · incomeFull 켬 · 끔 (처음 모두 켬) | `PushSettings` |
 | `POST /v1/games/{game}/push/token` | 기기 푸시 토큰(FCM) 등록 · 지우기 (`PushTokenRequest`: Token · Platform · Remove). 계정당 5개, 무효 토큰은 보낼 때 지움. 빈 토큰은 422 | 200 / 422 |
 | `GET /v1/games/{game}/territory` | 영토 주인 목록 (지역 → 계정·차지 시각), 내 지역은 쌓인 수입(R-47)까지. 차지는 영토 전투 제출이 맞고 이기면 (R-46) · **`?at=위도,경도&r=반경(m)`이면 그 반경 안 + 내 깃발 + 연합원 깃발만** (지도 보기, 상한 150km — 넘거나 at이 없으면 전체, db.md 8.1) | `TerritoryResponse` |
@@ -166,10 +167,10 @@ docker run -p 8080:8080 -v game-store:/data/store game-server
 
 > 사용자: "마스터 계정 하나로 누군가를 공격하면 티 나잖아? 다른 계정인 척 공격하려고."
 
-- 서버 길 (마스터만, 아니면 403): `GET /v1/master/alts` 내가 만든 가짜 계정 (id · 닉네임), `POST /v1/master/alts` 만들기 (본문 `{ "nickname" }`, 닉네임 규칙 · 중복은 422, 20개까지), `POST /v1/master/alts/{id}/switch` 그 계정의 새 토큰 (**그 마스터가 만든 계정만** — 실제 유저 계정으로는 절대 못 바꿈).
+- 서버 길 (마스터만, 아니면 403): `GET /v1/master/alts` 내가 만든 가짜 계정 (id · 닉네임), `POST /v1/master/alts` 만들기 (본문 `{ "nickname" }`, 닉네임 규칙 · 중복은 422, 20개까지), `POST /v1/master/alts/{id}/switch` 그 계정의 새 토큰 (**그 마스터가 만든 계정만** — 실제 유저 계정으로는 절대 못 바꿈), `DELETE /v1/master/alts/{id}` 지우기 (2026-12-13, 그 마스터가 만든 계정만 · 유예 없이 바로: `RequestDeletion`을 유예가 끝난 시각으로 적고 `PurgeDeleted` — 계정 삭제와 같은 정리).
 - 저장소: 계정 → 만든 마스터 (메모리 `AltOwners`, Firestore 계정 문서 `altOwner` 필드 · 쿼리). `IPlatformStore.CreateAlt · AltOwnerOf · AltsOf · IssueToken`.
 - 가짜 계정은 일반 계정이다: 마스터 아님(개발 행동 · R-180 범위 예외 · 가짜 계정 기능 없음), 다른 유저에게는 그 닉네임의 평범한 유저. 전투 규칙도 같아 마스터 계정 깃발을 공격할 수 있다 (같은 연합이면 안 됨).
-- 기기: 마스터 탭 [가짜 계정] 카드 — 목록 · [이 계정으로 플레이] · 닉네임 + [만들기]. 바꿀 때 남은 기록을 올리고(못 올리면 멈춤) 마스터 토큰을 기기(`prefs.masterReturn`)에 두고 그 계정 세이브로 다시 시작. 가짜 계정 중에는 위에 빨간 띠 "○○(가짜 계정)으로 플레이 중 · [마스터로 돌아가기]"(출시 빌드에서도), 구글 자동 로그인이 서버 계정을 마스터로 되돌리지 않는다. 로그아웃하면 돌아갈 곳도 지움.
+- 기기: 마스터 탭 [가짜 계정] 카드 — 목록 (n / 20) · [이 계정으로 플레이] · 지우기 (붉은 휴지통, 확인 뒤) · 닉네임 + [만들기]. 바꿀 때 남은 기록을 올리고(못 올리면 멈춤) 마스터 토큰을 기기(`prefs.masterReturn`)에 두고 그 계정 세이브로 다시 시작. 가짜 계정 중에는 위에 빨간 띠 "○○(가짜 계정)으로 플레이 중 · [마스터로 돌아가기]"(출시 빌드에서도), 구글 자동 로그인이 서버 계정을 마스터로 되돌리지 않는다. 로그아웃하면 돌아갈 곳도 지움.
 - 운영 메모: 출시 뒤 운영 계정이 일반 유저인 척 다른 유저를 공격하는 것은 공정성 문제가 될 수 있다 — 개발 · 시험 용도 또는 약관에 운영 계정이 있음을 적는다.
 
 ## 6. 다음 단계

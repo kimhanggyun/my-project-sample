@@ -148,10 +148,13 @@ namespace Game.Flow
             // 개발 행동 (R-86): 서버는 마스터 계정의 것만 받는다 (StrategyGameModule). 기기는 개발 빌드·마스터일 때만 화면에 둔다.
             Register(new Handler(ActionKinds.DevGrant, (s, a) =>
             {
-                if (a.Count <= 0 || a.Count > DevGrantMax) return false;
+                if (a.Count == 0 || a.Count > DevGrantMax || a.Count < -DevGrantMax) return false;
                 if (a.PayWith != Economy.ResourceIds.Supply && a.PayWith != Economy.ResourceIds.Gold && a.PayWith != Economy.ResourceIds.Gem) return false;
-                new Economy.Wallet(s.Wallet).Add(a.PayWith, a.Count);
-                return true;
+                var wallet = new Economy.Wallet(s.Wallet);
+                if (a.Count > 0) { wallet.Add(a.PayWith, a.Count); return true; }
+                // 빼기 (2026-12-13 사용자 "자원도 줄이는 게 있는 게 좋겠지"): 가진 만큼만, 0에서 멈춘다. 이미 0이면 바뀐 것 없음
+                long take = System.Math.Min(wallet.Get(a.PayWith), -a.Count);
+                return take > 0 && wallet.TrySpend(a.PayWith, take);
             }));
             Register(new Handler(ActionKinds.DevLordLevel, (s, a) =>
             {
@@ -172,7 +175,15 @@ namespace Game.Flow
                 if (a.GeneralId == null) return false;
                 var ids = new List<string>();
                 if (a.GeneralId == "*") { foreach (var gid in defs.Generals.Keys) if (!AvatarGeneral.IsAvatar(gid)) ids.Add(gid); }
-                else if (defs.Generals.ContainsKey(a.GeneralId)) ids.Add(a.GeneralId);
+                else
+                {
+                    // 여러 명 = 쉼표로 이은 id (2026-12-13 사용자 "선택된 장수도 받을 수 있어야"): 모르는 id는 건너뛴다
+                    foreach (var one in a.GeneralId.Split(','))
+                    {
+                        string gid = one.Trim();
+                        if (gid.Length > 0 && defs.Generals.ContainsKey(gid) && !ids.Contains(gid)) ids.Add(gid);
+                    }
+                }
                 ids.Sort(StringComparer.Ordinal);
                 bool any = false;
                 foreach (var id in ids)
@@ -188,6 +199,8 @@ namespace Game.Flow
         public static PlayerAction DevLordLevel(long delta) => new PlayerAction { Kind = ActionKinds.DevLordLevel, Count = delta };
         public static PlayerAction AvatarCreate() => new PlayerAction { Kind = ActionKinds.AvatarCreate };
         public static PlayerAction DevGiveGeneral(string generalId) => new PlayerAction { Kind = ActionKinds.DevGiveGeneral, GeneralId = generalId };
+        /// <summary>고른 장수 여럿 받기 (dev.giveGeneral, id를 쉼표로 이음).</summary>
+        public static PlayerAction DevGiveGenerals(IEnumerable<string> generalIds) => DevGiveGeneral(string.Join(",", generalIds));
 
         public static List<ActionCorps> ToActionCorps(IEnumerable<CorpsComposition> comps)
         {

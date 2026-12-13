@@ -127,6 +127,15 @@ app.MapPost("/v1/master/alts/{alt}/switch", (string alt, HttpRequest req, IPlatf
         if (!masters.Contains(id) || p.AltOwnerOf(alt) != id) return Results.StatusCode(StatusCodes.Status403Forbidden);
         return Json(p.IssueToken(alt));
     }));
+// 가짜 계정 지우기 (R-181, 2026-12-13 사용자 "지우는 건 왜 없나"): 그 마스터가 만든 계정만. 계정 삭제(H6)와 같은 정리를 유예 없이 바로 한다
+app.MapDelete("/v1/master/alts/{alt}", (string alt, HttpRequest req, IPlatformStore p, MasterAccounts masters) =>
+    Authed(req, p, id =>
+    {
+        if (!masters.Contains(id) || p.AltOwnerOf(alt) != id) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        p.RequestDeletion(alt, Now() - AccountDeletion.GraceSeconds - 1);
+        p.PurgeDeleted(Now());
+        return Json(new AltDeleteResponse { Ok = true });
+    }));
 app.MapPost(OnlineRoutes.MyNickname, async (HttpRequest req, IPlatformStore p) =>
 {
     var body = await Body<NicknameRequest>(req);
@@ -216,6 +225,12 @@ app.MapPost("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatf
 // 출석 상태 보기 (R-185): 화면을 열 때 받지 않고 묻는다
 app.MapGet("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => Json(g.AttendanceStatus(id))));
+// 쿠폰 쓰기 (R-197): 되면 보상 우편. 거절(없는 코드 · 이미 씀 · 기한 · 횟수)도 200 + Result
+app.MapPost("/v1/games/{game}/coupon", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
+{
+    var body = await Body<CouponRequest>(req);
+    return InGame(req, p, r, game, Now(), (id, g) => Json(g.RedeemCoupon(id, body?.Code)));
+});
 
 // 영토 (R-46)
 app.MapGet("/v1/games/{game}/territory", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>

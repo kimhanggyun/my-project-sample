@@ -218,6 +218,65 @@ namespace Game.Server.Tests
             Assert.Equal(HttpStatusCode.NotFound, (await wrong.GetAsync(url)).StatusCode);
         }
 
+        [Fact(DisplayName = "R-197 쿠폰: 관리자가 만들면 유저가 코드로 받는다 (보상 우편 → mail.claim으로 지갑에), 같은 계정 두 번째는 used, 없는 코드 unknown, 기한 expired, 전체 횟수 soldOut, 잘못 만들면 422, 지우면 unknown, 키가 틀리면 404")]
+        public async Task CouponFlow()
+        {
+            var (player, me) = await Guest(_keyOnly);
+            var (second, _) = await Guest(_keyOnly);
+            var admin = _keyOnly.CreateClient();
+            admin.DefaultRequestHeaders.Add(AdminRoutes.KeyHeader, Key);
+            string url = AdminRoutes.Prefix + "/games/" + ServerSetup.DefaultGame + "/coupons";
+            string redeem = OnlineRoutes.Coupon(ServerSetup.DefaultGame);
+            long now = ServerTests.Clock.ToUnixTimeSeconds();
+            Game.Flow.Coupon Make(string code, long ends = 0, long max = 0) => new Game.Flow.Coupon
+            {
+                Code = code, EndsAtUnixSeconds = ends, MaxUses = max, Note = "시험",
+                Rewards = { new CouponReward { Resource = "gem", Amount = 70 }, new CouponReward { Resource = "supply", Amount = 900 } },
+            };
+
+            var wrong = _keyOnly.CreateClient();
+            wrong.DefaultRequestHeaders.Add(AdminRoutes.KeyHeader, "wrong");
+            Assert.Equal(HttpStatusCode.NotFound, (await wrong.GetAsync(url)).StatusCode);
+            var bad = await admin.PostAsync(url, Body(Make("ab")));
+            Assert.Equal((HttpStatusCode)422, bad.StatusCode);
+            Assert.Equal(CouponResults.BadCode, (await Read<AdminCouponList>(bad)).Reason);
+            Assert.Equal((HttpStatusCode)422, (await admin.PostAsync(url, Body(new Game.Flow.Coupon { Code = "NOREWARD" }))).StatusCode);
+
+            string code = "T" + System.Guid.NewGuid().ToString("N").Substring(0, 10).ToUpperInvariant();
+            var made = await Read<AdminCouponList>(await admin.PostAsync(url, Body(Make(code.ToLowerInvariant()))));
+            Assert.Contains(made.Coupons, c => c.Code == code && c.Used == 0);
+            await admin.PostAsync(url, Body(Make(code + "-OLD", ends: now)));
+            await admin.PostAsync(url, Body(Make(code + "-ONE", max: 1)));
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await _keyOnly.CreateClient().PostAsync(redeem, Body(new CouponRequest { Code = code }))).StatusCode);
+            Assert.Equal(CouponResults.Unknown, (await Read<CouponResponse>(await player.PostAsync(redeem, Body(new CouponRequest { Code = "NO-SUCH" })))).Result);
+            var got = await Read<CouponResponse>(await player.PostAsync(redeem, Body(new CouponRequest { Code = " " + code.ToLowerInvariant() })));
+            Assert.Equal((CouponResults.Ok, 2), (got.Result, got.Rewards.Count));
+            Assert.Equal(CouponResults.Used, (await Read<CouponResponse>(await player.PostAsync(redeem, Body(new CouponRequest { Code = code })))).Result);
+            Assert.Equal(CouponResults.Expired, (await Read<CouponResponse>(await player.PostAsync(redeem, Body(new CouponRequest { Code = code + "-OLD" })))).Result);
+            Assert.Equal(CouponResults.Ok, (await Read<CouponResponse>(await second.PostAsync(redeem, Body(new CouponRequest { Code = code + "-ONE" })))).Result);
+            Assert.Equal(CouponResults.SoldOut, (await Read<CouponResponse>(await player.PostAsync(redeem, Body(new CouponRequest { Code = code + "-ONE" })))).Result);
+
+            // 보상은 우편으로 → 받기
+            var box = await Read<MailListResponse>(await player.GetAsync(OnlineRoutes.Mail(ServerSetup.DefaultGame)));
+            var mine = box.Mail.Where(m => m.Kind == MailKinds.Coupon).ToList();
+            Assert.Equal(new[] { ("gem", 70L, code), ("supply", 900L, code) }, mine.Select(m => (m.Resource, m.Amount, m.Note)).OrderBy(x => x.Resource));
+            var save = await Read<CloudSave>(await player.GetAsync(OnlineRoutes.Save(ServerSetup.DefaultGame)));
+            long gem = SaveJson.Read(save.Json).Wallet.TryGetValue("gem", out var g0) ? g0 : 0;
+            var claim = await player.PostAsync(OnlineRoutes.Actions(ServerSetup.DefaultGame), Body(new ActionSubmission { BaseRevision = save.Revision, Actions = { PlayerActionRunner.ClaimMail(mine.Single(m => m.Resource == "gem")) } }));
+            Assert.True(claim.StatusCode == HttpStatusCode.OK, await claim.Content.ReadAsStringAsync());
+            Assert.Equal(gem + 70, SaveJson.Read((await Read<CloudSave>(await player.GetAsync(OnlineRoutes.Save(ServerSetup.DefaultGame)))).Json).Wallet["gem"]);
+
+            // 관리자 목록에 쓴 횟수, 고쳐도 그대로, 지우면 없는 코드
+            var list = await Read<AdminCouponList>(await admin.GetAsync(url));
+            Assert.Equal(1, list.Coupons.Single(c => c.Code == code).Used);
+            var edited = await Read<AdminCouponList>(await admin.PostAsync(url, Body(Make(code, max: 5))));
+            Assert.Equal((1L, 5L), (edited.Coupons.Single(c => c.Code == code).Used, edited.Coupons.Single(c => c.Code == code).MaxUses));
+            var gone = await Read<AdminCouponList>(await admin.DeleteAsync(url + "/" + code));
+            Assert.DoesNotContain(gone.Coupons, c => c.Code == code);
+            Assert.Equal(CouponResults.Unknown, (await Read<CouponResponse>(await second.PostAsync(redeem, Body(new CouponRequest { Code = code })))).Result);
+        }
+
         [Fact(DisplayName = "R-123 상점 상품 (관리자): 목록에 결제 상품 · 엽전 · 금괴 치장, 끄면 공개 content에 실리고 서버가 구매 거절, 기본 끔 상품은 켜야 구매")]
         public async Task ProductToggles()
         {

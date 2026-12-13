@@ -500,7 +500,7 @@ namespace Game.Unity.Screens
                     var item = m;
                     // 종류별 (R-112 출석 · R-113 공성전 알림, 영토 수입, 운영 선물, 그 밖 = 고용 보상)
                     if (m.Kind == MailKinds.SiegeAlert) { MailRow(list, m.Id, T("ui.mail.siegeAlert", T("ui.mail.myFlag")), "bell", null, true, null); continue; }
-                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
+                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.Coupon ? "coupon" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
                     string title = T("ui.mail.kind." + kind)
                         + (m.Kind == MailKinds.AdminGift && !string.IsNullOrEmpty(m.Note) ? " · " + m.Note : "")
                         + (m.Kind != MailKinds.AdminGift && m.RegionId != null ? " · " + T("region." + m.RegionId) : "");
@@ -549,13 +549,15 @@ namespace Game.Unity.Screens
         private static AttendanceResponse _lastAttendance;
         /// <summary>계정이 바뀜: 앞 계정의 출석 상태를 잊는다 (2026-12-06 검토 7-24).</summary>
         internal static void ForgetAccount() => _lastAttendance = null;
-        /// <summary>한 줄 = 한 주 (7칸): 줄 끝 칸이 그 주의 큰 보상 (금괴).</summary>
+        /// <summary>한 줄 = 한 주 (7칸, 모두 같은 크기): 줄 끝 칸이 그 주의 큰 보상 (금괴).</summary>
         private const int AttendCols = 7;
+        private const float CellHeight = 204f, BandHeight = 40f;
         private static readonly Color Gilt = new Color(0.78f, 0.6f, 0.2f);
 
         /// <summary>
-        /// 출석 판 (R-112 · R-196, 2026-12-13 사용자 "출석 화면 ui도 좀 세련되게"):
-        /// 위 = 이번 달 출석 횟수 (큰 숫자) · 처음부터까지 남은 날 · 주마다 한 칸씩 차는 막대, 가운데 = 28칸 (7칸 × 4줄), 아래 = 오늘 · 다음 보상 한 줄 + [출석 받기].
+        /// 출석 판 (R-112 · R-196, 2026-12-13 사용자 "공간도 많은데 디자인이 구려, 글씨도 너무 작고" → 시안 "1안 도장판"):
+        /// 위 = 검정 카드 (n월 출석 · 큰 횟수 · 오늘 / 다음 보상 크게 · 초록 [출석 받기] · 다음 금괴까지), 아래 = 28칸 (7칸 × 4줄, 같은 크기).
+        /// 칸 = 위 날짜 띠 (오늘 초록 · 금괴 칸 금빛) + 재화 아이콘 + 양, 받은 칸은 내용을 가라앉히고 붉은 붓 고리 도장 (기울임) + 확인 표시.
         /// 받으면 보상 우편을 곧바로 받는다 (이미 받았으면 다음까지 남은 시간).
         /// </summary>
         private void AttendanceCard(RectTransform parent)
@@ -573,43 +575,51 @@ namespace Game.Unity.Screens
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             long today = econ.DayOf(_lastAttendance != null && _lastAttendance.NextDayAtUnixSeconds > 0 ? _lastAttendance.NextDayAtUnixSeconds - 1 : now);
             int daysLeft = DailyEconomy.DaysLeftInMonth(today);
-
-            // 요약: 이번 달 출석 n / 28일 · 처음부터까지
-            var sum = Ui.Card(parent, "AttendSummary", 24, 6);
-            Ui.Size(Ui.Label(sum, T("ui.attend.month"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 30);
-            var head = Ui.Row(sum, "Head", 70, 8);
-            var big = Ui.Label(head, "<b><size=58>" + System.Math.Min(count, cells) + "</size></b>  " + Ui.Colored(T("ui.attend.of", cells), Palette.TextDim), 26, TextAnchor.LowerLeft);
-            Ui.Size(big, flexibleWidth: 1);
-            Ui.Size(Ui.Label(head, daysLeft == 0 ? T("ui.attend.resetTomorrow") : T("ui.attend.resetIn", daysLeft + 1), 22, TextAnchor.LowerRight, Palette.TextDim), width: 320);
-            var weeks = Ui.Row(sum, "Weeks", 14, 6);
-            for (int w = 0; w * AttendCols < cells; w++)
-            {
-                int size = System.Math.Min(AttendCols, cells - w * AttendCols);
-                WeekBar(weeks, Mathf.Clamp01((count - w * AttendCols) / (float)size));
-            }
-
-            // 칸
-            var card = Ui.Card(parent, "Attendance", 16, 6);
-            RectTransform row = null;
-            for (int i = 0; i < cells; i++)
-            {
-                if (i % AttendCols == 0) row = Ui.Row(card, "Days", 132, 6);
-                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == todayAt, ready && i == todayAt);
-            }
-            for (int i = cells % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), 132, flexibleWidth: 1);
-            Ui.Hint(card, count >= cells ? T("ui.attend.full") : T("ui.attend.hint"), 40);
-
-            // 오늘 · 다음 보상 한 줄 + [출석 받기]
             bool doneToday = known && now < _lastAttendance.NextDayAtUnixSeconds;
-            var foot = Ui.Card(parent, "AttendFoot", 20, 10);
-            if (ready) RewardLine(foot, T("ui.attend.rewardToday"), index < cells ? econ.Cycle[index] : econ.After, null);
+            int month = System.DateTimeOffset.FromUnixTimeSeconds(today * 86400).Month;
+            var onDark = Ui.OnAccent;
+            var onDarkDim = new Color(onDark.r, onDark.g, onDark.b, 0.6f);
+
+            // ---- 위 검정 카드 ----
+            var hero = Ui.Card(parent, "AttendHero", 30, 12);
+            hero.GetComponent<UnityEngine.UI.Image>().color = Palette.ButtonActive;
+            var top = Ui.Row(hero, "Top", 40, 8);
+            Ui.Size(Ui.Label(top, T("ui.attend.monthOf", month), 26, TextAnchor.MiddleLeft, onDarkDim), flexibleWidth: 1);
+            Ui.Size(Ui.Label(top, daysLeft == 0 ? T("ui.attend.resetTomorrow") : T("ui.attend.resetIn", daysLeft + 1), 22, TextAnchor.MiddleRight, onDarkDim), width: 330).flexibleWidth = 0;
+            var big = Ui.Label(hero, "<b><size=96>" + System.Math.Min(count, cells) + "</size></b>  <size=34>" + T("ui.attend.of", cells) + "</size>", 34, TextAnchor.LowerLeft, onDark);
+            Ui.Size(big, 112);
+
+            // 오늘 (받을 차례) · 다음 (받은 뒤) 보상을 크게
+            AttendanceReward reward = null;
+            string rewardTitle = null;
+            if (ready) { reward = index < cells ? econ.Cycle[index] : econ.After; rewardTitle = T("ui.attend.rewardToday"); }
             else if (doneToday)
             {
                 int next = daysLeft == 0 ? 0 : index + 1; // 내일이 다음 달이면 첫 칸
-                RewardLine(foot, T("ui.attend.rewardNext"), next < cells ? econ.Cycle[next] : econ.After, T("ui.attend.inTime", Left(_lastAttendance.NextDayAtUnixSeconds)));
+                reward = next < cells ? econ.Cycle[next] : econ.After;
+                rewardTitle = T("ui.attend.rewardNext") + "  ·  " + T("ui.attend.inTime", Left(_lastAttendance.NextDayAtUnixSeconds));
             }
-            // 오늘 이미 받았으면 [출석 받기]를 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
-            var check = Ui.PrimaryButton(foot, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
+            if (reward != null)
+            {
+                var box = Ui.Rect(hero, "Reward");
+                Ui.Size(box, 132);
+                var bb = Ui.Background(box, new Color(1f, 1f, 1f, 0.08f));
+                bb.sprite = UiShapes.Rounded(16);
+                bb.type = UnityEngine.UI.Image.Type.Sliced;
+                var bh = box.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+                bh.padding = new RectOffset(26, 26, 14, 14);
+                bh.spacing = 20;
+                bh.childControlWidth = bh.childControlHeight = true;
+                bh.childForceExpandWidth = false; bh.childForceExpandHeight = false;
+                bh.childAlignment = TextAnchor.MiddleLeft;
+                Icons.Make(Ctx, box, reward.Resource, 92);
+                var text = Ui.Label(box, "<size=24>" + Ui.Colored(rewardTitle, onDarkDim) + "</size>\n<b>" + T("resource." + reward.Resource) + "  " + Ui.Compact(reward.Amount) + "</b>", 44, TextAnchor.MiddleLeft, onDark);
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Size(text, 104, -1, -1, 1);
+            }
+
+            // 초록 [출석 받기]: 오늘 이미 받았으면 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
+            var check = Ui.Button(hero, doneToday ? T("ui.attend.done") : T("ui.attend.check"), () =>
             {
                 var end = Loading.Begin(); // 공통 로딩 (H5): 출석 → 보상 받기까지
                 Ctx.CheckIn(r =>
@@ -623,106 +633,108 @@ namespace Game.Unity.Screens
                         Replace(new AttendanceScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null, false, true));
                     });
                 });
-            }, 110);
-            Ui.SetPrimaryEnabled(check, !doneToday);
-        }
+            }, 124, doneToday ? new Color(1f, 1f, 1f, 0.1f) : Palette.Good, 36);
+            var ct = check.GetComponentInChildren<UnityEngine.UI.Text>();
+            ct.color = doneToday ? onDarkDim : onDark;
+            ct.fontStyle = FontStyle.Bold;
+            check.interactable = !doneToday;
 
-        /// <summary>주 막대 한 칸: 둥근 바탕 + 그 주에 출석한 만큼 채움 (초록).</summary>
-        private static void WeekBar(RectTransform row, float ratio)
-        {
-            var bar = Ui.Rect(row, "Week");
-            Ui.Size(bar, 14, flexibleWidth: 1);
-            var back = Ui.Background(bar, Palette.Track);
-            back.sprite = UiShapes.Rounded(7);
-            back.type = UnityEngine.UI.Image.Type.Sliced;
-            back.raycastTarget = false;
-            if (ratio <= 0f) return;
-            var fill = Ui.Rect(bar, "Fill");
-            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(ratio, 1f);
-            fill.offsetMin = fill.offsetMax = Vector2.zero;
-            var fi = Ui.Background(fill, Palette.Good);
-            fi.sprite = UiShapes.Rounded(7);
-            fi.type = UnityEngine.UI.Image.Type.Sliced;
-            fi.raycastTarget = false;
-        }
+            // 다음 금괴까지 (매일 출석한다고 치고 며칠 뒤) — 이번 달 안에 닿을 때만
+            int upcoming = ready ? index : index + 1;
+            int gemIn = -1;
+            if (index >= 0)
+                for (int j = System.Math.Max(0, upcoming); j < cells; j++)
+                    if (econ.Cycle[j].Resource == ResourceIds.Gem) { gemIn = j - upcoming + (ready ? 0 : 1); break; }
+            string foot = count >= cells ? T("ui.attend.full") : T("ui.attend.hint");
+            if (gemIn > 0 && gemIn <= daysLeft) foot = T("ui.attend.nextGem", gemIn) + "  ·  " + foot;
+            Ui.Size(Ui.Label(hero, foot, 21, TextAnchor.MiddleCenter, onDarkDim), 34);
 
-        /// <summary>보상 한 줄 (가운데 정렬): "오늘 보상" → 재화 아이콘 → 양 (· 남은 시간). 보상이 없는 데이터면 줄을 만들지 않는다.</summary>
-        private void RewardLine(RectTransform parent, string title, AttendanceReward r, string tail)
-        {
-            if (r == null) return;
-            var line = Ui.Row(parent, "Reward", 52, 12);
-            var g = line.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            g.childAlignment = TextAnchor.MiddleCenter;
-            g.childForceExpandWidth = false;
-            Ui.Size(Ui.Label(line, title, 22, TextAnchor.MiddleRight, Palette.TextDim), flexibleWidth: 1);
-            Icons.Make(Ctx, line, r.Resource, 44);
-            string value = "<b>" + Ui.Compact(r.Amount) + "</b>" + (tail != null ? "  " + Ui.Colored(tail, Palette.TextDim) : "");
-            var v = Ui.Label(line, value, 26, TextAnchor.MiddleLeft);
-            v.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(v, flexibleWidth: 1);
+            // ---- 칸 (7 × 4, 같은 크기) ----
+            var card = Ui.Card(parent, "Attendance", 14, 8);
+            RectTransform row = null;
+            for (int i = 0; i < cells; i++)
+            {
+                if (i % AttendCols == 0) row = Ui.Row(card, "Days", CellHeight, 6);
+                DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == todayAt, ready && i == todayAt);
+            }
+            for (int i = cells % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), CellHeight, flexibleWidth: 1);
         }
 
         /// <summary>
-        /// 출석 칸 하나: 위 "n일차" · 가운데 재화 아이콘 · 아래 양. 받은 칸 = 흐린 바탕 + 흐린 아이콘 + 붉은 낙관 동그라미 속 확인 표시,
-        /// 오늘 받은 칸 = 검정, 금괴 칸 (주의 끝) = 금빛 바탕 · 테두리.
+        /// 출석 칸 하나 (도장판): 위 날짜 띠 ("n일차", 오늘 = 초록 "오늘", 금괴 칸 = 금빛) · 가운데 재화 아이콘 · 아래 양.
+        /// 받은 칸 = 내용을 가라앉히고 붉은 붓 고리 도장 (−12° 기울임) + 확인 표시. 글자 도장은 쓰지 않는다 (화면에 한자를 쓰지 않음).
         /// </summary>
-        /// <param name="next">오늘 받을 칸 (아직 안 받음): 초록 테두리 + "오늘".</param>
+        /// <param name="today">오늘 받은 칸.</param>
+        /// <param name="next">오늘 받을 칸 (아직 안 받음): 초록 테두리.</param>
         private void DayCell(RectTransform row, int i, AttendanceReward r, bool done, bool today, bool next = false)
         {
             var cell = Ui.Rect(row, "Day" + (i + 1));
-            Ui.Size(cell, 132, flexibleWidth: 1);
+            Ui.Size(cell, CellHeight, flexibleWidth: 1);
             bool prize = r.Resource == ResourceIds.Gem;
-            var bg = Ui.Background(cell, today ? Palette.ButtonActive : done ? Palette.Track : prize ? Color.Lerp(Palette.PictureBack, Gilt, 0.2f) : Palette.PictureBack);
-            bg.sprite = UiShapes.Rounded(12);
+            bool now = today || next;
+            var bg = Ui.Background(cell, prize ? Color.Lerp(Palette.PictureBack, Gilt, 0.16f) : Palette.PictureBack);
+            bg.sprite = UiShapes.Rounded(14);
             bg.type = UnityEngine.UI.Image.Type.Sliced;
-            if (next || (prize && !done && !today))
-            {
-                var ring = Ui.Fill(Ui.Rect(cell, "Ring"));
-                ring.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-                var ri = ring.gameObject.AddComponent<UnityEngine.UI.Image>();
-                ri.sprite = UiKit.Ring(12, next ? 4 : 2); ri.type = UnityEngine.UI.Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
-                ri.color = next ? Palette.Good : Gilt;
-            }
-            var col = Ui.Column(cell, 2, 6);
+
+            // 날짜 띠: 위쪽만 둥글게 (둥근 판 + 아래 절반을 덮는 네모)
+            Color bandColor = now ? Palette.Good : prize ? Gilt : Palette.Track;
+            var band = Ui.Rect(cell, "Band");
+            band.anchorMin = new Vector2(0f, 1f); band.anchorMax = new Vector2(1f, 1f); band.pivot = new Vector2(0.5f, 1f);
+            band.sizeDelta = new Vector2(0f, BandHeight);
+            band.anchoredPosition = Vector2.zero;
+            var bi = Ui.Background(band, bandColor);
+            bi.sprite = UiShapes.Rounded(14);
+            bi.type = UnityEngine.UI.Image.Type.Sliced;
+            bi.raycastTarget = false;
+            var flat = Ui.Rect(band, "Flat");
+            flat.anchorMin = Vector2.zero; flat.anchorMax = new Vector2(1f, 0.5f);
+            flat.offsetMin = flat.offsetMax = Vector2.zero;
+            Ui.Background(flat, bandColor).raycastTarget = false;
+            var dl = Ui.Label(band, now ? T("ui.attend.today") : T("ui.attend.day", i + 1), 22, TextAnchor.MiddleCenter, now || prize ? Ui.OnAccent : Palette.TextDim);
+            dl.fontStyle = FontStyle.Bold;
+            dl.raycastTarget = false;
+            Ui.Fill(dl.rectTransform);
+
+            // 내용: 아이콘 + 양 (띠 아래 칸 가운데)
+            var content = Ui.Rect(cell, "Content");
+            content.anchorMin = Vector2.zero; content.anchorMax = Vector2.one;
+            content.offsetMin = new Vector2(0f, 8f);
+            content.offsetMax = new Vector2(0f, -BandHeight - 6f);
+            var col = Ui.Column(content, 4, 0);
             col.childAlignment = TextAnchor.MiddleCenter;
-            Color ink = today ? Ui.OnAccent : done ? Palette.TextDim : Palette.Text;
-            var dl = Ui.Label(cell, next || today ? T("ui.attend.today") : T("ui.attend.day", i + 1), 18, TextAnchor.MiddleCenter, today ? Ui.OnAccent : next ? Palette.Good : Palette.TextDim);
-            if (next || today) dl.fontStyle = FontStyle.Bold;
-            Ui.Size(dl, 24);
-            var iconRow = Ui.Row(cell, "Icon", 54, 0);
+            var iconRow = Ui.Row(content, "Icon", 78, 0);
             iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             iconRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
-            Icons.Make(Ctx, iconRow, r.Resource, 50);
-            if (done && !today) iconRow.gameObject.AddComponent<CanvasGroup>().alpha = 0.45f; // 받은 칸은 가라앉힘
-            var amount = Ui.Label(cell, Ui.Compact(r.Amount), 20, TextAnchor.MiddleCenter, ink);
-            if (prize && !done) amount.fontStyle = FontStyle.Bold;
-            Ui.Size(amount, 28);
-            if (!done) return;
-            // 받은 칸: 오른쪽 위 붉은 낙관 동그라미 + 확인 표시 (글자 없이 — 화면에 한자를 쓰지 않음)
-            var stamp = Ui.Rect(cell, "Stamp");
-            stamp.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-            stamp.anchorMin = stamp.anchorMax = new Vector2(1f, 1f);
-            stamp.pivot = new Vector2(1f, 1f);
-            stamp.sizeDelta = new Vector2(30, 30);
-            stamp.anchoredPosition = new Vector2(-6, -6);
-            var si = Ui.Background(stamp, Palette.Seal);
-            si.sprite = UiShapes.Circle;
-            si.raycastTarget = false;
-            Stroke(stamp, new Vector2(7f, 15f), new Vector2(13f, 9f), 3.5f);
-            Stroke(stamp, new Vector2(13f, 9f), new Vector2(23f, 21f), 3.5f);
-        }
+            Icons.Make(Ctx, iconRow, r.Resource, 74);
+            var amount = Ui.Label(content, Ui.Compact(r.Amount), 28, TextAnchor.MiddleCenter);
+            amount.fontStyle = FontStyle.Bold;
+            Ui.Size(amount, 40);
 
-        /// <summary>확인 표시의 획 하나: from → to (부모의 왼쪽 아래 기준 픽셀), 굵기 width.</summary>
-        private static void Stroke(RectTransform parent, Vector2 from, Vector2 to, float width)
-        {
-            var line = Ui.Rect(parent, "Stroke");
-            line.anchorMin = line.anchorMax = Vector2.zero;
-            line.pivot = new Vector2(0f, 0.5f);
-            line.anchoredPosition = from;
-            var d = to - from;
-            line.sizeDelta = new Vector2(d.magnitude + width * 0.5f, width);
-            line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-            Ui.Background(line, Ui.OnAccent).raycastTarget = false;
+            if (next)
+            {
+                var ring = Ui.Fill(Ui.Rect(cell, "Ring"));
+                var ri = ring.gameObject.AddComponent<UnityEngine.UI.Image>();
+                ri.sprite = UiKit.Ring(14, 5); ri.type = UnityEngine.UI.Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
+                ri.color = Palette.Good;
+            }
+            if (!done) return;
+            // 받은 칸: 내용을 가라앉히고 붉은 붓 고리 도장 (기울임) + 확인 표시
+            content.gameObject.AddComponent<CanvasGroup>().alpha = 0.3f;
+            var stamp = Ui.Rect(cell, "Stamp");
+            stamp.anchorMin = stamp.anchorMax = stamp.pivot = new Vector2(0.5f, 0.5f);
+            stamp.sizeDelta = new Vector2(124, 124);
+            stamp.anchoredPosition = new Vector2(0f, -BandHeight / 2f + 2f);
+            stamp.localRotation = Quaternion.Euler(0f, 0f, 12f - (i * 7 % 5) * 2f); // 칸마다 기울기를 조금씩 달리 (손으로 찍은 듯)
+            var si = Ui.Background(stamp, Palette.Seal);
+            si.sprite = UiArt.Enso;
+            si.raycastTarget = false;
+            var chk = Ui.Rect(stamp, "Check");
+            chk.anchorMin = chk.anchorMax = chk.pivot = new Vector2(0.5f, 0.5f);
+            chk.sizeDelta = new Vector2(58, 58);
+            var ci = Ui.Background(chk, Palette.Seal);
+            ci.sprite = SegmentArt.Icon("ico.check");
+            ci.preserveAspect = true;
+            ci.raycastTarget = false;
         }
 
         private string Left(long untilUnix)

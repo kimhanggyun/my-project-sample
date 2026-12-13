@@ -101,6 +101,28 @@ namespace Game.Server
                 });
             });
 
+            // 쿠폰 (R-197): 관리자만. 목록 · 만들기(같은 코드면 고침 — 쓴 횟수는 그대로) · 지우기
+            app.MapGet(Prefix + "/games/{game}/coupons", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
+                Guard(req, store, masters, _ => r.Find(game) is IGameModule g ? Json(new AdminCouponList { Reason = "ok", Coupons = g.AdminCoupons() }) : Results.NotFound()));
+            app.MapPost(Prefix + "/games/{game}/coupons", async (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
+            {
+                var body = await Body<Game.Flow.Coupon>(req);
+                return Guard(req, store, masters, _ =>
+                {
+                    if (!(r.Find(game) is IGameModule g)) return Results.NotFound();
+                    string reason = g.SaveCoupon(body);
+                    var res = new AdminCouponList { Reason = reason, Coupons = g.AdminCoupons() };
+                    return reason == Game.Online.CouponResults.Ok ? Json(res) : Json(res, StatusCodes.Status422UnprocessableEntity);
+                });
+            });
+            app.MapDelete(Prefix + "/games/{game}/coupons/{code}", (string game, string code, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
+                Guard(req, store, masters, _ =>
+                {
+                    if (!(r.Find(game) is IGameModule g)) return Results.NotFound();
+                    bool removed = g.RemoveCoupon(code);
+                    return Json(new AdminCouponList { Reason = removed ? "ok" : "unknown", Coupons = g.AdminCoupons() });
+                }));
+
             // 결제 검증 켜고 끄기 (R-124): 보기는 서브 관리자도, 바꾸기는 관리자만. 서버 설정 Game:AllowAdminReceiptOverride가 false면 422 notAllowed (출시 서버).
             app.MapGet(Prefix + "/games/{game}/receipts", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 GuardSub(req, store, masters, _ => r.Find(game) is IGameModule g ? Json(g.AdminReceipts()) : Results.NotFound()));
@@ -372,6 +394,13 @@ namespace Game.Server
     public sealed class AdminBannerList
     {
         public List<AdminBanner> Banners { get; set; } = new List<AdminBanner>();
+    }
+
+    /// <summary>쿠폰 목록 (R-197). Reason = ok · badCode · badReward · unknown(지울 코드 없음).</summary>
+    public sealed class AdminCouponList
+    {
+        public string Reason { get; set; }
+        public List<Game.Flow.Coupon> Coupons { get; set; } = new List<Game.Flow.Coupon>();
     }
 
     public sealed class AdminStatusNotice

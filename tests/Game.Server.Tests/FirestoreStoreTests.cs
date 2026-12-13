@@ -122,6 +122,14 @@ namespace Game.Server.Tests
             s.WithPush(g, a, p => { p.Settings.AllyHelp = false; return 0; });
             Assert.Equal(7, s.WithAttendance(g, a, r => r.LastDay)); // 출석 · 푸시가 같은 문서여도 서로 지우지 않음
             Assert.False(s.WithPush(g, a, p => p.Settings.AllyHelp));
+
+            // 쿠폰 (R-197): 목록 · 계정이 쓴 코드가 남고, 같은 문서의 출석을 지우지 않음
+            Assert.Equal(CouponResults.Ok, s.WithCoupons(g, null, (book, _) => Game.Flow.Coupons.Save(book, new Game.Flow.Coupon { Code = "STORE1", Rewards = { new CouponReward { Resource = "gem", Amount = 5 } } })));
+            Assert.Equal(CouponResults.Ok, s.WithCoupons(g, a, (book, mine) => Game.Flow.Coupons.Redeem(book, mine, "store1", 100, x => s.AddMail(g, a, x))).Result);
+            Assert.Equal(CouponResults.Used, s.WithCoupons(g, a, (book, mine) => Game.Flow.Coupons.Redeem(book, mine, "store1", 100, null)).Result);
+            Assert.Equal(1, s.WithCoupons(g, null, (book, _) => book.Items.Find(c => c.Code == "STORE1").Used));
+            Assert.Contains(s.MailOf(g, a), x => x.Kind == MailKinds.Coupon && x.Amount == 5);
+            Assert.Equal(7, s.WithAttendance(g, a, r => r.LastDay));
         }
 
         /// <summary>같은 영수증을 두 계정이 동시에: 하나만 저장 · 기록, 다른 하나는 receiptTaken (세이브도 그대로).</summary>
