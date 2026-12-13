@@ -53,7 +53,7 @@ namespace Game.Flow
     {
         /// <summary>마지막으로 받은 날 (<see cref="DailyEconomy.DayOf"/>, 0 = 아직 없음).</summary>
         public long LastDay { get; set; }
-        /// <summary>다음에 받을 차례 (cycle 안 번호).</summary>
+        /// <summary>이번 달에 출석한 횟수 = 다음에 받을 차례 (R-196: 달이 바뀌면 0부터, cycle 길이 이상 = 다 채운 뒤의 날).</summary>
         public int Next { get; set; }
         /// <summary>마지막으로 복귀 선물을 받은 날 (R-176, 0 = 아직 없음).</summary>
         public long ComebackDay { get; set; }
@@ -61,7 +61,7 @@ namespace Game.Flow
 
     /// <summary>
     /// 출석 · 교환 · 금괴 스킬 해금 (economy.md 1장 · 1.0장 · 6장, verification R-112). 수치는 data/Rules/economy.json (임시값).
-    /// 하루 = 서버 시각을 dayStartUtcOffsetHours만큼 옮긴 날짜. 출석은 서버가 기록 · 우편으로 보낸다. 교환 · 해금은 행동(PlayerActionRunner)으로 기기 · 서버가 같이 적용한다.
+    /// 하루 = 서버 시각을 dayStartUtcOffsetHours만큼 옮긴 날짜. 출석은 서버가 기록 · 우편으로 보낸다 (달마다 처음부터 — R-196). 교환 · 해금은 행동(PlayerActionRunner)으로 기기 · 서버가 같이 적용한다.
     /// </summary>
     public sealed class DailyEconomy
     {
@@ -71,6 +71,8 @@ namespace Game.Flow
         public bool AttendanceOn => Cycle.Count > 0;
         public bool MissedResets { get; }
         public IReadOnlyList<AttendanceReward> Cycle { get; }
+        /// <summary>이번 달 칸을 다 채운 뒤의 출석에 주는 보상 (R-196, attendance.after — 없으면 주지 않음).</summary>
+        public AttendanceReward After { get; }
         public IReadOnlyList<ExchangeRate> Rates { get; }
         public IReadOnlyDictionary<string, long> UnlockGemByTier { get; }
         /// <summary>복귀 선물 (R-176, economy.json comeback): 이만큼 날을 비우고 출석하면, 한 번 받은 뒤 cooldownDays 동안은 다시 안 줌. 보상은 쉰 날수와 상관없이 고정.</summary>
@@ -92,6 +94,8 @@ namespace Game.Flow
                 foreach (var t in ca)
                     if (t is JObject d) cycle.Add(new AttendanceReward { Resource = (string)d["resource"], Amount = d["amount"]?.Type == JTokenType.Integer ? (long)d["amount"] : 0 });
             Cycle = cycle;
+            if (att?["after"] is JObject af && Long(af, "amount") > 0 && (string)af["resource"] != null)
+                After = new AttendanceReward { Resource = (string)af["resource"], Amount = Long(af, "amount") };
             var cb = o?["comeback"] as JObject;
             ComebackMinDays = cb != null ? Long(cb, "minDays") : 0;
             ComebackCooldownDays = cb != null ? Long(cb, "cooldownDays") : 0;
@@ -124,20 +128,35 @@ namespace Game.Flow
         /// <summary>다음 하루가 시작하는 시각.</summary>
         public long NextDayAt(long unixSeconds) => (DayOf(unixSeconds) + 1) * SecondsPerDay - OffsetSeconds;
 
+        /// <summary>그 날(<see cref="DayOf"/>)이 든 달: 연 × 12 + 월 − 1 (옮긴 날짜의 달 — 한국 자정 기준이면 한국 달력).</summary>
+        public static long MonthOf(long day)
+        {
+            var d = System.DateTimeOffset.FromUnixTimeSeconds(day * SecondsPerDay);
+            return d.Year * 12L + d.Month - 1;
+        }
+
+        /// <summary>그 날 뒤로 이번 달에 남은 날 수 (말일이면 0).</summary>
+        public static int DaysLeftInMonth(long day)
+        {
+            var d = System.DateTimeOffset.FromUnixTimeSeconds(day * SecondsPerDay);
+            return System.DateTime.DaysInMonth(d.Year, d.Month) - d.Day;
+        }
+
         // ---------------- 출석 (서버) ----------------
 
         /// <summary>
         /// 출석: 오늘 아직 안 받았으면 기록을 고치고 보상 우편을 만들어 send로 보낸다. 날짜는 서버 시각 (기기 시각은 보지 않는다).
-        /// 하루라도 빠지면 missedResets일 때 처음 차례부터. cycle 끝 다음은 처음으로.
+        /// 달 안에서는 빠져도 이어서 (missedResets면 하루 빠질 때 처음부터), 달이 바뀌면 첫 칸부터 (R-196, 2026-12-13 사용자 "순차적은 지금과 동일하되 매달 1일에 초기화").
+        /// cycle을 다 채운 뒤의 날은 after 보상 (없으면 우편 없이 ok), 답의 차례 = cycle 길이 이상.
         /// </summary>
         public AttendanceResponse CheckIn(AttendanceRecord rec, long nowUnixSeconds, System.Action<Mail> send)
         {
             var r = new AttendanceResponse { NextDayAtUnixSeconds = NextDayAt(nowUnixSeconds) };
             if (!AttendanceOn || rec == null) { r.Result = AttendanceResults.Off; return r; }
             long today = DayOf(nowUnixSeconds);
-            if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = (rec.Next + Cycle.Count - 1) % Cycle.Count; return r; }
+            if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = System.Math.Max(0, rec.Next - 1); return r; }
             int index = NextIndex(rec, today);
-            var reward = Cycle[index];
+            var reward = index < Cycle.Count ? Cycle[index] : After;
             // 복귀 선물 (R-176): 마지막 출석에서 minDays 이상 비었고, 지난 복귀 선물에서 cooldownDays가 지났으면
             if (ComebackRewards.Count > 0 && ComebackMinDays > 0 && rec.LastDay != 0 && today - rec.LastDay >= ComebackMinDays
                 && (rec.ComebackDay == 0 || today - rec.ComebackDay >= ComebackCooldownDays))
@@ -149,34 +168,35 @@ namespace Game.Flow
                 r.Comeback = true;
             }
             rec.LastDay = today;
-            rec.Next = (index + 1) % Cycle.Count;
-            var mail = new Mail { Kind = MailKinds.Attendance, Resource = reward.Resource, Amount = reward.Amount, CreatedAtUnixSeconds = nowUnixSeconds };
-            send?.Invoke(mail);
+            rec.Next = index + 1;
             r.Result = AttendanceResults.Ok;
             r.Index = index;
+            if (reward == null) return r; // 다 채운 뒤 보상이 없는 데이터
+            var mail = new Mail { Kind = MailKinds.Attendance, Resource = reward.Resource, Amount = reward.Amount, CreatedAtUnixSeconds = nowUnixSeconds };
+            send?.Invoke(mail);
             r.Mail = mail;
             return r;
         }
 
-        /// <summary>오늘 출석하면 받을 차례 (빠지면 missedResets일 때 처음부터).</summary>
+        /// <summary>오늘 출석하면 받을 차례: 이번 달에 출석한 횟수 (지난 출석과 달이 다르면 0, 빠지면 missedResets일 때 0).</summary>
         private int NextIndex(AttendanceRecord rec, long today)
         {
-            int index = rec.Next;
-            if (index < 0 || index >= Cycle.Count) index = 0;
+            int index = System.Math.Max(0, rec.Next);
+            if (rec.LastDay != 0 && MonthOf(today) != MonthOf(rec.LastDay)) index = 0;
             if (MissedResets && rec.LastDay != 0 && today > rec.LastDay + 1) index = 0;
             return index;
         }
 
         /// <summary>
         /// 출석 상태 보기 (R-185, 2026-12-03 사용자 "오늘 출석하는데 이전까지 완료가 되지?"): 화면을 열 때 받지 않고 묻는다 — 기록은 고치지 않는다.
-        /// 오늘 받았으면 already + 받은 차례, 아니면 ready + 오늘 받을 차례 (그 앞 차례들 = 이미 받은 누적 출석).
+        /// 오늘 받았으면 already + 받은 차례, 아니면 ready + 오늘 받을 차례 (그 앞 차례들 = 이번 달에 받은 출석, 달이 바뀌었으면 0).
         /// </summary>
         public AttendanceResponse Status(AttendanceRecord rec, long nowUnixSeconds)
         {
             var r = new AttendanceResponse { NextDayAtUnixSeconds = NextDayAt(nowUnixSeconds) };
             if (!AttendanceOn || rec == null) { r.Result = AttendanceResults.Off; return r; }
             long today = DayOf(nowUnixSeconds);
-            if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = (rec.Next + Cycle.Count - 1) % Cycle.Count; return r; }
+            if (rec.LastDay == today) { r.Result = AttendanceResults.Already; r.Index = System.Math.Max(0, rec.Next - 1); return r; }
             r.Result = AttendanceResults.Ready;
             r.Index = NextIndex(rec, today);
             return r;

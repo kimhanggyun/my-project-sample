@@ -11,8 +11,9 @@
     ]
   },
   "attendance": {
-    "_comment": "하루 한 번, 서버 시각. cycle 차례로 받고 끝나면 처음부터 (30일, 7 · 14 · 21 · 28 · 30일째 금괴, 값은 임시). missedResets = 하루라도 빠지면 처음부터 (false면 이어서). 보상은 우편 (kind attendance)",
+    "_comment": "하루 한 번, 서버 시각. 달마다 cycle 첫 칸부터 (R-196, 2026-12-13 사용자: 28칸 = 어느 달이든 다 채울 수 있음, 7 · 14 · 21 · 28칸 금괴, 값은 임시). 달 안에서는 빠져도 이어서 (missedResets = 하루라도 빠지면 처음부터). cycle을 다 채운 뒤 그 달의 남은 날은 after. 보상은 우편 (kind attendance)",
     "missedResets": false,
+    "after": { "resource": "gold", "amount": 300 },
     "cycle": [
       { "resource": "supply", "amount": 100000 },
       { "resource": "gold", "amount": 300 },
@@ -34,15 +35,13 @@
       { "resource": "gold", "amount": 500 },
       { "resource": "supply", "amount": 200000 },
       { "resource": "gold", "amount": 800 },
-      { "resource": "gem", "amount": 50 },
+      { "resource": "gem", "amount": 80 },
       { "resource": "supply", "amount": 100000 },
       { "resource": "gold", "amount": 300 },
       { "resource": "supply", "amount": 150000 },
       { "resource": "gold", "amount": 500 },
       { "resource": "supply", "amount": 200000 },
       { "resource": "gold", "amount": 800 },
-      { "resource": "gem", "amount": 80 },
-      { "resource": "supply", "amount": 300000 },
       { "resource": "gem", "amount": 100 }
     ]
   },
