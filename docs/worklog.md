@@ -664,3 +664,5 @@
 
 - 사용자 "창끝이 안 보이긴 하네, 무기도 구매하면 창끝 모양이 다른데 안 보이면 이상" → 시안 (지금 · 1안 겨눈 자세 · 2안 창끝 확대 칸) → "1안으로 진행". 차림에 `pictureTilt` (도): 병종 그림을 찍을 때만 오른손 무기를 그 각도로 앞으로 숙인 모형으로 찍는다 — 창병 45 · 장창병 · 장창 방진 58 (`lookParts.json` troops, `SoldierLook.PictureTilt`, `TroopPictureRenderer.Render`). 틀은 사진기에서 보이는 크기에 맞춤 (`ViewFrame` — 꼭짓점을 화면 가로 · 세로로 내려 잼, 사진기 쪽으로 뻗은 깊이는 치지 않음). 계산으로는 사람이 틀의 78~81% (다른 병종 85%), 창은 길이의 47~64%로 눌려 창끝까지 들어온다. 전투 모형은 그대로 (`rightTilt` 25도). `pictureTilt`가 없는 긴 무기는 전처럼 몸 크기에 맞추고 끝이 잘린다. look-parts.md 6장 · cosmetics.md 6장, 데이터 검사에 pictureTilt.
 - 확인: Unity 빌드 · 전체 테스트. 그림은 폰에서 아직 보지 않음 (각도는 데이터 값 — 보고 조정).
+
+- 2026-12-26 [원격] claude/desktop2-setup — 새 컴퓨터(데탑이2) 설치 안내 docs/impl/desktop-setup.md, README · collab.md 링크, 데탑이2 브랜치 규칙 (문서만)

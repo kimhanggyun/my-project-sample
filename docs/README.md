@@ -70,6 +70,7 @@
 | [impl/db.md](impl/db.md) | **서버 저장소를 진짜 DB로** (설계 제안, 결정 대기): Firestore vs Cloud SQL, 자료 나누기, 영토 변경, 옮기는 방법 · 비용 (2026-11-16) |
 | [impl/admin.md](impl/admin.md) | **관리자 페이지** `/unitygame1.html`: 접속 ID(서버 비밀값) + 마스터 구글 로그인, 계정 · 세이브 · 우편 보내기 · 영토 · 서버 상태 (2026-11-16) |
 | [impl/deploy-cloudrun.md](impl/deploy-cloudrun.md) | **서버 배포**: Google Cloud Run + Firebase 로그인, 사용자가 할 일 (2026-11-11) |
+| [impl/desktop-setup.md](impl/desktop-setup.md) | **새 데스크탑 설치 (데탑이2)**: 프로그램, 저장소, Unity, 확인, 폰 빌드, 일하는 방식 (2026-12-26) |
 | [impl/unity/decisions.md](impl/unity/decisions.md) | Unity 버전·렌더링·3D 아트·SDK·백엔드 후보 (잠정, 설계 후 확정) |
 | [impl/unity/art.md](impl/unity/art.md) | 임시 3D 아트 연결: 아트 목록, 무료 에셋 넣는 방법 |
 | [impl/unity/checklist.md](impl/unity/checklist.md) | 에디터·폰 일괄 확인 목록 (설정 조합별 순서와 기대 결과) |
