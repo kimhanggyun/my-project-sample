@@ -666,3 +666,4 @@
 - 확인: Unity 빌드 · 전체 테스트. 그림은 폰에서 아직 보지 않음 (각도는 데이터 값 — 보고 조정).
 
 - 2026-12-26 [원격] claude/desktop2-setup — 새 컴퓨터(데탑이2) 설치 안내 docs/impl/desktop-setup.md, README · collab.md 링크, 데탑이2 브랜치 규칙 (문서만)
+- 2026-12-26 [원격] claude/two-desktops — collab.md 9장 "데스크탑 두 대" (데탑이1 · 데탑이2 나누기 · 브랜치 · 합치기 규칙), desktop-setup.md 7장에 링크 (문서만)
