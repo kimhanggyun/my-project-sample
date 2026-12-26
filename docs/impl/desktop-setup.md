@@ -5,8 +5,8 @@
 ## 1. 사용자가 직접 하는 것
 - GitHub, Unity 로그인과 약관 동의, Unity Personal 라이선스 활성화
 - 예전 컴퓨터에서 USB로 옮기기 (저장소나 채팅에 올리지 않는다)
-  - .android\debug.keystore → C:\Users\<계정>\.android\debug.keystore
-  - Claude 기억 폴더 → C:\Users\<계정>\.claude\projects\D--my-unity-proj-my-project-sample\memory
+  - `.android\debug.keystore` → `C:\Users\<계정>\.android\debug.keystore`
+  - Claude 기억 폴더 → `C:\Users\<계정>\.claude\projects\D--my-unity-proj-my-project-sample\memory`
 
 debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키를 만든다.
 그러면 Firebase에 등록된 SHA-1과 달라 구글 로그인이 실패하고, 폰의 기존 앱 위에
@@ -64,7 +64,7 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 
 ## 6. 폰
 - 폰에서 USB 디버깅을 켜고 새 컴퓨터를 허용한다.
-- adb 위치: <Unity 설치 폴더>\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools
+- adb 위치: `<Unity 설치 폴더>\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools`
   (PATH에 넣는다). adb devices로 확인한다.
 - Android 빌드: IL2CPP, ARM64, 앱 id net.itgold.unitygame1.
   data/와 config/는 빌드 직전에 저절로 복사된다.
