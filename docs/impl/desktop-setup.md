@@ -1,12 +1,14 @@
 # 새 데스크탑 설치 (데탑이2)
 
 기준: 2026-12-26 데탑이1 컴퓨터에서 확인한 값, main a50329c.
+같은 날 데탑이2에 설치하며 다른 점을 고쳤다.
 
 ## 1. 사용자가 직접 하는 것
 - GitHub, Unity 로그인과 약관 동의, Unity Personal 라이선스 활성화
 - 예전 컴퓨터에서 USB로 옮기기 (저장소나 채팅에 올리지 않는다)
   - `.android\debug.keystore` → `C:\Users\<계정>\.android\debug.keystore`
-  - Claude 기억 폴더 → `C:\Users\<계정>\.claude\projects\D--my-unity-proj-my-project-sample\memory`
+  - Claude 기억 폴더 → `C:\Users\<계정>\.claude\projects\<저장소 경로 이름>\memory`
+    (데탑이1은 `D--my-unity-proj-my-project-sample`, 데탑이2는 `C--my-unity-proj-my-project-sample`)
 
 debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키를 만든다.
 그러면 Firebase에 등록된 SHA-1과 달라 구글 로그인이 실패하고, 폰의 기존 앱 위에
@@ -25,15 +27,18 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 - Python 3은 tools/unity_meta.py(.meta 만들기), Node는 tools/*.js에 쓴다.
 - Android Studio와 Java는 따로 필요 없다. Unity 모듈에 들어 있다.
 - 설치 뒤 터미널을 새로 열어야 명령이 잡힌다.
+- 그래픽 드라이버를 확인한다. 장치 이름이 "Microsoft 기본 디스플레이 어댑터"면 드라이버가 없는 것이니
+  제조사 공식 사이트에서 받아 설치한다 (데탑이2는 Intel UHD 620, 31.0.101.2146).
 
 ## 3. 저장소
-경로는 D:\my_unity_proj\my-project-sample로 한다. Claude 기억 폴더 이름이 이 경로에서
-정해진다. D 드라이브가 없으면 사용자에게 묻고, 기억 폴더 이름도 새 경로에 맞춘다.
+경로는 데탑이1이 D:\my_unity_proj\my-project-sample, 데탑이2가 C:\my_unity_proj\my-project-sample이다
+(데탑이2에는 D 드라이브가 없다). Claude 기억 폴더 이름이 이 경로에서 정해진다.
+다른 컴퓨터에 D 드라이브가 없으면 사용자에게 묻고, 기억 폴더 이름도 새 경로에 맞춘다.
 
     git config --global core.longpaths true
     git lfs install
     gh auth login
-    git clone https://github.com/kimhanggyun/my-project-sample.git D:\my_unity_proj\my-project-sample
+    git clone https://github.com/kimhanggyun/my-project-sample.git <저장소 경로>
 
 - 커밋 이름과 이메일은 사용자에게 묻고 설정한다 (공개 저장소에 남는다).
 - 그림이 글자 몇 줄짜리 파일로 보이면 git lfs pull.
@@ -41,7 +46,9 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 ## 4. Unity 6000.3.28f1 (changeset 8f082d2fe476)
 버전이 정확히 같아야 한다. 다른 버전으로 열거나 업그레이드하지 않는다.
 
-- Hub에서 설치: 브라우저 주소창에 unityhub://6000.3.28f1/8f082d2fe476
+- Hub에서 설치: 먼저 Hub에 로그인한 뒤, 브라우저 주소창에 unityhub://6000.3.28f1/8f082d2fe476
+  (로그인 전에 열면 설치가 취소된다)
+- Hub 첫 실행 안내가 최신 버전을 설치할 수 있다. 6000.3.28f1이 아니면 취소하거나 제거한다.
 - 모듈: Android Build Support, Android SDK & NDK Tools, OpenJDK,
   Visual Studio Community, 한국어(선택)
 - Hub에서 저장소의 unity 폴더를 연다. 첫 실행은 Library를 새로 만들어 오래 걸린다.
@@ -51,6 +58,7 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
   Mobile_RPAsset.asset, ProjectSettings.asset, Assets/Resources.meta, Assets/_Recovery.
 - 입력 방식(activeInputHandler)은 저장소 값이 2(둘 다), 데탑이1 로컬은 1(새 방식만)이다.
   위치 확인이 예전 Input 클래스를 쓰므로, 바꾸라는 창이 뜨면 먼저 사용자에게 알린다.
+  값이 2여도 Android 빌드는 된다 (경고만 나온다).
 
 ## 5. 확인
     dotnet test tests/Game.Tests
@@ -66,7 +74,8 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 - 폰에서 USB 디버깅을 켜고 새 컴퓨터를 허용한다.
 - adb 위치: `<Unity 설치 폴더>\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools`
   (PATH에 넣는다). adb devices로 확인한다.
-- Android 빌드: IL2CPP, ARM64, 앱 id net.itgold.unitygame1.
+- Android 빌드: **Development Build**, IL2CPP, ARM64, 앱 id net.itgold.unitygame1.
+  Development Build가 아니면 출시용 설정(config/services.production.json)을 읽어 다르게 동작한다.
   data/와 config/는 빌드 직전에 저절로 복사된다.
 - 첫 빌드는 기존 앱을 지우지 말고 덮어 설치한다. 서명이 다르다고 나오면 멈추고
   debug.keystore부터 확인한다.
