@@ -54,6 +54,9 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 - Hub에서 저장소의 unity 폴더를 연다. 첫 실행은 Library를 새로 만들어 오래 걸린다.
 - Edit ▸ Preferences ▸ External Tools에서 Visual Studio를 고르고
   [Regenerate project files]. 이때 생기는 unity/*.csproj로 dotnet build를 한다 (Git 제외).
+- Game 창을 폰 크기로 맞춘다. 새로 설치하면 Free Aspect라 화면이 옆으로 늘어나 보인다.
+  해상도 목록 ▸ [+] ▸ Fixed Resolution 1080 × 2316 (Galaxy S22 Ultra, adb shell wm size로 확인)을 추가해 고르고,
+  Scale을 맨 왼쪽으로 옮긴다. 이 설정은 컴퓨터마다 따로 저장된다 (Git 제외).
 - Unity가 스스로 바꾸는 파일은 커밋하지 않는다: GameLit.mat, GameUnlit.mat,
   Mobile_RPAsset.asset, ProjectSettings.asset, Assets/Resources.meta, Assets/_Recovery.
 - 입력 방식(activeInputHandler)은 저장소 값이 2(둘 다), 데탑이1 로컬은 1(새 방식만)이다.
