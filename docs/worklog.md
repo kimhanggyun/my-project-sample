@@ -667,3 +667,4 @@
 
 - 2026-12-26 [원격] claude/desktop2-setup — 새 컴퓨터(데탑이2) 설치 안내 docs/impl/desktop-setup.md, README · collab.md 링크, 데탑이2 브랜치 규칙 (문서만)
 - 2026-12-26 [원격] claude/two-desktops — collab.md 9장 "데스크탑 두 대" (데탑이1 · 데탑이2 나누기 · 브랜치 · 합치기 규칙), desktop-setup.md 7장에 링크 (문서만)
+- 2026-12-26 [데스크탑] desktop2/setup-doc — (데탑이2) 설치하며 문서와 달랐던 곳을 desktop-setup.md에 반영: 저장소 경로 · 기억 폴더 이름, 그래픽 드라이버, Hub 로그인 순서, Development Build (문서만)
