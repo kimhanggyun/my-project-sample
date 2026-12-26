@@ -75,6 +75,7 @@ debug.keystore는 Unity 첫 빌드 전에 넣는다. 없으면 Unity가 새 키�
 ## 7. 일하는 방식
 CLAUDE.md, docs/collab.md, docs/dev-rules.md, docs/worklog.md를 읽는다. 그 밖에:
 
+- 데스크탑 두 대가 함께 작업하는 규칙을 먼저 읽는다: [collab.md 9장](../collab.md#9-데스크탑-두-대-2026-12-26-사용자-결정)
 - 답과 화면 문구는 한국어. 게임 화면에 한자를 쓰지 않는다.
 - 개발 단계라 되돌릴 수 있는 것은 스스로 정한다. 되돌리기 어렵거나 돈, 계정,
   정책에 관한 것만 묻는다.
