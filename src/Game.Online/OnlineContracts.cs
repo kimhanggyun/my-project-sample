@@ -594,6 +594,8 @@ namespace Game.Online
         public List<string> GeneralIds { get; set; }
         /// <summary>마스터 계정도 꽂기 범위를 본다 (R-180, 마스터 탭 [위치 무시]를 끈 것). 일반 계정은 늘 범위를 보므로 뜻이 없다.</summary>
         public bool KeepRange { get; set; }
+        /// <summary>기기가 가짜 위치 앱을 감지함 (R-200): 새로 꽂기를 거절한다. 고친 앱은 싣지 않을 수 있다 — 그쪽은 이동 속도 검사(R-199) 몫.</summary>
+        public bool MockLocation { get; set; }
         /// <summary>있으면 새로 꽂지 않고 이 내 깃발에 장수를 더 보낸다 (추가 파견, R-115). 위치는 보지 않는다.</summary>
         public string FlagKey { get; set; }
         /// <summary>깃발전 전장 (R-168, flags.json maps 중 하나). 없거나 모르는 맵이면 기본 맵.</summary>
@@ -630,6 +632,8 @@ namespace Game.Online
         /// <summary>이동 속도 검사 (R-199): 앞서 꽂은 깃발에서 그 시간에 올 수 없는 위치 · 되풀이되어 꽂기가 잠시 막힘.</summary>
         public const string TooFast = "tooFast";
         public const string PlantBlocked = "plantBlocked";
+        /// <summary>가짜 위치 앱이 켜져 있음 (R-200).</summary>
+        public const string MockLocation = "mockLocation";
     }
 
     /// <summary>깃발에서 장수 회수 (R-109): 깃발 키, 회수할 장수들 (null = 모두). 모두 회수하면 깃발이 사라진다.</summary>

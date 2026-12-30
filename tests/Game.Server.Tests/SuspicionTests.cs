@@ -108,6 +108,21 @@ namespace Game.Server.Tests
             Assert.Equal(HttpStatusCode.NotFound, (await From(f, "10.9.9.8").GetAsync(Url)).StatusCode); // 키 없이는 못 본다
         }
 
+        [Fact(DisplayName = "R-200 가짜 위치 앱을 켠 채 꽂으면 mockLocation과 의심 기록 한 줄, 여러 번이어도 꽂기를 막지는 않아 끄면 바로 꽂힌다")]
+        public async Task MockLocationIsRecordedButNotBlocked()
+        {
+            using var f = new Factory();
+            var (c, id, general) = await Guest(f, "10.1.0.3");
+            async Task<PlantResponse> Plant(bool mock) => await Read<PlantResponse>(await c.PostAsync(OnlineRoutes.TerritoryPlant(Game), Body(new PlantRequest { Location = "35.1912,128.9001", GeneralId = general, MockLocation = mock })));
+            for (int i = 0; i < 4; i++) { Assert.Equal(PlantReasons.MockLocation, (await Plant(true)).Reason); f.Time.Advance(TimeSpan.FromMinutes(11)); }
+            var rec = f.Store.SuspicionOf(Game, id);
+            Assert.Equal(4, rec.Entries.Count);
+            Assert.All(rec.Entries, e => Assert.Equal(SuspicionKinds.Mock, e.Kind));
+            Assert.False(Suspicions.PlantBlocked(rec, f.Now));
+            var ok = await Plant(false);
+            Assert.True(ok.Ok, ok.Reason);
+        }
+
         [Fact(DisplayName = "R-199 마스터는 [위치 무시]를 꺼도 검사만 받고 기록 · 막기는 없다")]
         public async Task MasterIsNotRecorded()
         {

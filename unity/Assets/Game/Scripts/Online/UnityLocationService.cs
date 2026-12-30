@@ -72,9 +72,45 @@ namespace Game.Unity.Online
                 yield break;
             }
             var d = Input.location.lastData;
+            bool mock = IsMock();
             Input.location.Stop();
             var point = new GeoPoint((long)Math.Round((double)d.latitude * GeoPoint.Scale), (long)Math.Round((double)d.longitude * GeoPoint.Scale));
-            done(point.IsValid ? new LocationResult { Ok = true, Point = point } : Fail(LocationReasons.Unavailable));
+            done(point.IsValid ? new LocationResult { Ok = true, Point = point, Mock = mock } : Fail(LocationReasons.Unavailable));
+        }
+
+        /// <summary>이보다 오래된 위치의 표시는 보지 않는다 (가짜 위치 앱을 끈 뒤에도 옛 위치가 남아 있을 수 있음).</summary>
+        private const long MockFreshNanos = 120L * 1_000_000_000L;
+
+        /// <summary>
+        /// 방금 받은 위치를 가짜 위치 앱이 만들었나 (R-200). Unity의 위치에는 이 표시가 없어 Android에 직접 묻는다: 방법(GPS · 통신망 · 합침)마다 마지막 위치 가운데
+        /// 2분 안의 것이 하나라도 모의 위치면 true. 물어보지 못하면 false (정상 사용자를 막지 않는 쪽). iOS · 에디터는 늘 false.
+        /// </summary>
+        private static bool IsMock()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var manager = activity.Call<AndroidJavaObject>("getSystemService", "location");
+                using var clock = new AndroidJavaClass("android.os.SystemClock");
+                using var version = new AndroidJavaClass("android.os.Build$VERSION");
+                string method = version.GetStatic<int>("SDK_INT") >= 31 ? "isMock" : "isFromMockProvider"; // 31부터 이름이 바뀜
+                long now = clock.CallStatic<long>("elapsedRealtimeNanos");
+                foreach (var provider in new[] { "gps", "network", "fused" })
+                {
+                    try
+                    {
+                        using var at = manager.Call<AndroidJavaObject>("getLastKnownLocation", provider);
+                        if (at == null || at.GetRawObject() == IntPtr.Zero) continue;
+                        if (now - at.Call<long>("getElapsedRealtimeNanos") <= MockFreshNanos && at.Call<bool>(method)) return true;
+                    }
+                    catch (AndroidJavaException) { } // 그 방법이 없는 기기 (fused는 31부터)
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("가짜 위치 확인 실패: " + e.Message); }
+#endif
+            return false;
         }
 
         private static LocationResult Fail(string reason) => new LocationResult { Ok = false, Reason = reason };

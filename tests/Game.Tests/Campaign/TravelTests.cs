@@ -85,6 +85,27 @@ namespace Game.Tests.Campaign
             Assert.Equal(0, asMaster.Flag.PlantedUnixSeconds);
         }
 
+        [Fact(DisplayName = "R-200 가짜 위치 앱 표시가 있으면 mockLocation(깃발 · 세이브 그대로), 끄면 꽂힌다. 다른 까닭이 먼저, 추가 파견 · 범위를 무시하는 마스터는 보지 않는다")]
+        public void MockLocation()
+        {
+            var defs = Defs;
+            var state = Kit.Veteran();
+            var owners = new Dictionary<string, TerritoryOwner>();
+            PlantRequest Req(string general, bool mock) => new PlantRequest { Location = Seoul, GeneralId = general, MockLocation = mock };
+            string before = SaveJson.Write(state);
+            Assert.Equal(PlantReasons.MockLocation, TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, Req("general_a", true), Now).Reason);
+            Assert.Empty(owners);
+            Assert.Equal(before, SaveJson.Write(state));
+            Assert.Equal(PlantReasons.NoGeneral, TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, Req("nobody", true), Now).Reason);
+            var ok = TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, Req("general_a", false), Now);
+            Assert.True(ok.Ok, ok.Reason);
+            var add = Req("general_b", true);
+            add.FlagKey = ok.Flag.RegionId;
+            var more = TerritoryFlags.Plant(defs, Kit.D, state, "me", null, owners, add, Now);
+            Assert.True(more.Ok, more.Reason);
+            Assert.True(TerritoryFlags.Plant(defs, Kit.D, Kit.Veteran(), "me", null, new Dictionary<string, TerritoryOwner>(), Req("general_a", true), Now, master: true).Ok);
+        }
+
         [Fact(DisplayName = "R-199 되풀이: 10분 안에 연달아 걸린 것은 한 번, 24시간 안에 3번이면 24시간 막고, 풀린 뒤에는 처음부터 센다")]
         public void StrikesAndBlock()
         {
