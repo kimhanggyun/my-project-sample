@@ -1821,6 +1821,25 @@ namespace Game.Tests.Battle
             Assert.True(EnemyHp(b) < hpBefore - 20);
         }
 
+        /// <summary>조준선 (화면)이 묻는 까닭 · 반지름: 못 쓰는 까닭은 CanUseSkill과 늘 같은 답, 반지름은 규칙이 실제로 맞히는 값.</summary>
+        [Fact]
+        public void SkillRefusalTellsWhyAndRadiusIsTheOneThatHits()
+        {
+            var b = WithSkills(new CrowdSetup { AllyTroops = new[] { "archer" }, AllyAdvance = false });
+            var a = b.Commander(CrowdBattle.Ally);
+            var up = new Game.Battle.Model.Geometry.Vec(Fix.Zero, Fix.OneValue);
+            var range = b.AreaRange(CrowdBattle.ArrowRain);
+            var inside = a.Centroid() + up * (range - Fix.OneValue);
+            Assert.Null(b.SkillRefusal(a.Id, CrowdBattle.ArrowRain, inside));
+            Assert.Equal(CrowdBattle.TooFar, b.SkillRefusal(a.Id, CrowdBattle.ArrowRain, a.Centroid() + up * (range + Fix.OneValue)));
+            Assert.Equal(b.SkillDef(CrowdBattle.ArrowRain).Radius, b.AreaRadius(CrowdBattle.ArrowRain));
+            Assert.Equal(b.Rules.FireStartRadius, b.AreaRadius(CrowdBattle.FireAttack));
+            Assert.Equal(b.Rules.RockRadius, b.AreaRadius(CrowdBattle.Rockfall));
+            Assert.True(b.UseSkill(a.Id, CrowdBattle.ArrowRain, inside));
+            Assert.Equal(CrowdBattle.NotReady, b.SkillRefusal(a.Id, CrowdBattle.ArrowRain, inside)); // 다시 쓰기 간격
+            Assert.False(b.CanUseSkill(a.Id, CrowdBattle.ArrowRain, inside));
+        }
+
         /// <summary>앞 시간 동안 적이 잃은 병사.</summary>
         private static int EnemyLosses(string ally, string enemy, ulong seed, int ticks)
         {
