@@ -71,6 +71,7 @@
       <button data-tab="banners">모집 배너</button>
       <button data-tab="products">상점 상품</button>
       <button data-tab="coupons">쿠폰</button>
+      <button data-tab="suspicions">의심 기록</button>
     </nav>
     <div class="row"><span class="dim">게임</span><select id="game"></select><button class="sub" id="reload">새로고침</button></div>
 
@@ -118,6 +119,13 @@
       <p class="dim">배포 없이 켜고 끕니다. 끄면 게임 모집 목록에서 빠지고 서버가 모집을 거절합니다. 기간을 비우면 데이터 기간 그대로입니다. 기기는 앱을 다시 켤 때 새 값을 받습니다.</p>
       <div class="scroll"><table id="bannerTable"></table></div>
       <div class="row"><button id="bSave">저장</button><span id="bMsg"></span></div>
+    </div>
+
+    <div id="tab-suspicions" class="card hidden">
+      <h2>의심 기록 (R-199)</h2>
+      <p class="dim">최근 30일 안에 이동 속도 검사에 걸렸거나 요청을 너무 많이 보낸 계정입니다. 정상 사용자도 가끔 걸릴 수 있으니 되풀이되는지 보세요. 위치 좌표는 남기지 않습니다.</p>
+      <div class="scroll"><table id="susTable"></table></div>
+      <p id="susMsg" class="dim"></p>
     </div>
 
     <div id="tab-coupons" class="card hidden">
@@ -267,13 +275,14 @@
   async function tab(name, preloaded) {
     current = name;
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-    for (const t of ["status", "accounts", "mail", "territory", "notice", "banners", "products", "coupons"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+    for (const t of ["status", "accounts", "mail", "territory", "notice", "banners", "products", "coupons", "suspicions"]) $("tab-" + t).classList.toggle("hidden", t !== name);
     try {
       if (name === "status") drawStatus(preloaded || (await api("/v1/admin/status")).data);
       if (name === "accounts") { accounts = (await api("/v1/admin/accounts")).data.Accounts || []; drawAccounts(); }
       if (name === "territory") drawTerritory((await api("/v1/admin/games/" + $("game").value + "/territory")).data);
       if (name === "notice") drawNotice((await api("/v1/admin/notice")).data);
       if (name === "banners") drawBanners((await api("/v1/admin/games/" + $("game").value + "/banners")).data);
+      if (name === "suspicions") drawSuspicions((await api("/v1/admin/games/" + $("game").value + "/suspicions")).data);
       if (name === "coupons") drawCoupons((await api("/v1/admin/games/" + $("game").value + "/coupons")).data);
       if (name === "products") { drawProducts((await api("/v1/admin/games/" + $("game").value + "/products")).data); drawReceipts((await api("/v1/admin/games/" + $("game").value + "/receipts")).data); }
     } catch (e) { /* api가 화면을 바꿈 */ }
@@ -437,6 +446,29 @@
       if (r.status === 200) drawBanners(r.data);
     } catch (e) { }
   };
+
+  // ---- 의심 기록 (R-199): GET /v1/admin/games/{game}/suspicions, DELETE …/suspicions/{account} ----
+  const susText = e => (e.Kind === "travel" ? "이동 속도: " + num(e.B) + "분 만에 " + num(e.A) + "km" : e.Kind === "battles" ? "전투 제출이 너무 많음" : e.Kind === "requests" ? "요청이 너무 많음" : e.Kind)
+    + (e.Count > 1 ? " · " + num(e.Count) + "번" : "") + " · " + time(e.AtUnixSeconds);
+  function drawSuspicions(d) {
+    const t = $("susTable"); t.innerHTML = ""; $("susMsg").textContent = "";
+    const list = (d && d.Accounts) || [];
+    t.append(el("tr", null, ...["계정", "기록", "깃발 꽂기", ""].map(h => el("th", null, h))));
+    for (const a of list) {
+      const clear = el("button", { class: "sub", onclick: async () => {
+        if (!confirm((a.Nickname || a.AccountId) + "의 의심 기록을 지우고 깃발 꽂기 막기를 풀까요?")) return;
+        try {
+          const r = await api("/v1/admin/games/" + $("game").value + "/suspicions/" + encodeURIComponent(a.AccountId), { method: "DELETE" });
+          if (r.status === 200) drawSuspicions(r.data); else $("susMsg").textContent = "실패 (" + r.status + ")";
+        } catch (e) { /* api가 화면을 바꿈 */ }
+      } }, "지우고 풀기");
+      t.append(el("tr", null, el("td", null, (a.Nickname || "-") + " · " + a.AccountId),
+        el("td", null, ...(a.Entries || []).slice().reverse().map(e => el("div", null, susText(e)))),
+        el("td", null, a.PlantBlockedUntilUnixSeconds ? time(a.PlantBlockedUntilUnixSeconds) + "까지 막힘" : "-"),
+        el("td", null, myRole === "admin" ? clear : "")));
+    }
+    if (list.length === 0) t.append(el("tr", null, el("td", { colspan: 4, class: "dim" }, "의심 기록이 없습니다.")));
+  }
 
   // ---- 쿠폰 (R-197): GET/POST /v1/admin/games/{game}/coupons, DELETE …/coupons/{code} ----
   const resourceName = { supply: "곡식", gold: "엽전", gem: "금괴" };

@@ -121,7 +121,7 @@
 ### 7.2 2 · 3단계 결과 (2026-11-17 원격)
 
 - **2단계** `server/Game.Server/FirestoreStore.cs` (`IStore` = 공통 + 게임별 + 관리자 계정 목록, 메모리 · 폴더 저장소도 같은 인터페이스). 설정 `Game:Store` = `memory` · `folder` · `firestore`, `Game:Firestore:ProjectId` · `DatabaseId`.
-  - 문서마다 내용 = JSON 문자열 칸 `j` (store.json과 같은 모양) + 찾기용 칸 (`owner` · `kind` · `lat` · `coll` …). 모음: `tokens` · `logins` · `accounts` · `nicknames`(닉네임 중복 막기) · `config/status` · `games/{게임}/saves · players/{계정}(출석 · 푸시, mail · hireLog 하위) · listings · territory · alliances · sharedReplays · hireReplays · receipts`.
+  - 문서마다 내용 = JSON 문자열 칸 `j` (store.json과 같은 모양) + 찾기용 칸 (`owner` · `kind` · `lat` · `coll` …). 모음: `tokens` · `logins` · `accounts` · `nicknames`(닉네임 중복 막기) · `config/status` · `games/{게임}/saves · players/{계정}(의심 기록 `sus` · `susAt` (R-199) · 출석 · 푸시, mail · hireLog 하위) · listings · territory · alliances · sharedReplays · hireReplays · receipts`.
   - 읽고 고치는 일은 트랜잭션 하나. 그 안에서 부른 우편 보내기 · 지우기 · 연합 읽기도 **같은 트랜잭션**으로 묶인다 (쓰기는 모았다가 끝에) → 트랜잭션이 다시 돌아도 수입 우편이 두 번 가지 않고, 깃발 기록과 우편이 함께 반영되거나 함께 안 된다.
   - 시험: GitHub Actions `core-tests`의 `firestore-tests` job이 Firestore 에뮬레이터를 띄우고 **서버 테스트 전체**를 Firestore 저장소로 한 번 더 돌린다 + `FirestoreStoreTests`(계정 · 게임 자료 · 영토 트랜잭션 · 옮기기).
 - **3단계** 옮기기 도구 `dotnet Game.Server.dll migrate --from <store.json 폴더> --project <GCP 프로젝트> [--dry]` (`Migrate.cs`) + 워크플로 `firestore-migrate` (손 실행, 버킷의 store.json을 받아 옮김, `dry_run`이면 수만). 배포 워크플로는 저장소 변수 `GAME_STORE`(기본 `folder`) · `MAX_INSTANCES`(firestore일 때만, 기본 1) · `FIRESTORE_DATABASE`.

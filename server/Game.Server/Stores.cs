@@ -121,6 +121,14 @@ namespace Game.Server
         /// <summary>게임의 쿠폰 목록 + 그 계정이 쓴 코드 (accountId가 null이면 빈 기록 — 관리자가 목록만 고칠 때)를 한 번에 읽고 고친다.</summary>
         T WithCoupons<T>(string gameCode, string accountId, Func<Game.Flow.CouponBook, Game.Flow.CouponUse, T> use);
 
+        // ---- 의심 기록 (게임별, R-199) ----
+        /// <summary>계정의 의심 기록 (없으면 빈 것). 읽기만.</summary>
+        Game.Flow.SuspicionRecord SuspicionOf(string gameCode, string accountId);
+        /// <summary>계정의 의심 기록을 잠근 채 고친다 (고친 뒤 저장, 없으면 새 기록).</summary>
+        T WithSuspicion<T>(string gameCode, string accountId, Func<Game.Flow.SuspicionRecord, T> use);
+        /// <summary>관리자: sinceUnixSeconds 뒤에 일이 있은 계정, 최근 것 먼저, max개까지.</summary>
+        List<(string accountId, Game.Flow.SuspicionRecord record)> Suspicions(string gameCode, long sinceUnixSeconds, int max);
+
         // ---- 푸시 (게임별, R-119) ----
         /// <summary>계정의 푸시 설정 · 토큰을 잠근 채 읽거나 고친다 (고친 뒤 저장, 없으면 새 것 = 모두 켬 · 토큰 없음).</summary>
         T WithPush<T>(string gameCode, string accountId, Func<PushProfile, T> use);
@@ -217,6 +225,8 @@ namespace Game.Server
             public Dictionary<string, Game.Flow.CouponBook> Coupons { get; set; } = new Dictionary<string, Game.Flow.CouponBook>();
             /// <summary>게임 코드 → (계정 → 쓴 쿠폰 코드, R-197).</summary>
             public Dictionary<string, Dictionary<string, Game.Flow.CouponUse>> CouponUses { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.CouponUse>>();
+            /// <summary>게임 코드 → (계정 → 의심 기록, R-199).</summary>
+            public Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>> Suspicions { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>>();
             /// <summary>게임 코드 → 고용된 전투 녹화 (오래된 것 먼저, R-120).</summary>
             public Dictionary<string, List<HireReplayEntry>> HireReplays { get; set; } = new Dictionary<string, List<HireReplayEntry>>();
             /// <summary>게임 코드 → (계정 → 푸시 설정 · 토큰, R-119).</summary>
@@ -416,6 +426,7 @@ namespace Game.Server
                 foreach (var g in Data.HireLogs.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Attendance != null) foreach (var g in Data.Attendance.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.CouponUses != null) foreach (var g in Data.CouponUses.Values) Drop(g, (k, v) => gone.Contains(k));
+                if (Data.Suspicions != null) foreach (var g in Data.Suspicions.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Push != null) foreach (var g in Data.Push.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.HireReplays != null) foreach (var l in Data.HireReplays.Values) { foreach (var e in l) e.Viewers.RemoveAll(gone.Contains); l.RemoveAll(e => e.Viewers.Count == 0); }
                 foreach (var g in Data.Territory.Values) Drop(g, (k, v) => v != null && gone.Contains(v.OwnerAccountId));
@@ -794,6 +805,40 @@ namespace Game.Server
                 var r = use(book, mine);
                 Persist();
                 return r;
+            }
+        }
+
+        public Game.Flow.SuspicionRecord SuspicionOf(string gameCode, string accountId)
+        {
+            lock (Fresh())
+                return Data.Suspicions != null && Data.Suspicions.TryGetValue(gameCode, out var g) && g.TryGetValue(accountId, out var rec) && rec != null
+                    ? OnlineJson.Read<Game.Flow.SuspicionRecord>(OnlineJson.Write(rec)) : new Game.Flow.SuspicionRecord();
+        }
+
+        public T WithSuspicion<T>(string gameCode, string accountId, Func<Game.Flow.SuspicionRecord, T> use)
+        {
+            lock (Fresh())
+            {
+                if (Data.Suspicions == null) Data.Suspicions = new Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>>(); // 예전 저장 파일
+                if (!Data.Suspicions.TryGetValue(gameCode, out var g)) Data.Suspicions[gameCode] = g = new Dictionary<string, Game.Flow.SuspicionRecord>();
+                if (!g.TryGetValue(accountId, out var rec) || rec == null) g[accountId] = rec = new Game.Flow.SuspicionRecord();
+                var r = use(rec);
+                Persist();
+                return r;
+            }
+        }
+
+        public List<(string accountId, Game.Flow.SuspicionRecord record)> Suspicions(string gameCode, long sinceUnixSeconds, int max)
+        {
+            lock (Fresh())
+            {
+                var list = new List<(string accountId, Game.Flow.SuspicionRecord record)>();
+                if (Data.Suspicions == null || !Data.Suspicions.TryGetValue(gameCode, out var g)) return list;
+                foreach (var kv in g)
+                    if (kv.Value != null && kv.Value.LastAtUnixSeconds > sinceUnixSeconds) list.Add((kv.Key, OnlineJson.Read<Game.Flow.SuspicionRecord>(OnlineJson.Write(kv.Value))));
+                list.Sort((a, b) => a.record.LastAtUnixSeconds != b.record.LastAtUnixSeconds ? b.record.LastAtUnixSeconds.CompareTo(a.record.LastAtUnixSeconds) : string.CompareOrdinal(a.accountId, b.accountId));
+                if (list.Count > max) list.RemoveRange(max, list.Count - max);
+                return list;
             }
         }
 

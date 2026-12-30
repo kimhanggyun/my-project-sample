@@ -16,6 +16,8 @@
   "mapChangeHours": 24,
   "dailyLossCap": 3,
   "rankGapMax": 10,
+  "_travel": "이동 속도 검사 (R-199, 2026-12-30 사용자: GPS 조작 방어): 앞서 꽂은 내 깃발에서 maxKmh로도 올 수 없는 곳이면 꽂기 거절 (비행기 약 900km/h는 통과, 0 = 검사 끔). slackM = 위치 오차 여유. strikeGapMinutes 안에 연달아 걸린 것은 한 번으로 세고, strikeHours 안에 strikes번이면 blockHours 동안 새로 꽂기만 막음. 수치는 예시",
+  "travel": { "maxKmh": 1000, "slackM": 3000, "strikeGapMinutes": 10, "strikes": 3, "strikeHours": 24, "blockHours": 24 },
   "incomeCapHours": 24,
   "incomePerHour": {
     "supply": 1500,

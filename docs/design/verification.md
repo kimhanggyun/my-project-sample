@@ -215,6 +215,7 @@
 | R-196 | **출석은 달마다 처음부터** (2026-12-13 사용자 "순차적은 지금과 동일하되, 매달 1일에 초기화"): 출석 차례 = 이번 달에 출석한 횟수 (`AttendanceRecord.Next`). 지난 출석과 달이 다르면 (`DailyEconomy.MonthOf` — 하루 시작 시각을 옮긴 날짜의 달, 한국 달력) 첫 칸부터, 달 안에서는 빠져도 이어서. 칸은 28개 (`attendance.cycle` — 어느 달이든 다 채울 수 있음, 7 · 14 · 21 · 28칸 금괴 30 · 50 · 80 · 100). 28칸을 다 채운 뒤 그 달의 남은 날은 `attendance.after` (엽전 300, 답의 차례 = 28 이상, after가 없는 데이터면 우편 없이 ok). 기록에 새 값은 없다 (달 = 마지막 출석 날에서 계산) — 예전 기록은 이번 달 차례 그대로 이어지고 다음 달 1일에 0. 복귀 선물(R-176)은 그대로. 달 중간에 시작한 계정도 첫 칸부터 (앞 날짜를 채워 주지 않음 — 미룸) | 11월 4일 첫 출석 = 0칸, 11월 30일 = 1칸, 12월 1일 보기 = ready 0, 12월 1 ~ 28일 매일 = 0 ~ 27칸, 12월 29일 = 차례 28 · 엽전 300, 12월 31일 = 차례 29 · 엽전 300, 1월 1일 = 0칸 | [content/economy.md](content/economy.md) 1.0장 |
 | R-197 | **쿠폰** (2026-12-13 사용자 "내 정보에 쿠폰 입력"): `Coupons.Redeem` (서버 `POST /v1/games/{game}/coupon` 본문 Code, 가짜 서버 같은 코드). 코드는 앞뒤 빈칸을 떼고 대문자로 맞춘다. 차례대로 — 없는 코드 `unknown` → 이 계정이 이미 씀 `used` → 기한(`EndsAtUnixSeconds`, 0 = 없음) 지남 `expired` → 전체 횟수(`MaxUses`, 0 = 제한 없음) 다 참 `soldOut` → `ok`: 쓴 기록(계정별, 세이브 밖)과 쓴 횟수를 남기고 보상마다 우편(`MailKinds.Coupon`, Note = 코드) — 받기는 `mail.claim`. 거절도 200 + Result. 관리자 (`GET` · `POST` · `DELETE /v1/admin/games/{game}/coupons`, 관리자만): 코드 4 ~ 20자 영문 · 숫자 · - · _ (`badCode`), 보상 1 ~ 5가지 곡식 · 엽전 · 금괴 양 1 ~ 10억 (`badReward`, 422), 같은 코드로 다시 만들면 내용만 바뀌고 쓴 횟수는 그대로, 지워도 계정의 쓴 기록은 남는다 (같은 코드를 다시 만들어도 받은 계정은 used) | WELCOME2026 (금괴 100 · 엽전 5000): " welcome2026 " = ok · 우편 2통, 같은 계정 다시 = used, 다른 계정 = ok. 기한 = 지금이면 expired (1초 전이면 ok). 횟수 1짜리: 첫 계정 ok, 둘째 soldOut, 첫 계정 다시 = used. 코드 "abc" · "has space" · 21자 = badCode, 보상 없음 · wood · 0 = badReward | [content/economy.md](content/economy.md) 1장, [../impl/admin.md](../impl/admin.md) |
 | R-198 | **치장은 병종마다 따로** (2026-12-13 사용자 "보병과 방패병 꾸미기가 묶여 있나? 각자 적용 안 되고 같이 적용", R-108을 고침): 입히기(cosmetic.equip)의 TroopType = **병종 id** (계열이 아니라). 입은 것 `CosmeticService.Worn(병종)` = 그 병종 id에 적힌 것 → 없으면 계열 id (= 계열의 첫 병종 id)에 적힌 것, `""` = 기본 모습을 고름 → null. 예전 세이브(계열 id에만 적힘)는 승급 병종이 따라 입어 모습이 그대로다. 승급 병종에 입히면 그 병종에만 적고, 기본 모습으로 돌리면 계열에 적힌 것이 있을 때 `""`를 적는다 (없으면 항목을 지움). **계열의 첫 병종을 바꿀 때는 아직 적히지 않은 승급 병종마다 지금 모습(계열의 것, 없으면 `""`)을 먼저 적어** 다른 병종이 따라 바뀌지 않게 한다 (병종 id 차례). 검사는 R-108 그대로 (가진 것 · 그 병종의 계열이 입을 수 있는 것 — 말 색은 기병 계열 병종만 · 이미 그 모습이면 거절), 사람 병사가 아닌 병종 · 모르는 병종은 거절. 출진 소부대 · 용병 등록 · 영토 수비 스냅샷에 싣는 Armor · Horse도 그 병종이 입은 것. 겉모습만 — 규칙 계산 · 상태 해시는 읽지 않는다 | | [content/cosmetics.md](content/cosmetics.md) 1 · 4장 |
+| R-199 | **이동 속도 검사 · 의심 기록** (2026-12-30 사용자 "GPS 조작하는 사람도 있을 거고 … 특정 시간에 너무 과하게 가면 감지"): 깃발을 새로 꽂을 때, 내가 **직접 꽂아 지금 서 있는 깃발**마다 (칸 가운데 → 지금 위치 거리) > 깃발 반지름 + `travel.slackM` + `travel.maxKmh` × 꽂은 뒤 시간이면 `tooFast`로 거절 (깃발 · 세이브 그대로, 다른 꽂기 검사를 다 통과한 뒤에만 본다). 지금 값 1,000km/h · 3km: 서울 → 부산(약 320km) 5분 = 거절, 20분 = 통과, 서울 → 뉴욕 14시간 = 통과. 위치를 따로 저장하지 않는다 — 깃발 칸과 꽂은 시각(`PlantedUnixSeconds`)만. 뺏은 깃발 · 예전 깃발 · 마스터가 범위 밖에 꽂은 깃발은 0이라 보지 않는다. 추가 파견 · 공성전은 위치를 보지 않으므로 검사 없음. 거리는 정수, 경도는 짧은 쪽으로 돌고 위도가 높은 쪽 띠의 길이로 (짧게 잡는 쪽). **되풀이**: 걸리면 의심 기록 한 줄 (km · 분, 좌표 없음), 10분 안에 연달아 걸린 것은 한 번, 24시간 안에 3번이면 24시간 동안 새로 꽂기만 `plantBlocked`, 풀린 뒤에는 처음부터 센다. 요청 수 제한을 넘은 계정도 기록만 (`requests` · `battles`, 막지 않음). 종류마다 10줄 · 30일. 마스터는 [위치 무시]를 끄면 검사만 받고 기록 · 막기 없음. 관리자 [의심 기록] 탭에서 보고 [지우고 풀기] | | [content/territory.md](content/territory.md) 3장 |
 
 **N-11** 고용: 등갑병 8,000명 등록, 내 군량으로 3분 동안 4,000명까지 먹일 수 있음, 장수 한도에 5,000명 남음 → 최대 **4,000명** 고용.
 
@@ -234,11 +235,12 @@
 |---|---|
 | `Game.Server.Tests/AdminTests.cs` | R-118 · R-122 · R-123 · R-124 · R-197 |
 | `Game.Server.Tests/FirebaseAuthTests.cs` | R-86 · R-105 |
-| `Game.Server.Tests/FirestoreStoreTests.cs` | R-124 · R-181 |
+| `Game.Server.Tests/FirestoreStoreTests.cs` | R-124 · R-181 · R-199 |
 | `Game.Server.Tests/GooglePlayTests.cs` | R-116 |
 | `Game.Server.Tests/PushTests.cs` | R-119 |
 | `Game.Server.Tests/ReceiptVerifierTests.cs` | R-114 |
 | `Game.Server.Tests/ServerTests.cs` | R-41 · R-42 · R-49 · R-64 · R-86 · R-102 · R-112 · R-113 · R-116 · R-117 · R-163 · R-166 · R-167 · R-169 · R-172 · R-180 · R-181 · R-195 |
+| `Game.Server.Tests/SuspicionTests.cs` | R-199 |
 | `Game.Tests/AppStatusTests.cs` | R-118 |
 | `Game.Tests/Battle/CrowdBattleTests.cs` | R-158 |
 | `Game.Tests/Battle/CrowdDeterminismTests.cs` | R-29 |
@@ -273,6 +275,7 @@
 | `Game.Tests/Campaign/TerritoryDefenseTests.cs` | R-48 |
 | `Game.Tests/Campaign/TerritoryFlagTests.cs` | R-96 · R-97 · R-109 · R-110 · R-113 · R-115 · R-172 · R-173 · R-178 · R-180 |
 | `Game.Tests/Campaign/TerritoryIncomeTests.cs` | R-46 · R-47 |
+| `Game.Tests/Campaign/TravelTests.cs` | R-199 |
 | `Game.Tests/Campaign/TroopGrowthTests.cs` | R-52 |
 | `Game.Tests/Campaign/UnitRosterTests.cs` | R-39 |
 | `Game.Tests/Campaign/UpkeepTests.cs` | R-176 · R-177 |
@@ -411,6 +414,7 @@
 | v2.58 | 2026-12-13 | R-196 출석은 달마다 처음부터 (28칸, 다 채운 뒤 남은 날은 엽전 300, 달 안에서는 빠져도 이어서) |
 | v2.59 | 2026-12-13 | R-197 쿠폰 (코드 → 보상 우편, 계정당 한 번 · 기한 · 전체 횟수, 관리자 만들기). R-86 자원 빼기 · 장수 여럿 받기, R-180 위치 무시 스위치 (KeepRange), R-181 가짜 계정 지우기 |
 | v2.60 | 2026-12-13 | R-198 치장은 병종마다 따로 (입히기 = 병종 id, 적히지 않은 승급 병종은 계열의 것을 따름, 첫 병종을 바꿀 때 따라 입던 병종의 모습을 먼저 적음). R-108 입히기 문장 고침 |
+| v2.61 | 2026-12-30 | R-199 이동 속도 검사 (꽂은 깃발에서 갈 수 없는 위치면 거절, 되풀이하면 24시간 꽂기 막음) · 의심 기록 · 관리자 탭. 한 주소 전체 요청 수 제한 (server.md 5.1) |
 | v1.85 | 2026-11-17 | R-121 기간 배너 (startsAt · endsAt, 기간 밖 모집 거절, n일 남음) |
 | v1.84 | 2026-11-16 | R-120 내 용병이 고용된 전투 녹화 (서버가 떠 둠, 등록자 · 고용한 사람만) |
 | v1.83 | 2026-11-16 | R-119 푸시 알림 서버 쪽 (설정 · 토큰, 공성전 · 연합 · 수입 가득, IPushSender) |

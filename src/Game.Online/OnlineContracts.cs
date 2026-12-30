@@ -410,6 +410,8 @@ namespace Game.Online
         /// <summary>주인이 이 날(UTC 일 번호)에 잃은 깃발 수 (하루 잃는 상한 R-168). 주인의 남은 깃발마다 같은 값.</summary>
         public long LossDay { get; set; }
         public int LossCount { get; set; }
+        /// <summary>주인이 그 자리에 와서 꽂은 시각 (이동 속도 검사 R-199). 0 = 모름 · 뺏은 깃발 · 마스터가 범위 밖에 꽂음. 기기에는 보내지 않는다.</summary>
+        public long PlantedUnixSeconds { get; set; }
     }
 
     /// <summary>연합 하나 (territory.md 6장, R-49). 한 계정은 한 연합에만.</summary>
@@ -625,6 +627,9 @@ namespace Game.Online
         public const string MapCooldown = "mapCooldown";
         /// <summary>파견 · 회수 (R-195): 기기 세이브 판이 서버와 다르다 (먼저 올리고 다시).</summary>
         public const string StaleSave = "staleSave";
+        /// <summary>이동 속도 검사 (R-199): 앞서 꽂은 깃발에서 그 시간에 올 수 없는 위치 · 되풀이되어 꽂기가 잠시 막힘.</summary>
+        public const string TooFast = "tooFast";
+        public const string PlantBlocked = "plantBlocked";
     }
 
     /// <summary>깃발에서 장수 회수 (R-109): 깃발 키, 회수할 장수들 (null = 모두). 모두 회수하면 깃발이 사라진다.</summary>
