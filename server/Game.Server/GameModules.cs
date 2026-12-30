@@ -608,6 +608,7 @@ namespace Game.Server
                 r.Save = current;
                 return r;
             });
+            if (guard && res.Reason == PlantReasons.MockLocation) _store.WithSuspicion(Code, accountId, rec => { Suspicions.Add(rec, SuspicionKinds.Mock, Now, _territory.Flags.TravelStrikeGapSeconds); return 0; });
             if (guard && res.Reason == PlantReasons.TooFast) _store.WithSuspicion(Code, accountId, rec => { Suspicions.AddTravel(_territory.Flags, rec, travel, Now); return 0; });
             return res;
         }

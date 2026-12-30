@@ -123,7 +123,7 @@
 
     <div id="tab-suspicions" class="card hidden">
       <h2>의심 기록 (R-199)</h2>
-      <p class="dim">최근 30일 안에 이동 속도 검사에 걸렸거나 요청을 너무 많이 보낸 계정입니다. 정상 사용자도 가끔 걸릴 수 있으니 되풀이되는지 보세요. 위치 좌표는 남기지 않습니다.</p>
+      <p class="dim">최근 30일 안에 이동 속도 · 가짜 위치 앱 검사에 걸렸거나 요청을 너무 많이 보낸 계정입니다. 정상 사용자도 가끔 걸릴 수 있으니 되풀이되는지 보세요. 위치 좌표는 남기지 않습니다.</p>
       <div class="scroll"><table id="susTable"></table></div>
       <p id="susMsg" class="dim"></p>
     </div>
@@ -448,7 +448,7 @@
   };
 
   // ---- 의심 기록 (R-199): GET /v1/admin/games/{game}/suspicions, DELETE …/suspicions/{account} ----
-  const susText = e => (e.Kind === "travel" ? "이동 속도: " + num(e.B) + "분 만에 " + num(e.A) + "km" : e.Kind === "battles" ? "전투 제출이 너무 많음" : e.Kind === "requests" ? "요청이 너무 많음" : e.Kind)
+  const susText = e => (e.Kind === "travel" ? "이동 속도: " + num(e.B) + "분 만에 " + num(e.A) + "km" : e.Kind === "mock" ? "가짜 위치 앱을 켠 채 꽂기" : e.Kind === "battles" ? "전투 제출이 너무 많음" : e.Kind === "requests" ? "요청이 너무 많음" : e.Kind)
     + (e.Count > 1 ? " · " + num(e.Count) + "번" : "") + " · " + time(e.AtUnixSeconds);
   function drawSuspicions(d) {
     const t = $("susTable"); t.innerHTML = ""; $("susMsg").textContent = "";

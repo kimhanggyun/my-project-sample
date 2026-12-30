@@ -617,7 +617,8 @@ namespace Game.Unity.Screens
             go = Ui.PrimaryButton(foot, "", () =>
             {
                 var req = reinforce ? new PlantRequest { FlagKey = reinforceKey, GeneralIds = new List<string>(_plantPick) }
-                    : new PlantRequest { Location = here.ToString(), Target = target.ToString(), GeneralIds = new List<string>(_plantPick), MapId = _plantMap, KeepRange = !ctx.MasterIgnoreRange };
+                    : new PlantRequest { Location = here.ToString(), Target = target.ToString(), GeneralIds = new List<string>(_plantPick), MapId = _plantMap, KeepRange = !ctx.MasterIgnoreRange,
+                        MockLocation = Last != null && Last.Mock }; // 거절 · 기록은 서버가 (R-200)
                 close();
                 var end = Loading.Begin(); // 공통 로딩 (H5): 꽂기 → 장부 다시 받기까지
                 ctx.PlantFlag(req, r =>
@@ -1091,7 +1092,7 @@ namespace Game.Unity.Screens
         private static void WithLocation(GameApp app, RectTransform root, System.Action<bool> then, bool force = false)
         {
             var ctx = app.Context;
-            if (!force && Last != null && Last.Ok && Time.realtimeSinceStartup - _lastAt < LocationFreshSeconds) { then(true); return; } // 10분 안에 받은 위치면 그대로
+            if (!force && Last != null && Last.Ok && !Last.Mock && Time.realtimeSinceStartup - _lastAt < LocationFreshSeconds) { then(true); return; } // 10분 안에 받은 위치면 그대로 (가짜 위치 앱이 만든 것이면 껐는지 다시 본다, R-200)
             void Ask()
             {
                 // 확인하는 동안 공통 로딩 (화면 누름 막음): GPS는 길면 20초, 권한 창은 60초 — 그사이 지도를 한 번 더 누르면 두 번째 요청이 바로 실패해

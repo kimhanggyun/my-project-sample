@@ -129,6 +129,8 @@ namespace Game.Services
         public bool Ok { get; set; }
         public Game.Foundation.Geo.GeoPoint Point { get; set; }
         public string Reason { get; set; }
+        /// <summary>가짜 위치 앱(Android 모의 위치)이 만든 위치인가 (R-200). 알 수 없으면 false.</summary>
+        public bool Mock { get; set; }
     }
 
     public static class LocationReasons

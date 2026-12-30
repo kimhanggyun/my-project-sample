@@ -828,6 +828,8 @@ namespace Game.Flow
             if (!string.IsNullOrEmpty(req?.FlagKey)) return Reinforce(territory, defs, state, accountId, owners, req, now); // 추가 파견 (R-115)
             var check = Check(territory, defs, state, accountId, allianceOf, owners, req, now, master);
             if (!check.Ok) return new PlantResponse { Ok = false, Reason = check.Reason, AttackKey = check.AttackKey };
+            // 가짜 위치 앱 (R-200): 마스터가 범위를 무시할 때는 위치를 쓰지 않으므로 보지 않는다
+            if (!master && req.MockLocation) return new PlantResponse { Ok = false, Reason = PlantReasons.MockLocation };
             // 다른 검사를 다 통과한 뒤에만 이동 속도 (R-199): 어차피 안 되는 꽂기로 의심 기록이 쌓이지 않게
             if (!master && GeoPoint.TryParse(req.Location, out var from) && Travel.Check(territory.Flags, owners, accountId, from, now).TooFast)
                 return new PlantResponse { Ok = false, Reason = PlantReasons.TooFast };

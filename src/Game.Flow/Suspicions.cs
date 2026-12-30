@@ -8,6 +8,8 @@ namespace Game.Flow
     {
         /// <summary>갈 수 없는 속도로 옮긴 위치에서 꽂으려 함 (R-199). A = km, B = 분.</summary>
         public const string Travel = "travel";
+        /// <summary>가짜 위치 앱을 켠 채 꽂으려 함 (R-200). 기록만 — 켜 둔 동안은 늘 거절되므로 따로 막지 않는다.</summary>
+        public const string Mock = "mock";
         /// <summary>분당 요청 수 · 전투 제출 수를 넘음 (server.md 5.1).</summary>
         public const string Requests = "requests";
         public const string Battles = "battles";
