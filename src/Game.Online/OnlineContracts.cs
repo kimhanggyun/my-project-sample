@@ -135,6 +135,30 @@ namespace Game.Online
     }
 
     /// <summary>
+    /// 관리자가 막은 계정 (R-201). 막힌 동안 게임 요청(/v1/games/{게임}/…)은 모두 403 + <see cref="BlockedResponse"/>. 로그인 · 내 정보 · 계정 삭제는 된다.
+    /// </summary>
+    public sealed class AccountBlock
+    {
+        /// <summary>풀 때까지 계속 (9999년 끝).</summary>
+        public const long Forever = 253402300799L;
+        public long UntilUnixSeconds { get; set; }
+        public long AtUnixSeconds { get; set; }
+        /// <summary>관리자만 보는 까닭. 기기에는 보내지 않는다.</summary>
+        public string Note { get; set; }
+
+        public static bool Active(AccountBlock b, long now) => b != null && b.UntilUnixSeconds > now;
+    }
+
+    /// <summary>막힌 계정의 게임 요청에 대한 답 (403).</summary>
+    public sealed class BlockedResponse
+    {
+        public const string Blocked = "blocked";
+        public string Reason { get; set; }
+        /// <summary>풀리는 시각 (<see cref="AccountBlock.Forever"/> = 관리자가 풀 때까지).</summary>
+        public long UntilUnixSeconds { get; set; }
+    }
+
+    /// <summary>
     /// 계정 등급 (H8, admin.md 5장). 관리자(admin) = 관리자 페이지 전부 · 등급 지정 · 개발 행동(마스터, R-86).
     /// 서브 관리자(subAdmin) = 관리자 페이지 보기 · 우편 · 공지(버전 · 점검)만, 개발 행동 없음. 일반 = null.
     /// 서버 설정 Game:Masters의 계정은 처음 관리자로 언제나 admin (바꿀 수 없음).
@@ -629,9 +653,8 @@ namespace Game.Online
         public const string MapCooldown = "mapCooldown";
         /// <summary>파견 · 회수 (R-195): 기기 세이브 판이 서버와 다르다 (먼저 올리고 다시).</summary>
         public const string StaleSave = "staleSave";
-        /// <summary>이동 속도 검사 (R-199): 앞서 꽂은 깃발에서 그 시간에 올 수 없는 위치 · 되풀이되어 꽂기가 잠시 막힘.</summary>
+        /// <summary>이동 속도 검사 (R-199): 앞서 꽂은 깃발에서 그 시간에 올 수 없는 위치.</summary>
         public const string TooFast = "tooFast";
-        public const string PlantBlocked = "plantBlocked";
         /// <summary>가짜 위치 앱이 켜져 있음 (R-200).</summary>
         public const string MockLocation = "mockLocation";
     }

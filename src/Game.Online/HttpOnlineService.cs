@@ -70,8 +70,27 @@ namespace Game.Online
 
         public HttpOnlineService(IOnlineTransport transport, string gameCode)
         {
-            _transport = transport;
+            _transport = new BlockWatch(transport, r => Blocked?.Invoke(r));
             _game = gameCode;
+        }
+
+        /// <summary>관리자가 막은 계정 (R-201): 어느 게임 요청이든 서버가 403 blocked로 답하면. 요청 자체는 서버에 닿지 않은 것처럼 실패해 남은 기록은 그대로 있다.</summary>
+        public event Action<BlockedResponse> Blocked;
+
+        /// <summary>모든 답을 지켜보다 403 + Reason blocked면 알린다.</summary>
+        private sealed class BlockWatch : IOnlineTransport
+        {
+            private readonly IOnlineTransport _inner;
+            private readonly Action<BlockedResponse> _blocked;
+            public BlockWatch(IOnlineTransport inner, Action<BlockedResponse> blocked) { _inner = inner; _blocked = blocked; }
+            public void Send(string method, string path, string jsonBody, string bearerToken, Action<int, string> done) =>
+                _inner.Send(method, path, jsonBody, bearerToken, (status, body) =>
+                {
+                    done?.Invoke(status, body);
+                    if (status != 403 || string.IsNullOrEmpty(body)) return;
+                    var r = Parse<BlockedResponse>(body);
+                    if (r?.Reason == BlockedResponse.Blocked) _blocked(r);
+                });
         }
 
         public string Token { get; private set; }

@@ -35,6 +35,12 @@ namespace Game.Server
         void Touch(string accountId, long nowUnixSeconds);
         /// <summary>등급 정하기 (null = 일반). 없는 계정이면 false.</summary>
         bool SetRole(string accountId, string role);
+        /// <summary>관리자가 막은 기록 (R-201, 없으면 null). 기한이 지났는지는 <see cref="AccountBlock.Active"/>.</summary>
+        AccountBlock BlockOf(string accountId);
+        /// <summary>게임 요청의 문지기: 가입했는지 · 막혔는지를 계정 한 번 읽기로 (요청마다 부른다).</summary>
+        (bool joined, AccountBlock block) GateOf(string accountId, string gameCode);
+        /// <summary>막기 · 풀기 (null). 없는 계정이면 false.</summary>
+        bool SetBlock(string accountId, AccountBlock block);
         /// <summary>미리 확인 (H7): SetNickname과 같은 규칙 · 같은 겹침 검사, 저장은 하지 않는다. accountId(없어도 됨)의 지금 이름은 겹침으로 치지 않는다.</summary>
         NicknameResponse CheckNickname(string accountId, string nickname);
         string NicknameOf(string accountId);
@@ -200,6 +206,8 @@ namespace Game.Server
             public Dictionary<string, long> Deletions { get; set; } = new Dictionary<string, long>();
             /// <summary>계정 → 등급 (H8, 일반은 적지 않음).</summary>
             public Dictionary<string, string> Roles { get; set; } = new Dictionary<string, string>();
+            /// <summary>계정 → 관리자가 막은 기록 (R-201).</summary>
+            public Dictionary<string, AccountBlock> Blocks { get; set; } = new Dictionary<string, AccountBlock>();
             /// <summary>가짜 계정 → 만든 마스터 (R-181).</summary>
             public Dictionary<string, string> AltOwners { get; set; } = new Dictionary<string, string>();
             /// <summary>게임 코드 → 결제 검증 덮어쓰기 (R-124, off · fake).</summary>
@@ -421,6 +429,7 @@ namespace Game.Server
                 Drop(Data.Deletions, (k, v) => gone.Contains(k));
                 if (Data.Roles != null) Drop(Data.Roles, (k, v) => gone.Contains(k));
                 if (Data.LastSeen != null) Drop(Data.LastSeen, (k, v) => gone.Contains(k));
+                if (Data.Blocks != null) Drop(Data.Blocks, (k, v) => gone.Contains(k));
                 foreach (var g in Data.Saves.Values) Drop(g, (k, v) => gone.Contains(k));
                 foreach (var g in Data.Mail.Values) Drop(g, (k, v) => gone.Contains(k));
                 foreach (var g in Data.HireLogs.Values) Drop(g, (k, v) => gone.Contains(k));
@@ -511,6 +520,31 @@ namespace Game.Server
         public string RoleOf(string accountId)
         {
             lock (Fresh()) return Data.Roles != null && accountId != null && Data.Roles.TryGetValue(accountId, out var r) ? r : null;
+        }
+
+        public AccountBlock BlockOf(string accountId)
+        {
+            lock (Fresh())
+                return Data.Blocks != null && accountId != null && Data.Blocks.TryGetValue(accountId, out var b) && b != null
+                    ? new AccountBlock { UntilUnixSeconds = b.UntilUnixSeconds, AtUnixSeconds = b.AtUnixSeconds, Note = b.Note } : null;
+        }
+
+        public (bool joined, AccountBlock block) GateOf(string accountId, string gameCode)
+        {
+            lock (Fresh()) return (accountId != null && Data.Memberships.TryGetValue(accountId, out var games) && games.ContainsKey(gameCode), BlockOf(accountId));
+        }
+
+        public bool SetBlock(string accountId, AccountBlock block)
+        {
+            if (accountId == null) return false;
+            lock (Fresh())
+            {
+                if (!Data.Memberships.ContainsKey(accountId)) return false;
+                if (Data.Blocks == null) Data.Blocks = new Dictionary<string, AccountBlock>(); // 예전 저장 파일
+                if (block == null) Data.Blocks.Remove(accountId); else Data.Blocks[accountId] = block;
+                Persist();
+                return true;
+            }
         }
 
         public bool SetRole(string accountId, string role)
@@ -915,6 +949,7 @@ namespace Game.Server
                         DeletionRequestedAtUnixSeconds = Data.Deletions != null && Data.Deletions.TryGetValue(kv.Key, out var d) ? d : 0,
                         Role = Data.Roles != null && Data.Roles.TryGetValue(kv.Key, out var role) ? role : null,
                         LastSeenAtUnixSeconds = Data.LastSeen != null && Data.LastSeen.TryGetValue(kv.Key, out var seen) ? seen : 0,
+                        BlockedUntilUnixSeconds = Data.Blocks != null && Data.Blocks.TryGetValue(kv.Key, out var block) && block != null ? block.UntilUnixSeconds : 0,
                     });
                 list.Sort((a, b) => string.CompareOrdinal(a.AccountId, b.AccountId));
                 return list;

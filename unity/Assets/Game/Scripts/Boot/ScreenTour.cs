@@ -47,6 +47,7 @@ namespace Game.Unity.Boot
                 ("03_terms", () => new TermsScreen(), 0f),
                 ("03b_status_update", () => new AppStatusScreen(new AppStatusResult { UpdateRequired = true }, StartupSteps.VersionCheck), 0f), // 버전 · 점검 (R-118, 2026-11-16)
                 ("03c_status_maintenance", () => new AppStatusScreen(new AppStatusResult { Maintenance = true, MessageKey = AppStatus.DefaultMaintenanceKey, MaintenanceEndsAtUnixSeconds = Ctx.Clock.UtcNow.ToUnixTimeSeconds() + 7200 }, StartupSteps.VersionCheck), 0f),
+                ("03d_blocked", () => new BlockedScreen(new Game.Online.BlockedResponse { Reason = Game.Online.BlockedResponse.Blocked, UntilUnixSeconds = Ctx.Clock.UtcNow.ToUnixTimeSeconds() + 86400 }), 0f), // 막힌 계정 (R-201)
                 ("05_main_general", () => new MainScreen("general"), 0f),
                 ("06_main_troop", () => new MainScreen("troop"), 0f),
                 // [부대] (R-174, 2026-11-30 사용자 그림 · 시안 D): 카드 목록 · 병종 · 인원 판

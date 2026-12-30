@@ -64,6 +64,7 @@ namespace Game.Unity.Boot
                 Game.Unity.UI.Sfx.Init(gameObject); // 임시 합성 효과음
                 Context.ApplyVolumes(); // 설정의 배경음 · 효과음 (15)
                 Context.Reverted += r => OnReverted(r);
+                if (Context.Online is Game.Online.HttpOnlineService http) http.Blocked += OnBlocked; // 관리자가 막은 계정 (R-201)
                 Context.DeletionCancelled += () =>
                 {
                     if (_screenRoot != null) Ui.Confirm(_screenRoot, Context.T("ui.settings.deleteCancelled.title"), Context.T("ui.settings.deleteCancelled.body"), Context.T("ui.common.ok"), () => { });
@@ -76,6 +77,14 @@ namespace Game.Unity.Boot
                 return;
             }
             NextStartup(null);
+        }
+
+        /// <summary>막힌 계정 안내 (R-201). 여러 요청이 함께 거절되어도 한 번만.</summary>
+        private void OnBlocked(Game.Online.BlockedResponse r)
+        {
+            if (_current is Game.Unity.Screens.BlockedScreen) return;
+            Toast.CloseError(); // 같은 요청의 실패 팝업이 안내를 가리지 않게
+            Show(new Game.Unity.Screens.BlockedScreen(r));
         }
 
         /// <summary>

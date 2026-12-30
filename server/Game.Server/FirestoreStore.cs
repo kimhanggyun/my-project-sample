@@ -141,6 +141,8 @@ namespace Game.Server
             public long LastSeenAt { get; set; }
             /// <summary>가짜 계정이면 만든 마스터 (R-181).</summary>
             public string AltOwner { get; set; }
+            /// <summary>관리자가 막은 기록 (R-201, 없으면 null).</summary>
+            public AccountBlock Block { get; set; }
         }
 
         private AccountDoc ReadAccount(string a) => a == null ? null : FromJ<AccountDoc>(Read(Account(a)));
@@ -298,6 +300,23 @@ namespace Game.Server
             });
         }
 
+        public AccountBlock BlockOf(string accountId) => ReadAccount(accountId)?.Block;
+
+        public (bool joined, AccountBlock block) GateOf(string accountId, string gameCode)
+        {
+            var acct = ReadAccount(accountId);
+            return (acct != null && acct.Games.ContainsKey(gameCode), acct?.Block);
+        }
+
+        public bool SetBlock(string accountId, AccountBlock block) => accountId != null && Atomic(() =>
+        {
+            var acct = ReadAccount(accountId);
+            if (acct == null) return false;
+            acct.Block = block;
+            PutAccount(accountId, acct);
+            return true;
+        });
+
         public bool SetRole(string accountId, string role)
         {
             if (accountId == null || !AccountRoles.IsValid(role)) return false;
@@ -420,6 +439,7 @@ namespace Game.Server
                     DeletionRequestedAtUnixSeconds = acct.DeletionAt,
                     Role = acct.Role,
                     LastSeenAtUnixSeconds = acct.LastSeenAt,
+                    BlockedUntilUnixSeconds = acct.Block?.UntilUnixSeconds ?? 0,
                 });
             }
             list.Sort((x, y) => string.CompareOrdinal(x.AccountId, y.AccountId));
@@ -758,6 +778,7 @@ namespace Game.Server
             foreach (var kv in s.Deletions ?? new Dictionary<string, long>()) Acct(kv.Key).DeletionAt = kv.Value;
             foreach (var kv in s.Roles ?? new Dictionary<string, string>()) Acct(kv.Key).Role = kv.Value;
             foreach (var kv in s.LastSeen ?? new Dictionary<string, long>()) Acct(kv.Key).LastSeenAt = kv.Value;
+            foreach (var kv in s.Blocks ?? new Dictionary<string, AccountBlock>()) Acct(kv.Key).Block = kv.Value;
             foreach (var kv in s.AltOwners ?? new Dictionary<string, string>()) Acct(kv.Key).AltOwner = kv.Value; // 가짜 계정 주인 (R-181)
             foreach (var kv in s.External ?? new Dictionary<string, string>())
             {

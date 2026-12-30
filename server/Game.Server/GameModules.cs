@@ -582,9 +582,6 @@ namespace Game.Server
             LoadOrCreate(accountId);
             var alliances = _store.ReadAlliances(Code);
             bool isMaster = Masters.Contains(accountId), master = isMaster && !(req?.KeepRange ?? false); // 마스터는 꽂기 범위 밖도 (R-180) — 마스터 탭 [위치 무시]를 끄면 범위를 본다
-            // 이동 속도 (R-199): 되풀이해 막힌 계정은 새로 꽂기만 거절 (추가 파견은 위치를 보지 않으므로 그대로). 마스터는 시험할 수 있게 기록 · 막기 없음
-            bool guard = !isMaster && string.IsNullOrEmpty(req?.FlagKey);
-            if (guard && Suspicions.PlantBlocked(_store.SuspicionOf(Code, accountId), Now)) return new PlantResponse { Ok = false, Reason = PlantReasons.PlantBlocked };
             Travel.Result travel = default;
             var res = _store.WithTerritory(Code, PlantScope(accountId, req), owners =>
             {
@@ -594,7 +591,7 @@ namespace Game.Server
                 string j0 = ToJson(state), key = req?.FlagKey;
                 _actions.CatchUp(state, Now); // 부상 회복 등 시간 경과를 먼저 (R-42) — 기기는 화면에서 이미 회복해 보인다
                 var old = key != null && owners.TryGetValue(key, out var o0) ? OnlineJson.Read<TerritoryOwner>(OnlineJson.Write(o0)) : null;
-                var r = TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master);
+                var r = TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master, isMaster);
                 if (r.Reason == PlantReasons.TooFast && Game.Foundation.Geo.GeoPoint.TryParse(req.Location, out var from)) travel = Travel.Check(_territory.Flags, owners, accountId, from, Now);
                 if (!r.Ok) return r;
                 string j1 = ToJson(state);
@@ -608,8 +605,9 @@ namespace Game.Server
                 r.Save = current;
                 return r;
             });
-            if (guard && res.Reason == PlantReasons.MockLocation) _store.WithSuspicion(Code, accountId, rec => { Suspicions.Add(rec, SuspicionKinds.Mock, Now, _territory.Flags.TravelStrikeGapSeconds); return 0; });
-            if (guard && res.Reason == PlantReasons.TooFast) _store.WithSuspicion(Code, accountId, rec => { Suspicions.AddTravel(_territory.Flags, rec, travel, Now); return 0; });
+            // 의심 기록만 남긴다 (R-199 · R-200): 계정을 막는 것은 관리자가 자료를 보고 (R-201). 마스터는 검사하지 않으므로 기록도 없다
+            if (res.Reason == PlantReasons.MockLocation) _store.WithSuspicion(Code, accountId, rec => { Suspicions.Add(rec, SuspicionKinds.Mock, Now, _territory.Flags.TravelRecordGapSeconds); return 0; });
+            if (res.Reason == PlantReasons.TooFast) _store.WithSuspicion(Code, accountId, rec => { Suspicions.Add(rec, SuspicionKinds.Travel, Now, _territory.Flags.TravelRecordGapSeconds, travel.Km, travel.Minutes); return 0; });
             return res;
         }
 

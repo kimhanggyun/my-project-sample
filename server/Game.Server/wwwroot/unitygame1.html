@@ -123,7 +123,7 @@
 
     <div id="tab-suspicions" class="card hidden">
       <h2>의심 기록 (R-199)</h2>
-      <p class="dim">최근 30일 안에 이동 속도 · 가짜 위치 앱 검사에 걸렸거나 요청을 너무 많이 보낸 계정입니다. 정상 사용자도 가끔 걸릴 수 있으니 되풀이되는지 보세요. 위치 좌표는 남기지 않습니다.</p>
+      <p class="dim">최근 30일 안에 이동 속도 · 가짜 위치 앱 검사에 걸렸거나 요청을 너무 많이 보낸 계정입니다. 정상 사용자도 가끔 걸릴 수 있어 저절로 막지 않습니다. 계정을 눌러 자료를 보고, 필요하면 막으세요. 걸린 순간의 위치 좌표는 남기지 않습니다. 관리자 계정은 검사하지 않습니다.</p>
       <div class="scroll"><table id="susTable"></table></div>
       <p id="susMsg" class="dim"></p>
     </div>
@@ -314,7 +314,7 @@
     if ($("accSort").value === "seen") list.sort((x, y) => (y.LastSeenAtUnixSeconds || 0) - (x.LastSeenAtUnixSeconds || 0));
     $("accCount").textContent = list.length + " / " + accounts.length + "명";
     const t = $("accTable"); t.innerHTML = "";
-    t.append(el("tr", null, ...["계정 id", "닉네임", "이메일", "구글", "가입한 게임", "마지막 접속", "삭제 요청", "등급"].map(h => el("th", null, h))));
+    t.append(el("tr", null, ...["계정 id", "닉네임", "이메일", "구글", "가입한 게임", "마지막 접속", "삭제 요청", "막힘", "등급"].map(h => el("th", null, h))));
     for (const a of list) {
       const games = Object.entries(a.Games || {}).map(([g, at]) => g + " (" + time(at) + ")").join(", ");
       t.append(el("tr", { class: "click", onclick: () => detail(a.AccountId) },
@@ -322,6 +322,7 @@
         el("td", { class: a.Linked ? "good" : "dim" }, a.Linked ? "연동" : "게스트"), el("td", null, games || "-"),
         el("td", { class: a.LastSeenAtUnixSeconds ? "" : "dim" }, a.LastSeenAtUnixSeconds ? time(a.LastSeenAtUnixSeconds) : "-"),
         el("td", { class: a.DeletionRequestedAtUnixSeconds ? "bad" : "dim" }, a.DeletionRequestedAtUnixSeconds ? time(a.DeletionRequestedAtUnixSeconds) : "-"),
+        a.BlockedUntilUnixSeconds * 1000 > Date.now() ? el("td", { class: "bad" }, blockText({ UntilUnixSeconds: a.BlockedUntilUnixSeconds })) : el("td", { class: "dim" }, "-"),
         el("td", { onclick: e => e.stopPropagation() }, roleCell(a))));
     }
   }
@@ -358,6 +359,9 @@
         el("dt", null, "지갑"), el("dd", null, wallet(d.Wallet)),
         el("dt", null, "군주 레벨"), el("dd", null, d.LordLevel || "-"),
         el("dt", null, "장수 · 부대"), el("dd", null, num(d.Generals) + " · " + num(d.Units)),
+        el("dt", null, "의심 기록"), el("dd", null, ...((d.Suspicions || []).length ? d.Suspicions.slice().reverse().map(e => el("div", null, susText(e))) : ["없음"])),
+        el("dt", null, "깃발"), el("dd", null, ...((d.Flags || []).length ? d.Flags.map(f => el("div", null, f.Key + " · " + (f.PlantedUnixSeconds ? time(f.PlantedUnixSeconds) + " 직접 꽂음" : time(f.SinceUnixSeconds) + " 차지"))) : ["없음"])),
+        el("dt", null, "막힘"), el("dd", null, el("span", { class: d.Block ? "bad" : "" }, d.Block ? blockText(d.Block) : "아님"), " ", who.Role === "admin" ? "" : blockCell(id, d.Block, async () => { accounts = (await api("/v1/admin/accounts")).data.Accounts || []; drawAccounts(); await detail(id); })),
         el("dt", null, "우편함"), el("dd", null, (d.Mail || []).length + "통")),
       el("ul", null, ...mail),
       el("div", { class: "row" },
@@ -450,22 +454,45 @@
   // ---- 의심 기록 (R-199): GET /v1/admin/games/{game}/suspicions, DELETE …/suspicions/{account} ----
   const susText = e => (e.Kind === "travel" ? "이동 속도: " + num(e.B) + "분 만에 " + num(e.A) + "km" : e.Kind === "mock" ? "가짜 위치 앱을 켠 채 꽂기" : e.Kind === "battles" ? "전투 제출이 너무 많음" : e.Kind === "requests" ? "요청이 너무 많음" : e.Kind)
     + (e.Count > 1 ? " · " + num(e.Count) + "번" : "") + " · " + time(e.AtUnixSeconds);
+  // 계정 막기 · 풀기 (R-201): POST/DELETE /v1/admin/accounts/{account}/block — 관리자만
+  const FOREVER = 253402300799;
+  const blockText = b => !b ? "-" : (b.UntilUnixSeconds >= FOREVER ? "막힘 (풀 때까지)" : time(b.UntilUnixSeconds) + "까지 막힘") + (b.Note ? " · " + b.Note : "");
+  function blockCell(id, block, done) {
+    if (myRole !== "admin") return el("span", null);
+    const msg = el("span", { class: "bad" });
+    const send = async (method, body) => {
+      try {
+        const r = await api("/v1/admin/accounts/" + encodeURIComponent(id) + "/block", { method, body });
+        if (r.status === 200) return done();
+        const why = r.data && r.data.Reason;
+        msg.textContent = " " + (why === "master" ? "관리자 계정은 막을 수 없습니다" : "실패 (" + (why || r.status) + ")");
+      } catch (e) { /* api가 화면을 바꿈 */ }
+    };
+    if (block) return el("span", null, el("button", { class: "sub", onclick: () => { if (confirm(id + " 계정을 풀까요?")) send("DELETE"); } }, "풀기"), msg);
+    const sel = el("select", null, ...[[24, "1일"], [72, "3일"], [168, "7일"], [720, "30일"], [0, "풀 때까지"]].map(([v, n]) => el("option", { value: v }, n)));
+    const note = el("input", { placeholder: "까닭 (관리자만 봄)", maxlength: 60 });
+    return el("span", null, sel, " ", note, " ", el("button", { class: "sub", onclick: () => {
+      if (confirm(id + " 계정을 막을까요? (" + sel.options[sel.selectedIndex].text + ")\n막힌 동안 게임에 들어올 수 없습니다.")) send("POST", { Hours: Number(sel.value), Note: note.value.trim() || null });
+    } }, "막기"), msg);
+  }
+  async function openAccount(id) { await tab("accounts"); await detail(id); }
   function drawSuspicions(d) {
     const t = $("susTable"); t.innerHTML = ""; $("susMsg").textContent = "";
     const list = (d && d.Accounts) || [];
-    t.append(el("tr", null, ...["계정", "기록", "깃발 꽂기", ""].map(h => el("th", null, h))));
+    t.append(el("tr", null, ...["계정", "기록", "상태", ""].map(h => el("th", null, h))));
     for (const a of list) {
       const clear = el("button", { class: "sub", onclick: async () => {
-        if (!confirm((a.Nickname || a.AccountId) + "의 의심 기록을 지우고 깃발 꽂기 막기를 풀까요?")) return;
+        if (!confirm((a.Nickname || a.AccountId) + "의 의심 기록을 지울까요? 막은 상태는 그대로입니다.")) return;
         try {
           const r = await api("/v1/admin/games/" + $("game").value + "/suspicions/" + encodeURIComponent(a.AccountId), { method: "DELETE" });
           if (r.status === 200) drawSuspicions(r.data); else $("susMsg").textContent = "실패 (" + r.status + ")";
         } catch (e) { /* api가 화면을 바꿈 */ }
-      } }, "지우고 풀기");
-      t.append(el("tr", null, el("td", null, (a.Nickname || "-") + " · " + a.AccountId),
+      } }, "기록 지우기");
+      const refresh = async () => drawSuspicions((await api("/v1/admin/games/" + $("game").value + "/suspicions")).data);
+      t.append(el("tr", { class: "click", onclick: () => openAccount(a.AccountId) }, el("td", null, (a.Nickname || "-") + " · " + a.AccountId),
         el("td", null, ...(a.Entries || []).slice().reverse().map(e => el("div", null, susText(e)))),
-        el("td", null, a.PlantBlockedUntilUnixSeconds ? time(a.PlantBlockedUntilUnixSeconds) + "까지 막힘" : "-"),
-        el("td", null, myRole === "admin" ? clear : "")));
+        el("td", { class: a.Block ? "bad" : "dim" }, blockText(a.Block)),
+        el("td", { onclick: e => e.stopPropagation() }, blockCell(a.AccountId, a.Block, refresh), " ", myRole === "admin" ? clear : "")));
     }
     if (list.length === 0) t.append(el("tr", null, el("td", { colspan: 4, class: "dim" }, "의심 기록이 없습니다.")));
   }
