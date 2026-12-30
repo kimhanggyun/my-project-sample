@@ -106,41 +106,40 @@ namespace Game.Tests.Campaign
             Assert.True(TerritoryFlags.Plant(defs, Kit.D, Kit.Veteran(), "me", null, new Dictionary<string, TerritoryOwner>(), Req("general_a", true), Now, master: true).Ok);
         }
 
-        [Fact(DisplayName = "R-199 되풀이: 10분 안에 연달아 걸린 것은 한 번, 24시간 안에 3번이면 24시간 막고, 풀린 뒤에는 처음부터 센다")]
-        public void StrikesAndBlock()
+        [Fact(DisplayName = "R-199 되풀이: 10분 안에 연달아 걸린 것은 한 줄(횟수만), 10분이 지나면 새 줄")]
+        public void RepeatsAreOneLine()
         {
-            var fd = Defs.Flags;
+            long gap = Defs.Flags.TravelRecordGapSeconds;
+            Assert.Equal(600, gap);
             var rec = new SuspicionRecord();
-            var t = new Travel.Result(true, 320, 5);
-            for (int i = 0; i < 5; i++) Suspicions.AddTravel(fd, rec, t, Now + i * 60);
+            for (int i = 0; i < 5; i++) Suspicions.Add(rec, SuspicionKinds.Travel, Now + i * 60, gap, 320, 5);
             Assert.Equal(5, Assert.Single(rec.Entries).Count);
-            Suspicions.AddTravel(fd, rec, t, Now + 700);
-            Assert.False(Suspicions.PlantBlocked(rec, Now + 700));
-            Suspicions.AddTravel(fd, rec, t, Now + 1400);
-            Assert.True(Suspicions.PlantBlocked(rec, Now + 1400));
-            Assert.True(Suspicions.PlantBlocked(rec, Now + 1400 + 86399));
-            Assert.False(Suspicions.PlantBlocked(rec, Now + 1400 + 86400));
-            Suspicions.AddTravel(fd, rec, t, Now + 1400 + 86400); // 막힘이 풀린 뒤 한 번은 다시 막지 않음
-            Assert.False(Suspicions.PlantBlocked(rec, Now + 1400 + 86400));
-            // 하루에 한 번씩은 막지 않음
-            var slow = new SuspicionRecord();
-            for (int i = 0; i < 6; i++) Suspicions.AddTravel(fd, slow, t, Now + i * 86400L);
-            Assert.False(Suspicions.PlantBlocked(slow, Now + 5 * 86400L));
+            Suspicions.Add(rec, SuspicionKinds.Travel, Now + 900, gap, 320, 5);
+            Assert.Equal(2, rec.Entries.Count);
         }
 
-        [Fact(DisplayName = "R-199 의심 기록은 종류마다 10줄 · 30일까지, 지우면 막힘도 풀린다")]
+        [Fact(DisplayName = "R-199 · R-200 마스터 계정은 [위치 무시]를 꺼도 이동 속도 · 가짜 위치 앱을 보지 않는다 (범위는 봄)")]
+        public void TrustedSkipsLocationChecks()
+        {
+            var defs = Defs;
+            var req = new PlantRequest { Location = Seoul, GeneralId = "general_a", MockLocation = true };
+            var r = TerritoryFlags.Plant(defs, Kit.D, Kit.Veteran(), "me", null, FlagAt(defs.Flags, Busan, Now), req, Now + 1, master: false, trusted: true);
+            Assert.True(r.Ok, r.Reason);
+            Assert.Equal(0, r.Flag.PlantedUnixSeconds);
+        }
+
+        [Fact(DisplayName = "R-199 의심 기록은 종류마다 20줄 · 30일까지, 지우면 빈다")]
         public void KeepsLittle()
         {
             var rec = new SuspicionRecord();
-            for (int i = 0; i < 15; i++) Suspicions.Add(rec, SuspicionKinds.Requests, Now + i * 1000, 600);
-            Suspicions.Add(rec, SuspicionKinds.Travel, Now + 15000, 600, 10, 1);
+            for (int i = 0; i < 30; i++) Suspicions.Add(rec, SuspicionKinds.Requests, Now + i * 1000, 600);
+            Suspicions.Add(rec, SuspicionKinds.Travel, Now + 30000, 600, 10, 1);
             Assert.Equal(Suspicions.KeepPerKind + 1, rec.Entries.Count);
-            Suspicions.Add(rec, SuspicionKinds.Battles, Now + 15000 + Suspicions.KeepSeconds + 1, 600);
+            Suspicions.Add(rec, SuspicionKinds.Battles, Now + 30000 + Suspicions.KeepSeconds + 1, 600);
             Assert.Equal(SuspicionKinds.Battles, Assert.Single(rec.Entries).Kind);
-            rec.PlantBlockedUntilUnixSeconds = long.MaxValue;
             Suspicions.Clear(rec);
             Assert.Empty(rec.Entries);
-            Assert.False(Suspicions.PlantBlocked(rec, Now));
+            Assert.Equal(0, rec.LastAtUnixSeconds);
         }
     }
 }

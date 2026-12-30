@@ -130,6 +130,33 @@ namespace Game.Unity.Screens
         }
     }
 
+    /// <summary>관리자가 막은 계정 (R-201): 까닭 없이 안내 · 풀리는 시각 · 계정 번호(문의용) · [다시 확인]. 기기의 진행과 남은 기록은 그대로 둔다.</summary>
+    public sealed class BlockedScreen : GameScreen
+    {
+        private readonly Game.Online.BlockedResponse _r;
+        public BlockedScreen(Game.Online.BlockedResponse r) { _r = r; }
+
+        public override bool OnBack() => false; // 맨 위 화면: 뒤로 = 종료 확인
+
+        public override void Build()
+        {
+            Ui.Column(Root, 24, 48).childAlignment = TextAnchor.MiddleCenter;
+            Ui.Size(Ui.Rect(Root, "Top"), flexibleHeight: 1);
+            Ui.Size(Ui.Label(Root, T("ui.blocked.title"), Ui.FontTitle, TextAnchor.MiddleCenter, Palette.Bad), 140);
+            string body = T("ui.blocked.body");
+            if (_r.UntilUnixSeconds > 0 && _r.UntilUnixSeconds < Game.Online.AccountBlock.Forever)
+                body += "\n\n" + T("ui.blocked.until", System.DateTimeOffset.FromUnixTimeSeconds(_r.UntilUnixSeconds).ToLocalTime().ToString("yyyy.MM.dd HH:mm"));
+            Ui.Label(Ui.Card(Root, "Message", 24, 8), body, Ui.FontBody, TextAnchor.MiddleCenter);
+            string id = Ctx.AccountId;
+            if (!string.IsNullOrEmpty(id)) Ui.Label(Root, T("ui.blocked.account", id), 22, TextAnchor.MiddleCenter, Palette.TextDim);
+            Ui.Size(Ui.Rect(Root, "Bottom"), flexibleHeight: 1);
+            var row = Ui.Row(Root, "Choice", 110, 16);
+            if (!string.IsNullOrEmpty(id))
+                Ui.Size(Ui.SecondaryButton(row, T("ui.settings.copy"), () => { GUIUtility.systemCopyBuffer = id; Toast.Show(T("ui.settings.copied")); }, 110, 28), 110, -1, -1, 1);
+            Ui.Size(Ui.PrimaryButton(row, T("ui.status.retry"), () => App.NextStartup(Game.Flow.StartupSteps.Splash), 110, 32), 110, -1, -1, 1);
+        }
+    }
+
     public sealed class ErrorScreen : GameScreen
     {
         /// <summary>뒤로 키: 맨 위 화면이라 종료 확인 창.</summary>

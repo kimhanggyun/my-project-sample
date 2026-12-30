@@ -162,12 +162,39 @@ namespace Game.Server
                 });
             });
 
+            // 계정 막기 · 풀기 (R-201): 관리자만, 의심 기록 · 계정 자료를 보고. 몸 = { Hours: 0(풀 때까지)~8760, Note }. 관리자 계정은 막을 수 없다 (422 master)
+            app.MapPost(Prefix + "/accounts/{account}/block", async (string account, HttpRequest req, IStore store, MasterAccounts masters) =>
+            {
+                var body = await Body<AdminBlockRequest>(req);
+                return Guard(req, store, masters, _ =>
+                {
+                    if (body == null || body.Hours < 0 || body.Hours > MaxBlockHours) return Json(new AdminBlockResponse { Reason = "badRequest" }, StatusCodes.Status422UnprocessableEntity);
+                    if (masters.Contains(account)) return Json(new AdminBlockResponse { Reason = "master" }, StatusCodes.Status422UnprocessableEntity);
+                    var block = new AccountBlock { AtUnixSeconds = Now(), UntilUnixSeconds = body.Hours == 0 ? AccountBlock.Forever : Now() + body.Hours * 3600, Note = Trim(body.Note) };
+                    if (!store.SetBlock(account, block)) return Json(new AdminBlockResponse { Reason = "noAccount" }, StatusCodes.Status422UnprocessableEntity);
+                    return Json(new AdminBlockResponse { Ok = true, Reason = "ok", Block = block });
+                });
+            });
+            app.MapDelete(Prefix + "/accounts/{account}/block", (string account, HttpRequest req, IStore store, MasterAccounts masters) =>
+                Guard(req, store, masters, _ => store.SetBlock(account, null)
+                    ? Json(new AdminBlockResponse { Ok = true, Reason = "ok" })
+                    : Json(new AdminBlockResponse { Reason = "noAccount" }, StatusCodes.Status422UnprocessableEntity)));
+
             app.MapGet(Prefix + "/games/{game}/accounts/{account}", (string game, string account, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 GuardSub(req, store, masters, _ =>
                 {
                     if (r.Find(game) == null) return Results.NotFound();
                     var save = store.GetSave(game, account);
-                    var detail = new AdminAccountDetail { AccountId = account, Mail = store.MailOf(game, account) };
+                    var detail = new AdminAccountDetail { AccountId = account, Mail = store.MailOf(game, account), Suspicions = store.SuspicionOf(game, account).Entries };
+                    var block = store.BlockOf(account);
+                    if (AccountBlock.Active(block, Now())) detail.Block = block;
+                    store.WithTerritory(game, TerritoryScope.All(), owners =>
+                    {
+                        foreach (var o in owners.Values)
+                            if (o.OwnerAccountId == account) detail.Flags.Add(new AdminFlag { Key = o.RegionId, PlantedUnixSeconds = o.PlantedUnixSeconds, SinceUnixSeconds = o.SinceUnixSeconds });
+                        return 0;
+                    });
+                    detail.Flags.Sort((a, b) => b.SinceUnixSeconds.CompareTo(a.SinceUnixSeconds));
                     if (save != null)
                     {
                         detail.Revision = save.Revision;
@@ -216,7 +243,7 @@ namespace Game.Server
             app.MapPost(Prefix + "/games/{game}/push/sweep", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 Guard(req, store, masters, _ => r.Find(game) is IGameModule g ? Json(new AdminPushSweep { Sent = g.SweepIncomeFull() }) : Results.NotFound()));
 
-            // 의심 기록 (R-199): 보기는 서브 관리자도, 지우고 풀기는 관리자만
+            // 의심 기록 (R-199): 보기는 서브 관리자도, 지우기는 관리자만 (막기 · 풀기는 /accounts/{account}/block, R-201)
             app.MapGet(Prefix + "/games/{game}/suspicions", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 GuardSub(req, store, masters, _ => r.Find(game) == null ? Results.NotFound() : Json(SuspicionsOf(store, game, Now()))));
             app.MapDelete(Prefix + "/games/{game}/suspicions/{account}", (string game, string account, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
@@ -241,6 +268,7 @@ namespace Game.Server
         }
 
         private const int MaxSuspicions = 200;
+        private const long MaxBlockHours = 365 * 24;
 
         private static AdminSuspicionList SuspicionsOf(IStore store, string game, long now)
         {
@@ -250,7 +278,7 @@ namespace Game.Server
             var names = store.NicknamesOf(ids);
             var res = new AdminSuspicionList();
             foreach (var x in found)
-                res.Accounts.Add(new AdminSuspicion { AccountId = x.accountId, Nickname = names.TryGetValue(x.accountId, out var n) ? n : null, PlantBlockedUntilUnixSeconds = x.record.PlantBlockedUntilUnixSeconds > now ? x.record.PlantBlockedUntilUnixSeconds : 0, Entries = x.record.Entries });
+                res.Accounts.Add(new AdminSuspicion { AccountId = x.accountId, Nickname = names.TryGetValue(x.accountId, out var n) ? n : null, Block = AccountBlock.Active(store.BlockOf(x.accountId), now) ? store.BlockOf(x.accountId) : null, Entries = x.record.Entries });
             return res;
         }
 
@@ -319,6 +347,31 @@ namespace Game.Server
         public bool Fixed { get; set; }
         /// <summary>마지막 접속 시각 (앱이 /v1/me를 부른 때, 10분 단위, 0 = 기록 없음).</summary>
         public long LastSeenAtUnixSeconds { get; set; }
+        /// <summary>관리자가 막은 끝 시각 (R-201, 0 = 막은 적 없음 · 지난 값일 수 있음).</summary>
+        public long BlockedUntilUnixSeconds { get; set; }
+    }
+
+    /// <summary>계정 막기 (R-201). Hours 0 = 관리자가 풀 때까지. Note = 관리자만 보는 까닭.</summary>
+    public sealed class AdminBlockRequest
+    {
+        public long Hours { get; set; }
+        public string Note { get; set; }
+    }
+
+    public sealed class AdminBlockResponse
+    {
+        public bool Ok { get; set; }
+        /// <summary>ok · badRequest · master(관리자 계정은 막을 수 없음) · noAccount.</summary>
+        public string Reason { get; set; }
+        public AccountBlock Block { get; set; }
+    }
+
+    /// <summary>계정 자료의 깃발 한 줄: 이름(자리) · 직접 꽂은 시각 (0 = 빼앗음 · 예전 깃발).</summary>
+    public sealed class AdminFlag
+    {
+        public string Key { get; set; }
+        public long PlantedUnixSeconds { get; set; }
+        public long SinceUnixSeconds { get; set; }
     }
 
     /// <summary>계정 등급 정하기 (H8). Role = admin · subAdmin · null/빈 글(일반).</summary>
@@ -351,6 +404,10 @@ namespace Game.Server
         public int Units { get; set; }
         public List<Mail> Mail { get; set; } = new List<Mail>();
         public string SaveJson { get; set; }
+        /// <summary>의심 기록 (R-199) · 가진 깃발 · 지금 막힘 (null = 아님, R-201): 막을지 정할 때 보는 자료.</summary>
+        public List<Game.Flow.SuspicionEntry> Suspicions { get; set; } = new List<Game.Flow.SuspicionEntry>();
+        public List<AdminFlag> Flags { get; set; } = new List<AdminFlag>();
+        public AccountBlock Block { get; set; }
     }
 
     /// <summary>의심 기록이 있는 계정 (R-199), 최근 것 먼저.</summary>
@@ -363,8 +420,8 @@ namespace Game.Server
     {
         public string AccountId { get; set; }
         public string Nickname { get; set; }
-        /// <summary>꽂기를 막은 끝 시각 (0 = 막지 않음).</summary>
-        public long PlantBlockedUntilUnixSeconds { get; set; }
+        /// <summary>관리자가 막은 기록 (R-201, null = 지금 막지 않음).</summary>
+        public AccountBlock Block { get; set; }
         public List<Game.Flow.SuspicionEntry> Entries { get; set; } = new List<Game.Flow.SuspicionEntry>();
     }
 

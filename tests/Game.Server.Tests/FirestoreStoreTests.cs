@@ -65,6 +65,15 @@ namespace Game.Server.Tests
             Assert.False(s.SetRole(guest.AccountId, "king"));
             Assert.True(s.SetRole(guest.AccountId, null));
             Assert.Null(s.RoleOf(guest.AccountId));
+            Assert.Null(s.BlockOf(guest.AccountId)); // R-201 막기
+            Assert.False(s.SetBlock("nobody-" + guest.AccountId, new AccountBlock { UntilUnixSeconds = 5 }));
+            Assert.True(s.SetBlock(guest.AccountId, new AccountBlock { UntilUnixSeconds = 5000, AtUnixSeconds = 1000, Note = "까닭" }));
+            Assert.Equal((5000L, "까닭"), (s.BlockOf(guest.AccountId).UntilUnixSeconds, s.BlockOf(guest.AccountId).Note));
+            Assert.Equal(5000, s.GateOf(guest.AccountId, "no-such-game").block.UntilUnixSeconds);
+            Assert.False(s.GateOf(guest.AccountId, "no-such-game").joined);
+            Assert.Equal(5000, s.AdminAccounts().Single(a => a.AccountId == guest.AccountId).BlockedUntilUnixSeconds);
+            Assert.True(s.SetBlock(guest.AccountId, null));
+            Assert.Null(s.BlockOf(guest.AccountId));
             Assert.Equal(NicknameRules.Taken, s.CheckNickname(first.AccountId, nick.ToUpperInvariant()).Reason); // H7 미리 확인 = 저장 때와 같은 검사
             Assert.True(s.CheckNickname(guest.AccountId, nick).Ok); // 내 이름
             Assert.True(s.CheckNickname(null, nick + "z").Ok);

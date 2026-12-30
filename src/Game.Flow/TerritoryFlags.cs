@@ -822,16 +822,18 @@ namespace Game.Flow
         /// 병사는 집을 떠난다 (R-195): state의 병종 묶음 · 장수 부대가 바뀌므로 부른 쪽(서버)이 그 세이브를 저장한다.
         /// </summary>
         /// <param name="master">마스터 계정이면 꽂기 범위를 보지 않음 (R-180).</param>
+        /// <param name="trusted">마스터 계정: 범위는 보더라도([위치 무시] 끔) 가짜 위치 앱 · 이동 속도는 보지 않음 (2026-12-30 사용자).</param>
         public static PlantResponse Plant(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Func<string, string> allianceOf,
-            Dictionary<string, TerritoryOwner> owners, PlantRequest req, long now, bool master = false)
+            Dictionary<string, TerritoryOwner> owners, PlantRequest req, long now, bool master = false, bool trusted = false)
         {
             if (!string.IsNullOrEmpty(req?.FlagKey)) return Reinforce(territory, defs, state, accountId, owners, req, now); // 추가 파견 (R-115)
             var check = Check(territory, defs, state, accountId, allianceOf, owners, req, now, master);
             if (!check.Ok) return new PlantResponse { Ok = false, Reason = check.Reason, AttackKey = check.AttackKey };
-            // 가짜 위치 앱 (R-200): 마스터가 범위를 무시할 때는 위치를 쓰지 않으므로 보지 않는다
-            if (!master && req.MockLocation) return new PlantResponse { Ok = false, Reason = PlantReasons.MockLocation };
+            // 위치 조작 검사는 마스터를 뺀다 (R-199 · R-200)
+            bool look = !master && !trusted;
+            if (look && req.MockLocation) return new PlantResponse { Ok = false, Reason = PlantReasons.MockLocation };
             // 다른 검사를 다 통과한 뒤에만 이동 속도 (R-199): 어차피 안 되는 꽂기로 의심 기록이 쌓이지 않게
-            if (!master && GeoPoint.TryParse(req.Location, out var from) && Travel.Check(territory.Flags, owners, accountId, from, now).TooFast)
+            if (look && GeoPoint.TryParse(req.Location, out var from) && Travel.Check(territory.Flags, owners, accountId, from, now).TooFast)
                 return new PlantResponse { Ok = false, Reason = PlantReasons.TooFast };
             var gids = RequestGenerals(req);
             var defense = TerritoryDefenses.SnapshotGenerals(defs, state, gids, out _);
@@ -845,7 +847,7 @@ namespace Game.Flow
                 GeneralId = gids[0], GeneralIds = gids, RadiusM = check.RadiusM, Defense = defense,
                 MapId = territory.Flags.IsMap(req.MapId) ? req.MapId : territory.Flags.DefaultMap, // 깃발전 전장 (R-168)
                 OwnerRank = state?.LordLevel ?? 0,
-                PlantedUnixSeconds = master ? 0 : now, // 마스터는 그 자리에 없을 수 있다 (R-180 · R-199)
+                PlantedUnixSeconds = look ? now : 0, // 마스터는 그 자리에 없을 수 있다 (R-180 · R-199)
             };
             CopyLosses(owners, accountId, flag);
             owners[check.FlagKey] = flag;

@@ -52,7 +52,7 @@ RequestLimits.Use(app, RequestLimits.FromConfig(builder.Configuration), Now, (to
     if (app.Services.GetRequiredService<GameRegistry>().Find(code) == null) return;
     var store = app.Services.GetRequiredService<IStore>();
     var id = store.AccountOf(token);
-    if (id != null) store.WithSuspicion(code, id, rec => { Game.Flow.Suspicions.Add(rec, kind, Now(), RequestLimits.SuspicionGapSeconds); return 0; });
+    if (id != null && !app.Services.GetRequiredService<MasterAccounts>().Contains(id)) store.WithSuspicion(code, id, rec => { Game.Flow.Suspicions.Add(rec, kind, Now(), RequestLimits.SuspicionGapSeconds); return 0; });
 });
 
 // 공통 (플랫폼)
@@ -369,7 +369,10 @@ static IResult InGame(HttpRequest req, IPlatformStore p, GameRegistry r, string 
     {
         var g = r.Find(code);
         if (g == null) return Results.NotFound();
-        p.Join(id, g.Code, now);
+        // 관리자가 막은 계정 (R-201): 게임 요청은 모두 거절. 로그인 · 내 정보 · 계정 삭제는 여기를 지나지 않아 그대로
+        var (joined, block) = p.GateOf(id, g.Code);
+        if (AccountBlock.Active(block, now)) return Json(new BlockedResponse { Reason = BlockedResponse.Blocked, UntilUnixSeconds = block.UntilUnixSeconds }, StatusCodes.Status403Forbidden);
+        if (!joined) p.Join(id, g.Code, now);
         return handle(id, g);
     });
 

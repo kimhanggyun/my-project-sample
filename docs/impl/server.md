@@ -143,7 +143,8 @@
 - 전투 제출 하나의 크기 (`BattleVerifier.TooLarge`, 기기 안 가짜 서버도 같음): 명령 기록 5,000개 · 명령 하나의 길 점 64개 · 편성 · 고용 · 위임 목록 100개를 넘으면 다시 돌려 보지 않고 `badSortie`. 행동 묶음은 원래 200개까지 (`PlayerActionRunner.MaxPerSubmission`).
 - 기기는 429를 "서버에 닿지 않음"과 같이 다룬다 (기록은 남고 다음에 이어서 올림).
 - 주소 제한은 토큰별 제한을 지난 요청만 센다: 한 사람이 마구 보내도 같은 주소의 다른 사람 몫을 쓰지 않는다. 이미 찬 주소는 토큰을 보기 전에 거절한다.
-- 토큰별 제한(`PerMinute` · `BattlesPerMinute`)을 넘은 실제 계정은 의심 기록에 남는다 (R-199, 1분 창에 한 번만 쓰고 10분 안은 한 줄). 거절 말고 다른 벌은 없다. 저장소 `WithSuspicion` · `SuspicionOf` · `Suspicions`.
+- 토큰별 제한(`PerMinute` · `BattlesPerMinute`)을 넘은 실제 계정은 의심 기록에 남는다 (R-199, 1분 창에 한 번만 쓰고 10분 안은 한 줄). 거절 말고 다른 벌은 없고, 마스터 계정은 기록하지 않는다. 저장소 `WithSuspicion` · `SuspicionOf` · `Suspicions`.
+- 관리자가 막은 계정 (R-201, 계정 문서 `Block`): 게임 요청(`/v1/games/{game}/…`)은 모두 403 + `{ "Reason": "blocked", "UntilUnixSeconds" }`. 가입 · 막힘 확인은 계정 문서 한 번 읽기 (`GateOf`).
 - 세는 곳은 서버 인스턴스의 메모리 — 인스턴스가 여럿이면 인스턴스마다 따로 센다 (대략의 방어선). 테스트 서버는 요청 수 제한을 끈다 (`TestStore.Isolate`, `LimitsTests`만 켬).
 - **남은 것 (출시 전 결정)**: 토큰 만료 · 회수 (지금 토큰은 끝나지 않는다), `ForwardedFromRight`가 실제 배포에서 기기 주소를 가리키는지 로그로 확인.
 
