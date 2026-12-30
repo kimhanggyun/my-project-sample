@@ -581,8 +581,12 @@ namespace Game.Server
         {
             LoadOrCreate(accountId);
             var alliances = _store.ReadAlliances(Code);
-            bool master = Masters.Contains(accountId) && !(req?.KeepRange ?? false); // 마스터는 꽂기 범위 밖도 (R-180) — 마스터 탭 [위치 무시]를 끄면 범위를 본다
-            return _store.WithTerritory(Code, PlantScope(accountId, req), owners =>
+            bool isMaster = Masters.Contains(accountId), master = isMaster && !(req?.KeepRange ?? false); // 마스터는 꽂기 범위 밖도 (R-180) — 마스터 탭 [위치 무시]를 끄면 범위를 본다
+            // 이동 속도 (R-199): 되풀이해 막힌 계정은 새로 꽂기만 거절 (추가 파견은 위치를 보지 않으므로 그대로). 마스터는 시험할 수 있게 기록 · 막기 없음
+            bool guard = !isMaster && string.IsNullOrEmpty(req?.FlagKey);
+            if (guard && Suspicions.PlantBlocked(_store.SuspicionOf(Code, accountId), Now)) return new PlantResponse { Ok = false, Reason = PlantReasons.PlantBlocked };
+            Travel.Result travel = default;
+            var res = _store.WithTerritory(Code, PlantScope(accountId, req), owners =>
             {
                 var cur = _store.GetSave(Code, accountId);
                 if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new PlantResponse { Ok = false, Reason = PlantReasons.StaleSave, Save = cur };
@@ -591,6 +595,7 @@ namespace Game.Server
                 _actions.CatchUp(state, Now); // 부상 회복 등 시간 경과를 먼저 (R-42) — 기기는 화면에서 이미 회복해 보인다
                 var old = key != null && owners.TryGetValue(key, out var o0) ? OnlineJson.Read<TerritoryOwner>(OnlineJson.Write(o0)) : null;
                 var r = TerritoryFlags.Plant(_territory, _defs, state, accountId, who => AllianceBook.Of(alliances, who)?.Id, owners, req, Now, master);
+                if (r.Reason == PlantReasons.TooFast && Game.Foundation.Geo.GeoPoint.TryParse(req.Location, out var from)) travel = Travel.Check(_territory.Flags, owners, accountId, from, Now);
                 if (!r.Ok) return r;
                 string j1 = ToJson(state);
                 if (j1 == j0) return r;
@@ -603,6 +608,8 @@ namespace Game.Server
                 r.Save = current;
                 return r;
             });
+            if (guard && res.Reason == PlantReasons.TooFast) _store.WithSuspicion(Code, accountId, rec => { Suspicions.AddTravel(_territory.Flags, rec, travel, Now); return 0; });
+            return res;
         }
 
         /// <summary>

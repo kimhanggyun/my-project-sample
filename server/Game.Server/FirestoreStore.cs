@@ -674,6 +674,23 @@ namespace Game.Server
             return result;
         });
 
+        // ---- 의심 기록 (R-199): 플레이어 문서의 sus, 마지막 시각 susAt (목록 찾기용 칸) ----
+        public Game.Flow.SuspicionRecord SuspicionOf(string gameCode, string accountId) =>
+            FromJ<Game.Flow.SuspicionRecord>(Read(Player(gameCode, accountId)), "sus") ?? new Game.Flow.SuspicionRecord();
+
+        public T WithSuspicion<T>(string gameCode, string accountId, Func<Game.Flow.SuspicionRecord, T> use) => Atomic(() =>
+        {
+            var r = Player(gameCode, accountId);
+            var rec = FromJ<Game.Flow.SuspicionRecord>(Read(r), "sus") ?? new Game.Flow.SuspicionRecord();
+            var result = use(rec);
+            Put(r, new Dictionary<string, object> { ["sus"] = J(rec), ["susAt"] = rec.LastAtUnixSeconds }, merge: true);
+            return result;
+        });
+
+        public List<(string accountId, Game.Flow.SuspicionRecord record)> Suspicions(string gameCode, long sinceUnixSeconds, int max) =>
+            Query(G(gameCode, "players").WhereGreaterThan("susAt", sinceUnixSeconds).OrderByDescending("susAt").Limit(max))
+                .Select(d => (d.Id.Replace("%2F", "/").Replace("%25", "%"), FromJ<Game.Flow.SuspicionRecord>(d, "sus"))).Where(x => x.Item2 != null).ToList();
+
         public T WithAttendance<T>(string gameCode, string accountId, Func<Game.Flow.AttendanceRecord, T> use) => Atomic(() =>
         {
             var r = Player(gameCode, accountId);
@@ -795,6 +812,14 @@ namespace Game.Server
                 {
                     if (!players.TryGetValue((g.Key, kv.Key), out var d)) players[(g.Key, kv.Key)] = d = new Dictionary<string, object>();
                     d["cpn"] = J(kv.Value);
+                }
+            foreach (var g in s.Suspicions ?? new Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>>())
+                foreach (var kv in g.Value)
+                {
+                    if (kv.Value == null) continue;
+                    if (!players.TryGetValue((g.Key, kv.Key), out var d)) players[(g.Key, kv.Key)] = d = new Dictionary<string, object>();
+                    d["sus"] = J(kv.Value);
+                    d["susAt"] = kv.Value.LastAtUnixSeconds;
                 }
             foreach (var g in s.Push ?? new Dictionary<string, Dictionary<string, PushProfile>>())
                 foreach (var kv in g.Value)

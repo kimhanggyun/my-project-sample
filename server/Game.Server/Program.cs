@@ -43,7 +43,17 @@ var app = builder.Build();
 var time = app.Services.GetRequiredService<ITimeProvider>();
 long Now() => time.UtcNow.ToUnixTimeSeconds();
 // 입력 크기 · 요청 수 제한 (Game:Limits:*, server.md 5.1): 경로보다 먼저
-RequestLimits.Use(app, RequestLimits.FromConfig(builder.Configuration), Now);
+RequestLimits.Use(app, RequestLimits.FromConfig(builder.Configuration), Now, (token, path, kind) =>
+{
+    // 의심 기록 (R-199): 실제 계정의 게임 요청만. 가짜 토큰은 계정이 없어 남지 않는다
+    const string games = "/v1/games/";
+    if (!path.StartsWith(games, StringComparison.Ordinal)) return;
+    string code = path.Substring(games.Length).Split('/')[0];
+    if (app.Services.GetRequiredService<GameRegistry>().Find(code) == null) return;
+    var store = app.Services.GetRequiredService<IStore>();
+    var id = store.AccountOf(token);
+    if (id != null) store.WithSuspicion(code, id, rec => { Game.Flow.Suspicions.Add(rec, kind, Now(), RequestLimits.SuspicionGapSeconds); return 0; });
+});
 
 // 공통 (플랫폼)
 app.MapPost(OnlineRoutes.GuestSignIn, (IPlatformStore p) => Json(p.CreateGuest()));

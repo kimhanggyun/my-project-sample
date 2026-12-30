@@ -45,6 +45,15 @@ namespace Game.Territory
         /// <summary>강 가운데 선에서 이 거리(m) 안에는 꽂을 수 없음 (R-173, 0 = 강 검사 없음). 호수 고리 안도 못 꽂음.</summary>
         public long RiverBufferM { get; private set; }
 
+        /// <summary>이동 속도 검사 (R-199): 최대 속도 (km/h, 0 = 검사 끔) · 위치 오차 여유 (m).</summary>
+        public long TravelMaxKmh { get; private set; }
+        public long TravelSlackM { get; private set; }
+        /// <summary>되풀이 (R-199): 이 간격(초) 안의 것은 한 번 · StrikeSeconds 안에 Strikes번이면 BlockSeconds 동안 꽂기를 막음 (Strikes 0 = 막지 않음).</summary>
+        public long TravelStrikeGapSeconds { get; private set; }
+        public int TravelStrikes { get; private set; }
+        public long TravelStrikeSeconds { get; private set; }
+        public long TravelBlockSeconds { get; private set; }
+
         private IDataSource _geo;
         private readonly Dictionary<long, GeoTile> _tiles = new Dictionary<long, GeoTile>();
 
@@ -84,6 +93,18 @@ namespace Game.Territory
                 RiverBufferM = o.Value<long?>("riverBufferM") ?? 0,
                 _geo = source,
             };
+            if (o["travel"] is JObject tr)
+            {
+                string at = File + ".travel";
+                d.TravelMaxKmh = JsonUtil.RequireLong(tr, "maxKmh", at);
+                d.TravelSlackM = JsonUtil.RequireLong(tr, "slackM", at);
+                d.TravelStrikeGapSeconds = JsonUtil.RequireLong(tr, "strikeGapMinutes", at) * 60;
+                d.TravelStrikes = (int)JsonUtil.RequireLong(tr, "strikes", at);
+                d.TravelStrikeSeconds = JsonUtil.RequireLong(tr, "strikeHours", at) * 3600;
+                d.TravelBlockSeconds = JsonUtil.RequireLong(tr, "blockHours", at) * 3600;
+                if (d.TravelMaxKmh < 0 || d.TravelMaxKmh > 100000 || d.TravelSlackM < 0 || d.TravelStrikeGapSeconds < 0 || d.TravelStrikes < 0 || d.TravelStrikeSeconds < 0 || d.TravelBlockSeconds < 0)
+                    throw new DataException($"{at}: 0 이상이어야 합니다 (maxKmh는 100000까지).");
+            }
             if (o["maps"] is JArray maps && maps.Count > 0)
             {
                 var ml = new List<string>();

@@ -216,6 +216,17 @@ namespace Game.Server
             app.MapPost(Prefix + "/games/{game}/push/sweep", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 Guard(req, store, masters, _ => r.Find(game) is IGameModule g ? Json(new AdminPushSweep { Sent = g.SweepIncomeFull() }) : Results.NotFound()));
 
+            // 의심 기록 (R-199): 보기는 서브 관리자도, 지우고 풀기는 관리자만
+            app.MapGet(Prefix + "/games/{game}/suspicions", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
+                GuardSub(req, store, masters, _ => r.Find(game) == null ? Results.NotFound() : Json(SuspicionsOf(store, game, Now()))));
+            app.MapDelete(Prefix + "/games/{game}/suspicions/{account}", (string game, string account, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
+                Guard(req, store, masters, _ =>
+                {
+                    if (r.Find(game) == null) return Results.NotFound();
+                    if (store.SuspicionOf(game, account).LastAtUnixSeconds > 0) store.WithSuspicion(game, account, rec => { Game.Flow.Suspicions.Clear(rec); return 0; });
+                    return Json(SuspicionsOf(store, game, Now()));
+                }));
+
             app.MapGet(Prefix + "/games/{game}/territory", (string game, HttpRequest req, IStore store, GameRegistry r, MasterAccounts masters) =>
                 GuardSub(req, store, masters, _ =>
                 {
@@ -227,6 +238,20 @@ namespace Game.Server
                     res.Alliances.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
                     return Json(res);
                 }));
+        }
+
+        private const int MaxSuspicions = 200;
+
+        private static AdminSuspicionList SuspicionsOf(IStore store, string game, long now)
+        {
+            var found = store.Suspicions(game, now - Game.Flow.Suspicions.KeepSeconds, MaxSuspicions);
+            var ids = new List<string>();
+            foreach (var x in found) ids.Add(x.accountId);
+            var names = store.NicknamesOf(ids);
+            var res = new AdminSuspicionList();
+            foreach (var x in found)
+                res.Accounts.Add(new AdminSuspicion { AccountId = x.accountId, Nickname = names.TryGetValue(x.accountId, out var n) ? n : null, PlantBlockedUntilUnixSeconds = x.record.PlantBlockedUntilUnixSeconds > now ? x.record.PlantBlockedUntilUnixSeconds : 0, Entries = x.record.Entries });
+            return res;
         }
 
         /// <summary>키 설정이 없으면 언제나 거절. 같은 길이 비교 (시간으로 키를 알아내지 못하게).</summary>
@@ -326,6 +351,21 @@ namespace Game.Server
         public int Units { get; set; }
         public List<Mail> Mail { get; set; } = new List<Mail>();
         public string SaveJson { get; set; }
+    }
+
+    /// <summary>의심 기록이 있는 계정 (R-199), 최근 것 먼저.</summary>
+    public sealed class AdminSuspicionList
+    {
+        public List<AdminSuspicion> Accounts { get; set; } = new List<AdminSuspicion>();
+    }
+
+    public sealed class AdminSuspicion
+    {
+        public string AccountId { get; set; }
+        public string Nickname { get; set; }
+        /// <summary>꽂기를 막은 끝 시각 (0 = 막지 않음).</summary>
+        public long PlantBlockedUntilUnixSeconds { get; set; }
+        public List<Game.Flow.SuspicionEntry> Entries { get; set; } = new List<Game.Flow.SuspicionEntry>();
     }
 
     public sealed class AdminPushSweep

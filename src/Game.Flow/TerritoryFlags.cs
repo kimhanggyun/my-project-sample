@@ -828,6 +828,9 @@ namespace Game.Flow
             if (!string.IsNullOrEmpty(req?.FlagKey)) return Reinforce(territory, defs, state, accountId, owners, req, now); // 추가 파견 (R-115)
             var check = Check(territory, defs, state, accountId, allianceOf, owners, req, now, master);
             if (!check.Ok) return new PlantResponse { Ok = false, Reason = check.Reason, AttackKey = check.AttackKey };
+            // 다른 검사를 다 통과한 뒤에만 이동 속도 (R-199): 어차피 안 되는 꽂기로 의심 기록이 쌓이지 않게
+            if (!master && GeoPoint.TryParse(req.Location, out var from) && Travel.Check(territory.Flags, owners, accountId, from, now).TooFast)
+                return new PlantResponse { Ok = false, Reason = PlantReasons.TooFast };
             var gids = RequestGenerals(req);
             var defense = TerritoryDefenses.SnapshotGenerals(defs, state, gids, out _);
             if (defense == null) return new PlantResponse { Ok = false, Reason = PlantReasons.NotInFormation };
@@ -840,6 +843,7 @@ namespace Game.Flow
                 GeneralId = gids[0], GeneralIds = gids, RadiusM = check.RadiusM, Defense = defense,
                 MapId = territory.Flags.IsMap(req.MapId) ? req.MapId : territory.Flags.DefaultMap, // 깃발전 전장 (R-168)
                 OwnerRank = state?.LordLevel ?? 0,
+                PlantedUnixSeconds = master ? 0 : now, // 마스터는 그 자리에 없을 수 있다 (R-180 · R-199)
             };
             CopyLosses(owners, accountId, flag);
             owners[check.FlagKey] = flag;

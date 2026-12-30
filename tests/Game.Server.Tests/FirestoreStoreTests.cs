@@ -130,6 +130,19 @@ namespace Game.Server.Tests
             Assert.Equal(1, s.WithCoupons(g, null, (book, _) => book.Items.Find(c => c.Code == "STORE1").Used));
             Assert.Contains(s.MailOf(g, a), x => x.Kind == MailKinds.Coupon && x.Amount == 5);
             Assert.Equal(7, s.WithAttendance(g, a, r => r.LastDay));
+
+            // 의심 기록 (R-199): 최근 것 먼저, 지우면 목록에서 빠지고 같은 문서의 출석은 그대로
+            Assert.Empty(s.SuspicionOf(g, a).Entries);
+            var b = s.CreateGuest().AccountId;
+            s.WithSuspicion(g, a, r => { Game.Flow.Suspicions.Add(r, Game.Flow.SuspicionKinds.Travel, 1000, 600, 320, 5); return 0; });
+            s.WithSuspicion(g, b, r => { Game.Flow.Suspicions.Add(r, Game.Flow.SuspicionKinds.Requests, 2000, 600); return 0; });
+            Assert.Equal(320, Assert.Single(s.SuspicionOf(g, a).Entries).A);
+            Assert.Equal(new[] { b, a }, s.Suspicions(g, 0, 10).ConvertAll(x => x.accountId));
+            Assert.Equal(new[] { b }, s.Suspicions(g, 1000, 10).ConvertAll(x => x.accountId));
+            Assert.Equal(new[] { b }, s.Suspicions(g, 0, 1).ConvertAll(x => x.accountId));
+            s.WithSuspicion(g, a, r => { Game.Flow.Suspicions.Clear(r); return 0; });
+            Assert.Equal(new[] { b }, s.Suspicions(g, 0, 10).ConvertAll(x => x.accountId));
+            Assert.Equal(7, s.WithAttendance(g, a, r => r.LastDay));
         }
 
         /// <summary>같은 영수증을 두 계정이 동시에: 하나만 저장 · 기록, 다른 하나는 receiptTaken (세이브도 그대로).</summary>
