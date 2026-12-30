@@ -24,6 +24,8 @@ namespace Game.Unity.Boot
         public static bool IncludeLooks = false;
         /// <summary>평원이 아닌 맵 샷 (맵 보기 · 맵마다 전투 · 고지전 · 공성 · 숲 깃발전): 맵 작업 때 켬 (2026-11-29 사용자: 개발 중엔 평원만).</summary>
         public static bool IncludeMaps = false;
+        /// <summary>켜면 전투 효과 · 조준선 샷 (37s*)만 찍고 끝낸다 (효과를 다듬을 때).</summary>
+        public static bool OnlyEffects = false;
 
         private readonly GameApp _app;
         private readonly string _folder;
@@ -40,6 +42,7 @@ namespace Game.Unity.Boot
         public IEnumerator Run()
         {
             Directory.CreateDirectory(_folder);
+            if (OnlyEffects) { yield return BattleEffects(); Done = true; yield break; }
             var shots = new List<(string name, Func<GameScreen> make, float wait)>
             {
                 ("01_title", () => new TitleScreen(), 0f),
@@ -277,6 +280,7 @@ namespace Game.Unity.Boot
             yield return Shot(rained ? "37b_sample2_skill_rain" : "37b_sample2_skill_rain_outOfRange", null, 0.2f);
             s9.StepForTour(12);
             yield return Shot("37c_sample2_skill_landed", null, 0.2f);
+            yield return BattleEffects();
             // 테스트 탭 (R-131): 3×3 칸 설정 화면, 그 설정으로 전투
             yield return Shot("38_test_tab", () => new MainScreen("test"), 0.3f);
             var s10 = new SampleBattle2Screen(TestBattleTabView.Setup(_app.Context), startNow: true, returnTab: "test");
@@ -968,6 +972,60 @@ namespace Game.Unity.Boot
             _app.ShowMain(); // 첫 사용 탭 (스토리는 숨김)
             Done = true;
             Debug.Log($"화면 캡처 {Saved.Count}장: {_folder}");
+        }
+
+        /// <summary>타격 효과 · 스킬 조준선 (2026-12-30 시안 6 · 7): 조준 (쓸 수 있음 · 너무 멂) → 화살비 · 돌격 · 칼 부딪힘 → 화계 조준 · 불.</summary>
+        private IEnumerator BattleEffects()
+        {
+            var fx = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup { AllyCorps = 3, EnemyCorps = 3, AllyAdvance = false, EnemyAdvance = true, Seed = 11,
+                AllyTroops = SampleBattle2Screen.Preset("mixed"), EnemyTroops = SampleBattle2Screen.Preset("infantry") }, startNow: true);
+            yield return Shot("37s_fx_start", () => fx, 0.3f);
+            const string rain = Game.Battle.Model.Crowd.CrowdBattle.ArrowRain, fire = Game.Battle.Model.Crowd.CrowdBattle.FireAttack;
+            bool near = false;
+            for (int w = 0; w < 160 && !near; w++) { fx.StepForTour(5); near = fx.CanRainForTour("right"); }
+            fx.PauseForTour(true);
+            fx.AimForTour("right", rain);
+            yield return Shot("37s_fx_aim_rain", null, 0.3f);
+            fx.AimForTour("right", rain, 0f, 9f);
+            yield return Shot("37s_fx_aim_far", null, 0.3f);
+            fx.AimForTour("right", rain);
+            fx.FireAimForTour();
+            yield return Advance(fx, 8);
+            yield return Shot("37s_fx_rain_flying", null, 0.2f);
+            yield return Advance(fx, 14);
+            yield return Shot("37s_fx_rain_stuck", null, 0.2f);
+            fx.PressForTour("left", "nearest");
+            for (int k = 0; k < 400 && !fx.ImpactForTour; k++) yield return Advance(fx, 1);
+            fx.FocusArmyIndexForTour(0, 0, 16f);
+            for (int k = 0; k < 4; k++) { yield return Advance(fx, 2); yield return Shot("37s_fx_charge_" + k, null, 0.1f); }
+            yield return Advance(fx, 25);
+            fx.FocusArmyIndexForTour(0, 0, 11f);
+            yield return Advance(fx, 4);
+            yield return Shot("37s_fx_melee_near", null, 0.1f);
+            fx.FocusArmyIndexForTour(0, 0, 30f);
+            yield return Advance(fx, 4);
+            yield return Shot("37s_fx_melee_far", null, 0.1f);
+            // 화계: 숲 판
+            var units = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 0, Col = 1, Troop = "infantry", Count = 120, Commander = true, General = "strategist" } };
+            var foes = new System.Collections.Generic.List<Game.Battle.Model.Crowd.CrowdUnitSpec> { new Game.Battle.Model.Crowd.CrowdUnitSpec { Row = 1, Col = 1, Troop = "spearman", Count = 140, Commander = true } };
+            var wood = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup { AllyUnits = units, EnemyUnits = foes, AllyAdvance = false, EnemyAdvance = true, Seed = 43,
+                Terrain = TestBattleTabView.TerrainOf(_app.Context, "crowd_forest") }, startNow: true);
+            yield return Shot("37s_fx_wood", () => wood, 0.3f);
+            wood.StepForTour(120);
+            wood.PauseForTour(true);
+            wood.AimForTour(null, fire);
+            yield return Shot("37s_fx_aim_fire", null, 0.3f);
+            wood.FireAimForTour();
+            yield return Advance(wood, 30);
+            yield return Shot("37s_fx_fire", null, 0.2f);
+            wood.StepForTour(130);
+            yield return Shot("37s_fx_fire_burnt", null, 0.2f);
+        }
+
+        /// <summary>한 틱마다 한 번씩 그리며 넘긴다 (효과는 그릴 때 생긴다).</summary>
+        private static IEnumerator Advance(SampleBattle2Screen battle, int ticks)
+        {
+            for (int k = 0; k < ticks; k++) { battle.StepForTour(1); yield return null; }
         }
 
         private IEnumerator Shot(string name, Func<GameScreen> make, float waitSeconds)

@@ -200,7 +200,7 @@ namespace Game.Unity.Screens
             gestures.Tapped += OnFieldTap;
             gestures.Dragged += OnFieldDrag;
             gestures.DragEnded += OnFieldDragEnd;
-            gestures.Zoomed += f => _field.Rig.Zoom(f);
+            gestures.Zoomed += f => { _aimDrag = AimDrag.None; _field.Rig.Zoom(f); };
             _hud = new CrowdHud(_battle, _field, _fieldArea, TagName);
 
             _panel = Ui.Rect(Root, "Panel");
@@ -530,7 +530,8 @@ namespace Game.Unity.Screens
             if (_pickMode != null)
             {
                 string hint = _pickMode == "attack" ? "ui.sample2.pickAttack" : _pickMode == "queue" ? "ui.sample2.queueHint"
-                    : _pickMode == "path" ? "ui.sample2.pathHint" : _pickMode == "march" ? "ui.sample2.marchHint" : _pickMode.StartsWith("skill:") ? "ui.sample2.skillHint" : "ui.sample2.moveHint";
+                    : _pickMode == "path" ? "ui.sample2.pathHint" : _pickMode == "march" ? "ui.sample2.marchHint" : "ui.sample2.moveHint";
+                if (Aiming) { BuildAimRow(); return; }
                 // 안내 = 전장 맨 아래(아래 판 바로 위) 띠, 붉은 굵은 글 · 깜빡임 (2026-11-27 사용자). 아래 줄은 버튼만 크게:
                 // [✕ 취소] = 보조 (빠져나가기), 예약 이동이면 오른쪽에 [예약 끝 (n곳)] = 검정 주 버튼 (확정)
                 ShowPickBand(T(hint));
@@ -677,9 +678,136 @@ namespace Game.Unity.Screens
         private void UseSkill(string skill)
         {
             if (_selected < 0) return;
-            if (CrowdBattle.IsAreaSkill(skill)) { BeginPick("skill:" + skill); return; } // 화살비 · 화계 · 낙석: 지점 고르기
+            if (CrowdBattle.IsAreaSkill(skill)) { BeginAim(skill); return; } // 화살비 · 화계 · 낙석: 과녁 맞추기
             if (!_battle.UseSkill(_selected, skill)) Toast.Show(T("ui.sample2.cantSkill"), bad: true);
             RefreshSkills();
+        }
+
+        // ---- 범위 스킬 조준 (2026-12-30 시안 7): 과녁을 끌어 옮기고 [쓰기]로 쓴다 ----
+
+        private const string AimPrefix = "skill:";
+        /// <summary>손가락이 과녁을 끄는 중인지 지도를 끄는 중인지 (끌기 시작할 때 정함).</summary>
+        private enum AimDrag { None, Target, Map }
+        private AimDrag _aimDrag;
+        /// <summary>과녁 자리 · 처음 자리 ([처음 자리]).</summary>
+        private Vec _aimPoint, _aimStart;
+        private Text _aimText;
+        private Button _aimUse;
+
+        private bool Aiming => _pickMode != null && _pickMode.StartsWith(AimPrefix);
+        private string AimSkill => _pickMode.Substring(AimPrefix.Length);
+
+        private void BeginAim(string skill)
+        {
+            _aimStart = _aimPoint = AimStart(_battle.Armies[_selected], skill);
+            _aimDrag = AimDrag.None;
+            BeginPick(AimPrefix + skill);
+            // 과녁이 화면 밖이면 부대와 과녁 사이로 카메라를 옮긴다 (전체 보기는 이미 다 보임)
+            if (_field.Rig.Overview) return;
+            var target = _field.ToWorld(_aimPoint);
+            var v = _field.Rig.Camera.WorldToViewportPoint(target);
+            if (v.x < 0.1f || v.x > 0.9f || v.y < 0.2f || v.y > 0.9f)
+                _field.Rig.LookAt(Vector3.Lerp(_field.ToWorld(_battle.Armies[_selected].Centroid()), target, 0.6f));
+        }
+
+        /// <summary>처음 과녁: 가장 가까운 보이는 적 부대. 멀면 그쪽 사거리 끝, 거기 못 쓰는 땅이면 (화계 · 낙석) 쓸 수 있는 가장 가까운 칸.</summary>
+        private Vec AimStart(CrowdArmy a, string skill)
+        {
+            int foe = _battle.NearestEnemyArmy(a.Id);
+            var me = a.Centroid();
+            var want = foe >= 0 ? _battle.Armies[foe].Centroid() : me + a.Facing * Fix.FromInt(6);
+            string why = _battle.SkillRefusal(a.Id, skill, want);
+            if (why == CrowdBattle.TooFar)
+            {
+                want = me + (want - me).Normalized() * (_battle.AreaRange(skill) * Fix.FromRatio(98, 100));
+                why = _battle.SkillRefusal(a.Id, skill, want);
+            }
+            if (why != CrowdBattle.NoFireHere && why != CrowdBattle.NoRockHere) return want;
+            var t = _battle.Terrain;
+            Fix reach = _battle.AreaRange(skill), reach2 = reach * reach, bestD = Fix.Zero;
+            Vec? best = null;
+            for (int r = 0; r < t.Map.Height; r++)
+                for (int c = 0; c < t.Map.Width; c++)
+                {
+                    var p = t.CellCenter(c, r);
+                    var d = Vec.DistanceSquared(p, want);
+                    if (best.HasValue && d >= bestD || Vec.DistanceSquared(p, me) > reach2 || _battle.SkillRefusal(a.Id, skill, p) != null) continue;
+                    best = p; bestD = d;
+                }
+            return best ?? want;
+        }
+
+        /// <summary>조준 중 아래 줄: [✕ 취소] [처음 자리] [쓰기], 전장 아래 띠에 안에 든 적 수.</summary>
+        private void BuildAimRow()
+        {
+            ShowPickBand("");
+            _pickBand.GetComponent<PickBlink>().enabled = false; // 숫자를 읽어야 하므로 깜빡이지 않음
+            _pickBand.offsetMax = new Vector2(_pickBand.offsetMax.x, _pickBand.offsetMin.y + 108f);
+            _aimText = _pickBand.GetComponentInChildren<Text>();
+            _aimText.rectTransform.offsetMin = new Vector2(16f, 40f);
+            var hint = Ui.Label(_pickBand, T("ui.sample2.skillHint"), 22, TextAnchor.MiddleCenter, Palette.TextDim);
+            hint.raycastTarget = false;
+            Ui.Fill(hint.rectTransform).offsetMin = new Vector2(16f, 8f);
+            hint.rectTransform.offsetMax = new Vector2(-16f, -66f);
+            Ui.Size(Ui.SecondaryButton(_detailRow, "✕ " + T("ui.sample2.cancel"), CancelPick, RowHeight, 26), RowHeight, -1, -1, 1);
+            Ui.Size(Ui.SecondaryButton(_detailRow, T("ui.sample2.aim.reset"), () => _aimPoint = _aimStart, RowHeight, 26), RowHeight, -1, -1, 1);
+            _aimUse = Ui.PrimaryButton(_detailRow, T("ui.sample2.aim.use"), FireAim, RowHeight, 28);
+            Ui.Size(_aimUse, RowHeight, -1, -1, 1);
+            RefreshAim();
+        }
+
+        /// <summary>매 프레임: 과녁 그림 · 안내 글 · [쓰기] 켜고 끄기 (병사가 움직이면 숫자도 바뀜).</summary>
+        private void RefreshAim()
+        {
+            if (!Aiming || _selected < 0 || _battle.IsOver)
+            {
+                _field.Aim = null;
+                if (Aiming) EndPick();
+                return;
+            }
+            string skill = AimSkill, why = _battle.SkillRefusal(_selected, skill, _aimPoint);
+            var aim = _field.Aim ?? new SkillAim();
+            aim.Army = _selected; aim.Skill = skill; aim.Point = _aimPoint; aim.Ok = why == null;
+            _field.Aim = aim;
+            if (_aimText == null || _aimUse == null) return;
+            string name = T(_battle.SkillDef(skill).NameKey), text;
+            if (why == null)
+            {
+                _field.CountInAim(out int foes, out int mine);
+                text = foes > 0 ? T("ui.sample2.aim.count", name, foes) : T("ui.sample2.aim.none", name);
+                if (mine > 0) text += T("ui.sample2.aim.mine", mine); // 화살비 · 불 · 돌은 우리 편도 맞는다
+            }
+            else text = T(why == CrowdBattle.TooFar ? "ui.sample2.outOfRange" : why == CrowdBattle.NoFireHere ? "ui.sample2.cantFireHere"
+                : why == CrowdBattle.NoRockHere ? "ui.sample2.cantRockHere" : "ui.sample2.cantSkill");
+            if (_aimText.text != text) _aimText.text = text;
+            _aimText.color = why == null ? Palette.Text : Palette.Seal;
+            if (_aimUse.interactable != (why == null)) Ui.SetPrimaryEnabled(_aimUse, why == null);
+        }
+
+        private void FireAim()
+        {
+            if (!Aiming || _selected < 0) return;
+            if (!_battle.UseSkill(_selected, AimSkill, _aimPoint)) { Toast.Show(T("ui.sample2.cantSkill"), bad: true); return; }
+            EndPick();
+        }
+
+        /// <summary>과녁을 옮긴다 (전장 안으로).</summary>
+        private void MoveAim(Vec p) =>
+            _aimPoint = new Vec(Fix.Clamp(p.X, Fix.Zero, _battle.Rules.FieldWidth), Fix.Clamp(p.Y, Fix.Zero, _battle.Rules.FieldDepth));
+
+        /// <summary>조준 중 끌기: 과녁 가까이에서 시작하면 과녁을 (손가락이 가리지 않게 움직인 만큼만), 다른 데서 시작하면 지도를.</summary>
+        private void DragAim(Vector2 a, Vector2 b)
+        {
+            if (!_field.ScreenToGround(a, out var from) || !_field.ScreenToGround(b, out var to)) return;
+            if (_aimDrag == AimDrag.None)
+            {
+                var center = _field.Rig.Camera.WorldToScreenPoint(_field.ToWorld(_aimPoint));
+                float reach = (float)_battle.AreaRadius(AimSkill).ToDisplayDouble() + 1f;
+                bool near = (from - _field.ToWorld(_aimPoint)).magnitude <= reach || ((Vector2)center - a).magnitude <= Screen.width * 0.09f; // 멀리서 보면 과녁이 손가락보다 작음
+                _aimDrag = near ? AimDrag.Target : AimDrag.Map;
+            }
+            if (_aimDrag == AimDrag.Map) _field.Rig.Pan(a, b);
+            else MoveAim(_aimPoint + (ToField(to) - ToField(from)));
         }
 
         /// <summary>예약 이동으로 이번에 찍은 곳 수 ([예약 끝 (n곳)]).</summary>
@@ -859,24 +987,9 @@ namespace Game.Unity.Screens
                 return;
             }
             if (_pickMode == "path") return; // 길은 끌어서 그린다
+            if (Aiming) { MoveAim(point); return; } // 누른 곳으로 과녁을 옮김 (쓰기는 [쓰기])
             var chosen = Chosen();
             if (chosen.Count == 0) return;
-            if (_pickMode != null && _pickMode.StartsWith("skill:"))
-            {
-                // 범위 스킬 (화살비): 누른 곳에 (사거리 밖이면 알림)
-                string sk = _pickMode.Substring(6);
-                bool used = _selected >= 0 && _battle.UseSkill(_selected, sk, point);
-                if (!used)
-                {
-                    // 화계는 숲 · 풀에만, 낙석은 높은 곳에서 낮은 곳으로만 (R-164) — 사거리 안인데 못 쓰면 그 까닭
-                    var def = _battle.SkillDef(sk);
-                    bool inRange = _selected >= 0 && def != null && (point - _battle.Armies[_selected].Centroid()).Length <= (def.Range ?? Fix.FromInt(14));
-                    string why = inRange && sk == CrowdBattle.FireAttack ? "ui.sample2.cantFireHere" : inRange && sk == CrowdBattle.Rockfall ? "ui.sample2.cantRockHere" : "ui.sample2.outOfRange";
-                    Toast.Show(T(why), bad: true);
-                }
-                EndPick();
-                return;
-            }
             if (_pickMode == "attack" && (hit == null || hit.Team == CrowdBattle.Ally)) { Toast.Show(T("ui.sample2.pickAttack")); return; }
             if (hit != null && hit.Team != CrowdBattle.Ally) { int t = hit.Id; Order(a => _battle.OrderAttack(a.Id, t)); return; }
             bool queue = _pickMode == "queue";
@@ -902,6 +1015,7 @@ namespace Game.Unity.Screens
         /// <summary>전장 끌기: 길 그리는 중이면 손가락 자취를 모으고 (지도는 그대로), 아니면 지도 이동.</summary>
         private void OnFieldDrag(Vector2 a, Vector2 b)
         {
+            if (Aiming) { DragAim(a, b); return; }
             if (_pickMode != "path") { _field.Rig.Pan(a, b); return; }
             if (_trail.Count == 0 && _field.ScreenToGround(a, out var w0)) AddTrail(ToField(w0));
             if (_field.ScreenToGround(b, out var w)) AddTrail(ToField(w));
@@ -920,6 +1034,7 @@ namespace Game.Unity.Screens
         /// </summary>
         private void OnFieldDragEnd()
         {
+            _aimDrag = AimDrag.None;
             if (_pickMode != "path") return;
             if (_trail.Count < 2 || _selected < 0) { _trail.Clear(); _field.Trail.Clear(); return; }
             var end = ArmyAt(_trail[_trail.Count - 1]);
@@ -1111,6 +1226,7 @@ namespace Game.Unity.Screens
             if (_battle.IsOver && Started && _result == null) ShowResult();
             _fieldArea.GetWorldCorners(_corners);
             _field.SetViewport(new Rect(_corners[0].x, _corners[0].y, _corners[2].x - _corners[0].x, _corners[2].y - _corners[0].y));
+            RefreshAim();
             _field.Draw(stepping ? Mathf.Clamp01(_accumulator / _tickSeconds) : 1f, _paused ? 0f : deltaTime); // 멈추면 흙먼지 · 흔들림도 멈춤
             _hud.Tick(deltaTime);
         }
@@ -1392,6 +1508,33 @@ namespace Game.Unity.Screens
             foreach (var a in _battle.TeamArmies(CrowdBattle.Ally))
                 if (a.Place == place)
                     return x < 0 ? _battle.UseSkill(a.Id, skill) : _battle.UseSkill(a.Id, skill, new Vec(Fix.FromDecimal((decimal)x), Fix.FromDecimal((decimal)y)));
+            return false;
+        }
+
+        /// <summary>캡처 투어: 그 부대의 범위 스킬을 조준하는 중으로 (dx · dy = 처음 과녁에서 옮긴 칸 수).</summary>
+        public void AimForTour(string place, string skill, float dx = 0f, float dy = 0f)
+        {
+            foreach (var a in _battle.TeamArmies(CrowdBattle.Ally))
+            {
+                if (place != null ? a.Place != place : !a.SkillUses.ContainsKey(skill)) continue;
+                Select(a.Id);
+                OpenCommand("skill");
+                BeginAim(skill);
+                MoveAim(_aimPoint + new Vec(Fix.FromDecimal((decimal)dx), Fix.FromDecimal((decimal)dy)));
+                return;
+            }
+        }
+
+        public void FireAimForTour() => FireAim();
+
+        /// <summary>캡처 투어: 그 부대가 가장 가까운 적에게 화살비를 쓸 수 있나.</summary>
+        public bool CanRainForTour(string place)
+        {
+            foreach (var a in _battle.TeamArmies(CrowdBattle.Ally))
+            {
+                int foe = a.Place == place ? _battle.NearestEnemyArmy(a.Id) : -1;
+                if (foe >= 0 && _battle.CanUseSkill(a.Id, CrowdBattle.ArrowRain, _battle.Armies[foe].Centroid())) return true;
+            }
             return false;
         }
 

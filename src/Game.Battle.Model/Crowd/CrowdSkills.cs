@@ -75,23 +75,34 @@ namespace Game.Battle.Model.Crowd
         public SkillDef SkillDef(string id) => _skills != null && _skills.TryGetValue(id, out var d) ? d : null;
 
         /// <summary>지금 쓸 수 있나 (횟수 남음 · 명령 받는 부대 · 다시 쓰기 간격 · 범위 스킬은 사거리 안).</summary>
-        public bool CanUseSkill(int army, string skill, Vec? point = null)
+        public bool CanUseSkill(int army, string skill, Vec? point = null) => SkillRefusal(army, skill, point) == null;
+
+        /// <summary>SkillRefusal의 답: 지금 못 씀 (횟수 · 간격 · 부대) · 사거리 밖 · 타지 않는 땅 · 더 낮지 않은 땅.</summary>
+        public const string NotReady = "notReady", TooFar = "tooFar", NoFireHere = "noFire", NoRockHere = "noRock";
+
+        /// <summary>지금 못 쓰는 까닭 (쓸 수 있으면 null). 화면의 조준선이 까닭을 알려 주는 데도 쓴다.</summary>
+        public string SkillRefusal(int army, string skill, Vec? point = null)
         {
-            if (IsOver || army < 0 || army >= Armies.Count) return false;
+            if (IsOver || army < 0 || army >= Armies.Count) return NotReady;
             var a = Armies[army];
             var def = SkillDef(skill);
-            if (def == null || !a.Leading || !a.SkillUses.TryGetValue(skill, out var left) || left <= 0) return false;
-            if (Tick - a.LastSkillTick < SkillGapTicksFor(a)) return false; // 지력이 높으면 자주 (R-144)
+            if (def == null || !a.Leading || !a.SkillUses.TryGetValue(skill, out var left) || left <= 0) return NotReady;
+            if (Tick - a.LastSkillTick < SkillGapTicksFor(a)) return NotReady; // 지력이 높으면 자주 (R-144)
             if (IsAreaSkill(skill))
             {
-                if (point == null) return true; // 지점은 아직 (고르는 중)
-                Fix range = def.Range ?? Fix.FromInt(14);
-                if ((point.Value - a.Centroid()).Length > range) return false;
-                if (skill == FireAttack && !CanFire(point.Value)) return false; // 숲 · 풀만 탐 (R-164)
-                if (skill == Rockfall && !CanRock(a, point.Value)) return false; // 높은 곳에서 낮은 곳으로만
+                if (point == null) return null; // 지점은 아직 (고르는 중)
+                if ((point.Value - a.Centroid()).Length > AreaRange(skill)) return TooFar;
+                if (skill == FireAttack && !CanFire(point.Value)) return NoFireHere; // 숲 · 풀만 탐 (R-164)
+                if (skill == Rockfall && !CanRock(a, point.Value)) return NoRockHere; // 높은 곳에서 낮은 곳으로만
             }
-            return true;
+            return null;
         }
+
+        /// <summary>범위 스킬의 사거리 (칸).</summary>
+        public Fix AreaRange(string skill) => SkillDef(skill)?.Range ?? Fix.FromInt(14);
+
+        /// <summary>범위 스킬이 실제로 닿는 반지름 (칸): 화계 · 낙석은 crowd.json 값, 화살비는 스킬 정의의 반지름.</summary>
+        public Fix AreaRadius(string skill) => skill == FireAttack ? Rules.FireStartRadius : skill == Rockfall ? Rules.RockRadius : SkillDef(skill)?.Radius ?? Fix.Zero;
 
         /// <summary>스킬을 쓴다 (못 쓰면 false). 범위 스킬은 point가 필요.</summary>
         private bool UseSkillCore(int army, string skill, Vec? point)

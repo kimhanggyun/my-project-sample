@@ -58,13 +58,14 @@ namespace Game.Unity.Battle3D
         /// <summary>장수 말 다리 (2026-11-21 사용자 "말이 발을 안 움직임"): 달리면 앞다리 둘 · 뒷다리 둘이 번갈아 뻗는다.</summary>
         private readonly InstanceBatch _allyHorseLegs, _enemyHorseLegs;
         private const float HorseStride = 0.9f, HorseSwingDeg = 38f;
-        // ---- 부딪침 (R-126): 흙먼지 · 화면 흔들림 ----
-        private const int MaxDust = 260;
-        private const float DustSeconds = 0.7f;
-        private static readonly Color DustColor = new Color(0.80f, 0.71f, 0.55f);
-        private readonly List<(Vector3 pos, int tick, int seed)> _dust = new List<(Vector3, int, int)>();
-        private readonly InstanceBatch _dustBatch;
+        /// <summary>타격 효과 · 불 · 스킬 조준선 (2026-12-30 시안 6 · 7).</summary>
+        private readonly CrowdEffects _effects;
+        /// <summary>범위 스킬 조준 (화면이 채움, 없으면 null).</summary>
+        public SkillAim Aim { get => _effects.Aim; set => _effects.Aim = value; }
+        /// <summary>과녁 안 병사 수 (보이는 적 · 우리).</summary>
+        public void CountInAim(out int foes, out int mine) => _effects.CountInAim(out foes, out mine);
         private float _shake;
+        private const float MaxShake = 0.22f;
 
         // ---- 고른 부대 표시 (R-126 조작): 노란 고리, 이동 목표 · 공격 대상 고리 ----
         /// <summary>화면이 고른 우리 부대 (Armies 번호, 없으면 -1).</summary>
@@ -89,6 +90,11 @@ namespace Game.Unity.Battle3D
         private const float LegSwingDeg = 32f;
 
         private const float FlashSeconds = 0.15f, FallSeconds = 0.35f, SinkSeconds = 0.45f;
+        /// <summary>쓰러진 병사가 잿빛으로 누워 있는 시간 (그 뒤 가라앉아 사라짐, 2026-12-30 시안 6).</summary>
+        private const float LieSeconds = 2f;
+        /// <summary>묶음 종류: 하얀 통째 (쓰러지는 순간) · 잿빛 통째 (쓰러져 누운 병사).</summary>
+        private const int WhiteKind = 2, AshKind = 3;
+        private static readonly Color Ash = new Color(0.42f, 0.41f, 0.39f);
         private const float TurnDegPerSec = 360f;
         /// <summary>병사 모형 크기 (자리 간격 0.45에 맞춰 촘촘한 무리로 보이게).</summary>
         private const float ModelScale = 1.6f;
@@ -132,9 +138,7 @@ namespace Game.Unity.Battle3D
 
             // 살아 있는 병사 = 다리 없는 몸 + 따로 흔드는 다리 두 짝, 쓰러지는 병사 = 다리 붙은 통째
             // 병종 모형은 처음 쓸 때 만든다 (TroopBatch)
-            var dm = Own(NewMaterial(DustColor));
-            dm.enableInstancing = true;
-            _dustBatch = new InstanceBatch(Resources.GetBuiltinResource<Mesh>("Sphere.fbx"), new[] { dm }, Matrix4x4.identity);
+            _effects = new CrowdEffects(battle, this, _width, _depth);
             var leg = SoldierMeshes.Leg();
             _allyLegs = LegBatch(leg, AllyDark);
             _enemyLegs = LegBatch(leg, EnemyDark);
@@ -158,19 +162,16 @@ namespace Game.Unity.Battle3D
             var stoneM = Own(NewMaterial(new Color(0.5f, 0.49f, 0.46f)));
             stoneM.enableInstancing = true;
             _stoneBatch = new InstanceBatch(Resources.GetBuiltinResource<Mesh>("Cube.fbx"), new[] { stoneM }, Matrix4x4.identity);
-            // 깃발전 · 화계 · 함정 (R-163 ~ R-165): 불 (주황, 일렁임) · 탄 땅 (검게) · 깃발 천 (지키는 편 색) · 함정 (구덩이 어둡게 · 마름쇠 쇠빛)
-            _fireBatch = CubeBatch(new Color(1f, 0.5f, 0.12f));
-            _emberBatch = CubeBatch(new Color(0.98f, 0.82f, 0.3f));
-            _burntBatch = CubeBatch(new Color(0.16f, 0.14f, 0.12f));
+            // 깃발전 · 화계 · 함정 (R-163 ~ R-165): 깃발 천 (지키는 편 색) · 함정 (구덩이 어둡게 · 마름쇠 쇠빛)
             _flagAllyBatch = CubeBatch(AllyColor);
             _flagEnemyBatch = CubeBatch(EnemyColor);
             _pitBatch = CubeBatch(new Color(0.2f, 0.15f, 0.1f));
             _spikeBatch = CubeBatch(new Color(0.55f, 0.57f, 0.6f));
             foreach (var b in new[] { _allyGeneral, _enemyGeneral, _allyLegs, _enemyLegs, _allyCavLegs, _enemyCavLegs, _arrowBatch, _allyHorseLegs, _enemyHorseLegs, _woodBatch, _stoneBatch,
-                _fireBatch, _emberBatch, _burntBatch, _flagAllyBatch, _flagEnemyBatch, _pitBatch, _spikeBatch }) _allBatches.Add(b);
+                _flagAllyBatch, _flagEnemyBatch, _pitBatch, _spikeBatch }) _allBatches.Add(b);
         }
 
-        private InstanceBatch _fireBatch, _emberBatch, _burntBatch, _flagAllyBatch, _flagEnemyBatch, _pitBatch, _spikeBatch;
+        private InstanceBatch _flagAllyBatch, _flagEnemyBatch, _pitBatch, _spikeBatch;
 
         private InstanceBatch CubeBatch(Color c)
         {
@@ -180,39 +181,11 @@ namespace Game.Unity.Battle3D
         }
 
         /// <summary>
-        /// 깃발 · 불 · 탄 땅 · 떨어지는 돌 · 함정 (R-163 ~ R-165).
+        /// 깃발 · 떨어지는 돌 · 함정 (R-163 ~ R-165). 불 · 탄 땅은 CrowdEffects.
         /// 함정은 우리 것은 늘, 적 것은 밟혀 드러난 뒤에만 (시야).
         /// </summary>
         private void DrawField(float now)
         {
-            var t = _battle.Terrain;
-            if (t != null && (_battle.Burning.Count > 0 || _battle.BurntCells.Count > 0))
-            {
-                int w = t.Map.Width;
-                float cs = (float)t.CellSize.ToDisplayDouble();
-                foreach (int cell in _battle.BurntCells)
-                {
-                    var p = ToWorld(t.CellCenter(cell % w, cell / w));
-                    _burntBatch.Matrices.Add(Matrix4x4.TRS(p + Vector3.up * 0.03f, Quaternion.identity, new Vector3(cs, 0.04f, cs)));
-                }
-                // 칸마다 작은 불꽃 셋 (겉 주황 · 속 노랑), 칸 안 자리는 칸 번호로 흩음 — 칸 크기 상자는 너무 커 보임 (2026-11-28 캡처)
-                float tongue = Mathf.Min(0.45f, cs * 0.2f);
-                foreach (var kv in _battle.Burning)
-                {
-                    int cell = kv.Key;
-                    var p = ToWorld(t.CellCenter(cell % w, cell / w));
-                    for (int f = 0; f < 3; f++)
-                    {
-                        float ang = cell * 2.1f + f * 2.09f, off = cs * (0.18f + 0.1f * f);
-                        var q = p + new Vector3(Mathf.Cos(ang) * off, 0f, Mathf.Sin(ang) * off);
-                        float k = Mathf.Sin(now * (8f + f * 1.3f) + cell * 1.7f + f * 2f) * 0.5f + 0.5f; // 일렁임
-                        float h = 0.35f + 0.55f * k;
-                        var rot = Quaternion.Euler(0f, 45f + cell * 37f + f * 30f, 0f);
-                        _fireBatch.Matrices.Add(Matrix4x4.TRS(q + Vector3.up * (h * 0.5f), rot, new Vector3(tongue, h, tongue)));
-                        _emberBatch.Matrices.Add(Matrix4x4.TRS(q + Vector3.up * (h * 0.32f), rot, new Vector3(tongue * 0.55f, h * 0.62f, tongue * 0.55f)));
-                    }
-                }
-            }
             // 떨어지는 돌: 떨어진 뒤 1초 동안 위에서 굴러 내려와 멈춤
             float tickSec = (float)_battle.Rules.TickSeconds.ToDisplayDouble();
             float rad = (float)_battle.Rules.RockRadius.ToDisplayDouble();
@@ -393,11 +366,10 @@ namespace Game.Unity.Battle3D
                 _prev[i] = _cur[i];
                 _cur[i] = ToWorld(_battle.Soldiers[i].Pos);
                 _stride[i] += (_cur[i] - _prev[i]).magnitude; // 다리 박자는 틱마다 간 거리로 (화면 시간과 무관 — 캡처 · 배속에서도 같음)
-                var s = _battle.Soldiers[i];
-                if (s.ImpactTick == _battle.Tick && _dust.Count < MaxDust)
-                    _dust.Add((_cur[i] + new Vector3(((i * 37) % 7 - 3) * 0.04f, 0f, ((i * 53) % 7 - 3) * 0.04f), _battle.Tick, (i * 13) % 5));
             }
-            if (_battle.ImpactsThisTick >= 3) _shake = Mathf.Min(0.14f, _shake + 0.012f * _battle.ImpactsThisTick);
+            float shake = _effects.OnTick(_seenTick);
+            if (_battle.ImpactsThisTick >= 3) shake += 0.012f * _battle.ImpactsThisTick;
+            if (shake > 0f) _shake = Mathf.Min(MaxShake, _shake + shake);
             _seenTick = _battle.Tick;
         }
 
@@ -432,15 +404,17 @@ namespace Game.Unity.Battle3D
                     float age = now - s.DiedTick * tickSec;
                     // 쓰러진 장수는 가라앉지 않고 그 자리에 옆으로 누운 채 남는다 (2026-12-13 사용자 "우리편 장수 또 지하로 숨었네"
                     // — 장수가 땅속으로 꺼져 사라지면 숨은 것처럼 보임). 병사는 예전처럼 가라앉아 사라진다.
-                    if (age > FallSeconds + SinkSeconds && !s.IsGeneral) continue;
+                    // 누워 있는 동안은 잿빛 — 산 병사와 헷갈리지 않게 (2026-12-30 시안 6)
+                    if (age > LieSeconds + SinkSeconds && !s.IsGeneral) continue;
                     float fall = Mathf.Clamp01(age / FallSeconds);
-                    float sink = s.IsGeneral ? 0f : Mathf.Clamp01((age - FallSeconds) / SinkSeconds);
+                    float sink = s.IsGeneral ? 0f : Mathf.Clamp01((age - LieSeconds) / SinkSeconds);
                     var back = Quaternion.Euler(0f, _yaw[i], 0f);
                     p += back * Vector3.back * (0.18f * (1f - (1f - fall) * (1f - fall)));
                     p.y = standY + 0.06f * Mathf.Sin(Mathf.PI * fall) - 0.35f * sink * sink + (s.IsGeneral ? GeneralLieLift * fall * fall : 0f);
-                    var rot = s.IsGeneral ? back * Quaternion.Euler(0f, 0f, 86f * fall * fall) : back * Quaternion.Euler(-80f * fall * fall, 0f, 0f);
-                    (s.IsGeneral ? (age < FlashSeconds ? TroopBatch("infantry", 2, 2) : GeneralBatch(s, true))
-                        : SoldierBatch(s, age < FlashSeconds ? 2 : s.Team, age < FlashSeconds ? 2 : 1)).Add(p, rot);
+                    var rot = s.IsGeneral ? back * Quaternion.Euler(0f, 0f, 86f * fall * fall) : back * Quaternion.Euler(0f, (i * 47 % 150 - 75) * fall, 0f) * Quaternion.Euler(-80f * fall * fall, 0f, 0f); // 저마다 다른 쪽으로 (나란히 누우면 서 있는 줄처럼 보임)
+                    if (!s.IsGeneral && _effects.Thrown(i, now, out float deadLift, out float deadSpin)) { p.y += deadLift; rot *= Quaternion.Euler(deadSpin, 0f, 0f); }
+                    (s.IsGeneral ? (age < FlashSeconds ? TroopBatch("infantry", WhiteKind, WhiteKind) : GeneralBatch(s, true))
+                        : SoldierBatch(s, age < FlashSeconds ? WhiteKind : s.Team, age < FlashSeconds ? WhiteKind : age < FallSeconds ? 1 : AshKind)).Add(p, rot);
                     continue;
                 }
                 if (s.Team != CrowdBattle.Ally && _battle.Armies[s.Army].Hidden) continue; // 매복 중인 적은 안 보임 (R-165)
@@ -500,6 +474,13 @@ namespace Game.Unity.Battle3D
                     if (hit >= 0f && hit < 0.4f) bodyRot = bodyRot * Quaternion.Euler(-22f * Mathf.Sin(hit / 0.4f * Mathf.PI), 0f, 0f);
                 }
                 p.y = climbing ? p.y : standY;
+                if (!s.IsGeneral && _effects.Thrown(i, now, out float lift, out float spin))
+                {
+                    // 기병 돌격에 맞아 날아감: 몸 가운데를 축으로 공중에서 한 바퀴 (통째 모양 — 다리를 따로 흔들지 않음)
+                    var tumble = r * Quaternion.Euler(spin, 0f, 0f);
+                    SoldierBatch(s, s.Team, 1).Add(p + Vector3.up * (lift + 0.4f) - tumble * Vector3.up * 0.4f, tumble);
+                    continue;
+                }
                 if (!s.IsGeneral) AddMark(s, p, _yaw[i], _battle.Armies[s.Army].Troop.Mounted, now);
                 if (s.IsGeneral)
                 {
@@ -558,7 +539,6 @@ namespace Game.Unity.Battle3D
             DrawArrows(now, tickSec);
             DrawSiege(now);
             DrawField(now);
-            DrawDust(now, tickSec);
             DrawRings(alpha);
             SyncOverviewLines();
             DrawFlagRing();
@@ -570,7 +550,7 @@ namespace Game.Unity.Battle3D
                 _shake = Mathf.MoveTowards(_shake, 0f, dt * 0.5f);
             }
             var cam = Rig.Camera;
-            _dustBatch.Draw(cam);
+            _effects.Draw(now, alpha); // 꽂힌 화살을 화살 묶음에 더하므로 묶음을 그리기 전에
             DrawGates(cam);
             Ground.Draw(cam);
             foreach (var b in _allBatches) b.Draw(cam);
@@ -579,6 +559,7 @@ namespace Game.Unity.Battle3D
         public void Destroy()
         {
             Ground?.Destroy();
+            _effects.Destroy();
             Object.Destroy(_root);
             foreach (var o in _owned) if (o != null) Object.Destroy(o);
         }
@@ -586,7 +567,7 @@ namespace Game.Unity.Battle3D
         private T Own<T>(T o) where T : Object { _owned.Add(o); return o; }
 
         /// <summary>몸 · 투구 · 다리 · 갑옷은 편 색(밝게 · 어둡게), 얼굴만 살색, 무기는 쇠색 — 멀리서도 한 덩어리 편 색.</summary>
-        private InstanceBatch Batch(Mesh mesh, Color team, Color dark, float scale = ModelScale)
+        private InstanceBatch Batch(Mesh mesh, Color team, Color dark, float scale = ModelScale, bool ash = false)
         {
             var parts = SoldierMeshes.PartsOf(mesh);
             var mats = new Material[parts.Length];
@@ -596,12 +577,16 @@ namespace Game.Unity.Battle3D
                     : parts[i] == SoldierMeshes.Metal ? (team == DeadWhite ? DeadWhite : SoldierMeshes.MetalColor)
                     : parts[i] == SoldierMeshes.Dark || parts[i] == SoldierMeshes.Horse ? dark
                     : team;
+                if (ash) c = Ashen(c);
                 var m = Own(NewMaterial(c));
                 m.enableInstancing = true;
                 mats[i] = m;
             }
             return new InstanceBatch(mesh, mats, Matrix4x4.Scale(Vector3.one * scale));
         }
+
+        /// <summary>잿빛으로 (쓰러져 누운 병사): 원래 색이 조금만 남는다.</summary>
+        private static Color Ashen(Color c) => Color.Lerp(c, Ash, 0.72f);
 
         /// <summary>부대 겉모습 (처음 한 번 정함, R-149).</summary>
         private SoldierLook LookOf(CrowdArmy a)
@@ -613,7 +598,7 @@ namespace Game.Unity.Battle3D
         }
 
         /// <summary>
-        /// 병사 몸 묶음 (R-149): 병종 · 겉모습(모양 · 색) · 편마다. kind 0 다리 뺀 몸 · 1 통째 · 2 하얀 통째, team 2 = 하양 (쓰러질 때 번쩍).
+        /// 병사 몸 묶음 (R-149): 병종 · 겉모습(모양 · 색) · 편마다. kind 0 다리 뺀 몸 · 1 통째 · 2 하얀 통째 · 3 잿빛 통째, team 2 = 하양 (쓰러질 때 번쩍).
         /// 색이 없는 부위는 편 색 · 편의 어두운 색 — 아무것도 안 입으면 예전과 같은 색.
         /// </summary>
         private InstanceBatch SoldierBatch(CrowdSoldier s, int team, int kind)
@@ -631,7 +616,7 @@ namespace Game.Unity.Battle3D
             var look = LookOf(a);
             string key = "s|" + s.Team + "|" + team + "|" + kind + "|" + look.Key;
             if (_lookBatches.TryGetValue(key, out var b)) return b;
-            b = LookBatch(LookMeshes.Body(look, kind != 0), look, s.Team, kind == 2 || team == 2, ModelScale);
+            b = LookBatch(LookMeshes.Body(look, kind != 0), look, s.Team, kind == WhiteKind || team == WhiteKind, ModelScale, kind == AshKind);
             _lookBatches[key] = b;
             return b;
         }
@@ -640,14 +625,15 @@ namespace Game.Unity.Battle3D
         private bool PartsLook(CrowdArmy a) { var l = LookOf(a); return l.UsesParts && l.Person; }
 
         /// <summary>부품 메시의 재질 묶음: 색 자리마다 겉모습의 색 (편 색 · 편의 어두운 색이 기본).</summary>
-        private InstanceBatch LookBatch(Mesh mesh, SoldierLook look, int side, bool white, float scale)
+        private InstanceBatch LookBatch(Mesh mesh, SoldierLook look, int side, bool white, float scale, bool ash = false)
         {
             Color teamC = side == CrowdBattle.Ally ? AllyColor : EnemyColor, darkC = side == CrowdBattle.Ally ? AllyDark : EnemyDark;
             var slots = LookMeshes.ColorsOf(mesh);
             var mats = new Material[slots.Length];
             for (int i = 0; i < slots.Length; i++)
             {
-                var m = Own(NewMaterial(white ? DeadWhite : look.ColorFor(slots[i], teamC, darkC)));
+                var c = white ? DeadWhite : look.ColorFor(slots[i], teamC, darkC);
+                var m = Own(NewMaterial(ash ? Ashen(c) : c));
                 m.enableInstancing = true;
                 mats[i] = m;
             }
@@ -769,8 +755,8 @@ namespace Game.Unity.Battle3D
         {
             if (_troopBatches.TryGetValue((troop, team, kind), out var b)) return b;
             var mesh = SoldierMeshes.For(troop, legs: kind != 0);
-            b = kind == 2 || team == 2 ? Batch(mesh, DeadWhite, DeadWhite)
-                : team == CrowdBattle.Ally ? Batch(mesh, AllyColor, AllyDark) : Batch(mesh, EnemyColor, EnemyDark);
+            b = kind == WhiteKind || team == WhiteKind ? Batch(mesh, DeadWhite, DeadWhite)
+                : team == CrowdBattle.Ally ? Batch(mesh, AllyColor, AllyDark, ash: kind == AshKind) : Batch(mesh, EnemyColor, EnemyDark, ash: kind == AshKind);
             _troopBatches[(troop, team, kind)] = b;
             _allBatches.Add(b);
             return b;
@@ -825,33 +811,36 @@ namespace Game.Unity.Battle3D
                 }
                 float t0 = a.FireTick * tickSec, t1 = a.ArriveTick * tickSec;
                 float u = Mathf.Clamp01((now - t0) / Mathf.Max(0.01f, t1 - t0));
-                var from = ToWorld(a.From) + Vector3.up * 0.4f;
-                var to = ToWorld(a.To) + Vector3.up * 0.2f;
-                float dist = Vector3.Distance(from, to);
-                float arc = 0.6f + dist * 0.18f;
-                Vector3 P(float x) => Vector3.Lerp(from, to, x) + Vector3.up * (4f * arc * x * (1f - x));
-                var p = P(u);
-                var dir = P(Mathf.Min(1f, u + 0.02f)) - P(Mathf.Max(0f, u - 0.02f));
+                if (u >= 1f) continue; // 닿은 화살은 꽂힌 화살로 (CrowdEffects)
+                ArrowEnds(a, out var from, out var to);
+                var dir = Arc(from, to, Mathf.Min(1f, u + 0.02f)) - Arc(from, to, Mathf.Max(0f, u - 0.02f));
                 if (dir.sqrMagnitude < 1e-6f) continue;
-                _arrowBatch.Matrices.Add(Matrix4x4.TRS(p, Quaternion.LookRotation(dir), new Vector3(0.03f, 0.03f, 0.42f)));
+                AddArrow(Arc(from, to, u), Quaternion.LookRotation(dir));
             }
         }
 
-        private void DrawDust(float now, float tickSec)
+        /// <summary>화살 하나 (나는 중 · 꽂힌 것 공통).</summary>
+        public void AddArrow(Vector3 at, Quaternion turn) => _arrowBatch.Matrices.Add(Matrix4x4.TRS(at, turn, new Vector3(0.04f, 0.04f, 0.5f)));
+
+        /// <summary>화살이 떠난 곳 · 닿는 곳 (월드).</summary>
+        public void ArrowEnds(CrowdArrow a, out Vector3 from, out Vector3 to)
         {
-            _dustBatch.Matrices.Clear();
-            for (int k = _dust.Count - 1; k >= 0; k--)
-            {
-                var d = _dust[k];
-                float age = now - d.tick * tickSec;
-                if (age > DustSeconds) { _dust.RemoveAt(k); continue; }
-                if (age < 0f) continue;
-                float t = age / DustSeconds;
-                float size = Mathf.Lerp(0.12f, 0.5f, t) * (1f - t * t); // 피어오르다 작아지며 사라짐
-                var p = d.pos + new Vector3((d.seed - 2) * 0.05f * t, 0.08f + 0.25f * t, 0f);
-                _dustBatch.Matrices.Add(Matrix4x4.TRS(p, Quaternion.identity, new Vector3(size, size * 0.6f, size)));
-            }
+            from = ToWorld(a.From) + Vector3.up * 0.4f;
+            to = ToWorld(a.To) + Vector3.up * 0.2f;
         }
+
+        /// <summary>화살 포물선 위 한 점 (u 0~1): 멀수록 높이 난다.</summary>
+        public static Vector3 Arc(Vector3 from, Vector3 to, float u) =>
+            Vector3.Lerp(from, to, u) + Vector3.up * (4f * (0.6f + Vector3.Distance(from, to) * 0.18f) * u * (1f - u));
+
+        // ---- 효과가 읽는 병사 자리 (번호 = CrowdSoldier.Id) ----
+        /// <summary>지금 틱 자리.</summary>
+        public Vector3 At(int soldier) => _cur[soldier];
+        /// <summary>화면에 그린 자리 (틱 사이를 이음).</summary>
+        public Vector3 Shown(int soldier, float alpha) => Vector3.Lerp(_prev[soldier], _cur[soldier], alpha);
+        /// <summary>이번 틱에 움직인 만큼 · 빠르기 (칸/초).</summary>
+        public Vector3 StepOf(int soldier) => _cur[soldier] - _prev[soldier];
+        public float SpeedOf(int soldier, float tickSec) => StepOf(soldier).magnitude / Mathf.Max(1e-4f, tickSec);
 
         /// <summary>대열 주위 고리 반지름.</summary>
         private static float RadiusOf(CrowdArmy a) => (float)Game.Foundation.Math.Fix.Max(a.HalfWidth, a.HalfDepth).ToDisplayDouble() + 0.9f;
@@ -859,7 +848,7 @@ namespace Game.Unity.Battle3D
         /// <summary>
         /// 부대 가운데 (화면): 틱 사이를 이은 병사 위치의 평균 — 규칙 위치(틱마다 건너뜀)로 잡으면 고리가 덜컥거린다 (2026-11-21 사용자 폰).
         /// </summary>
-        private Vector3 ShownCenter(CrowdArmy a, float alpha)
+        public Vector3 ShownCenter(CrowdArmy a, float alpha)
         {
             Vector3 sum = Vector3.zero;
             int n = 0;
@@ -938,8 +927,7 @@ namespace Game.Unity.Battle3D
                 if (CrowdBattle.IsAreaSkill(ev.Skill))
                 {
                     if (now > ev.LandTick * tickSec + 0.3f) continue;
-                    var def = _battle.SkillDef(ev.Skill);
-                    float rad = def != null ? (float)def.Radius.ToDisplayDouble() : 2f;
+                    float rad = (float)_battle.AreaRadius(ev.Skill).ToDisplayDouble();
                     Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(0.95f, 0.3f, 0.2f), 0.1f), ToWorld(ev.Point), rad);
                     continue;
                 }
