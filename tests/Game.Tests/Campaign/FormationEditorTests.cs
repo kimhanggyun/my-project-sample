@@ -140,7 +140,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(troops.RecruitCost(500) - 1, state.Wallet[ResourceIds.Gold]);
         }
 
-        [Fact(DisplayName = "R-94 새 병사: 계급 기본 훈련도·결속(Lv1 50, 레벨마다 +2, 최대 90)으로 섞인다 — 보병 2,000(훈련도 80) + 500 → 74")]
+        [Fact(DisplayName = "R-94 새 병사: 계급 기본 훈련도(Lv1 50, 레벨마다 +2, 최대 90) · 사기 70(R-210)으로 섞인다 — 보병 2,000(훈련도 80 · 사기 90) + 500 → 74 · 86")]
         public void RecruitQuality()
         {
             var state = Fresh();
@@ -148,9 +148,9 @@ namespace Game.Tests.Campaign
             var u = Army.Pool(state, "infantry");
             u.Troops = 2000;
             u.Training = Fix.FromRaw(8000);
-            u.Cohesion = Fix.FromInt(80);
+            u.Morale = Fix.FromInt(90);
             Assert.Equal(500, troops.Conscript(state, u.UnitId, 500));
-            Assert.Equal((7400L, 74L), (u.Training.Raw, u.Cohesion.FloorToLong()));
+            Assert.Equal((7400L, 86L), (u.Training.Raw, u.Morale.FloorToLong()));
             Assert.Equal((50, 58, 68, 90, 90), (Kit.D.Campaign.RecruitQuality(1), Kit.D.Campaign.RecruitQuality(5), Kit.D.Campaign.RecruitQuality(10), Kit.D.Campaign.RecruitQuality(21), Kit.D.Campaign.RecruitQuality(30)));
             // 치료는 값을 바꾸지 않는다
             u.Wounded = 100;

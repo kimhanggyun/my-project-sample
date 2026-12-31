@@ -11,7 +11,7 @@ using Text = UnityEngine.UI.Text;
 namespace Game.Unity.Screens
 {
     /// <summary>
-    /// 부대 관리 탭 (시안 06, troop-growth.md, R-52): 부대마다 병종 그림, 병력(+반투명 부상)·훈련도·결속 게이지, [훈련]·[충원] 버튼,
+    /// 부대 관리 탭 (시안 06, troop-growth.md, R-52): 부대마다 병종 그림, 병력(+반투명 부상)·훈련도·사기 게이지, [훈련]·[충원] 버튼,
     /// 병종 ⓘ 설명.
     /// 2026-12-31 사용자 확정 시안 (R-204 · R-207, troops.md 0장): 위에서 계열(보병 · 창병 · 궁병 · 기병 · 특수병)을 고르면 그 계열의 **가진 병종만** 같은 모양의 카드로 —
     /// 기본병은 0명이어도 늘, 승급병은 그 아래 들여 선으로 잇는다. 수치와 버튼은 모든 카드에 바로 보인다.
@@ -117,7 +117,7 @@ namespace Game.Unity.Screens
 
         /// <summary>그 병종 묶음. 아직 없으면 0명짜리 빈 것 (세이브에는 넣지 않음 — 보충할 때 만든다).</summary>
         private static UnitState PoolOrEmpty(GameContext ctx, string troopType) =>
-            Army.Pool(ctx.State, troopType) ?? new UnitState { UnitId = troopType, TroopType = troopType };
+            Army.Pool(ctx.State, troopType) ?? new UnitState { UnitId = troopType, TroopType = troopType, Morale = ctx.Defs.Campaign.MoraleBase };
 
         private static bool Known(TroopGrowthRules growth, string basic)
         {
@@ -368,8 +368,8 @@ namespace Game.Unity.Screens
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.wounded"), withWounded > 0 ? (float)u.Wounded / withWounded : 0f, Palette.Bad, u.Wounded.ToString("N0"), barWidth: bar);
             long trainingPct = u.Training.Raw / 100;
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.training"), trainingPct / 100f, Palette.Good, trainingPct + "%", barWidth: bar);
-            long cohesion = u.Cohesion.FloorToLong(), cohesionMax = System.Math.Max(1, ctx.Defs.Campaign.CohesionMax.FloorToLong());
-            Ui.GaugeRow(rows, ctx.T("ui.troops.row.cohesion"), (float)cohesion / cohesionMax, new Color(0.788f, 0.588f, 0.169f), cohesion.ToString(), barWidth: bar);
+            long morale = u.Morale.FloorToLong(), moraleMax = System.Math.Max(1, ctx.Defs.Campaign.MoraleMax.FloorToLong());
+            Ui.GaugeRow(rows, ctx.T("ui.troops.row.morale"), (float)morale / moraleMax, new Color(0.788f, 0.588f, 0.169f), morale.ToString(), barWidth: bar);
 
             // 오른쪽 = [보충] [치료] [훈련] (2026-12-06 사용자): 누르면 공용 작업 창 (장수 바로 치료와 같은 창). 할 일이 없으면 흐리게 (누르면 까닭 알림).
             // 단추에는 글만 (부상병 수 · "최대"는 왼쪽 줄에 이미 보여서 뺌)

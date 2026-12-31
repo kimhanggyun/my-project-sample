@@ -416,6 +416,27 @@ namespace Game.Unity.Screens
         private const int PageSize = 40;
         private static int _shown = PageSize;
 
+        /// <summary>[등급: 전체 ▾]: 목록에 등급마다 인원. 고르면 pick(등급 id, 전체 = null).</summary>
+        internal static void GradeButton(GameContext ctx, RectTransform head, RectTransform root, string grade, IReadOnlyCollection<GeneralState> generals, System.Action<string> pick, float width = 230)
+        {
+            var grades = new List<(string, string)>();
+            string Line(string name, int n) => name + "  " + Ui.Colored(ctx.T("ui.generals.count", n.ToString("N0")), Palette.TextDim);
+            grades.Add(("", Line(ctx.T("ui.filter.all"), generals.Count)));
+            var byRank = new List<Game.Data.Defs.GachaGradeDef>(ctx.Defs.Gacha.Grades);
+            byRank.Sort((a, b) => b.Rank.CompareTo(a.Rank));
+            foreach (var gr in byRank)
+                grades.Add((gr.Id, Line(ctx.T("grade." + gr.Id), Game.Flow.GeneralRoster.OfGrade(ctx.Defs, generals, gr.Id).Count)));
+            Ui.PickButton(head, root, ctx.T("ui.generals.grade", ctx.T(grade == null ? "ui.filter.all" : "grade." + grade)), grades, grade ?? "", id => pick(id == "" ? null : id), width);
+        }
+
+        /// <summary>[정렬: 등급 ▾].</summary>
+        internal static void SortButton(GameContext ctx, RectTransform head, RectTransform root, string sort, System.Action<string> pick, float width = 230)
+        {
+            var sorts = new List<(string, string)>();
+            foreach (var s in Game.Flow.GeneralSorts.All) sorts.Add((s, ctx.T("ui.generals.sort." + s)));
+            Ui.PickButton(head, root, ctx.T("ui.generals.sort", ctx.T("ui.generals.sort." + sort)), sorts, sort, pick, width);
+        }
+
         public void Build(GameApp app, RectTransform root)
         {
             var ctx = app.Context;
@@ -425,29 +446,9 @@ namespace Game.Unity.Screens
 
             var sorted = Listed(ctx);
             var head = Ui.HeaderRow(list, ctx.T("ui.tab.general"), ctx.T("ui.generals.count", sorted.Count.ToString("N0")));
-            // 등급 거르기 (처음 = 전체, 정렬 왼쪽 같은 모양): 목록에 등급마다 인원
-            var grades = new List<(string, string)>();
-            string Line(string name, int n) => name + "  " + Ui.Colored(ctx.T("ui.generals.count", n.ToString("N0")), Palette.TextDim);
-            grades.Add(("", Line(ctx.T("ui.filter.all"), ctx.State.Generals.Count)));
-            var byRank = new List<Game.Data.Defs.GachaGradeDef>(ctx.Defs.Gacha.Grades);
-            byRank.Sort((a, b) => b.Rank.CompareTo(a.Rank));
-            foreach (var gr in byRank)
-                grades.Add((gr.Id, Line(ctx.T("grade." + gr.Id), Game.Flow.GeneralRoster.OfGrade(ctx.Defs, ctx.State.Generals, gr.Id).Count)));
-            Ui.PickButton(head, root, ctx.T("ui.generals.grade", ctx.T(_grade == null ? "ui.filter.all" : "grade." + _grade)), grades, _grade ?? "",
-                id => { _grade = id == "" ? null : id; _shown = PageSize; Ui.Clear(root); Build(app, root); }, 230);
-            var sort = Ui.SecondaryButton(head, ctx.T("ui.generals.sort", ctx.T("ui.generals.sort." + _sort)) + " ▾", null, 70, 26);
-            Ui.Size(sort, 70, 230).flexibleWidth = 0;
-            var sortRt = (RectTransform)sort.transform;
-            sort.onClick.AddListener(() =>
-            {
-                var items = new List<(string, string, bool, System.Action)>();
-                foreach (var s in Game.Flow.GeneralSorts.All)
-                {
-                    string by = s;
-                    items.Add((ctx.T("ui.generals.sort." + by), by == _sort ? "✓" : null, true, () => { _sort = by; _shown = PageSize; Ui.Clear(root); Build(app, root); }));
-                }
-                Ui.PickMenu(root, sortRt, 300, items.ToArray());
-            });
+            // 등급 거르기 (처음 = 전체) · 정렬 — 부대 탭도 같은 단추
+            GradeButton(ctx, head, root, _grade, ctx.State.Generals, id => { _grade = id; _shown = PageSize; Ui.Clear(root); Build(app, root); });
+            SortButton(ctx, head, root, _sort, by => { _sort = by; _shown = PageSize; Ui.Clear(root); Build(app, root); });
             // [모집] · [도감] 버튼은 뺌 (2026-12-01 사용자: 아래 탭 줄에 모집 · 도감이 있음)
 
             var grid = Ui.Rect(list, "Grid");

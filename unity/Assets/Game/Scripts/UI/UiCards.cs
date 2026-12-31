@@ -27,8 +27,8 @@ namespace Game.Unity.UI
             public int Tier;
             public long Troops, Cap, Wounded;
             public int TrainingPct;
-            /// <summary>결속 (0 ~ CohesionMax, 퍼센트 아님 — 병력 목록과 같은 수).</summary>
-            public long Cohesion, CohesionMax = 1;
+            /// <summary>사기 (R-210): 전투를 시작하는 사기 (최대 MoraleMax).</summary>
+            public long Morale, MoraleMax = 1;
             public long Attack, Defense, Speed;
         }
 
@@ -138,8 +138,8 @@ namespace Game.Unity.UI
                 Cap = cap > 0 ? cap : u.Troops,
                 Wounded = u.Wounded,
                 TrainingPct = (int)(u.Training * 100).FloorToLong(),
-                Cohesion = u.Cohesion.FloorToLong(),
-                CohesionMax = System.Math.Max(1, ctx.Defs.Campaign.CohesionMax.FloorToLong()),
+                Morale = u.Morale.FloorToLong(),
+                MoraleMax = System.Math.Max(1, ctx.Defs.Campaign.MoraleMax.FloorToLong()),
                 Attack = t?.Stats?.Get("attack").FloorToLong() ?? 0,
                 Defense = t?.Stats?.Get("defense").FloorToLong() ?? 0,
                 Speed = t?.Stats?.Get("speed").FloorToLong() ?? 0,
@@ -241,7 +241,7 @@ namespace Game.Unity.UI
                         var (card, bg) = Shell(parent, role, 130, onOpen);
                         Picture(ctx, card, t.TroopType, 104, 14);
                         Text(card, t.Name, 30, 136, 14, -200, 44, FontStyle.Bold);
-                        Text(card, ctx.T("ui.card.trainShort", t.TrainingPct) + "   " + ctx.T("ui.card.cohesionShort", t.Cohesion), 22, 136, 62, -200, 40, FontStyle.Normal, Palette.TextDim);
+                        Text(card, ctx.T("ui.card.trainShort", t.TrainingPct) + "   " + ctx.T("ui.card.moraleShort", t.Morale), 22, 136, 62, -200, 40, FontStyle.Normal, Palette.TextDim);
                         Text(card, t.Troops.ToString("N0"), 34, -190, 14, -20, 50, FontStyle.Bold, null, TextAnchor.MiddleRight, true);
                         if (t.Wounded > 0) Text(card, ctx.T("ui.card.wounded", t.Wounded.ToString("N0")), 20, -190, 66, -20, 36, FontStyle.Normal, Palette.Bad, TextAnchor.MiddleRight, true);
                         UiKit.DressCard(card, bg, role, null);
@@ -255,7 +255,7 @@ namespace Game.Unity.UI
                         float y = 74;
                         GaugeLine(ctx.T("ui.card.troops"), t.Cap > 0 ? (float)t.Troops / t.Cap : 1f, new Color(0.247f, 0.435f, 0.69f), t.Troops.ToString("N0"));
                         GaugeLine(ctx.T("ui.card.training"), t.TrainingPct / 100f, Palette.Good, t.TrainingPct + "%");
-                        GaugeLine(ctx.T("ui.card.cohesion"), (float)t.Cohesion / t.CohesionMax, new Color(0.85f, 0.65f, 0.2f), t.Cohesion.ToString());
+                        GaugeLine(ctx.T("ui.card.morale"), (float)t.Morale / t.MoraleMax, new Color(0.85f, 0.65f, 0.2f), t.Morale.ToString());
                         void GaugeLine(string label, float r, Color c, string value)
                         {
                             Text(card, label, 24, 232, y, -560, 40, FontStyle.Normal, Palette.TextDim);
@@ -280,7 +280,7 @@ namespace Game.Unity.UI
                             Text(card, val.ToString(), 26, -96, y, -20, 40, FontStyle.Bold, null, TextAnchor.MiddleRight, true);
                             y += 46;
                         }
-                        Text(card, ctx.T("ui.card.trainShort", t.TrainingPct) + "   " + ctx.T("ui.card.cohesionShort", t.Cohesion), 24, 20, 290, -20, 40, FontStyle.Normal, Palette.TextDim);
+                        Text(card, ctx.T("ui.card.trainShort", t.TrainingPct) + "   " + ctx.T("ui.card.moraleShort", t.Morale), 24, 20, 290, -20, 40, FontStyle.Normal, Palette.TextDim);
                         UiKit.DressCard(card, bg, role, null);
                         return card;
                     }

@@ -34,6 +34,22 @@ namespace Game.Data.Validation
                     foreach (var t in g.Traits)
                         if (!d.Traits.Traits.ContainsKey(t)) errors.Add($"장수 '{g.Id}': 정의되지 않은 특성 '{t}' (traits.json).");
             }
+            // 병종 적성 (R-209): 종류는 기본 병종, 장수마다 등급에 맞는 개수만큼 겹치지 않게
+            foreach (var l in d.Aptitudes.Lines)
+                if (!d.TroopTypes.TryGetValue(l, out var lt) || lt.Parent != null) errors.Add($"병종 적성 '{l}': 기본 병종이 아닙니다 (aptitude.json).");
+            if (d.Aptitudes.Lines.Count > 0)
+                foreach (var g in d.Generals.Values)
+                {
+                    var seen = new HashSet<string>();
+                    foreach (var a in g.Aptitude)
+                    {
+                        bool known = false;
+                        foreach (var l in d.Aptitudes.Lines) known |= l == a;
+                        if (!known || !seen.Add(a)) errors.Add($"장수 '{g.Id}': 병종 적성 '{a}'이 없거나 겹칩니다 (aptitude.json).");
+                    }
+                    if (!d.Aptitudes.CountByGrade.TryGetValue(g.Grade, out var want)) errors.Add($"병종 적성: 등급 '{g.Grade}'의 개수가 없습니다 (aptitude.json).");
+                    else if (g.Aptitude.Count != want) errors.Add($"장수 '{g.Id}': 병종 적성 {g.Aptitude.Count}개 (등급 {g.Grade}은 {want}개).");
+                }
             foreach (var t in d.Traits.Traits.Values) { CheckString(d, t.NameKey, errors); CheckString(d, t.DescKey, errors); }
 
             foreach (var p in d.Products.Values)

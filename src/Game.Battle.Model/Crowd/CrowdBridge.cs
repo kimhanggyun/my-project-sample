@@ -78,6 +78,7 @@ namespace Game.Battle.Model.Crowd
                     Row = row, Col = col, Troop = MainTroop(c) ?? "infantry", Formation = form, Count = count,
                     Commander = c.Role == "commander", Key = c.Id,
                     General = PresetOf(c.General), Might = StatOf(c.General?.Might), Intellect = StatOf(c.General?.Intellect),
+                    Aptitude = c.General?.Aptitude, Morale = MoraleOf(c), Training = TrainingOf(c),
                 };
                 if (ally) spec.Behavior = c.Delegated ? CrowdUnitSpec.Behaviors.Delegate : CrowdUnitSpec.Behaviors.Hold;
                 else if (flagBattle)
@@ -127,6 +128,27 @@ namespace Game.Battle.Model.Crowd
                 if (best == null || sum[u.TroopType] > sum[best]) best = u.TroopType;
             }
             return best;
+        }
+
+        /// <summary>군단의 시작 사기 (R-210): 부대마다 사기의 인원 가중 평균 (내림). 사기가 없는 부대(이야기 적)가 있으면 null = 규칙 moraleStart.</summary>
+        private static Fix? MoraleOf(CorpsSetup c)
+        {
+            long n = 0, sum = 0;
+            foreach (var u in c.Units)
+            {
+                if (u.Troops <= 0) continue;
+                if (!u.Morale.HasValue) return null;
+                n += u.Troops; sum = checked(sum + u.Morale.Value.Raw * u.Troops);
+            }
+            return n > 0 ? (Fix?)Fix.FromRaw(sum / n) : null;
+        }
+
+        /// <summary>군단의 훈련도 (0 ~ 1, 인원 가중 평균, 내림).</summary>
+        private static Fix TrainingOf(CorpsSetup c)
+        {
+            long n = 0, sum = 0;
+            foreach (var u in c.Units) if (u.Troops > 0) { n += u.Troops; sum = checked(sum + u.Training.Raw * u.Troops); }
+            return n > 0 ? Fix.FromRaw(sum / n) : Fix.Zero;
         }
 
         /// <summary>병력 → 병사 수 (올림, 1 ~ gridMaxCount).</summary>

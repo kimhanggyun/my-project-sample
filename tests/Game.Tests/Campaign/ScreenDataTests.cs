@@ -31,6 +31,15 @@ namespace Game.Tests.Campaign
             Assert.Equal(s.Generals.Count, GeneralRoster.OfGrade(Kit.D, s.Generals, null).Count);
             Assert.All(GeneralRoster.OfGrade(Kit.D, s.Generals, "rare"), g => Assert.Equal("rare", Kit.D.Generals[g.GeneralId].Grade));
             Assert.Equal(s.Generals.Count, Kit.D.Gacha.Grades.Sum(g => GeneralRoster.OfGrade(Kit.D, s.Generals, g.Id).Count));
+            // 편성 · 미편성 거르기 (2026-12-31): 둘을 더하면 전체, 깃발에 나간 장수는 편성
+            var none = new System.Collections.Generic.HashSet<string>();
+            var with = GeneralRoster.WithUnit(s, s.Generals, none, true); var without = GeneralRoster.WithUnit(s, s.Generals, none, false);
+            Assert.Equal(s.Generals.Count, with.Count + without.Count);
+            Assert.All(with, g => Assert.True(Game.Campaign.Roster.GeneralUnits.Of(s, g.GeneralId).Troops > 0));
+            Game.Campaign.Roster.GeneralUnits.SendOut(s, with[0].GeneralId);
+            Assert.Contains(GeneralRoster.WithUnit(s, s.Generals, none, false), g => g.GeneralId == with[0].GeneralId);
+            none.Add(with[0].GeneralId);
+            Assert.Contains(GeneralRoster.WithUnit(s, s.Generals, none, true), g => g.GeneralId == with[0].GeneralId);
             bool any = s.Generals.Any(g => GeneralRoster.NeedsAttention(Kit.D, s, g.GeneralId));
             var tabs = TabAlerts.Compute(Kit.D, s, new StoryFlow(Kit.D, Kit.Source, Kit.Clock()), 0);
             Assert.Equal(tabs.Contains("general"), any);

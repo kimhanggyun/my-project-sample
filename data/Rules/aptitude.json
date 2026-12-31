@@ -1,0 +1,5 @@
+{
+  "_comment": "장수 병종 적성 (R-209, traits.md 7장, 2026-12-31 사용자). lines = 적성 종류 (기본 병종 id, 화면 차례: 검 · 창 · 활 · 말). countByGrade = 등급마다 가진 적성 개수 — 장수마다 무엇을 가졌는지는 generals.json aptitude. 가산점은 crowd.json aptitudeMatchGrade · aptitudePp",
+  "lines": ["infantry", "spearman", "archer", "cavalry"],
+  "countByGrade": { "common": 1, "advanced": 1, "rare": 2, "hero": 2, "legend": 3, "myth": 4 }
+}

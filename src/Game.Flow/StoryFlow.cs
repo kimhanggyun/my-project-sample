@@ -67,8 +67,8 @@ namespace Game.Flow
         public long Losses { get; internal set; }
         public long Wounded { get; internal set; }
         public long Dead { get; internal set; }
-        public Fix CohesionBefore { get; internal set; }
-        public Fix CohesionAfter { get; internal set; }
+        public Fix MoraleBefore { get; internal set; }
+        public Fix MoraleAfter { get; internal set; }
     }
 
     /// <summary>결과 화면에 보여줄 것 (story.md 5장).</summary>
@@ -289,7 +289,7 @@ namespace Game.Flow
                         armor = CosmeticService.Worn(_defs, state, u.TroopType, CosmeticKinds.Armor); // 그 병종이 입은 것 (R-198)
                         horse = CosmeticService.Worn(_defs, state, u.TroopType, CosmeticKinds.Horse);
                     }
-                    cs.Units.Add(new UnitSetup { UnitId = u.UnitId + SubUnitMark + st.Slot, Slot = st.Slot, TroopType = u.TroopType, Troops = st.Troops, Cohesion = u.Cohesion, Training = u.Training,
+                    cs.Units.Add(new UnitSetup { UnitId = u.UnitId + SubUnitMark + st.Slot, Slot = st.Slot, TroopType = u.TroopType, Troops = st.Troops, Morale = u.Morale, Training = u.Training,
                         Armor = armor, Horse = horse });
                 }
                 setup.Corps.Add(cs);
@@ -385,7 +385,7 @@ namespace Game.Flow
                     UnitState u = null;
                     try { u = RetiredTroops.Current(OnlineJson.Read<UnitState>(du.UnitJson)); } catch (System.Exception) { }
                     if (u == null || !_defs.TroopTypes.TryGetValue(u.TroopType ?? "", out var tt) || !SlotIds.IsValid(du.Slot)) { errors.Add(Why.Of("defense.unitUnreadable")); return; }
-                    cs.Units.Add(new UnitSetup { UnitId = id + "_" + du.Slot, Slot = du.Slot, TroopType = u.TroopType, Troops = u.Troops, Cohesion = u.Cohesion, Training = u.Training,
+                    cs.Units.Add(new UnitSetup { UnitId = id + "_" + du.Slot, Slot = du.Slot, TroopType = u.TroopType, Troops = u.Troops, Morale = u.Morale, Training = u.Training,
                         Armor = du.Armor, Horse = du.Horse }); // 수비 주인의 겉모습 (R-111)
                     daily = checked(daily + u.Troops * tt.SupplyPerDay);
                 }
@@ -427,7 +427,7 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 전투 결과 반영 (story.md 5장, flow.md 3장): 손실(부상·사망), 남은 군량 반환 + 승리 시 적 군량 포획(R-8), 부대 결속,
+        /// 전투 결과 반영 (story.md 5장, flow.md 3장): 손실(부상·사망), 남은 군량 반환 + 승리 시 적 군량 포획(R-8), 부대 사기,
         /// 장수 부상·포로, 적 포로, 대결 전적·성장 보상, 탐색 기억, 스텝 클리어·보상, 구출.
         /// </summary>
         /// <remarks>
@@ -462,13 +462,13 @@ namespace Game.Flow
                         report.Saved += ur.SavedTroops;
                         GeneralUnits.Lose(state, corpsGeneral, unit.UnitId, ur.Losses); // 그 장수 부대 인원도 (R-174)
                         if (wounded > 0) CasualtyService.ScheduleRecovery(b, unit, Time.UtcNow.ToUnixTimeSeconds());
-                        // 같은 병종 묶음의 칸들은 보고 한 줄로 모으고, 결속은 묶음마다 한 번만
+                        // 같은 병종 묶음의 칸들은 보고 한 줄로 모으고, 사기는 묶음마다 한 번만
                         var rep = report.Units.Find(x => x.UnitId == unit.UnitId);
                         if (rep == null)
                         {
-                            var before = unit.Cohesion;
-                            unit.Cohesion = Cohesion.After(_defs.Campaign, _campaignFlags, unit.Cohesion, report.Won);
-                            report.Units.Add(new UnitReport { UnitId = unit.UnitId, Losses = ur.Losses, Wounded = wounded, Dead = dead, CohesionBefore = before, CohesionAfter = unit.Cohesion });
+                            var before = unit.Morale;
+                            unit.Morale = UnitMorale.After(_defs.Campaign, _campaignFlags, unit.Morale, report.Won);
+                            report.Units.Add(new UnitReport { UnitId = unit.UnitId, Losses = ur.Losses, Wounded = wounded, Dead = dead, MoraleBefore = before, MoraleAfter = unit.Morale });
                         }
                         else { rep.Losses += ur.Losses; rep.Wounded += wounded; rep.Dead += dead; }
                     }
@@ -583,6 +583,7 @@ namespace Game.Flow
                 Temperament = def.Temperament,
                 Skills = new List<string>(g.LearnedSkills),
                 Traits = new List<string>(g.LearnedTraits),
+                Aptitude = new List<string>(def.Aptitude), // 병종 적성 (R-209): 정의에서 — 이미 가진 장수도 그대로 받음
             };
         }
 

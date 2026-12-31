@@ -26,7 +26,7 @@ namespace Game.Campaign.Roster
         }
 
         /// <summary>
-        /// 세이브의 없앤 병종 묶음을 바뀐 병종 묶음에 합친다 (병력 · 부상병 더함, 훈련도 · 결속은 인원 가중 평균). 편성 칸 · 장수 부대도 같이.
+        /// 세이브의 없앤 병종 묶음을 바뀐 병종 묶음에 합친다 (병력 · 부상병 더함, 훈련도 · 사기는 인원 가중 평균). 편성 칸 · 장수 부대도 같이.
         /// 병종마다 묶음이 하나인 세이브(<see cref="Army.Normalize"/> 뒤)에 쓴다. 바꾼 것이 있으면 true — 두 번째부터는 아무것도 안 한다.
         /// </summary>
         public static bool Apply(CampaignState s)
@@ -42,7 +42,7 @@ namespace Game.Campaign.Roster
                 if (into == null) { Current(old); continue; }
                 long na = into.Troops + into.Wounded, nb = old.Troops + old.Wounded;
                 into.Training = Army.Mix(into.Training, na, old.Training, nb);
-                into.Cohesion = Army.Mix(into.Cohesion, na, old.Cohesion, nb);
+                into.Morale = Army.Mix(into.Morale, na, old.Morale, nb);
                 into.Troops += old.Troops;
                 into.Wounded += old.Wounded;
                 if (old.Wounded > 0) into.WoundedRecoverAtUnixSeconds = System.Math.Max(into.WoundedRecoverAtUnixSeconds, old.WoundedRecoverAtUnixSeconds);

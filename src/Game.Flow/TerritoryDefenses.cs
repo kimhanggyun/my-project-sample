@@ -79,7 +79,7 @@ namespace Game.Flow
                 g.Status = GeneralStatus.Available;
                 g.StatusUntilUnixSeconds = 0;
                 var dc = new DefenseCorps { GeneralJson = OnlineJson.Write(g), Formation = c.Formation };
-                // 병종 칸 → 진형 칸 6개 자동 배치 (army-v2.md 5장), 칸마다 그 병종 묶음의 훈련도·결속
+                // 병종 칸 → 진형 칸 6개 자동 배치 (army-v2.md 5장), 칸마다 그 병종 묶음의 훈련도 · 사기
                 var picks = new List<(string unitId, string troopType, long troops)>();
                 foreach (var p in c.Picks) { var pu = owner.FindUnit(p.UnitId); if (pu != null) picks.Add((p.UnitId, pu.TroopType, p.Troops)); }
                 foreach (var st in Army.Layout(defs, picks))

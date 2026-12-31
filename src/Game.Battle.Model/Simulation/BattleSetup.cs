@@ -36,6 +36,8 @@ namespace Game.Battle.Model.Simulation
         public List<string> Skills { get; set; } = new List<string>();
         /// <summary>가진 특성 (traits.json의 효과가 전투에 들어간다, R-67).</summary>
         public List<string> Traits { get; set; } = new List<string>();
+        /// <summary>병종 적성 (R-209): 기본 병종 id들.</summary>
+        public List<string> Aptitude { get; set; } = new List<string>();
 
         /// <summary>통솔·무력·지략 밖의 능력치 (능력치는 확장형, battle.md 2.9).</summary>
         public Dictionary<string, Fix> OtherStats { get; set; } = new Dictionary<string, Fix>();
@@ -53,6 +55,7 @@ namespace Game.Battle.Model.Simulation
         {
             Skills = new List<string>(def.InnateSkills),
             Traits = new List<string>(def.Traits ?? new List<string>()),
+            Aptitude = new List<string>(def.Aptitude),
             Id = def.Id,
             Leadership = def.Stats.Get("leadership"),
             Might = def.Stats.Get("might"),
@@ -89,9 +92,9 @@ namespace Game.Battle.Model.Simulation
         public string Slot { get; set; }
         public string TroopType { get; set; }
         public long Troops { get; set; }
-        /// <summary>부대 결속 (0~100).</summary>
-        public Fix Cohesion { get; set; }
-        /// <summary>부대 훈련도 (0~1, R-52). 새 전투는 읽지 않는다 (공격·방어 보정은 옛 전투의 것 — 구현 전).</summary>
+        /// <summary>부대 사기 (R-210): 전투를 시작하는 사기. 없으면(이야기 적) 규칙 moraleStart.</summary>
+        public Fix? Morale { get; set; }
+        /// <summary>부대 훈련도 (0~1, R-52): 높을수록 더 세게 치고 덜 맞는다 (R-210, crowd.json trainingPp).</summary>
         public Fix Training { get; set; }
         /// <summary>겉모습 (치장, cosmetics.md 7장, R-108): 입은 갑옷 · 말 색 id. **규칙 계산 · 상태 해시는 읽지 않는다** (그림만). 없으면 기본.</summary>
         public string Armor { get; set; }

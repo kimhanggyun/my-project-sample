@@ -11,7 +11,7 @@ namespace Game.Unity.Screens
     /// <summary>
     /// 전투 결과 (story.md 5장, 20 시안 v2 → 2026-12-04 사용자 "디자인 너무 구려" 다시 짬). 보여줄 내용은 규칙 쪽 <see cref="BattleReport"/>가 이미 계산했다.
     /// 출진 화면과 같은 틀: 맨 위 전장 띠 (맵 · 전투 이름 · 큰 승리/패배 · 칩, 오른쪽 큰 도장이 찍힘, 아래 줄 = 깃발 결과 · 서버 확인) →
-    /// 숫자 셋 (전사 · 부상 · 적 격파) → 패배 팁 (R-104) → 우리 군단 (출진 화면 부대 카드 + 손실 · 경험치 · Lv UP · 결속) → 얻은 것 (아이콘 칸) → 포로 (초상 칸).
+    /// 숫자 셋 (전사 · 부상 · 적 격파) → 패배 팁 (R-104) → 우리 군단 (출진 화면 부대 카드 + 손실 · 경험치 · Lv UP · 사기) → 얻은 것 (아이콘 칸) → 포로 (초상 칸).
     /// 접는 줄 없음 — 다 펼쳐 보인다. 아래 고정 [▶ 녹화 ⋯] + 주요 [계속 › 다음: …].
     /// </summary>
     public sealed class ResultScreen : GameScreen
@@ -242,7 +242,7 @@ namespace Game.Unity.Screens
 
         /// <summary>
         /// 우리 군단: 군단마다 출진 화면과 같은 부대 카드 (<see cref="SortiePrep.CorpsCard"/>) 아래에 이번 전투 줄 —
-        /// 손실 막대 (살아남음 초록 · 부상 주황 · 전사 빨강) + −n, 경험치 막대 (원래 진하게 + 이번 밝게) + +n · Lv UP 금 알약, 결속 ↑↓. 다친 · 잡힌 장수는 꼬리표.
+        /// 손실 막대 (살아남음 초록 · 부상 주황 · 전사 빨강) + −n, 경험치 막대 (원래 진하게 + 이번 밝게) + +n · Lv UP 금 알약, 사기 ↑↓. 다친 · 잡힌 장수는 꼬리표.
         /// </summary>
         private void Ours(RectTransform body)
         {
@@ -271,14 +271,14 @@ namespace Game.Unity.Screens
                 Ui.Column(stats, 6, 0).childAlignment = TextAnchor.UpperLeft;
                 // 손실
                 long start = 0, wounded = 0, dead = 0;
-                Fix cohBefore = Fix.Zero, cohAfter = Fix.Zero; bool coh = false;
+                Fix moraleBefore = Fix.Zero, moraleAfter = Fix.Zero; bool moraleMoved = false;
                 foreach (var p in comp.Picks)
                 {
                     start += p.Troops;
                     var ur = _report.Units.Find(u => u.UnitId == p.UnitId);
                     if (ur == null) continue;
                     wounded += ur.Wounded; dead += ur.Dead;
-                    if (ur.CohesionAfter != ur.CohesionBefore) { coh = true; cohBefore = ur.CohesionBefore; cohAfter = ur.CohesionAfter; }
+                    if (ur.MoraleAfter != ur.MoraleBefore) { moraleMoved = true; moraleBefore = ur.MoraleBefore; moraleAfter = ur.MoraleAfter; }
                 }
                 var lr = Ui.Row(stats, "Loss", 30, 10);
                 LossBar(lr, start, wounded, dead);
@@ -296,12 +296,12 @@ namespace Game.Unity.Screens
                     if (x.levelAfter > x.levelBefore) Pill(er, "Lv " + x.levelBefore + "→" + x.levelAfter, SortiePrep.Gold, 110);
                     else { var en = Ui.Label(er, "+" + x.gained.ToString("N0"), 20, TextAnchor.MiddleRight, Palette.Good); Ui.Size(en, 30, 110).flexibleWidth = 0; }
                 }
-                // 결속
-                if (coh)
+                // 사기
+                if (moraleMoved)
                 {
-                    bool up = cohAfter > cohBefore;
-                    var d = up ? cohAfter - cohBefore : cohBefore - cohAfter;
-                    var cl = Ui.Label(stats, T("ui.result.bondName") + (up ? " ↑ +" : " ↓ −") + d.ToDisplayDouble().ToString("0.#"), 20, TextAnchor.MiddleLeft, up ? Palette.Good : Palette.Bad);
+                    bool up = moraleAfter > moraleBefore;
+                    var d = up ? moraleAfter - moraleBefore : moraleBefore - moraleAfter;
+                    var cl = Ui.Label(stats, T("ui.result.morale") + (up ? " ↑ +" : " ↓ −") + d.ToDisplayDouble().ToString("0.#"), 20, TextAnchor.MiddleLeft, up ? Palette.Good : Palette.Bad);
                     Ui.Size(cl, 28);
                 }
             }

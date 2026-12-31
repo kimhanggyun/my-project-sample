@@ -45,7 +45,7 @@ flowchart TD
 앱 시작:  스플래시 → (버전 확인) → 로그인 → (첫 실행: 약관·초기 지급) → 타이틀 → 메인
 메인:     상단(자원·우편·상점·설정) / 띠 배너 / 하단 탭(영토·군대·대전연습·모집·연합·도감)
 진행 루프: 영토 탭에서 깃발 고르기 → 출진 편성 → 전투 → 결과 → 저장 · 서버 검증 → 메인
-성장 루프: 결과(부대 결속·해금) → 키우기 탭(장수 레벨·부대 훈련, TO-BE) → 편성 → 다음 출진
+성장 루프: 결과(부대 사기·해금) → 키우기 탭(장수 레벨·부대 훈련, TO-BE) → 편성 → 다음 출진
 온라인 루프: 키우기 → 서버 등록 → 다른 유저가 이력 보고 고용 → 등록자 보상 → 다시 키우기 (서버 도입 후)
 대전 루프 (확장): 편성 → 매칭 → 1:1 · N:N 대전 → 랭킹·보상
 ```
@@ -62,7 +62,7 @@ flowchart TD
 | 4 | 영토 탭 | 지도, 깃발 꽂기 · 추가 파견 · 회수, 깃발전 출진 (스토리 탭 · 스텝은 없앰) | [content/territory-v2.md](content/territory-v2.md) | 구현됨 |
 | 5 | 부대 편성 탭 | 군단 구성, 상황별 편성 | [content/formation.md](content/formation.md) | Step 1~2 |
 | 6 | 전투 | 병사 단위 전투 (옛 군단 지휘 전투는 없앰) | [content/battle-crowd.md](content/battle-crowd.md) | 구현됨 |
-| 7 | 결과·포로 처리 | 부대 결속, (더딘) 장수 경험치, 군량 포획, 숨은 보상, 등용·해방, 구출 | [content/captivity.md](content/captivity.md), [content/economy.md](content/economy.md) | Step 2 |
+| 7 | 결과·포로 처리 | 부대 사기, (더딘) 장수 경험치, 군량 포획, 숨은 보상, 등용·해방, 구출 | [content/captivity.md](content/captivity.md), [content/economy.md](content/economy.md) | Step 2 |
 | 8 | 장수 키우기 | 스킬북·특성서 사용, 대결 전적 보상 (세부 성장은 TO-BE) | [content/general-growth.md](content/general-growth.md) | 일부 먼저 |
 | 9 | 부대 키우기 | 병종 승급, 진형 해금 | [content/troop-growth.md](content/troop-growth.md) | TO-BE |
 | 10 | 군량·결제 | 군량 획득·소비, 결제 상품 | [content/economy.md](content/economy.md) | 표시 Step 1, 결제 이후 |
@@ -81,7 +81,7 @@ flowchart TD
 | 새 게임 | 장수 3명, 군단, 배운 진형·스킬, 시작 군량, 기본 편성 |
 | 편성 저장 | 상황별 편성 |
 | 출진 | 고용 비용 (곡식은 가져가지 않음, 2026-12-08) |
-| 전투 종료 | **부대 결속**, 장수 경험치(더디게, 스위치), 포획 군량 (이기면), 장수 상태(부상) |
+| 전투 종료 | **부대 사기**, 장수 경험치(더디게, 스위치), 포획 군량 (이기면), 장수 상태(부상) |
 | 포로 처리 | 등용된 장수 추가, 감금 중인 적 장수, 구출 전투 생성 |
 | 녹화 저장 | 내 녹화 목록 |
 | 광고·결제 | 군량, 광고 제거 권한 |

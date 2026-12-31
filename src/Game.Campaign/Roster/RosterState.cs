@@ -69,7 +69,12 @@ namespace Game.Campaign.Roster
         public long Wounded { get; set; }
         public long WoundedRecoverAtUnixSeconds { get; set; }
         public Fix Training { get; set; }
-        public Fix Cohesion { get; set; }
+        /// <summary>사기 (R-210): 전투를 시작하는 사기 (campaign.json unitMorale base ~ max). 이기면 오르고 지면 내린다.</summary>
+        public Fix Morale { get; set; } = OldMoraleBase;
+        /// <summary>예전 저장(세이브 · 깃발 사본 · 용병 등록)의 결속 0 ~ 100을 읽을 때 사기로: 70 + 결속 × 0.3. 읽기 전용이라 다시 저장되지 않는다.</summary>
+        [Newtonsoft.Json.JsonProperty]
+        public Fix Cohesion { set { Morale = OldMoraleBase + Fix.Clamp(value, Fix.Zero, Fix.FromInt(100)) * 3 / 10; } }
+        private static readonly Fix OldMoraleBase = Fix.FromInt(70);
         /// <summary>승급으로 갈라져 나온 부대면 그 기본(위) 부대 id (troop-growth.md 2장, R-52). 기본 부대는 null.</summary>
         public string ParentUnitId { get; set; }
     }

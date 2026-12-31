@@ -707,11 +707,13 @@ namespace Game.Unity.UI
             }
             if (d.Attention)
             {
-                var dot = Place(Rect(card, "AlertDot"), W - 14 - 38, 22, 30, 30);
+                var dot = Place(Rect(card, "AlertDot"), W - 70 - 38, 25, 30, 30); // 적성 그림 왼쪽
                 var dotImg = Background(dot, Palette.Seal);
                 dotImg.sprite = UiShapes.Circle;
                 dotImg.raycastTarget = false;
             }
+
+            AptitudeChips.Column(ctx, card, d.Id, W - 70, 22, dim ? 186 : 234); // 병종 적성 (R-209): 네 개까지 초상 칸 안에 들어감
 
             if (d.Tags != null && d.Tags.Count > 0)
             {
@@ -944,7 +946,7 @@ namespace Game.Unity.UI
         /// </summary>
         /// <param name="below">값 글자를 막대 아래 가운데에 (2026-12-01 사용자: 승급 · 해산은 막대 오른쪽에 버튼을 두고 값은 아래로).</param>
         public static (RectTransform row, Slider slider) AmountSlider(Transform parent, string label, long value, long min, long max, long step,
-            Action<long> onLive, Action<long> onCommit = null, float height = 76, bool below = false)
+            Action<long> onLive, Action<long> onCommit = null, float height = 76, bool below = false, bool showValue = true)
         {
             var row = Row(parent, "AmountSlider", height, 14);
             var h = row.GetComponent<HorizontalLayoutGroup>();
@@ -1016,6 +1018,13 @@ namespace Game.Unity.UI
             slider.SetValueWithoutNotify(Mathf.Clamp(start, 0, steps));
             slider.transition = Selectable.Transition.None;
 
+            if (!showValue)
+            {
+                // 값 글자는 부르는 쪽 (부대 카드: 병종 이름 줄 오른쪽)
+                slider.onValueChanged.AddListener(f => onLive?.Invoke(ToValue(f)));
+                if (onCommit != null) area.gameObject.AddComponent<PointerUp>().Released += () => onCommit(ToValue(slider.value));
+                return (row, slider);
+            }
             var v = Label(below ? (Transform)holder : row, "", 30, below ? TextAnchor.UpperCenter : TextAnchor.MiddleRight);
             v.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (below) Size(v, 36); else Size(v, height, 230).flexibleWidth = 0;

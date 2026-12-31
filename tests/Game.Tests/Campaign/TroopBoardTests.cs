@@ -90,7 +90,7 @@ namespace Game.Tests.Campaign
             var inf = back.FindUnit("infantry");
             Assert.Equal((3900L, 100L), (inf.Troops, inf.Wounded));
             Assert.Equal(Fix.Parse("0.7"), inf.Training); // (3000 × 0.8 + 1000 × 0.4) ÷ 4000
-            Assert.Equal(Fix.FromInt(50), inf.Cohesion);
+            Assert.Equal(Fix.FromInt(85), inf.Morale); // 결속 50 → 사기 70 + 50 × 0.3 (R-210)
             Assert.Null(back.FindUnit("engineer").ParentUnitId);
             Assert.Equal(200L, back.FindUnit("engineer").Troops);
             Assert.Equal(("infantry", 700L), (back.GeneralUnits["general_b"].UnitId, back.GeneralUnits["general_b"].Troops));

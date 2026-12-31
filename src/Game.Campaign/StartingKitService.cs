@@ -20,7 +20,7 @@ namespace Game.Campaign
                 state.Generals.Add(gs);
             }
             foreach (var u in kit.Units)
-                state.Units.Add(new UnitState { UnitId = u.Id, TroopType = u.TroopType, Troops = u.Troops, Training = Fix.Zero, Cohesion = Fix.Zero });
+                state.Units.Add(new UnitState { UnitId = u.Id, TroopType = u.TroopType, Troops = u.Troops, Training = Fix.Zero, Morale = defs.Campaign.MoraleBase });
             foreach (var c in kit.Compositions)
             {
                 var comp = new CorpsComposition { GeneralId = c.General, Formation = c.Formation, Role = c.Role };

@@ -116,6 +116,10 @@ namespace Game.Battle.Model.Crowd
             public System.Collections.Generic.IReadOnlyDictionary<string, string> Aptitude = new System.Collections.Generic.Dictionary<string, string>();
         }
         public System.Collections.Generic.IReadOnlyDictionary<string, GeneralPreset> GeneralPresets { get; private set; } = new System.Collections.Generic.Dictionary<string, GeneralPreset>();
+        /// <summary>캠페인 장수가 가진 병종 적성의 등급 (R-209).</summary>
+        public string AptitudeMatchGrade { get; private set; } = "A";
+        /// <summary>훈련도 100%일 때 치는 쪽 + · 맞는 쪽 − %p (R-210).</summary>
+        public Fix TrainingPp { get; private set; }
         public System.Collections.Generic.IReadOnlyDictionary<string, Fix> AptitudePp { get; private set; } = new System.Collections.Generic.Dictionary<string, Fix>();
         public Fix GeneralHpMight { get; private set; }
         public int GeneralFightMight { get; private set; }
@@ -518,6 +522,9 @@ namespace Game.Battle.Model.Crowd
             var aptPp = new System.Collections.Generic.Dictionary<string, Fix>();
             foreach (var p in JsonUtil.RequireObject(o, "aptitudePp", c).Properties()) aptPp[p.Name] = JsonUtil.ToFix(p.Value, c + ".aptitudePp." + p.Name);
             rules.AptitudePp = aptPp;
+            rules.AptitudeMatchGrade = JsonUtil.RequireString(o, "aptitudeMatchGrade", c);
+            if (!aptPp.ContainsKey(rules.AptitudeMatchGrade)) throw new DataException(c + ".aptitudeMatchGrade: aptitudePp에 없는 등급 '" + rules.AptitudeMatchGrade + "'");
+            rules.TrainingPp = JsonUtil.RequireFix(o, "trainingPp", c);
             Dictionary<string, Fix> FixMap(string key)
             {
                 var d = new Dictionary<string, Fix>();

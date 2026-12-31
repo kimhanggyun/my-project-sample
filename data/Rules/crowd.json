@@ -206,6 +206,9 @@
     "strategist": { "might": 38, "intellect": 92, "role": "rear" }
   },
   "aptitudePp": { "S": 15, "A": 8, "B": 0, "C": -10 },
+  "_aptitudeMatch": "R-209 (2026-12-31 사용자 \"기병 특성이 기병 편성하면 가산점\"): 캠페인 장수가 가진 병종 적성(generals.json aptitude)의 등급 — 그 계열이면 aptitudePp의 이 등급, 아니면 B (벌점 없음). R-210: trainingPp = 훈련도 100%일 때 치는 쪽 + · 맞는 쪽 − %p (훈련도에 비례). 둘 다 임시값, 나중에 한꺼번에 맞춤",
+  "aptitudeMatchGrade": "A",
+  "trainingPp": 10,
   "generalHpMight": 70,
   "generalFightMight": 60,
   "generalMightPp": 2,

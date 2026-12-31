@@ -90,13 +90,13 @@ namespace Game.Tests
             var d = Real();
             var state = StartingKitService.CreateNewGame(d);
             state.Generals[0].StatGrowth["might"] = Fix.Parse("1.5");
-            state.Units[0].Cohesion = Fix.Parse("12.25");
+            state.Units[0].Morale = Fix.Parse("82.25");
             var svc = new CampaignSaveService(new InMemorySaveStore());
             svc.Save(state);
             var loaded = svc.Load();
             Assert.Equal(state.Generals.Count, loaded.Generals.Count);
             Assert.Equal(Fix.Parse("1.5"), loaded.Generals[0].StatGrowth["might"]);
-            Assert.Equal(Fix.Parse("12.25"), loaded.Units[0].Cohesion);
+            Assert.Equal(Fix.Parse("82.25"), loaded.Units[0].Morale);
             Assert.Equal(state.Wallet[ResourceIds.Supply], loaded.Wallet[ResourceIds.Supply]);
             Assert.Equal(state.Compositions[0].Picks[0].UnitId, loaded.Compositions[0].Picks[0].UnitId);
             Assert.Equal(state.Compositions[0].Picks[0].Troops, loaded.Compositions[0].Picks[0].Troops);

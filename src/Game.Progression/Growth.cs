@@ -76,16 +76,16 @@ namespace Game.Progression
         }
     }
 
-    /// <summary>부대 결속 (battle.md 2.19.1, 스위치 cohesionGain): 승리하면 쌓이고 패배하면 조금 줄어든다.</summary>
-    public static class Cohesion
+    /// <summary>부대 사기 (R-210, 스위치 moraleGain): 승리하면 오르고 패배하면 조금 내린다 (base ~ max). 이 값이 전투를 시작하는 사기.</summary>
+    public static class UnitMorale
     {
-        public const string CohesionGainFlag = "cohesionGain";
+        public const string MoraleGainFlag = "moraleGain";
 
         public static Fix After(CampaignRules rules, RuleFlags flags, Fix current, bool won)
         {
-            if (!flags.IsEnabled(CohesionGainFlag)) return current;
-            Fix next = won ? current + rules.CohesionWinGain : current - rules.CohesionLossPenalty;
-            return Fix.Clamp(next, Fix.Zero, rules.CohesionMax);
+            if (!flags.IsEnabled(MoraleGainFlag)) return current;
+            Fix next = won ? current + rules.MoraleWinGain : current - rules.MoraleLossPenalty;
+            return Fix.Clamp(next, rules.MoraleBase, rules.MoraleMax);
         }
     }
 }
