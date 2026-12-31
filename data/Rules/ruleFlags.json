@@ -51,7 +51,7 @@
     "battleLevelUp": {
       "default": true
     },
-    "cohesionGain": {
+    "moraleGain": {
       "default": true
     },
     "generalInjury": {

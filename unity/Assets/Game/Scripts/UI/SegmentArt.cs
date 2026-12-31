@@ -333,6 +333,12 @@ namespace Game.Unity.UI
                     AddRect(s, Ink.K, 7.5f, 16, 9, 2);
                     AddRect(s, Ink.M, 11, 18, 2, 5);
                     return s;
+                case "ico.saber": // 보병 적성: 휜 칼 (무력 아이콘의 곧은 검과 다르게)
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M7.4 14.6 Q14.5 10.5 18.5 1.5 Q23.5 9.5 17.5 15.5 Q13.8 18.8 9.6 17.4Z");
+                    Add(s, Ink.K, "M4.6 13 L11.2 19.6 L9.8 21 L3.2 14.4Z");
+                    Add(s, Ink.M, "M5.4 17 L7.2 18.8 L3.4 22.6 L1.6 20.8Z");
+                    return s;
                 case "ico.recruit":
                     s.W = 24; s.H = 24; s.Scale = 6;
                     AddEllipse(s, Ink.K, 9, 8, 3.6f, 3.6f);

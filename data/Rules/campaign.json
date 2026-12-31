@@ -20,7 +20,9 @@
     "heavyHours": 6,
     "healGoldPerHourLeft": 50
   },
-  "cohesion": {
+  "unitMorale": {
+    "_comment": "부대 사기 (R-210, 2026-12-31 사용자: 결속을 없애고 사기로) = 전투를 시작하는 사기. base = 새 병사 · 가장 낮은 값, 이기면 +winGain, 지면 −lossPenalty, 최대 max. 임시값",
+    "base": 70,
     "winGain": 2,
     "lossPenalty": 1,
     "max": 100
@@ -55,7 +57,7 @@
     "floorTroops": 3000
   },
   "lord": {
-    "_comment": "계급 = 계정(군주) 레벨 (army-v2.md 2장, 2026-11-14 확정). ranks: 그 레벨부터의 계급 — armies = 만들 수 있는 군단(3 × 3 판) 개수 (R-175, 2026-11-30 사용자: 1군단 · 2군단 …, 1 · 2 · 2 · 3 · 3 · 4 임시), corps = 판 하나에 넣는 부대 수 (R-175부터 모두 9), slots = 군단당 병종 칸 수 (R-159부터 모두 1 — 한 군단 = 장수 하나 + 병종 하나), (troopMax는 R-176에서 뺌 — 모집 무제한, 유지비 upkeep으로 막음), flagRadiusM = 영토 깃발 원 반지름 · 꽂을 수 있는 거리(m, territory-v2.md 2.2, 모든 장수 같음). recruit: 징병·모병으로 들어오는 새 병사의 훈련도·결속(%) = min(max, base + perLevel × (레벨 − 1)), 기존 병력과 인원 가중 평균. 경험치는 아직 없음 (마스터 dev.lordLevel). 수치는 예시",
+    "_comment": "계급 = 계정(군주) 레벨 (army-v2.md 2장, 2026-11-14 확정). ranks: 그 레벨부터의 계급 — armies = 만들 수 있는 군단(3 × 3 판) 개수 (R-175, 2026-11-30 사용자: 1군단 · 2군단 …, 1 · 2 · 2 · 3 · 3 · 4 임시), corps = 판 하나에 넣는 부대 수 (R-175부터 모두 9), slots = 군단당 병종 칸 수 (R-159부터 모두 1 — 한 군단 = 장수 하나 + 병종 하나), (troopMax는 R-176에서 뺌 — 모집 무제한, 유지비 upkeep으로 막음), flagRadiusM = 영토 깃발 원 반지름 · 꽂을 수 있는 거리(m, territory-v2.md 2.2, 모든 장수 같음). recruit: 징병·모병으로 들어오는 새 병사의 훈련도(%) = min(max, base + perLevel × (레벨 − 1)), 기존 병력과 인원 가중 평균. 경험치는 아직 없음 (마스터 dev.lordLevel). 수치는 예시",
     "maxLevel": 30,
     "recruit": { "base": 50, "perLevel": 2, "max": 90 },
     "ranks": [

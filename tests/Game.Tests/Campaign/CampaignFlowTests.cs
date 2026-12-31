@@ -239,15 +239,17 @@ namespace Game.Tests.Campaign
             Assert.Empty(GrowthEngine.Evaluate(Kit.D.GrowthTracks, Flags(Kit.D, "{\"duelGrowth\": false}"), counters, new Dictionary<string, long>()));
         }
 
-        [Fact(DisplayName = "결속: 승리 +, 패배 −, 0~최대, 스위치를 끄면 그대로")]
-        public void CohesionRules()
+        [Fact(DisplayName = "R-210 부대 사기: 승리 +2, 패배 −1, 70 ~ 100, 스위치를 끄면 그대로")]
+        public void UnitMoraleRules()
         {
             var r = Kit.D.Campaign;
             var on = Flags(Kit.D);
-            Assert.Equal(r.CohesionWinGain, Cohesion.After(r, on, Fix.Zero, true));
-            Assert.Equal(Fix.Zero, Cohesion.After(r, on, Fix.Zero, false));
-            Assert.Equal(r.CohesionMax, Cohesion.After(r, on, r.CohesionMax, true));
-            Assert.Equal(Fix.FromInt(7), Cohesion.After(r, Flags(Kit.D, "{\"cohesionGain\": false}"), Fix.FromInt(7), true));
+            Assert.Equal((Fix.FromInt(70), Fix.FromInt(100)), (r.MoraleBase, r.MoraleMax));
+            Assert.Equal(Fix.FromInt(82), UnitMorale.After(r, on, Fix.FromInt(80), true));
+            Assert.Equal(Fix.FromInt(79), UnitMorale.After(r, on, Fix.FromInt(80), false));
+            Assert.Equal(r.MoraleBase, UnitMorale.After(r, on, r.MoraleBase, false));
+            Assert.Equal(r.MoraleMax, UnitMorale.After(r, on, r.MoraleMax, true));
+            Assert.Equal(Fix.FromInt(77), UnitMorale.After(r, Flags(Kit.D, "{\"moraleGain\": false}"), Fix.FromInt(77), true));
         }
     }
 

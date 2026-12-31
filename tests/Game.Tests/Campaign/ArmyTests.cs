@@ -73,12 +73,12 @@ namespace Game.Tests.Campaign
             Assert.Equal(3, Layout(("infantry", 3)).Count); // 0명 칸은 만들지 않는다
         }
 
-        [Fact(DisplayName = "R-94 예전 세이브 바꾸기: 같은 병종 부대를 합치고(훈련도·결속 가중 평균), 칸 편성을 병종 칸으로")]
+        [Fact(DisplayName = "R-94 예전 세이브 바꾸기: 같은 병종 부대를 합치고(훈련도 · 사기 가중 평균), 칸 편성을 병종 칸으로")]
         public void Normalize()
         {
             var s = new CampaignState { LordLevel = 0 };
-            s.Units.Add(new UnitState { UnitId = "u01", TroopType = "infantry", Troops = 3000, Wounded = 0, Training = Fix.FromRaw(6000), Cohesion = Fix.FromInt(10) });
-            s.Units.Add(new UnitState { UnitId = "u02", TroopType = "infantry", Troops = 1000, Wounded = 0, Training = Fix.FromRaw(2000), Cohesion = Fix.FromInt(2) });
+            s.Units.Add(new UnitState { UnitId = "u01", TroopType = "infantry", Troops = 3000, Wounded = 0, Training = Fix.FromRaw(6000), Morale = Fix.FromInt(90) });
+            s.Units.Add(new UnitState { UnitId = "u02", TroopType = "infantry", Troops = 1000, Wounded = 0, Training = Fix.FromRaw(2000), Morale = Fix.FromInt(74) });
             s.Units.Add(new UnitState { UnitId = "u03", TroopType = "archer", Troops = 2000 });
             s.Units.Add(new UnitState { UnitId = "u04", TroopType = "shieldbearer", Troops = 500, ParentUnitId = "u02" });
             var comp = new CorpsComposition { GeneralId = "general_a", Formation = "square" };
@@ -91,7 +91,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(1, s.LordLevel);
             Assert.Equal(new[] { "infantry", "archer", "shieldbearer" }, s.Units.Select(u => u.UnitId));
             var inf = s.FindUnit("infantry");
-            Assert.Equal((4000L, 5000L, 8L), (inf.Troops, inf.Training.Raw, inf.Cohesion.FloorToLong())); // (0.6×3000 + 0.2×1000)/4000 = 0.5
+            Assert.Equal((4000L, 5000L, 86L), (inf.Troops, inf.Training.Raw, inf.Morale.FloorToLong())); // (0.6×3000 + 0.2×1000)/4000 = 0.5
             Assert.Equal("infantry", s.FindUnit("shieldbearer").ParentUnitId);
             Assert.Empty(comp.Slots);
             Assert.Equal(new[] { ("infantry", 4000L) }, comp.Picks.Select(p => (p.UnitId, p.Troops))); // R-159: 병종이 여럿이면 가장 많은 병종 하나만 (궁병 2000은 보유로)

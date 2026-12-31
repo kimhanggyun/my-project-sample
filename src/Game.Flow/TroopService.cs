@@ -10,7 +10,7 @@ namespace Game.Flow
 {
     /// <summary>
     /// 병력 관리 (formation.md 4.1, verification R-10·R-33): 징병(군량)·모병(돈)으로 부대를 채우고, 부상병을 치료한다.
-    /// 병종 묶음 최대 병력 = 병력 + 부상병 ≤ 계급의 병종 최대 병력 (army-v2.md 2장). 새 병사는 계급의 기본 훈련도·결속으로 섞인다 (3.1). 비용이 모자라면 아무것도 바뀌지 않는다.
+    /// 병종 묶음 최대 병력 = 병력 + 부상병 ≤ 계급의 병종 최대 병력 (army-v2.md 2장). 새 병사는 계급의 기본 훈련도 · 사기으로 섞인다 (3.1). 비용이 모자라면 아무것도 바뀌지 않는다.
     /// </summary>
     public sealed class TroopService
     {
@@ -56,7 +56,7 @@ namespace Game.Flow
         public bool CanCreate(CampaignState state) => state.Units.Count < _defs.Campaign.UnitCountMax;
 
         /// <summary>
-        /// 새 부대 창설 (verification R-39): 기본 병종만, 부대 수 상한까지. 병력 0·훈련도 0·결속 0으로 만들고 징병·모병으로 채운다.
+        /// 새 부대 창설 (verification R-39): 기본 병종만, 부대 수 상한까지. 병력 0·훈련도 0·사기 base로 만들고 징병·모병으로 채운다.
         /// 만들 수 없으면 null.
         /// </summary>
         public UnitState Create(CampaignState state, string troopType)
@@ -140,7 +140,7 @@ namespace Game.Flow
             long n = System.Math.Min(count, Room(state, u));
             if (n <= 0) return 0;
             if (!new Wallet(state.Wallet).TrySpend(resource, cost(n))) return 0;
-            Army.AddRecruits(_defs, state, u, n); // 새 병사 = 계급 기본 훈련도·결속, 가중 평균
+            Army.AddRecruits(_defs, state, u, n); // 새 병사 = 계급 기본 훈련도 · 사기, 가중 평균
             return n;
         }
     }

@@ -34,9 +34,11 @@ namespace Game.Data.Defs
         public long HeavyInjurySeconds { get; private set; }
         /// <summary>즉시 치료 비용: 남은 시간 1시간당 돈.</summary>
         public long HealGoldPerHourLeft { get; private set; }
-        public Fix CohesionWinGain { get; private set; }
-        public Fix CohesionLossPenalty { get; private set; }
-        public Fix CohesionMax { get; private set; }
+        /// <summary>부대 사기 (R-210, unitMorale): 새 병사 · 최저 / 승리 + / 패배 − / 최대.</summary>
+        public Fix MoraleBase { get; private set; }
+        public Fix MoraleWinGain { get; private set; }
+        public Fix MoraleLossPenalty { get; private set; }
+        public Fix MoraleMax { get; private set; }
         /// <summary>적 군량 포획률 (승리 시).</summary>
         public Fix SupplyCaptureRate { get; private set; }
         public int DefaultMaxCorps { get; private set; }
@@ -79,7 +81,7 @@ namespace Game.Data.Defs
             return null;
         }
 
-        /// <summary>그 레벨에서 새 병사의 훈련도·결속 (%, 0~100): min(max, base + perLevel × (레벨 − 1)).</summary>
+        /// <summary>그 레벨에서 새 병사의 훈련도 (%, 0~100): min(max, base + perLevel × (레벨 − 1)).</summary>
         public int RecruitQuality(int level) => System.Math.Min(RecruitMax, RecruitBase + RecruitPerLevel * (System.Math.Max(1, level) - 1));
 
         public static CampaignRules From(JObject o)
@@ -87,7 +89,7 @@ namespace Game.Data.Defs
             const string c = "campaign";
             var cap = JsonUtil.RequireObject(o, "captivity", c);
             var inj = JsonUtil.RequireObject(o, "injury", c);
-            var coh = JsonUtil.RequireObject(o, "cohesion", c);
+            var coh = JsonUtil.RequireObject(o, "unitMorale", c);
             var sup = JsonUtil.RequireObject(o, "supply", c);
             var temp = new Dictionary<string, Fix>();
             foreach (var p in JsonUtil.RequireObject(cap, "temperamentRecruitBonus", c).Properties()) temp[p.Name] = JsonUtil.ToFix(p.Value, c + ".temperamentRecruitBonus");
@@ -151,9 +153,10 @@ namespace Game.Data.Defs
                 LightInjurySeconds = checked(JsonUtil.RequireLong(inj, "lightHours", c) * 3600),
                 HeavyInjurySeconds = checked(JsonUtil.RequireLong(inj, "heavyHours", c) * 3600),
                 HealGoldPerHourLeft = JsonUtil.RequireLong(inj, "healGoldPerHourLeft", c),
-                CohesionWinGain = JsonUtil.RequireFix(coh, "winGain", c),
-                CohesionLossPenalty = JsonUtil.RequireFix(coh, "lossPenalty", c),
-                CohesionMax = JsonUtil.RequireFix(coh, "max", c),
+                MoraleBase = JsonUtil.RequireFix(coh, "base", c),
+                MoraleWinGain = JsonUtil.RequireFix(coh, "winGain", c),
+                MoraleLossPenalty = JsonUtil.RequireFix(coh, "lossPenalty", c),
+                MoraleMax = JsonUtil.RequireFix(coh, "max", c),
                 SupplyCaptureRate = JsonUtil.RequireFix(sup, "captureRate", c),
                 DefaultMaxCorps = (int)JsonUtil.RequireLong(o, "defaultMaxCorps", c),
             };

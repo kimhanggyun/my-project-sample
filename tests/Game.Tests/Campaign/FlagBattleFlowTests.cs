@@ -82,6 +82,18 @@ namespace Game.Tests.Campaign
             return (flow, plan, rival);
         }
 
+        [Fact(DisplayName = "R-209 · R-210 출진 준비: 이미 가진 장수도 정의의 병종 적성을 받고, 부대 사기 · 훈련도가 전투까지 감 (깃발 수비 사본도)")]
+        public void SortieCarriesAptitudeAndMorale()
+        {
+            var state = Kit.Veteran();
+            foreach (var u in state.Units) { u.Morale = Fix.FromInt(91); u.Training = Fix.Parse("0.6"); }
+            var (_, plan, _) = Plan(null, state);
+            foreach (var c in plan.Setup.Corps) Assert.Equal(Kit.D.Generals[c.General.Id].Aptitude, c.General.Aptitude);
+            var setup = CrowdSorties.Setup(Kit.D, Kit.Source, plan, "crowd_plain");
+            Assert.All(setup.AllyUnits, u => Assert.Equal(((Fix?)Fix.FromInt(91), Fix.Parse("0.6")), (u.Morale, u.Training)));
+            Assert.All(setup.EnemyUnits, u => Assert.Equal((Fix?)Kit.D.Campaign.MoraleBase, u.Morale)); // 수비 사본 = 꽂을 때 부대 사기
+        }
+
         [Fact(DisplayName = "R-184 출진 군단 한도: 스텝에 maxCorps가 없으면 계급 판 한도(9) — 깃발전에 5군단도 한도 오류 없음")]
         public void CorpsLimitFollowsRank()
         {

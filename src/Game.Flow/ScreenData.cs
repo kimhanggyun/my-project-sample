@@ -47,6 +47,19 @@ namespace Game.Flow
             return list;
         }
 
+        /// <summary>부대가 편성된 장수만 (has) 또는 부대가 없는 장수만. 깃발에 파견 나간 장수는 부대가 깃발에 있으므로 편성 (2026-12-31).</summary>
+        public static List<GeneralState> WithUnit(CampaignState s, IEnumerable<GeneralState> generals, ICollection<string> onFlags, bool has)
+        {
+            var list = new List<GeneralState>();
+            foreach (var g in generals)
+            {
+                var u = GeneralUnits.Of(s, g.GeneralId);
+                bool any = (onFlags != null && onFlags.Contains(g.GeneralId)) || (u?.UnitId != null && u.Troops > 0 && s.FindUnit(u.UnitId) != null);
+                if (any == has) list.Add(g);
+            }
+            return list;
+        }
+
         /// <summary>
         /// 정렬한 사본. 닉네임 장수(나)는 어느 기준이든 맨 앞 (R-182). 그다음 grade = 등급(높은 순) → 레벨(높은 순) → 이름 id. level = 레벨 → 등급 → id.
         /// ready = 출전 가능 먼저 → 등급 → 레벨 → id. 모르는 기준은 grade.

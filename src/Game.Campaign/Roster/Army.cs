@@ -24,7 +24,7 @@ namespace Game.Campaign.Roster
 
     /// <summary>
     /// 군대 규칙 (army-v2.md, 2026-11-14): 병종마다 한 묶음으로 보유, 계급(계정 레벨)이 출진 군단 수·병종 칸 수·병종 최대 병력을 정한다,
-    /// 새 병사는 계급의 기본 훈련도·결속으로 들어와 평균, 출진 때 진형 칸 6개에 자동 배치. 예전 세이브(같은 병종 부대 여러 개 + 칸 편성)는 <see cref="Normalize"/>로 바꾼다.
+    /// 새 병사는 계급의 기본 훈련도 · 사기으로 들어와 평균, 출진 때 진형 칸 6개에 자동 배치. 예전 세이브(같은 병종 부대 여러 개 + 칸 편성)는 <see cref="Normalize"/>로 바꾼다.
     /// </summary>
     public static class Army
     {
@@ -103,7 +103,7 @@ namespace Game.Campaign.Roster
         {
             var u = Pool(s, troopType);
             if (u != null) return u;
-            u = new UnitState { UnitId = troopType, TroopType = troopType, Training = Fix.Zero, Cohesion = Fix.Zero, ParentUnitId = ParentType(defs, troopType) };
+            u = new UnitState { UnitId = troopType, TroopType = troopType, Training = Fix.Zero, Morale = defs.Campaign.MoraleBase, ParentUnitId = ParentType(defs, troopType) };
             s.Units.Add(u);
             return u;
         }
@@ -116,7 +116,7 @@ namespace Game.Campaign.Roster
         }
 
         /// <summary>
-        /// 새 병사 count명을 묶음에 넣는다 (징병·모병, army-v2.md 3.1): 훈련도·결속 = (기존 × 기존 값 + 새 × 계급 기본값) ÷ 합, 내림.
+        /// 새 병사 count명을 묶음에 넣는다 (징병·모병, army-v2.md 3.1): 훈련도 · 사기 = (기존 × 기존 값 + 새 × 새 병사 값) ÷ 합, 내림. 새 병사 = 계급 기본 훈련도 · 사기 base (R-210).
         /// 병력만 늘린다 (비용·상한은 부르는 쪽).
         /// </summary>
         public static void AddRecruits(DefinitionSet defs, CampaignState s, UnitState u, long count)
@@ -124,9 +124,8 @@ namespace Game.Campaign.Roster
             if (count <= 0) return;
             int q = defs.Campaign.RecruitQuality(s.LordLevel);
             var training = Fix.FromRaw(q * (Fix.OneValue.Raw / 100));
-            var cohesion = Fix.FromInt(q);
             u.Training = Mix(u.Training, u.Troops, training, count);
-            u.Cohesion = Mix(u.Cohesion, u.Troops, cohesion, count);
+            u.Morale = Mix(u.Morale, u.Troops, defs.Campaign.MoraleBase, count);
             u.Troops += count;
         }
 
@@ -234,7 +233,7 @@ namespace Game.Campaign.Roster
         }
 
         /// <summary>
-        /// 예전 세이브 바꾸기 (army-v2.md 7장): 같은 병종 부대를 병종 묶음 하나로 합치고 (병력·부상병 더함, 훈련도·결속은 인원 가중 평균),
+        /// 예전 세이브 바꾸기 (army-v2.md 7장): 같은 병종 부대를 병종 묶음 하나로 합치고 (병력·부상병 더함, 훈련도 · 사기은 인원 가중 평균),
         /// 편성의 칸(부대 id)을 병종 칸(병종 묶음, 그 부대 병력)으로 바꾼다. 이미 바뀐 세이브면 아무것도 안 한다. defs는 없어도 된다 (위 병종은 예전 승급 부대에서).
         /// </summary>
         public static bool Normalize(DefinitionSet defs, CampaignState s)
@@ -258,14 +257,14 @@ namespace Game.Campaign.Roster
                     var pool = pools.Find(p => p.TroopType == u.TroopType);
                     if (pool == null)
                     {
-                        pool = new UnitState { UnitId = u.TroopType, TroopType = u.TroopType, Training = u.Training, Cohesion = u.Cohesion, Troops = 0, Wounded = 0 };
+                        pool = new UnitState { UnitId = u.TroopType, TroopType = u.TroopType, Training = u.Training, Morale = u.Morale, Troops = 0, Wounded = 0 };
                         pools.Add(pool);
                     }
                     else
                     {
                         long na = pool.Troops + pool.Wounded, nb = u.Troops + u.Wounded;
                         pool.Training = Mix(pool.Training, na, u.Training, nb);
-                        pool.Cohesion = Mix(pool.Cohesion, na, u.Cohesion, nb);
+                        pool.Morale = Mix(pool.Morale, na, u.Morale, nb);
                     }
                     pool.Troops += u.Troops;
                     pool.Wounded += u.Wounded;

@@ -96,8 +96,8 @@ namespace Game.Flow
         public bool Promote(CampaignState s, string unitId, string to) => Promote(s, unitId, to, 0);
 
         /// <summary>
-        /// 승급 (R-52): 기본 부대에서 count명을 빼 그 아래 승급 부대로 옮긴다. 승급 부대가 없으면 새로 만들고 (훈련도·결속은 기본 부대 값),
-        /// 있으면 합친다 (훈련도·결속 = 인원 가중 평균, 내림). 부상병은 옮기지 않는다. 기본 부대는 병력 0이 되어도 남는다.
+        /// 승급 (R-52): 기본 부대에서 count명을 빼 그 아래 승급 부대로 옮긴다. 승급 부대가 없으면 새로 만들고 (훈련도·사기은 기본 부대 값),
+        /// 있으면 합친다 (훈련도·사기 = 인원 가중 평균, 내림). 부상병은 옮기지 않는다. 기본 부대는 병력 0이 되어도 남는다.
         /// </summary>
         public bool Promote(CampaignState s, string unitId, string to, long count)
         {
@@ -111,13 +111,13 @@ namespace Game.Flow
             var child = PromotedChild(s, unitId, to);
             if (child == null)
             {
-                child = new UnitState { UnitId = to, TroopType = to, ParentUnitId = unitId, Troops = count, Training = u.Training, Cohesion = u.Cohesion };
+                child = new UnitState { UnitId = to, TroopType = to, ParentUnitId = unitId, Troops = count, Training = u.Training, Morale = u.Morale };
                 s.Units.Insert(s.Units.IndexOf(u) + 1 + CountDescendants(s, unitId), child); // 기본 부대와 그 아래 부대들 바로 뒤
                 return true;
             }
             long before = child.Troops;
             child.Training = Average(child.Training, before, u.Training, count);
-            child.Cohesion = Average(child.Cohesion, before, u.Cohesion, count);
+            child.Morale = Average(child.Morale, before, u.Morale, count);
             child.Troops = before + count;
             return true;
         }

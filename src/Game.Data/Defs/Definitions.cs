@@ -80,6 +80,8 @@ namespace Game.Data.Defs
         public string Grade { get; internal set; }
         public string Temperament { get; internal set; }
         public IReadOnlyList<string> Traits { get; internal set; }
+        /// <summary>병종 적성 (R-209): 기본 병종 id들 (aptitude.json lines). 그 계열 병종을 이끌면 전투에서 가산점.</summary>
+        public IReadOnlyList<string> Aptitude { get; internal set; } = new List<string>();
         public IReadOnlyList<string> InnateSkills { get; internal set; }
         public bool Recruitable { get; internal set; }
         public StatBlock Stats { get; internal set; }

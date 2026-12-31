@@ -136,6 +136,8 @@ namespace Game.Battle.Model.Crowd
         public bool Melee;
         /// <summary>경로 끝에 닿으면 공격할 적 부대 (R-132 경로 그리기, 없으면 -1).</summary>
         public int PathThenAttack = -1;
+        /// <summary>시작할 때 사기 (R-210, 가만히 있으면 여기까지 돌아옴) · 훈련도 (0 ~ 1).</summary>
+        public Fix StartMorale, Training;
         /// <summary>장수 (R-138): 능력치 · 자리 · 병종 적성.</summary>
         public CrowdGeneral GeneralInfo = new CrowdGeneral();
         /// <summary>장수 도망 (R-142): 부대가 흔들리거나 무너졌을 때 체력 generalEscapeWaverHpPct% 이하 — 싸우지 않고 자기 쪽 끝으로 말을 달린다. 빠져나가면 부대는 장수 없음.</summary>
@@ -286,6 +288,11 @@ namespace Game.Battle.Model.Crowd
         public bool Ambush;
         /// <summary>장수 능력치 (없으면 성향 기본값) — 캠페인 장수로 싸울 때 (깃발전).</summary>
         public int? Might, Intellect;
+        /// <summary>장수의 병종 적성 (R-209): 기본 병종 id들. 없으면 성향 기본값만.</summary>
+        public IReadOnlyList<string> Aptitude;
+        /// <summary>전투를 시작하는 사기 (R-210), 없으면 규칙 moraleStart. 훈련도 (0 ~ 1).</summary>
+        public Fix? Morale;
+        public Fix Training;
         /// <summary>바깥 이름 (캠페인 군단 id 등, 결과를 돌려줄 때). 규칙은 읽지 않음.</summary>
         public string Key;
         /// <summary>시작 자리 덮어쓰기 (전장 좌표, R-188 매복 지점): 있으면 칸 자리 대신 여기서 시작. 칸은 그대로 (칸 간격 계산 · 이름).</summary>
@@ -635,6 +642,9 @@ namespace Game.Battle.Model.Crowd
                 int count = System.Math.Max(1, System.Math.Min(Rules.GridMaxCount, u.Count));
                 var form = CrowdFormations.IsKnown(u.Formation) ? u.Formation : CrowdFormations.Line;
                 var a = MakeArmy(team, CrowdUnitSpec.RowIds[row] + "_" + CrowdUnitSpec.ColIds[col], k == cmd, form, count, facing, CrowdTroop.Of(u.Troop, troops, Rules.TroopTuning), u.General, u.Might, u.Intellect);
+                if (u.Aptitude != null) foreach (var line in u.Aptitude) a.GeneralInfo.Aptitude[line] = Rules.AptitudeMatchGrade;
+                if (u.Morale.HasValue) a.Morale = a.StartMorale = Fix.Clamp(u.Morale.Value, Fix.Zero, Rules.MoraleStart);
+                a.Training = Fix.Clamp(u.Training, Fix.Zero, Fix.OneValue);
                 a.StartBehavior = u.Behavior;
                 a.Key = u.Key;
                 a.Ambush = u.Ambush;
@@ -970,6 +980,9 @@ namespace Game.Battle.Model.Crowd
         public Fix AptitudePp(CrowdArmy a) =>
             Rules.AptitudePp.TryGetValue(a.GeneralInfo.AptitudeOf(a.Troop.BaseId), out var pp) ? pp : Fix.Zero;
 
+        /// <summary>장수 적성 (R-138 · R-209) + 훈련도 (R-210) %p — 치는 쪽은 더하고 맞는 쪽은 뺀다.</summary>
+        public Fix SkillPp(CrowdArmy a) => AptitudePp(a) + a.Training * Rules.TrainingPp;
+
         private CrowdArmy MakeArmy(int team, string place, bool commander, string formation, int count, Vec facing, CrowdTroop troop, string general = "standard", int? might = null, int? intellect = null)
         {
             var a = new CrowdArmy { Id = Armies.Count, Team = team, Place = place, IsCommander = commander, Formation = formation, Facing = facing, StartCount = count, Troop = troop };
@@ -977,7 +990,7 @@ namespace Game.Battle.Model.Crowd
             if (might.HasValue) a.GeneralInfo.Might = might.Value;         // 캠페인 장수 능력치 (깃발전, R-163)
             if (intellect.HasValue) a.GeneralInfo.Intellect = intellect.Value;
             a.SpeedFactor = troop.Speed / Rules.BaseSpeedStat;
-            a.Morale = Rules.MoraleStart;
+            a.Morale = a.StartMorale = Rules.MoraleStart;
             var slots = SoldierSlots(a, formation, count, out var hole);
             Fix radius = troop.Mounted ? Rules.MountedRadius : Rules.SoldierRadius;
             foreach (var slot in slots)
@@ -1670,7 +1683,7 @@ namespace Game.Battle.Model.Crowd
                 if (a.SideHitTick[3] == Tick) LoseMorale(a, r.RearDrain * dt);
                 else if (a.SideHitTick[1] == Tick || a.SideHitTick[2] == Tick) LoseMorale(a, r.FlankDrain * dt);
                 if (a.Encircled) LoseMorale(a, r.EncircleDrain * dt * FormationPct(r.FormationEncircleDrainPct, a.Formation) / 100); // 원진은 포위에 덜 흔들림 (R-141)
-                else if (a.LastHitTick < Tick - r.CalmTicks) a.Morale = Fix.Min(r.MoraleStart, a.Morale + r.MoraleRegen * dt);
+                else if (a.LastHitTick < Tick - r.CalmTicks) a.Morale = Fix.Max(a.Morale, Fix.Min(a.StartMorale, a.Morale + r.MoraleRegen * dt)); // 시작 사기까지만 (R-210, 고무로 더 오른 것은 그대로)
                 if (a.Morale < Fix.Zero) a.Morale = Fix.Zero;
                 a.Wavering = a.Morale <= r.WaverAt;
             }
@@ -1756,7 +1769,7 @@ namespace Game.Battle.Model.Crowd
             var foeTroop = foeArmy.Troop;
             int side = SideOf(foeArmy, foeArmy.TickCentroid, s.Pos);
             Fix mightPp = s.IsGeneral ? Fix.FromInt(army.GeneralInfo.Might - 50) * Rules.GeneralMightPp : Fix.Zero; // 장수가 직접 친 한 방 (R-138)
-            int dmg = HitDamage(troop, foeTroop, SidePp(side) + BuffPp(army, foeArmy) + TerrainPp(troop, s.Pos) + mightPp + AptitudePp(army) - AptitudePp(foeArmy) + FormationCounterPp(army, foeArmy)
+            int dmg = HitDamage(troop, foeTroop, SidePp(side) + BuffPp(army, foeArmy) + TerrainPp(troop, s.Pos) + mightPp + SkillPp(army) - SkillPp(foeArmy) + FormationCounterPp(army, foeArmy)
                 - MoralePenaltyPp(army) + MoralePenaltyPp(foeArmy) // 사기가 낮으면 덜 아프게 치고 더 아프게 맞음 (R-148)
                 + HeightMeleePp(troop, s.Pos, e.Pos) + SpecialPp(s, e)); // 내려치면 세고 올려치면 약함 (R-143), 수성병 (R-208)
             dmg = Spread(dmg); // 한 방마다 흔들림 (R-154)
@@ -1832,7 +1845,7 @@ namespace Game.Battle.Model.Crowd
             var e = Soldiers[target];
             Fix dist = (e.Pos - s.Pos).Length;
             int flight = System.Math.Max(1, (int)(dist / (r.ArrowSpeed * r.TickSeconds)).RoundToLong());
-            Arrows.Add(new CrowdArrow { ShooterId = s.Id, TargetId = target, From = s.Pos, To = e.Pos, FireTick = Tick, ArriveTick = Tick + flight, Damage = Spread(System.Math.Max(1, (int)(Fix.FromInt(HitDamage(troop, Armies[e.Army].Troop, BuffPp(Armies[s.Army], Armies[e.Army]) + TerrainPp(troop, s.Pos) + AptitudePp(Armies[s.Army]) - AptitudePp(Armies[e.Army]) - MoralePenaltyPp(Armies[s.Army]) + MoralePenaltyPp(Armies[e.Army]) + SpecialPp(s, e))) * r.ArrowDamageScale).RoundToLong())),
+            Arrows.Add(new CrowdArrow { ShooterId = s.Id, TargetId = target, From = s.Pos, To = e.Pos, FireTick = Tick, ArriveTick = Tick + flight, Damage = Spread(System.Math.Max(1, (int)(Fix.FromInt(HitDamage(troop, Armies[e.Army].Troop, BuffPp(Armies[s.Army], Armies[e.Army]) + TerrainPp(troop, s.Pos) + SkillPp(Armies[s.Army]) - SkillPp(Armies[e.Army]) - MoralePenaltyPp(Armies[s.Army]) + MoralePenaltyPp(Armies[e.Army]) + SpecialPp(s, e))) * r.ArrowDamageScale).RoundToLong())),
                 HitPct = Fix.Max(Fix.Zero, Fix.FromInt(100) + HeightDiff(s.Pos, e.Pos) * r.HeightArrowHitPctPerLevel) }); // 위에서 쏘면 잘 맞음 (R-143)
             s.LastAttackTick = Tick;
             s.LastTargetId = target;

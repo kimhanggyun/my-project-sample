@@ -826,6 +826,10 @@
       "group": "icon",
       "label": "검 하나"
     },
+    "ico.saber": {
+      "group": "icon",
+      "label": "휜 칼 (보병 적성)"
+    },
     "ico.flag": {
       "group": "icon",
       "label": "깃발 (깃대)"
