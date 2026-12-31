@@ -185,6 +185,13 @@ namespace Game.Battle.Model.Crowd
         public Fix GeneralRegenPctPerSec { get; private set; }
         public Fix GeneralRegenCalmSeconds { get; private set; }
         public Fix GeneralRoamRange { get; private set; }
+        /// <summary>고립된 장수 (R-202): 이 거리 안에 적이 GeneralCutOffFoes명 이상이고 자기 병사 × GeneralCutOffRatio보다 많으면 체력과 관계없이 빠진다.</summary>
+        public Fix GeneralCutOffRange { get; private set; }
+        public int GeneralCutOffFoes { get; private set; }
+        public int GeneralCutOffRatio { get; private set; }
+        /// <summary>빠져나온 장수가 적과 두는 거리 (칸) · 적어도 물러나 있는 시간 (초).</summary>
+        public Fix GeneralCutOffSafeRange { get; private set; }
+        public Fix GeneralCutOffSeconds { get; private set; }
         public int ArmyRetreatTroopPct { get; private set; }
         public Fix SkillGapIntellectPct { get; private set; }
         /// <summary>스킬 간격이 그대로인 기준 지력 (R-144, 예전에는 코드에 50으로 박혀 있었다 — 2026-12-06 검토 4-7).</summary>
@@ -394,6 +401,11 @@ namespace Game.Battle.Model.Crowd
                 GeneralRegenPctPerSec = JsonUtil.RequireFix(o, "generalRegenPctPerSec", c),
                 GeneralRegenCalmSeconds = JsonUtil.RequireFix(o, "generalRegenCalmSeconds", c),
                 GeneralRoamRange = JsonUtil.RequireFix(o, "generalRoamRange", c),
+                GeneralCutOffRange = JsonUtil.RequireFix(o, "generalCutOffRange", c),
+                GeneralCutOffFoes = (int)JsonUtil.RequireLong(o, "generalCutOffFoes", c),
+                GeneralCutOffRatio = (int)JsonUtil.RequireLong(o, "generalCutOffRatio", c),
+                GeneralCutOffSafeRange = JsonUtil.RequireFix(o, "generalCutOffSafeRange", c),
+                GeneralCutOffSeconds = JsonUtil.RequireFix(o, "generalCutOffSeconds", c),
                 ArmyRetreatTroopPct = (int)JsonUtil.RequireLong(o, "armyRetreatTroopPct", c),
                 SkillGapIntellectPct = JsonUtil.RequireFix(o, "skillGapIntellectPct", c),
                 SkillGapIntellectBase = (int)JsonUtil.RequireLong(o, "skillGapIntellectBase", c),

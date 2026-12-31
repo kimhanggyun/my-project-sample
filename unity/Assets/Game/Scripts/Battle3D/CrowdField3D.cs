@@ -428,7 +428,7 @@ namespace Game.Unity.Battle3D
                     var army = _battle.Armies[s.Army];
                     var fa = new Vector3((float)army.Facing.X.ToDisplayDouble(), 0f, (float)army.Facing.Y.ToDisplayDouble());
                     // 장수가 뒤로 가면 (물러나 지휘 · 자리 맞추기) 적 쪽을 본 채 뒷걸음 — 등을 보이면 퇴각처럼 보임 (2026-11-22 사용자). 도망 · 무너짐은 달려 감
-                    bool backpedal = s.IsGeneral && !army.GeneralEscaping && !army.Routed && army.Order != CrowdOrders.Retreat && Vector3.Dot(mv, fa) < 0f;
+                    bool backpedal = s.IsGeneral && !army.GeneralEscaping && !army.GeneralCutOff && !army.Routed && army.Order != CrowdOrders.Retreat && Vector3.Dot(mv, fa) < 0f;
                     if (backpedal) look = fa;
                     else if (mv.sqrMagnitude > 1e-5f) look = mv;
                     else

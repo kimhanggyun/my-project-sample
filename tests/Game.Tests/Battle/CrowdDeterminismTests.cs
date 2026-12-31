@@ -13,8 +13,8 @@ namespace Game.Tests.Battle
     /// </summary>
     public class CrowdDeterminismTests
     {
-        public const string ExpectedHash = "78cb8284af41ba57";
-        public const int ExpectedTicks = 531;
+        public const string ExpectedHash = "6e649fd050c379ab";
+        public const int ExpectedTicks = 549;
 
         private readonly ITestOutputHelper _out;
         public CrowdDeterminismTests(ITestOutputHelper output) { _out = output; }
