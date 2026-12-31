@@ -400,7 +400,7 @@ namespace Game.Flow
 
         private static UnitState ReadUnit(DefenseUnit du)
         {
-            try { return OnlineJson.Read<UnitState>(du?.UnitJson); } catch (Exception) { return null; }
+            try { return RetiredTroops.Current(OnlineJson.Read<UnitState>(du?.UnitJson)); } catch (Exception) { return null; }
         }
 
         /// <summary>수비 사본의 장수마다 진형 (R-191): 사본 장수 JSON의 장수 id로 찾음.</summary>

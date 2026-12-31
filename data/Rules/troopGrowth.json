@@ -55,12 +55,6 @@
       "gold": 1800
     },
     {
-      "from": "infantry",
-      "to": "engineer",
-      "training": 0.4,
-      "gold": 500
-    },
-    {
       "from": "warship",
       "to": "towerShip",
       "training": 0.5,
@@ -78,5 +72,28 @@
       "training": 0.5,
       "gold": 450
     }
-  ]
+  ],
+  "_board": "부대 관리 화면의 칸 (R-204, troops.md 0장): basics = 기본 병종 차례 (0명이어도 늘 보임), branches = 그 아래 승급 두 갈래, specials = 특수병. troop = 병종 id, 아직 없는 병종은 nameKey만 (준비 중). roleKey = 한 줄 역할",
+  "board": {
+    "basics": [
+      { "troop": "infantry", "branches": [
+        { "troop": "shieldbearer", "roleKey": "troop.role.shieldbearer" },
+        { "nameKey": "troop.greatsword", "roleKey": "troop.role.greatsword" } ] },
+      { "troop": "spearman", "branches": [
+        { "troop": "pikeman", "roleKey": "troop.role.pikeman" },
+        { "nameKey": "troop.shieldSpearman", "roleKey": "troop.role.shieldSpearman" } ] },
+      { "troop": "archer", "branches": [
+        { "nameKey": "troop.repeater", "roleKey": "troop.role.repeater" },
+        { "troop": "crossbowman", "roleKey": "troop.role.crossbowman" } ] },
+      { "troop": "cavalry", "branches": [
+        { "nameKey": "troop.raider", "roleKey": "troop.role.raider" },
+        { "troop": "heavyCavalry", "roleKey": "troop.role.heavyCavalry" } ] }
+    ],
+    "specials": [
+      { "nameKey": "troop.mountaineer", "roleKey": "troop.role.mountaineer" },
+      { "nameKey": "troop.marine", "roleKey": "troop.role.marine" },
+      { "troop": "engineer", "roleKey": "troop.role.engineer" },
+      { "nameKey": "troop.wallGuard", "roleKey": "troop.role.wallGuard" }
+    ]
+  }
 }

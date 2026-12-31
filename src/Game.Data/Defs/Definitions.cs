@@ -43,6 +43,10 @@ namespace Game.Data.Defs
         public string NameKey { get; internal set; }
         public int Tier { get; internal set; }
         public string Parent { get; internal set; }
+        /// <summary>special 특수병 (승급 없음, 상위 병종은 몸 · 적성 계열로만 씀) · retired 없앤 병종 (예전 녹화용, R-204). 보통 병종은 null.</summary>
+        public string Kind { get; internal set; }
+        public const string KindSpecial = "special";
+        public const string KindRetired = "retired";
         public IReadOnlyList<string> Tags { get; internal set; }
         public long SupplyPerDay { get; internal set; }
         public Fix AttackRange { get; internal set; }

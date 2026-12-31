@@ -37,7 +37,7 @@ namespace Game.Tests.Campaign
         {
             var s = Game.Campaign.StartingKitService.CreateNewGame(D);
             s.LordLevel = 21;
-            foreach (var (type, n) in new[] { ("infantry", 10500L), ("spearman", 8500L), ("archer", 9000L), ("cavalry", 6000L), ("scout", 1000L) })
+            foreach (var (type, n) in new[] { ("infantry", 10500L), ("spearman", 8500L), ("archer", 9000L), ("cavalry", 6000L) })
                 Game.Campaign.Roster.Army.EnsurePool(D, s, type).Troops = n;
             s.Compositions.Clear();
             void Corps(string g, string f, string role, params (string, long)[] picks)

@@ -54,6 +54,7 @@ namespace Game.Unity.Screens
                 if (gres == null) { Object.Destroy(loading.gameObject); Ui.Label(body, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
                 // 용병 = 닉네임 장수 + 그 부대 한 세트 (R-179, 2026-12-02 사용자) — 내 등록은 빼고
                 var sets = gres.Listings.FindAll(l => l.IsSet && l.OwnerAccountId != ctx.AccountId);
+                foreach (var l in sets) l.TroopType = Game.Campaign.Roster.RetiredTroops.Of(l.TroopType); // 예전 첨병 등록 = 보병 (R-204)
                 var owners = new List<string>();
                 foreach (var l in sets) if (!owners.Contains(l.OwnerAccountId)) owners.Add(l.OwnerAccountId);
                 // 등록자 닉네임까지 받은 뒤 한 번만 그린다 (id → 닉네임으로 바뀌며 깜빡이지 않게)

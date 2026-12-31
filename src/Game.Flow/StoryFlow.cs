@@ -381,7 +381,7 @@ namespace Game.Flow
                 foreach (var du in dc.Units)
                 {
                     UnitState u = null;
-                    try { u = OnlineJson.Read<UnitState>(du.UnitJson); } catch (System.Exception) { }
+                    try { u = RetiredTroops.Current(OnlineJson.Read<UnitState>(du.UnitJson)); } catch (System.Exception) { }
                     if (u == null || !_defs.TroopTypes.TryGetValue(u.TroopType ?? "", out var tt) || !SlotIds.IsValid(du.Slot)) { errors.Add(Why.Of("defense.unitUnreadable")); return; }
                     cs.Units.Add(new UnitSetup { UnitId = id + "_" + du.Slot, Slot = du.Slot, TroopType = u.TroopType, Troops = u.Troops, Cohesion = u.Cohesion, Training = u.Training,
                         Armor = du.Armor, Horse = du.Horse }); // 수비 주인의 겉모습 (R-111)

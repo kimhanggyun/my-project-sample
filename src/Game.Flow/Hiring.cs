@@ -174,7 +174,7 @@ namespace Game.Flow
                     // 세트의 부대 (R-179): 등록 인원 그대로, 가격은 세트 한 번
                     if (l.IsSet)
                     {
-                        var u = Read<UnitState>(l.UnitSnapshotJson);
+                        var u = RetiredTroops.Current(Read<UnitState>(l.UnitSnapshotJson));
                         if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "") || l.Troops <= 0) { error = Why.Of("hire.unitUnreadable"); return null; }
                         u.UnitId = UnitIdOf(l.Id);
                         u.Troops = l.Troops;

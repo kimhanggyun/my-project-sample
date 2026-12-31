@@ -101,6 +101,7 @@ namespace Game.Data.Defs
                     NameKey = JsonUtil.RequireString(t, "nameKey", "troopTypes." + id),
                     Tier = (int)JsonUtil.RequireLong(t, "tier", "troopTypes." + id),
                     Parent = t.Value<string>("parent"),
+                    Kind = t.Value<string>("kind"),
                     Tags = JsonUtil.StringList(t, "tags"),
                     SupplyPerDay = JsonUtil.RequireLong(t, "supplyPerDay", "troopTypes." + id),
                     AttackRange = JsonUtil.RequireFix(t, "attackRange", "troopTypes." + id),

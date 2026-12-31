@@ -71,6 +71,7 @@ namespace Game.Campaign.Save
             }
             var state = root["campaign"].ToObject<CampaignState>(JsonSerializer.Create(Settings));
             if (state != null) Game.Campaign.Roster.Army.Normalize(null, state); // 예전 군대(같은 병종 부대 여러 개·칸 편성) → 병종 묶음 (army-v2.md 7장)
+            Game.Campaign.Roster.RetiredTroops.Apply(state); // 없앤 병종(첨병 → 보병) · 공병의 위 병종 지우기 (R-204)
             if (state != null)
             {
                 // 예전 상황별 편성(field · siege · naval …)은 번호 군단으로 바뀌며 지움 (R-175, 2026-11-30 사용자)

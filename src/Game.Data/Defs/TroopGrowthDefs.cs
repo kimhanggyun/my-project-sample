@@ -14,6 +14,20 @@ namespace Game.Data.Defs
         public long Gold { get; internal set; }
     }
 
+    /// <summary>부대 관리 화면의 칸 하나 (R-204): 병종 id. 아직 만들지 않은 병종은 Troop이 null이고 이름만 있다 (준비 중).</summary>
+    public sealed class TroopSlotDef
+    {
+        public string Troop { get; internal set; }
+        public string NameKey { get; internal set; }
+        /// <summary>한 줄 역할 문구 열쇠 (기본 병종은 null).</summary>
+        public string RoleKey { get; internal set; }
+        /// <summary>기본 병종의 승급 갈래 (보이는 차례).</summary>
+        public IReadOnlyList<TroopSlotDef> Branches { get; internal set; } = new List<TroopSlotDef>();
+
+        /// <summary>표에 없는 병종의 칸 (이름만).</summary>
+        public static TroopSlotDef Of(DefinitionSet defs, string troop) => new TroopSlotDef { Troop = troop, NameKey = defs.TroopTypes.TryGetValue(troop, out var t) ? t.NameKey : troop };
+    }
+
     /// <summary>
     /// 부대 키우기 데이터 (Rules/troopGrowth.json, verification R-52). 검사: 훈련 값 범위, 승급의 병종이 있고 to의 부모가 from, 같은 승급 두 번 없음.
     /// 파일이 없으면 훈련·승급 없음.
@@ -26,6 +40,9 @@ namespace Game.Data.Defs
         public long TrainingGoldPer1000 { get; private set; }
         public IReadOnlyList<PromotionDef> Promotions { get; private set; } = new List<PromotionDef>();
         public bool Enabled { get; private set; }
+        /// <summary>부대 관리 화면: 기본 병종 차례 (0명이어도 늘 보임) · 특수병 (R-204).</summary>
+        public IReadOnlyList<TroopSlotDef> Basics { get; private set; } = new List<TroopSlotDef>();
+        public IReadOnlyList<TroopSlotDef> Specials { get; private set; } = new List<TroopSlotDef>();
 
         public static readonly TroopGrowthRules None = new TroopGrowthRules();
 
@@ -58,7 +75,37 @@ namespace Game.Data.Defs
                 list.Add(d);
             }
             r.Promotions = list;
+            if (o["board"] is JObject board)
+            {
+                r.Basics = Slots(board["basics"], troops);
+                r.Specials = Slots(board["specials"], troops);
+                foreach (var b in r.Basics)
+                    foreach (var c in b.Branches)
+                        if (c.Troop != null && !list.Exists(p => p.From == b.Troop && p.To == c.Troop)) throw new DataException($"{File}.board: '{b.Troop}' → '{c.Troop}' 승급이 없습니다.");
+                foreach (var s in r.Specials)
+                    if (s.Troop != null && troops[s.Troop].Kind != TroopTypeDef.KindSpecial) throw new DataException($"{File}.board: '{s.Troop}'은 특수병이 아닙니다.");
+            }
+            foreach (var p in list)
+                if (troops[p.From].Kind != null || troops[p.To].Kind != null) throw new DataException($"{File}: 특수병 · 없앤 병종은 승급이 없습니다 ('{p.From}' → '{p.To}').");
             return r;
+        }
+
+        private static List<TroopSlotDef> Slots(JToken a, IReadOnlyDictionary<string, TroopTypeDef> troops)
+        {
+            var list = new List<TroopSlotDef>();
+            foreach (JObject s in a as JArray ?? new JArray())
+            {
+                string id = s.Value<string>("troop");
+                if (id != null && !troops.ContainsKey(id)) throw new DataException($"{File}.board: 없는 병종 '{id}'.");
+                list.Add(new TroopSlotDef
+                {
+                    Troop = id,
+                    NameKey = id != null ? troops[id].NameKey : JsonUtil.RequireString(s, "nameKey", File + ".board"),
+                    RoleKey = s.Value<string>("roleKey"),
+                    Branches = Slots(s["branches"], troops),
+                });
+            }
+            return list;
         }
     }
 }

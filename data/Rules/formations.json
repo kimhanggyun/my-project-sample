@@ -98,7 +98,7 @@
       }
     },
     {
-      "id": "loose", "crowd": "loose", "suits": ["archer", "scout"],
+      "id": "loose", "crowd": "loose", "suits": ["archer"],
       "nameKey": "formation.loose",
       "group": "situational",
       "tier": "intermediate",
@@ -258,7 +258,7 @@
       }
     },
     {
-      "id": "echelon", "crowd": "echelonL", "suits": ["cavalry", "scout"],
+      "id": "echelon", "crowd": "echelonL", "suits": ["cavalry"],
       "nameKey": "formation.echelon",
       "group": "core",
       "tier": "intermediate",

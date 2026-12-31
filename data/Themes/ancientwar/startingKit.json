@@ -26,11 +26,6 @@
       "id": "cavalry",
       "troopType": "cavalry",
       "troops": 1000
-    },
-    {
-      "id": "scout",
-      "troopType": "scout",
-      "troops": 500
     }
   ],
   "compositions": [
