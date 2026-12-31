@@ -235,11 +235,33 @@ namespace Game.Tests.Battle
             Assert.Equal(Pp("mounted>ranged"), b.CounterPpOf(cav, archer));
             Assert.Equal(Pp("ranged>polearm"), b.CounterPpOf(archer, spear));
             Assert.True(b.HitDamage(spear, cav) > b.HitDamage(spear, archer)); // 창은 기병에게 세게
-            // 궁병 → 보병 −3%p는 1단계 보병만 ("#infantry"), 방패병은 방패 규칙만
-            Assert.Equal(Fix.FromInt(-3), b.CounterPpOf(archer, inf));
-            Assert.Equal(Pp("ranged>shield"), b.CounterPpOf(archer, shield));
+            // "#id" = 그 병종만: 궁병 → 1단계 보병, 궁병 → 방패병은 저마다 (방패 태그 공통 −25%p는 없앰, R-207)
+            Assert.Equal(Pp("ranged>#infantry"), b.CounterPpOf(archer, inf));
+            Assert.Equal(Pp("ranged>#shieldbearer"), b.CounterPpOf(archer, shield));
+            Assert.False(b.Rules.CounterPp.ContainsKey("ranged>shield"));
+            // 치는 쪽 "#id": 장창병은 창병 상성 + 자기 몫
+            var pike = CrowdTroop.Of("pikeman", Defs.TroopTypes);
+            Assert.NotEqual(Fix.Zero, Pp("#pikeman>mounted"));
+            Assert.Equal(Pp("polearm>mounted") + Pp("#pikeman>mounted"), b.CounterPpOf(pike, cav));
             Assert.Equal("cavalry", cav.BaseId);
             Assert.True(cav.Mounted && spear.Polearm && archer.Ranged);
+        }
+
+        [Fact(DisplayName = "R-207 기병은 아직 맞붙지 않은 시작 때 뒤로 빠지지 않고, 말끼리의 부딪침은 mountedClashImpact배")]
+        public void CavalryDoesNotWheelBeforeContact()
+        {
+            var units = new[] { "cavalry" };
+            var b = TestField.Battle(Rules(), new CrowdSetup { AllyCorps = 1, EnemyCorps = 1, AllyTroops = units, EnemyTroops = units, AllyAdvance = true, EnemyAdvance = true, Seed = 3 }, Defs.TroopTypes, Defs.TroopCounters);
+            var a = b.Armies.First(x => x.Team == CrowdBattle.Ally);
+            Fix last = a.Center.Y;
+            for (int t = 0; t < 40; t++)
+            {
+                b.Step();
+                Assert.False(a.Wheeling);
+                Assert.True(a.Center.Y >= last, $"tick {b.Tick}: {last} -> {a.Center.Y}");
+                last = a.Center.Y;
+            }
+            Assert.True(b.Rules.MountedClashImpact < b.Rules.MountedImpact);
         }
 
         // ---- 사기 · 퇴각 (R-128) ----

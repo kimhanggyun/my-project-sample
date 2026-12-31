@@ -24,7 +24,7 @@ namespace Game.Tests.Campaign
         {
             var g = Kit.D.TroopGrowth;
             Assert.Equal(new[] { "infantry", "spearman", "archer", "cavalry" }, g.Basics.Select(b => b.Troop));
-            Assert.All(g.Basics, b => Assert.Equal(2, b.Branches.Count));
+            Assert.All(g.Basics, b => Assert.Equal(2, b.Branches.Count(c => c.Troop != null))); // 승급병 여덟이 모두 있다 (R-207)
             Assert.Equal(new[] { "troop.mountaineer", "troop.marine", "troop.engineer", "troop.wallGuard" }, g.Specials.Select(s => s.NameKey));
             Assert.DoesNotContain(g.Promotions, p => p.To == "engineer" || p.From == "engineer" || p.From == "scout");
             Assert.Equal(TroopTypeDef.KindRetired, Kit.D.TroopTypes["scout"].Kind);
@@ -88,6 +88,24 @@ namespace Game.Tests.Campaign
             Assert.True(RetiredTroops.Apply(s));
             var u = Assert.Single(s.Units);
             Assert.Equal(("infantry", "infantry", 500L, 20L), (u.UnitId, u.TroopType, u.Troops, u.Wounded));
+        }
+
+        [Fact(DisplayName = "R-207 3단계는 두 갈래 어디서든 승급, 철기는 없애고 가진 철기는 같은 수의 궁기병으로")]
+        public void ElitesFromBothBranches()
+        {
+            var g = Kit.D.TroopGrowth;
+            foreach (var b in g.Basics)
+            {
+                var elite = b.Branches.Select(c => g.Promotions.Single(p => p.From == c.Troop).To).Distinct().ToList();
+                Assert.Equal(3, Kit.D.TroopTypes[Assert.Single(elite)].Tier);
+            }
+            Assert.Equal(TroopTypeDef.KindRetired, Kit.D.TroopTypes["ironCavalry"].Kind);
+            Assert.DoesNotContain(g.Promotions, p => p.To == "ironCavalry");
+            var s = new CampaignState();
+            s.Units.Add(Unit("ironCavalry", 400, 30, "0.9", 40));
+            Assert.True(RetiredTroops.Apply(s));
+            var u = Assert.Single(s.Units);
+            Assert.Equal(("horseArcher", "horseArcher", 400L, 30L), (u.UnitId, u.TroopType, u.Troops, u.Wounded));
         }
 
         [Fact(DisplayName = "R-204 깃발의 첨병: 보유 합에 보병으로 세고, 회수하면 보병 묶음 · 장수 부대로 돌아온다")]

@@ -2348,7 +2348,10 @@
     {"id": "L09", "name": "기병창", "right": "P06"},
     {"id": "L10", "name": "대도", "right": "S03"},
     {"id": "L11", "name": "깃털 부채", "right": "S07"},
-    {"id": "L12", "name": "칼만", "right": "S01"}
+    {"id": "L12", "name": "칼만", "right": "S01"},
+    {"id": "L13", "name": "연노 · 화살통", "left": "B05", "back": "C01"},
+    {"id": "L14", "name": "깃 마상창", "right": "P15"},
+    {"id": "L15", "name": "각궁 · 화살통", "left": "B02", "back": "C01"}
   ],
   "troops": {
     "infantry": {
@@ -2360,6 +2363,11 @@
       "hat": "H03",
       "armor": "A02",
       "loadout": "L08"
+    },
+    "greatsword": {
+      "hat": "H03",
+      "armor": "A02",
+      "loadout": "L10"
     },
     "guard": {
       "hat": "H04",
@@ -2380,6 +2388,13 @@
       "rightTilt": "25",
       "pictureTilt": "58"
     },
+    "shieldSpearman": {
+      "hat": "H03",
+      "armor": "A02",
+      "loadout": "L03",
+      "rightTilt": "25",
+      "pictureTilt": "45"
+    },
     "pikeWall": {
       "hat": "H04",
       "armor": "A03",
@@ -2391,6 +2406,11 @@
       "hat": "H12",
       "armor": "A02",
       "loadout": "L04"
+    },
+    "repeater": {
+      "hat": "H03",
+      "armor": "A02",
+      "loadout": "L13"
     },
     "crossbowman": {
       "hat": "H03",
@@ -2408,6 +2428,12 @@
       "loadout": "L09",
       "tack": "M01"
     },
+    "raider": {
+      "hat": "H03",
+      "armor": "A02",
+      "loadout": "L14",
+      "tack": "M08"
+    },
     "heavyCavalry": {
       "hat": "H03",
       "armor": "A03",
@@ -2418,6 +2444,12 @@
       "hat": "H05",
       "armor": "A04",
       "loadout": "L09",
+      "tack": "M03"
+    },
+    "horseArcher": {
+      "hat": "H05",
+      "armor": "A03",
+      "loadout": "L15",
       "tack": "M03"
     },
     "scout": {

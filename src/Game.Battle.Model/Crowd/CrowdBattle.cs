@@ -1265,7 +1265,7 @@ namespace Game.Battle.Model.Crowd
         }
 
         /// <summary>
-        /// 상성 %p (R-154): crowd.json counterPp가 있으면 그것 ("공격태그>방어태그", 방어 "#id" = 그 병종만), 없으면 troopCounters.json (태그 → 태그).
+        /// 상성 %p (R-154): crowd.json counterPp가 있으면 그것 ("공격태그>방어태그", 어느 쪽이든 "#id" = 그 병종만), 없으면 troopCounters.json (태그 → 태그).
         /// </summary>
         public Fix CounterPpOf(CrowdTroop atk, CrowdTroop def)
         {
@@ -1278,7 +1278,7 @@ namespace Game.Battle.Model.Crowd
                     if (gt <= 0) continue;
                     string a = kv.Key.Substring(0, gt), d = kv.Key.Substring(gt + 1);
                     bool defMatch = d.StartsWith("#") ? def.Id == d.Substring(1) : def.Has(d);
-                    if (atk.Has(a) && defMatch) pp += kv.Value;
+                    if ((a.StartsWith("#") ? atk.Id == a.Substring(1) : atk.Has(a)) && defMatch) pp += kv.Value;
                 }
                 return pp;
             }
@@ -1328,7 +1328,7 @@ namespace Game.Battle.Model.Crowd
             for (int i = 0; i < n; i++)
             {
                 var s = Soldiers[i];
-                if (s.Alive && s.LastAttackTick >= Tick - r.AttackTicks * 2 && !Shooting(Armies[s.Army])) engaged[s.Army]++;
+                if (s.Alive && s.LastAttackTick >= 0 && s.LastAttackTick >= Tick - r.AttackTicks * 2 && !Shooting(Armies[s.Army])) engaged[s.Army]++;
             }
             foreach (var a in Armies) MoveArmy(a, engaged[a.Id]);
             foreach (var a in Armies) UpdateMarch(a);
@@ -1775,7 +1775,7 @@ namespace Game.Battle.Model.Crowd
                 }
                 else
                 {
-                    int mult = troop.Mounted ? r.MountedImpact : 1;
+                    int mult = !troop.Mounted ? 1 : foeTroop.Mounted ? r.MountedClashImpact : r.MountedImpact; // 말끼리는 서로 비켜 가며 덜 부딪침 (R-207)
                     _damage[e.Id] += dmg * r.ImpactDamage * mult;
                     if (len > Fix.Zero) _knock[e.Id] = _knock[e.Id] + d * (r.ImpactPush * mult / len);
                     s.ImpactTick = Tick;

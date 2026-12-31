@@ -100,10 +100,27 @@
       "supplyPerDay": 1,
       "attackRange": 1,
       "stats": {
-        "attack": 45,
-        "defense": 75,
+        "attack": 40,
+        "defense": 70,
         "speed": 38,
         "pursuit": 35
+      }
+    },
+    {
+      "id": "greatsword",
+      "nameKey": "troop.greatsword",
+      "tier": 2,
+      "parent": "infantry",
+      "tags": [
+        "infantry",
+        "melee"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 1,
+      "stats": {
+        "attack": 66,
+        "defense": 46,
+        "speed": 47
       }
     },
     {
@@ -118,9 +135,27 @@
       "supplyPerDay": 1,
       "attackRange": 3,
       "stats": {
-        "attack": 52,
-        "defense": 55,
+        "attack": 48,
+        "defense": 51,
         "speed": 30
+      }
+    },
+    {
+      "id": "shieldSpearman",
+      "nameKey": "troop.shieldSpearman",
+      "tier": 2,
+      "parent": "spearman",
+      "tags": [
+        "polearm",
+        "melee",
+        "shield"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 2,
+      "stats": {
+        "attack": 46,
+        "defense": 60,
+        "speed": 42
       }
     },
     {
@@ -135,9 +170,25 @@
       "supplyPerDay": 1,
       "attackRange": 9,
       "stats": {
-        "attack": 62,
-        "defense": 35,
+        "attack": 81,
+        "defense": 54,
         "speed": 38
+      }
+    },
+    {
+      "id": "repeater",
+      "nameKey": "troop.repeater",
+      "tier": 2,
+      "parent": "archer",
+      "tags": [
+        "ranged"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 8,
+      "stats": {
+        "attack": 36,
+        "defense": 34,
+        "speed": 45
       }
     },
     {
@@ -153,11 +204,30 @@
       "supplyPerDay": 3,
       "attackRange": 1,
       "stats": {
-        "attack": 70,
-        "defense": 62,
+        "attack": 53,
+        "defense": 61,
         "speed": 62,
         "vision": 60,
         "pursuit": 70
+      }
+    },
+    {
+      "id": "raider",
+      "nameKey": "troop.raider",
+      "tier": 2,
+      "parent": "cavalry",
+      "tags": [
+        "mounted",
+        "melee"
+      ],
+      "supplyPerDay": 2,
+      "attackRange": 1,
+      "stats": {
+        "attack": 77,
+        "defense": 54,
+        "speed": 88,
+        "vision": 65,
+        "pursuit": 85
       }
     },
     {
@@ -175,8 +245,8 @@
       "supplyPerDay": 2,
       "attackRange": 1,
       "stats": {
-        "attack": 52,
-        "defense": 85,
+        "attack": 45,
+        "defense": 78,
         "speed": 36,
         "pursuit": 30,
         "judgment": 65
@@ -196,8 +266,8 @@
       "supplyPerDay": 2,
       "attackRange": 3,
       "stats": {
-        "attack": 55,
-        "defense": 72,
+        "attack": 50,
+        "defense": 67,
         "speed": 24,
         "pursuit": 25,
         "judgment": 60
@@ -216,8 +286,8 @@
       "supplyPerDay": 2,
       "attackRange": 12,
       "stats": {
-        "attack": 70,
-        "defense": 36,
+        "attack": 78,
+        "defense": 44,
         "speed": 30,
         "judgment": 65
       }
@@ -241,6 +311,28 @@
         "speed": 56,
         "vision": 58,
         "pursuit": 75,
+        "judgment": 65
+      },
+      "kind": "retired"
+    },
+    {
+      "id": "horseArcher",
+      "nameKey": "troop.horseArcher",
+      "tier": 3,
+      "parent": "heavyCavalry",
+      "tags": [
+        "mounted",
+        "ranged",
+        "elite"
+      ],
+      "supplyPerDay": 4,
+      "attackRange": 8,
+      "stats": {
+        "attack": 62,
+        "defense": 58,
+        "speed": 78,
+        "vision": 65,
+        "pursuit": 80,
         "judgment": 65
       }
     },

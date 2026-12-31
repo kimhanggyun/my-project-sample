@@ -192,7 +192,12 @@ namespace Game.Unity.Battle3D
                     default:
                         // 계열별 부위 "계열.부위" = 번호 ("-" = 비움): 그 계열이면 등급과 상관없이 그대로 (2026-11-25 상품 세트 — 보병 장검 · 방패, 궁병 활 · 화살통, 창병 창)
                         int dot = kv.Key.IndexOf('.');
-                        if (dot > 0 && Line != null && kv.Key.Substring(0, dot) == Line) Set(kv.Key.Substring(dot + 1), v);
+                        if (dot > 0 && Line != null && kv.Key.Substring(0, dot) == Line)
+                        {
+                            string slot = kv.Key.Substring(dot + 1);
+                            if (slot == LookPartLibrary.SlotLeft && v[0] == 'D' && Of(slot) == null) break; // 두 손 무기 (양손검병)에게 방패를 쥐여 주지 않음 (R-207)
+                            Set(slot, v);
+                        }
                         break;
                 }
             }

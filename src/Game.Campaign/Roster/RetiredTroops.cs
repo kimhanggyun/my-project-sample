@@ -3,12 +3,12 @@ using System.Collections.Generic;
 namespace Game.Campaign.Roster
 {
     /// <summary>
-    /// 없앤 병종 (R-204, 2026-12-31 사용자 "첨병은 없애고"): 첨병 → 보병, 같은 인원으로. 세이브는 읽을 때(<see cref="Apply"/>),
+    /// 없앤 병종 (R-204, 2026-12-31 사용자 "첨병은 없애고"): 첨병 → 보병, 철기 → 궁기병 (R-207), 같은 인원으로. 세이브는 읽을 때(<see cref="Apply"/>),
     /// 깃발 수비 사본 · 용병 등록은 꺼내 쓸 때(<see cref="Current"/>) 바꾼다. 병종 데이터(troopTypes.json kind retired)는 예전 녹화를 틀 수 있게 남긴다.
     /// </summary>
     public static class RetiredTroops
     {
-        private static readonly Dictionary<string, string> Map = new Dictionary<string, string> { ["scout"] = "infantry" };
+        private static readonly Dictionary<string, string> Map = new Dictionary<string, string> { ["scout"] = "infantry", ["ironCavalry"] = "horseArcher" };
 
         /// <summary>승급에서 빠져 이제 위 병종이 없는 병종 (공병 = 특수병).</summary>
         private static readonly HashSet<string> NoParent = new HashSet<string> { "engineer" };

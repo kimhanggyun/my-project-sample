@@ -29,7 +29,7 @@ namespace Game.Data.Defs
     }
 
     /// <summary>
-    /// 부대 키우기 데이터 (Rules/troopGrowth.json, verification R-52). 검사: 훈련 값 범위, 승급의 병종이 있고 to의 부모가 from, 같은 승급 두 번 없음.
+    /// 부대 키우기 데이터 (Rules/troopGrowth.json, verification R-52). 검사: 훈련 값 범위, 승급의 병종이 있고 to의 부모가 from (또는 from과 같은 기본 병종의 다른 갈래, R-207), 같은 승급 두 번 없음.
     /// 파일이 없으면 훈련·승급 없음.
     /// </summary>
     public sealed class TroopGrowthRules
@@ -70,7 +70,7 @@ namespace Game.Data.Defs
                     Gold = p.Value<long?>("gold") ?? 0,
                 };
                 if (!troops.TryGetValue(d.From, out _) || !troops.TryGetValue(d.To, out var to)) throw new DataException($"{File}: 없는 병종 '{d.From}' → '{d.To}'.");
-                if (to.Parent != d.From) throw new DataException($"{File}: '{d.To}'의 부모는 '{to.Parent}'인데 '{d.From}'에서 승급합니다.");
+                if (to.Parent != d.From && !Siblings(to.Parent, d.From, troops)) throw new DataException($"{File}: '{d.To}'의 부모는 '{to.Parent}'인데 '{d.From}'에서 승급합니다.");
                 if (!seen.Add(d.From + ">" + d.To)) throw new DataException($"{File}: 같은 승급 '{d.From}' → '{d.To}'이 두 번.");
                 list.Add(d);
             }
@@ -89,6 +89,10 @@ namespace Game.Data.Defs
                 if (troops[p.From].Kind != null || troops[p.To].Kind != null) throw new DataException($"{File}: 특수병 · 없앤 병종은 승급이 없습니다 ('{p.From}' → '{p.To}').");
             return r;
         }
+
+        /// <summary>같은 기본 병종에서 갈라진 두 갈래 — 3단계는 어느 갈래에서든 승급한다 (R-207, 데이터의 parent는 첫 갈래).</summary>
+        private static bool Siblings(string a, string b, IReadOnlyDictionary<string, TroopTypeDef> troops) =>
+            a != null && b != null && troops.TryGetValue(a, out var x) && troops.TryGetValue(b, out var y) && x.Parent != null && x.Parent == y.Parent && x.Tier == y.Tier;
 
         private static List<TroopSlotDef> Slots(JToken a, IReadOnlyDictionary<string, TroopTypeDef> troops)
         {

@@ -170,7 +170,7 @@
 | R-151 | **샘플전투2 장수 책략 게이지**: 장수가 지휘하지 못하거나(Leading 아님) 남은 스킬 횟수 합이 0이면 0, 아니면 since = Tick − LastSkillTick, gap = SkillGapTicksFor(부대) → since ≥ gap이면 1, 아니면 since ÷ gap. 1일 때만 간격 조건을 통과 (CanUseSkill과 같음). 처음은 LastSkillTick = −9999라 1 | | [content/battle-crowd.md](content/battle-crowd.md) 3.27 |
 | R-152 | **샘플전투2 사기 충만 · 함성 혼란 · 병사 상태 표시**: 격려 morale 효과를 받은 부대마다 InspiredUntil = Tick + round(inspireSeconds ÷ 틱), 돌격 함성 contactMoraleDamage가 닿은 적 부대마다 ConfusedUntil = Tick + round(confuseSeconds ÷ 틱). MoralePenaltyPp = (Tick < ConfusedUntil ? confusePp : 0) − (Tick < InspiredUntil ? inspirePp : 0) + 사기 약화(R-148). 이탈 판정에서 Tick < InspiredUntil 부대는 뺌. MarkOf(병사): 장수 · 쓰러짐 = 없음, 이탈 · 퇴각 = 패닉, Tick < ConfusedUntil 또는 흔들림 = 혼란, 충만, AttackBuffUntil > Tick = 공격, FortifyUntil > Tick = 방어, MarchUntil > Tick = 강행군, 사기 < moraleLowAt = 사기 저하, 아니면 없음 (이 차례) | | [content/battle-crowd.md](content/battle-crowd.md) 3.28 |
 | R-153 | **샘플전투2 출격**: 성문이 있으면 지키는 편(SiegeDefender) 부대의 병종은 GatePass = 참 — 닫힌 성문 칸이 막지 않음 (칸 막힘 · 길 찾기 · 부대 가운데 멈춤 모두), 공격 편은 그대로 막힘. 맞붙기의 성문 너머 판정은 원래 병종(Plain) 기준 = 막힘. 지키는 편 공성 명령: 궁병 = 성벽 · 출격, 기병 = 출격, 그 밖 = 문 막기 · 성벽 · 출격. 출격 = 가장 가까운 성문 가운데 − 안쪽 방향 × 칸 7 로 이동. 기병은 wallTop · stairs 칸에 못 들어감. AI 기본 공성 명령: 지키는 편 기병 = 없음 | | [content/battle-crowd.md](content/battle-crowd.md) 3.29 |
-| R-154 | **샘플전투2 병종 뼈대 비율**: 평지 · 스킬 없음 · 서로 진군, 장수 = 책사 · 쓰러지지 않음, 12판 (편 번갈아, 시드 101 ~ 112) — 창병 80 vs 기병 100, 기병 80 vs 궁병 100, 궁병 80 vs 창병 100, 기병 90 vs 보병 100, 보병 90 vs 창병 100, 보병 90 vs 궁병 100 모두 적은 쪽 승리 3 ~ 9판. 100 대 100이면 상성 쪽 10판 이상. 병종 조정 troopTuning(공 · 방 · 근접 간격 · 쏘기 간격)은 그 병종 id에만, counterPp가 있으면 troopCounters.json 대신 (방어 "#id" = 그 병종만). 한 방 피해 = 계산 피해 × (100 + 균등 −damageSpreadPct ~ +damageSpreadPct)% (최소 1) | | [content/battle-crowd.md](content/battle-crowd.md) 3.30 |
+| R-154 | **샘플전투2 병종 뼈대 비율**: 평원 맵(crowd_plain) · 스킬 없음 · 서로 진군, 장수 = 책사 · 쓰러지지 않음, 12판 (편 번갈아, 시드 101 ~ 112) — 창병 80 vs 기병 100, 기병 80 vs 궁병 100, 궁병 80 vs 창병 100, 기병 90 vs 보병 100, 보병 90 vs 창병 100, 보병 90 vs 궁병 100 모두 적은 쪽 승리 2 ~ 10판. 100 대 100이면 상성 쪽 10판 이상. 병종 조정 troopTuning(공 · 방 · 근접 간격 · 쏘기 간격)은 그 병종 id에만, counterPp가 있으면 troopCounters.json 대신 (치는 쪽 · 맞는 쪽 "#id" = 그 병종만). 한 방 피해 = 계산 피해 × (100 + 균등 −damageSpreadPct ~ +damageSpreadPct)% (최소 1) | | [content/battle-crowd.md](content/battle-crowd.md) 3.30 |
 | R-155 | **샘플전투2 장수 피해 나누기**: 장수가 이번 틱 받은 피해 D (장수 무력 덜 다침 전)에서 S = D × generalGuardSharePct ÷ 100을 떼어, S × 장수가 받는 % (100 − (무력 − 30) × generalGuardPerMight ÷ 100, generalGuardMinPct ~ 100) ÷ 100을 부대의 살아 있는 병사(장수 · 이탈자 빼고) n명에게 몫 ÷ n씩, 나머지는 GuardTurn부터 돌아가며 1씩. 병사가 없으면 나누지 않음. 장수 자리: 쐐기 지장 = (0, 뒷줄 + (앞줄 − 뒷줄) ÷ 3) 근처 빈자리, 공성 명령 성문 부수기 · 충차 · 사다리 = 지휘 자리 | | [content/battle-crowd.md](content/battle-crowd.md) 3.30 |
 | R-156 | **샘플전투2 기병 반복 돌격**: 말 탄 부대가 공격 · 진군 명령이고 맞붙음(병사 10% 이상)이 cavalryContactSeconds 이어지면 (상대가 창병이면 안 함) Wheeling = 참, WheelPoint = 가운데 − 앞 방향 × cavalryWithdrawCells, cavalryWithdrawSeconds 동안 걸음 속도로 그리로 가며 병사는 치지 않음. 끝나면 다시 공격 (돌격 · 부딪침) | | [content/battle-crowd.md](content/battle-crowd.md) 3.30 |
 | R-157 | **샘플전투2 진형 길이**: 기준 앞줄 F = formationFront명, 일자 줄 수 = min(formationRows, ⌈n ÷ F⌉), 한 줄 = ⌈n ÷ 줄 수⌉ (100 → 2줄 × 50, 250 → 5 × 50, 400 → 5 × 80). 두툼 F ÷ 2 · 2 × rows줄 (100 → 4 × 25, 600 → 10 × 60), 더 두툼 F ÷ 3 · 3 × rows줄 (100 → 7 × 15, 300 → 15 × 20). 쐐기 줄 k = min(2k + 1, (F ÷ 2) 홀수), V자 팔 길이 F ÷ 2 · 두께 min(rows, ⌈팔 인원 ÷ 팔 길이⌉). 3×3 칸 간격 = max(gridColPitch, 최대 폭 + 3), 줄 간격 = max(gridRowPitch, 최대 깊이 + 2), 전장 = 맵 크기 (맵 없는 평지는 지움, 2026-11-29 — 진형 폭 50명짜리 셋은 평원 맵 60에 다 들어가지 않고 가장자리 안으로 밀림). 고침(2026-12-06): 깊은 진형으로 줄 간격이 넓어져 뒷줄(부대 깊이 포함)이 전장 끝 2칸 안을 넘으면 그 편 3×3 전체를 안으로 옮김 (칸 자리도 같이, 매복 지점 부대는 빼고 잼) 병사 수 1 ~ gridMaxCount(1000) | | [content/battle-crowd.md](content/battle-crowd.md) 3.31 |
@@ -223,6 +223,7 @@
 | R-204 | **병종 정리** (2026-12-31 사용자 확정): 부대 관리 화면 칸 = `troopGrowth.json` `board` — 기본은 늘 보병 · 창병 · 궁병 · 기병 차례 (0명이어도), 저마다 승급 두 갈래, 특수병 = 산악병 · 수군병 · 공병 · 수성병 (승급 없음, 병종 데이터 `kind` special). 아직 없는 병종은 이름만 (준비 중). 공병은 보병 승급에서 빠지고 가진 병사는 그대로. **첨병은 없앰** (`kind` retired, 예전 녹화용으로 데이터만): 처음 지급 · 창설에 없고, 가진 첨병은 같은 수의 보병으로 — 세이브는 읽을 때 보병 묶음에 합침 (병력 · 부상병 합, 훈련도 · 결속 인원 가중 평균 내림, 장수 부대 · 군단 편성도 보병), 깃발 수비 · 용병 등록은 꺼내 쓸 때 보병으로 | | 보병 3,000(훈련도 0.8 · 결속 60) + 첨병 900 · 부상 100(0.4 · 20) → 보병 3,900 · 부상 100 (0.7 · 50) |
 | R-205 | **간파**: 지력 20 이상 장수, 전투마다 2번. 부대 가운데에서 12 + 지력 × 0.1칸 안에 가운데가 있는 숨은 적 부대와 적 함정이 드러난다. 드러난 매복은 기습하지 못하고, 찾은 구덩이는 밟아도 빠지지 않는다 (마름쇠는 보이지만 그대로 느려짐). 아무것도 없어도 횟수는 쓴다. AI(위임 · 적)는 깃발전 공격 쪽일 때 깃발이 간파 거리에 들어오면 편마다 한 번 — 숨은 것이 있는지는 보지 않는다. 전투 전 정찰은 없음 그대로 | | 지력 65 → 18.5칸: 15칸 매복은 드러나고 25칸은 그대로 |
 | R-206 | **응급 치료**: 지력 40 이상 장수, 전투마다 1번. 자기 부대 전사자의 30%(내림)를 살린다. 싸움에는 돌아오지 않고, 전투 뒤 손실 가운데 살린 병력은 모두 부상병, 나머지 손실은 R-9 비율. `firstAidQuietSeconds`(3초) 안에 맞았거나 살릴 전사자가 없으면 못 쓴다. AI는 맞붙지 않았고 처음 병사의 `firstAidAiLossPct`(20)% 이상 잃었을 때 (깃발 수비 쪽 AI는 안 씀 — 수비 손실에는 부상병이 없음). 살린 수는 상태 지문에 들어간다 | | 전사 20명 → 6명 살림. 손실 1,000 · 살림 300 → 부상 580 · 전사 420 |
+| R-207 | **승급 병종** (2026-12-31 사용자 확정, troops.md 0장): 기본 병종마다 두 갈래 (보병 → 방패병 · 양손검병, 창병 → 장창병 · 방패창병, 궁병 → 연노병 · 강노병, 기병 → 돌격기병 · 중장기병), 3단계 하나는 두 갈래 어디서든 승급. 비율 = 평원 맵에서 R-154와 같은 판으로 정한 인원 대 기본 병종 100명이 비김 (12판 중 1 ~ 11판). 보강형끼리 100 대 100도 비김, 우위형끼리는 상성 쪽 10판 이상. 공격 · 방어는 troopTypes.json, 짝마다 보정은 counterPp (치는 쪽 · 맞는 쪽 어느 쪽이든 "#id"). 방패 태그 공통 −25%p · 관통 → 중장 +15%p는 없앰. **철기는 없앰** (retired): 가진 철기는 같은 수의 궁기병 (말을 탄 원거리, 붙으면 빠졌다 다시 쏨). 말 탄 병사끼리의 부딪침은 mountedImpact 대신 mountedClashImpact배. 기병은 한 번도 치지 않았으면 맞붙은 것으로 세지 않음 (시작하자마자 뒤로 빠지던 버그) | | 장창병 65 · 기병 100 → 비김, 장창병 125 · 궁병 100 → 비김. 철기 400 · 부상 30 → 궁기병 400 · 부상 30 |
 
 **N-11** 고용: 등갑병 8,000명 등록, 내 군량으로 3분 동안 4,000명까지 먹일 수 있음, 장수 한도에 5,000명 남음 → 최대 **4,000명** 고용.
 
@@ -254,7 +255,7 @@
 | `Game.Tests/Battle/CrowdFlagBattleTests.cs` | R-202 · R-203 |
 | `Game.Tests/Battle/CrowdFormationLengthTests.cs` | R-157 |
 | `Game.Tests/Battle/CrowdTerrainRatioReport.cs` | R-154 |
-| `Game.Tests/Battle/CrowdTroopRatioTests.cs` | R-154 |
+| `Game.Tests/Battle/CrowdTroopRatioTests.cs` | R-154 · R-207 |
 | `Game.Tests/Campaign/AllianceTests.cs` | R-49 · R-50 |
 | `Game.Tests/Campaign/ArmyNumberTests.cs` | R-174 · R-175 |
 | `Game.Tests/Campaign/ArmyTests.cs` | R-94 |
@@ -285,7 +286,7 @@
 | `Game.Tests/Campaign/TerritoryIncomeTests.cs` | R-46 · R-47 |
 | `Game.Tests/Campaign/TravelTests.cs` | R-199 · R-200 |
 | `Game.Tests/Battle/CrowdInsightAidTests.cs` | R-205 · R-206 |
-| `Game.Tests/Campaign/TroopBoardTests.cs` | R-204 |
+| `Game.Tests/Campaign/TroopBoardTests.cs` | R-204 · R-207 |
 | `Game.Tests/Campaign/TroopGrowthTests.cs` | R-52 |
 | `Game.Tests/Campaign/UnitRosterTests.cs` | R-39 |
 | `Game.Tests/Campaign/UpkeepTests.cs` | R-176 · R-177 |
@@ -430,6 +431,7 @@
 | v2.64 | 2026-12-31 | R-202 고립된 장수는 체력이 남아도 물러남, R-203 갈라진 남은 병사를 쫓아감 (빈 가운데에 멈추지 않게) |
 | v2.65 | 2026-12-31 | R-204 병종 정리: 기본 4병종 고정 · 승급 두 갈래 · 특수병 칸, 첨병 → 보병, 공병은 특수병 |
 | v2.66 | 2026-12-31 | R-205 간파 · R-206 응급 치료를 병사 단위 전투에 |
+| v2.67 | 2026-12-31 | R-207 승급 병종 여덟 · 3단계 두 갈래 승급 · 철기 → 궁기병. R-154 비율을 평원 맵에서 다시 맞춤 (적은 쪽 2 ~ 10판), 기병 시작 후퇴 버그 고침 |
 | v1.85 | 2026-11-17 | R-121 기간 배너 (startsAt · endsAt, 기간 밖 모집 거절, n일 남음) |
 | v1.84 | 2026-11-16 | R-120 내 용병이 고용된 전투 녹화 (서버가 떠 둠, 등록자 · 고용한 사람만) |
 | v1.83 | 2026-11-16 | R-119 푸시 알림 서버 쪽 (설정 · 토큰, 공성전 · 연합 · 수입 가득, IPushSender) |
