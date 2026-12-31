@@ -85,5 +85,7 @@ namespace Game.Battle.Model.Simulation
         public long StartTroops { get; internal set; }
         public long RemainingTroops { get; internal set; }
         public long Losses => StartTroops - RemainingTroops;
+        /// <summary>손실 가운데 응급 치료로 살린 병력 (R-206): 전투 뒤 모두 부상병.</summary>
+        public long SavedTroops { get; internal set; }
     }
 }

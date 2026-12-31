@@ -172,7 +172,7 @@ namespace Game.Unity.Screens
             }
             var row = Ui.Row(body, "Score", 150, 14);
             Tile(row, T("ui.result.dead"), dead.ToString("N0"), dead > 0 ? Palette.Bad : Palette.TextDim, null);
-            Tile(row, T("ui.result.wounded"), wounded.ToString("N0"), wounded > 0 ? new Color(0.85f, 0.5f, 0.12f) : Palette.TextDim, wounded > 0 ? T("ui.result.woundedSub") : null);
+            Tile(row, T("ui.result.wounded"), wounded.ToString("N0"), wounded > 0 ? new Color(0.85f, 0.5f, 0.12f) : Palette.TextDim, wounded <= 0 ? null : _report.Saved > 0 ? T("ui.result.savedSub", _report.Saved.ToString("N0")) : T("ui.result.woundedSub"));
             Tile(row, T("ui.result.beaten"), beaten + Ui.Colored(" / " + enemies, Palette.TextDim), beaten > 0 ? Palette.Good : Palette.TextDim, null);
         }
 

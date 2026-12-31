@@ -203,6 +203,9 @@ namespace Game.Battle.Model.Crowd
                     given += rem;
                     units.Add(new UnitResult { UnitId = u.UnitId, Slot = u.Slot, TroopType = u.TroopType, StartTroops = u.Troops, RemainingTroops = rem });
                 }
+                // 응급 치료로 살린 병력 (R-206) = 처음 병력 × 살린 병사 ÷ 처음 병사, 앞 부대부터 손실 안에서 채움
+                long saved = army == null || army.StartCount <= 0 ? 0 : start * army.Saved / army.StartCount;
+                foreach (var ur in units) { ur.SavedTroops = System.Math.Min(saved, ur.Losses); saved -= ur.SavedTroops; }
                 long remaining = 0;
                 foreach (var ur in units) remaining += ur.RemainingTroops;
                 corps.Add(new CorpsResult
@@ -236,7 +239,7 @@ namespace Game.Battle.Model.Crowd
             void Mix(long v) { unchecked { for (int i = 0; i < 8; i++) { h ^= (byte)(v >> (i * 8)); h *= 1099511628211UL; } } }
             Mix(b.Tick); Mix(b.Winner); Mix(b.FlagProgress.Raw);
             foreach (var s in b.Soldiers) { Mix(s.Pos.X.Raw); Mix(s.Pos.Y.Raw); Mix(s.Hp); Mix(s.DiedTick); Mix(s.FledTick); }
-            foreach (var a in b.Armies) { Mix(a.Morale.Raw); Mix(a.Routed ? 1 : 0); }
+            foreach (var a in b.Armies) { Mix(a.Morale.Raw); Mix(a.Routed ? 1 : 0); if (a.Saved > 0) Mix(a.Saved); }
             return h;
         }
     }

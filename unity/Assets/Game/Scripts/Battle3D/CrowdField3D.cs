@@ -932,10 +932,26 @@ namespace Game.Unity.Battle3D
                     continue;
                 }
                 float age = now - ev.Tick * tickSec;
-                if (age < 0f || age > 0.8f) continue;
                 var army = _battle.Armies[ev.Army];
+                if (ev.Skill == CrowdBattle.Insight && army.Team == CrowdBattle.Ally)
+                {
+                    // 간파 (R-205): 쓴 자리에서 닿는 거리까지 1.2초 동안 퍼지는 노란 고리
+                    if (age < 0f || age > 1.6f) continue;
+                    float reach = (float)_battle.InsightRadius(army).ToDisplayDouble() * Mathf.Clamp01(age / 1.2f);
+                    Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(1f, 0.92f, 0.4f), 0.16f), ToWorld(ev.Point), Mathf.Max(0.2f, reach));
+                    continue;
+                }
+                if (age < 0f || age > 0.8f) continue;
                 Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(1f, 0.92f, 0.4f), 0.14f * (1f - age / 0.8f) + 0.02f), ShownCenter(army, alpha), RadiusOf(army) * (0.6f + age * 1.2f));
             }
+            // 간파로 드러난 것 (R-205): 4초 동안 깜박이는 고리
+            bool Fresh(int tick) { float t = now - tick * tickSec; return tick >= 0 && t >= 0f && t < 4f && Mathf.Repeat(t, 0.8f) < 0.55f; }
+            foreach (var a in _battle.Armies)
+                if (a.Team != CrowdBattle.Ally && _battle.Standing(a) && Fresh(a.SpottedTick))
+                    Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(1f, 0.92f, 0.4f), 0.14f), ShownCenter(a, alpha), RadiusOf(a) + 0.4f);
+            foreach (var t in _battle.Traps)
+                if (t.Team != CrowdBattle.Ally && Fresh(t.SpottedTick))
+                    Circle(Pooled(_fxRings, fx++, "SkillRing", new Color(1f, 0.92f, 0.4f), 0.14f), ToWorld(t.Pos), (float)_battle.Rules.TrapRadius.ToDisplayDouble() + 0.5f);
             // 전체 보기 (2026-12-03): 부대마다 진영 색 굵은 고리 (매복 중인 적은 빼고)
             int va = 0, ve = 0;
             if (Rig.Overview)

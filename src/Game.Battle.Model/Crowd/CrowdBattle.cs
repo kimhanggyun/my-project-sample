@@ -224,6 +224,16 @@ namespace Game.Battle.Model.Crowd
         public int LastHitTick = -9999;
         /// <summary>매복 (R-165): 전투 전 매복으로 놓은 부대 · 지금 적에게 안 보임.</summary>
         public bool Ambush, Hidden;
+        /// <summary>적의 간파로 드러난 틱 · 마지막으로 간파를 쓴 틱 (R-205, -1 = 없음).</summary>
+        public int SpottedTick = -1, InsightTick = -1;
+        /// <summary>응급 치료 (R-206): 살린 병사 수 (싸움에는 돌아오지 않고 전투 뒤 부상병) · 이미 돌본 전사자 수.</summary>
+        public int Saved, Tended;
+
+        /// <summary>쓰러진 병사 (장수 · 이탈 빼고).</summary>
+        public int FallenCount
+        {
+            get { int n = 0; foreach (var s in Soldiers) if (!s.IsGeneral && s.DiedTick >= 0) n++; return n; }
+        }
         /// <summary>바깥 이름 (CrowdUnitSpec.Key).</summary>
         public string Key;
 

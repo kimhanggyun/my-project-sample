@@ -571,6 +571,8 @@ namespace Game.Unity.Screens
                     any = true;
                     string sk = id;
                     var b = Detail(T(_battle.SkillDef(id).NameKey) + "\n" + T("ui.sample2.uses", left), () => UseSkill(sk), 20);
+                    var bt = b.GetComponentInChildren<Text>(); // 스킬이 많으면 (최대 9) 칸이 좁아져 글자를 줄인다
+                    bt.resizeTextForBestFit = true; bt.resizeTextMinSize = 12; bt.resizeTextMaxSize = bt.fontSize;
                     ArtBehind(b, art);
                     _skillButtons[id] = b;
                 }
@@ -679,7 +681,14 @@ namespace Game.Unity.Screens
         {
             if (_selected < 0) return;
             if (CrowdBattle.IsAreaSkill(skill)) { BeginAim(skill); return; } // 화살비 · 화계 · 낙석: 과녁 맞추기
-            if (!_battle.UseSkill(_selected, skill)) Toast.Show(T("ui.sample2.cantSkill"), bad: true);
+            string why = _battle.SkillRefusal(_selected, skill);
+            if (!_battle.UseSkill(_selected, skill))
+                Toast.Show(T(why == CrowdBattle.Fighting ? "ui.sample2.aidFighting" : why == CrowdBattle.NoFallen ? "ui.sample2.aidNoFallen" : "ui.sample2.cantSkill"), bad: true);
+            else if (skill == CrowdBattle.Insight || skill == CrowdBattle.FirstAid)
+            {
+                int n = _battle.SkillEvents[_battle.SkillEvents.Count - 1].Count;
+                Toast.Show(skill == CrowdBattle.FirstAid ? T("ui.sample2.aidDone", n) : n > 0 ? T("ui.sample2.insightFound", n) : T("ui.sample2.insightNone"));
+            }
             RefreshSkills();
         }
 

@@ -88,6 +88,25 @@ namespace Game.Tests.Campaign
             Assert.Equal(SaveJson.Write(server), SaveJson.Write(device));
         }
 
+        [Fact(DisplayName = "R-206 응급 치료로 살린 병사가 전투 결과 · 부상병 · 결과 화면 합계까지 이어짐")]
+        public void SavedReachTheReport()
+        {
+            var flow = new StoryFlow(Kit.D, Kit.Source, Kit.Clock());
+            var plan = Plan(flow);
+            var b = Play(plan);
+            foreach (var a in b.TeamArmies(CrowdBattle.Ally)) a.Saved = 0; // 위임 AI가 쓴 몫은 빼고 비교
+            var plain = flow.ApplyResult(Kit.Veteran(), plan, CrowdSorties.Result(b, plan));
+            var mine = b.TeamArmies(CrowdBattle.Ally).First(a => a.FallenCount >= 4);
+            mine.Saved = mine.FallenCount / 2;
+            var result = CrowdSorties.Result(b, plan);
+            long saved = result.Corps.Where(c => c.Team == StoryFlow.PlayerTeam && c.Units != null).Sum(c => c.Units.Sum(u => u.SavedTroops));
+            Assert.True(saved > 0);
+            var aided = flow.ApplyResult(Kit.Veteran(), plan, result);
+            Assert.Equal((0L, saved), (plain.Saved, aided.Saved));
+            Assert.Equal(plain.Units.Sum(u => u.Losses), aided.Units.Sum(u => u.Losses));
+            Assert.True(aided.Units.Sum(u => u.Dead) < plain.Units.Sum(u => u.Dead));
+        }
+
         [Fact(DisplayName = "R-171 이어하기 (형식 2): 중간 기록 → 같은 틱까지 다시 돌려 이어 하면 안 꺼진 전투와 같은 결과 · 같은 명령 기록")]
         public void Resume()
         {
