@@ -404,6 +404,11 @@ namespace Game.Unity.Screens
         private static string _sort = Game.Flow.GeneralSorts.Grade;
         /// <summary>장수 목록에서 고른 정렬 (장수 화면 좌우 넘기기도 같은 순서, 2026-11-20).</summary>
         internal static string Sort => _sort;
+        /// <summary>고른 등급 (null = 전체, 앱을 켜 둔 동안 기억). 2026-12-31 사용자: 장수가 1,000명이면 정렬만으로는 못 찾음.</summary>
+        private static string _grade;
+        /// <summary>지금 목록에 보이는 장수들 (고른 등급 · 정렬 그대로) — 장수 화면 좌우 넘기기도 같은 차례.</summary>
+        internal static List<GeneralState> Listed(GameContext ctx) =>
+            Game.Flow.GeneralRoster.Sorted(ctx.Defs, Game.Flow.GeneralRoster.OfGrade(ctx.Defs, ctx.State.Generals, _grade), _sort);
 
         private static long Stat(GameContext ctx, GeneralState g, string id) => CorpsValidator.EffectiveStat(ctx.Defs, g, id).FloorToLong();
 
@@ -415,10 +420,21 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var list = Ui.ScrollList(root, "List", 22, 25);
-            ScrollMemory.Keep(list, "generals");
+            ScrollMemory.Keep(list, _grade == null ? "generals" : "generals." + _grade);
             Ui.Fill((RectTransform)list.parent.parent);
 
-            var head = Ui.HeaderRow(list, ctx.T("ui.tab.general"), ctx.T("ui.generals.count", ctx.State.Generals.Count));
+            var sorted = Listed(ctx);
+            var head = Ui.HeaderRow(list, ctx.T("ui.tab.general"), ctx.T("ui.generals.count", sorted.Count.ToString("N0")));
+            // 등급 거르기 (처음 = 전체, 정렬 왼쪽 같은 모양): 목록에 등급마다 인원
+            var grades = new List<(string, string)>();
+            string Line(string name, int n) => name + "  " + Ui.Colored(ctx.T("ui.generals.count", n.ToString("N0")), Palette.TextDim);
+            grades.Add(("", Line(ctx.T("ui.filter.all"), ctx.State.Generals.Count)));
+            var byRank = new List<Game.Data.Defs.GachaGradeDef>(ctx.Defs.Gacha.Grades);
+            byRank.Sort((a, b) => b.Rank.CompareTo(a.Rank));
+            foreach (var gr in byRank)
+                grades.Add((gr.Id, Line(ctx.T("grade." + gr.Id), Game.Flow.GeneralRoster.OfGrade(ctx.Defs, ctx.State.Generals, gr.Id).Count)));
+            Ui.PickButton(head, root, ctx.T("ui.generals.grade", ctx.T(_grade == null ? "ui.filter.all" : "grade." + _grade)), grades, _grade ?? "",
+                id => { _grade = id == "" ? null : id; _shown = PageSize; Ui.Clear(root); Build(app, root); }, 230);
             var sort = Ui.SecondaryButton(head, ctx.T("ui.generals.sort", ctx.T("ui.generals.sort." + _sort)) + " ▾", null, 70, 26);
             Ui.Size(sort, 70, 230).flexibleWidth = 0;
             var sortRt = (RectTransform)sort.transform;
@@ -442,7 +458,6 @@ namespace Game.Unity.Screens
             g.constraintCount = 2;
             g.childAlignment = TextAnchor.UpperCenter;
 
-            var sorted = Game.Flow.GeneralRoster.Sorted(ctx.Defs, ctx.State.Generals, _sort);
             int count = 0;
             foreach (var gs in sorted)
             {
@@ -477,7 +492,8 @@ namespace Game.Unity.Screens
                         ("might", ctx.T("stat.might"), d.Might.ToString()),
                         ("intellect", ctx.T("stat.intellect"), d.Intellect.ToString())));
             }
-            int total = ctx.State.Generals.Count;
+            int total = sorted.Count;
+            if (total == 0) Ui.EmptyNote(list, ctx.T("ui.filter.none"));
             if (total > _shown)
                 Ui.SecondaryButton(list, ctx.T("ui.codex.more", System.Math.Min(_shown, total).ToString("N0"), total.ToString("N0")), () => { _shown += PageSize; Ui.Clear(root); Build(app, root); }, 80, 26);
         }

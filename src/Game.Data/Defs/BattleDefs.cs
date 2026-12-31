@@ -101,14 +101,16 @@ namespace Game.Data.Defs
             }
         }
 
-        /// <summary>물 (R-85): 수군(naval)만 다니고, 수군은 물이 아닌 곳에 못 간다.</summary>
+        /// <summary>물 (R-85): 배(naval)와 헤엄치는 병종(swimmer, R-208)만 다니고, 배는 물이 아닌 곳에 못 간다.</summary>
         public bool Water { get; internal set; }
         public const string NavalTag = "naval";
+        /// <summary>헤엄치는 병종 (수군병, R-208): 물도 땅도 다닌다.</summary>
+        public const string SwimmerTag = "swimmer";
 
         public bool Blocks(TroopTypeDef troop)
         {
             bool naval = troop.HasTag(NavalTag);
-            if (Water) return !naval;
+            if (Water) return !naval && !troop.HasTag(SwimmerTag);
             if (naval) return true;
             foreach (var t in Impassable)
                 if (t == AllTags || troop.HasTag(t)) return true;

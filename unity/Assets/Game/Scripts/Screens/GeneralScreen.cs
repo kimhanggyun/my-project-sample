@@ -58,8 +58,13 @@ namespace Game.Unity.Screens
 
             // ---- 머리: 공통 타이틀 "장수 카드", 장수 영역 좌우에 ◀ ▶ ----
             // 목록에서 고른 정렬 순서 그대로 (2026-11-20 사용자: 좌우로 갈 때 정렬이 안 맞던 것)
-            var gs = Game.Flow.GeneralRoster.Sorted(Ctx.Defs, Ctx.State.Generals, GeneralsTabView.Sort);
+            var gs = GeneralsTabView.Listed(Ctx); // 고른 등급 안에서 (2026-12-31)
             int at = gs.FindIndex(x => x.GeneralId == _generalId);
+            if (at < 0) // 다른 화면에서 열어 고른 등급에 없는 장수
+            {
+                gs = Game.Flow.GeneralRoster.Sorted(Ctx.Defs, Ctx.State.Generals, GeneralsTabView.Sort);
+                at = gs.FindIndex(x => x.GeneralId == _generalId);
+            }
             Ui.TitleBar(header, T("ui.general.cardTitle"), () => App.ShowMain("general"));
 
             // 장수 카드 = 목록(05)과 같은 카드 그대로 (2026-12-01 사용자) + 오른쪽에 레벨 · 다음 레벨까지 · 레벨마다 성장

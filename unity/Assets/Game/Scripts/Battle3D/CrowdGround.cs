@@ -19,7 +19,7 @@ namespace Game.Unity.Battle3D
     {
         private const float Margin = 12f;       // 전장 밖으로 더 까는 땅
         private const float LevelHeight = 2.4f; // 높이 1단 = 월드 (캡처 41a: 1.3이면 위에서 보면 언덕이 안 보임)
-        private const float RiverBed = -0.55f, FordBed = -0.2f, WaterLevel = -0.1f, DeckTop = 0.22f;
+        private const float RiverBed = -0.55f, FordBed = -0.2f, WaterLevel = -0.1f, SwimDepth = 0.15f, DeckTop = 0.22f;
         private const int TexPerUnit = 4;
 
         private readonly CrowdTerrain _t;
@@ -177,7 +177,7 @@ namespace Game.Unity.Battle3D
                 if (t == "bridge") return DeckTop;
                 if (IsStructure(t)) { _t.CellOf(f, out int c, out int r); return StructureTop(c, r); } // 성벽 위 · 계단에 선 병사
             }
-            return GroundHeight(x, z);
+            return Mathf.Max(GroundHeight(x, z), WaterLevel - SwimDepth); // 깊은 물에서는 강바닥이 아니라 허리까지 잠겨 헤엄 (수군병, R-208)
         }
 
         private Mesh GridMesh(string name, float[] heights)

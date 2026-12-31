@@ -2457,10 +2457,29 @@
       "armor": "A02",
       "loadout": "L12"
     },
+    "mountaineer": {
+      "hat": "H02",
+      "armor": "A09",
+      "right": "S09"
+    },
+    "marine": {
+      "hat": "H10",
+      "armor": "A01",
+      "right": "P07",
+      "rightTilt": "25",
+      "pictureTilt": "45"
+    },
     "engineer": {
       "hat": "H12",
       "armor": "A02",
-      "right": "S02"
+      "right": "S10",
+      "back": "C07"
+    },
+    "wallGuard": {
+      "hat": "H04",
+      "armor": "A04",
+      "right": "S01",
+      "left": "D12"
     }
   },
   "generals": {

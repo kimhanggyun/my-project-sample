@@ -207,7 +207,7 @@ namespace Game.Unity.Battle3D
             float tr = (float)_battle.Rules.TrapRadius.ToDisplayDouble();
             foreach (var trap in _battle.Traps)
             {
-                if (trap.Team != CrowdBattle.Ally && !trap.Revealed) continue;
+                if (trap.Cleared || (trap.Team != CrowdBattle.Ally && !trap.Revealed)) continue; // 공병이 치운 함정은 안 보임 (R-208)
                 var c = ToWorld(trap.Pos);
                 if (trap.Kind == CrowdTrapKinds.Pit)
                     _pitBatch.Matrices.Add(Matrix4x4.TRS(c + Vector3.up * 0.02f, Quaternion.Euler(0f, 45f, 0f), new Vector3(tr * 1.6f, 0.05f, tr * 1.6f)));

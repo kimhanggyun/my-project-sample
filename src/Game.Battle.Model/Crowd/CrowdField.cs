@@ -31,6 +31,8 @@ namespace Game.Battle.Model.Crowd
         public bool Revealed;
         /// <summary>간파로 찾은 틱 (R-205, -1 = 아직). 찾은 구덩이는 피해 가므로 밟아도 빠지지 않는다. 마름쇠는 그대로 느려짐.</summary>
         public int SpottedTick = -1;
+        /// <summary>공병이 치움 (R-208): 구덩이 · 마름쇠 모두 없어짐.</summary>
+        public bool Cleared;
     }
 
     /// <summary>전투 전 함정 자리 (CrowdSetup.Traps): 편 · 종류 · 전장 좌표.</summary>
@@ -200,8 +202,16 @@ namespace Game.Battle.Model.Crowd
                 if (a.Hidden) return true;      // 매복 중: 드러날 때까지 기다림 (R-188)
                 if (a.Intercept) return false;  // 요격: 깃발에 묶이지 않고 가까운 적 부대를 찾아감 (위임 AI, R-167)
                 bool threat = best >= 0 && (dBest <= r.FlagAiEngageRange || (Armies[best].Centroid() - flag).Length <= r.FlagGuardRange);
-                if (threat) { if (!attackingBest) OrderAttack(a.Id, best); return true; }
                 var home = _home != null && a.Id < _home.Length ? _home[a.Id] : a.Center;
+                if (a.Troop.WallGuard)
+                {
+                    // 수성병 (R-208): 깃발 둘레에서 제자리로 — 적이 깃발 wallGuardRange칸 안이나 코앞(chargeRange)에 와야 치고, 시작 자리가 멀면 그 안으로 다가섬
+                    threat = best >= 0 && (dBest <= r.ChargeRange || (Armies[best].Centroid() - flag).Length <= r.WallGuardRange);
+                    var off = home - flag;
+                    if (off.Length > r.WallGuardRange / 2) home = flag + off.Normalized() * (r.WallGuardRange / 2);
+                    if (!threat && a.Order != CrowdOrders.Move && (a.Center - home).Length > Fix.FromInt(2)) { OrderMove(a.Id, home); return true; }
+                }
+                if (threat) { if (!attackingBest) OrderAttack(a.Id, best); return true; }
                 if (a.Order == CrowdOrders.Attack || (a.Order == CrowdOrders.Move && (a.OrderPoint - home).Length > Fix.OneValue))
                     if ((a.Center - home).Length > Fix.FromInt(2)) OrderMove(a.Id, home);
                 return true;
@@ -369,9 +379,10 @@ namespace Game.Battle.Model.Crowd
             if (Traps.Count == 0) return;
             var r = Rules;
             Fix r2 = r.TrapRadius * r.TrapRadius;
+            ClearTraps();
             foreach (var t in Traps)
             {
-                if (t.Used || (t.Kind == CrowdTrapKinds.Pit && t.SpottedTick >= 0)) continue; // 간파로 찾은 구덩이는 피해 감 (R-205)
+                if (t.Used || t.Cleared || (t.Kind == CrowdTrapKinds.Pit && t.SpottedTick >= 0)) continue; // 간파로 찾은 구덩이는 피해 감 (R-205)
                 bool stepped = false;
                 foreach (var s in Soldiers)
                     if (s.Alive && s.Team != t.Team && Vec.DistanceSquared(s.Pos, t.Pos) <= r2) { stepped = true; break; }
@@ -395,13 +406,29 @@ namespace Game.Battle.Model.Crowd
             }
         }
 
+        /// <summary>공병 (R-208): engineerTrapRange칸 안의 적 함정을 밟기 전에 찾아 치운다.</summary>
+        private void ClearTraps()
+        {
+            Fix r2 = Rules.EngineerTrapRange * Rules.EngineerTrapRange;
+            foreach (var a in Armies)
+            {
+                if (!a.Troop.Engineer || a.Routed) continue;
+                foreach (var t in Traps)
+                {
+                    if (t.Cleared || t.Used || t.Team == a.Team) continue;
+                    foreach (var s in a.Soldiers)
+                        if (s.Alive && Vec.DistanceSquared(s.Pos, t.Pos) <= r2) { t.Cleared = t.Revealed = true; break; }
+                }
+            }
+        }
+
         /// <summary>마름쇠 안 적 병사의 걸음 배수 (없으면 1).</summary>
         private Fix TrapSlow(CrowdSoldier s)
         {
             if (Traps.Count == 0) return Fix.OneValue;
             Fix r2 = Rules.TrapRadius * Rules.TrapRadius * 4;
             foreach (var t in Traps)
-                if (t.Kind == CrowdTrapKinds.Slow && t.Team != s.Team && Vec.DistanceSquared(s.Pos, t.Pos) <= r2) return Rules.TrapSlowPct / 100;
+                if (t.Kind == CrowdTrapKinds.Slow && !t.Cleared && t.Team != s.Team && Vec.DistanceSquared(s.Pos, t.Pos) <= r2) return Rules.TrapSlowPct / 100;
             return Fix.OneValue;
         }
 

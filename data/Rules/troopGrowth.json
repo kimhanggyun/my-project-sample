@@ -138,10 +138,10 @@
         { "troop": "heavyCavalry", "roleKey": "troop.role.heavyCavalry" } ] }
     ],
     "specials": [
-      { "nameKey": "troop.mountaineer", "roleKey": "troop.role.mountaineer" },
-      { "nameKey": "troop.marine", "roleKey": "troop.role.marine" },
+      { "troop": "mountaineer", "roleKey": "troop.role.mountaineer" },
+      { "troop": "marine", "roleKey": "troop.role.marine" },
       { "troop": "engineer", "roleKey": "troop.role.engineer" },
-      { "nameKey": "troop.wallGuard", "roleKey": "troop.role.wallGuard" }
+      { "troop": "wallGuard", "roleKey": "troop.role.wallGuard" }
     ]
   }
 }

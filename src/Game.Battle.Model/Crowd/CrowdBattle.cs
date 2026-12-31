@@ -542,6 +542,7 @@ namespace Game.Battle.Model.Crowd
             var g = Gates[gi];
             // 문 막기 (지키는 병사가 많을수록 덜 들어감) · 충차 (R-145)
             Fix hit = Fix.FromInt(Rules.GateHitDamage * (s.IsGeneral ? Rules.GateGeneralHitMult : 1)) * RamMult(army, g) * (Fix.FromInt(100) - GateBracePct(g)) / 100;
+            if (army.Troop.Engineer) hit = hit * Rules.EngineerGatePct / 100; // 공병 (R-208)
             g.Carry += hit;
             int whole = (int)g.Carry.FloorToLong();
             g.Hp -= whole;
@@ -914,12 +915,12 @@ namespace Game.Battle.Model.Crowd
         private Vec Slope(CrowdSoldier s, Vec p)
         {
             var d = p - s.Pos;
-            Fix pct = SlopePct(s.Pos, d);
+            Fix pct = SlopePct(Armies[s.Army].Troop, s.Pos, d);
             return pct == Fix.FromInt(100) ? p : s.Pos + d * (pct / 100);
         }
 
-        /// <summary>from에서 dir 쪽으로 걸을 때 비탈 걸음 배수 % (R-143, 높이 층이 없으면 100).</summary>
-        public Fix SlopePct(Vec from, Vec dir)
+        /// <summary>from에서 dir 쪽으로 걸을 때 비탈 걸음 배수 % (R-143, 높이 층이 없으면 100). 산악병은 오르막에서 덜 느려짐 (R-208).</summary>
+        public Fix SlopePct(CrowdTroop troop, Vec from, Vec dir)
         {
             var r = Rules;
             Fix len = dir.Length;
@@ -927,7 +928,8 @@ namespace Game.Battle.Model.Crowd
             var ahead = from + dir * (Terrain.CellSize / len);
             Fix rise = Terrain.LevelAt(ahead) - Terrain.LevelAt(from);
             if (rise == Fix.Zero) return Fix.FromInt(100);
-            Fix pct = rise > Fix.Zero ? Fix.FromInt(100) - rise * r.UphillSlowPctPerLevel : Fix.FromInt(100) - rise * r.DownhillFastPctPerLevel;
+            Fix slow = troop.Climber ? r.UphillSlowPctPerLevel * r.ClimberUphillPct / 100 : r.UphillSlowPctPerLevel;
+            Fix pct = rise > Fix.Zero ? Fix.FromInt(100) - rise * slow : Fix.FromInt(100) - rise * r.DownhillFastPctPerLevel;
             return Fix.Clamp(pct, r.SlopeMinPct, r.SlopeMaxPct);
         }
 
@@ -1429,7 +1431,8 @@ namespace Game.Battle.Model.Crowd
                 if (foe < 0 && Gates.Count > 0 && Besieging(army) && !Shooting(army))
                 {
                     // 성문 치기 (R-140): 닿는 닫힌 성문이 있으면 서서 친다
-                    int gi = GateInReach(s, s.Radius + Terrain.CellSize * Fix.FromRatio(3, 4) + r.AttackReach, out var gat);
+                    // 병사는 자리에서 SettleDistance만큼 모자라게 멈출 수 있어 그만큼 더 닿는 것으로 (R-208에서 찾음: 걸음에 따라 부대 전체가 한 뼘 모자라 문을 한 번도 못 침)
+                    int gi = GateInReach(s, s.Radius + Terrain.CellSize * Fix.FromRatio(3, 4) + r.AttackReach + SettleDistance, out var gat);
                     if (gi >= 0)
                     {
                         if (s.Cooldown == 0) HitGate(s, gi, gat, army);
@@ -1755,12 +1758,12 @@ namespace Game.Battle.Model.Crowd
             Fix mightPp = s.IsGeneral ? Fix.FromInt(army.GeneralInfo.Might - 50) * Rules.GeneralMightPp : Fix.Zero; // 장수가 직접 친 한 방 (R-138)
             int dmg = HitDamage(troop, foeTroop, SidePp(side) + BuffPp(army, foeArmy) + TerrainPp(troop, s.Pos) + mightPp + AptitudePp(army) - AptitudePp(foeArmy) + FormationCounterPp(army, foeArmy)
                 - MoralePenaltyPp(army) + MoralePenaltyPp(foeArmy) // 사기가 낮으면 덜 아프게 치고 더 아프게 맞음 (R-148)
-                + HeightDiff(s.Pos, e.Pos) * Rules.HeightMeleePpPerLevel); // 내려치면 세고 올려치면 약함 (R-143)
+                + HeightMeleePp(troop, s.Pos, e.Pos) + SpecialPp(s, e)); // 내려치면 세고 올려치면 약함 (R-143), 수성병 (R-208)
             dmg = Spread(dmg); // 한 방마다 흔들림 (R-154)
             _damage[e.Id] += dmg;
             NoteHit(foeArmy, side);
             Fix fast = walkStep * HurryStepRatio;
-            bool rushed = s.Moved.LengthSquared > fast * fast && s.LastAttackTick < Tick - r.AttackTicks * 3;
+            bool rushed = !troop.WallGuard && s.Moved.LengthSquared > fast * fast && s.LastAttackTick < Tick - r.AttackTicks * 3;
             if (rushed)
             {
                 Fix len = Fix.Sqrt(d2);
@@ -1790,6 +1793,38 @@ namespace Game.Battle.Model.Crowd
             if (army.Wavering) s.Cooldown = (int)(Fix.FromInt(s.Cooldown) * r.WaverAttack).RoundToLong(); // 흔들리면 덜 친다
         }
 
+        /// <summary>높이 차 근접 보정 %p (R-143): 내려치면 +, 올려치면 −. 산악병은 올려쳐도 손해가 climberFromBelowPct%만 (R-208).</summary>
+        private Fix HeightMeleePp(CrowdTroop troop, Vec at, Vec foe)
+        {
+            Fix pp = HeightDiff(at, foe) * Rules.HeightMeleePpPerLevel;
+            return pp < Fix.Zero && troop.Climber ? pp * Rules.ClimberFromBelowPct / 100 : pp;
+        }
+
+        /// <summary>
+        /// 특수병 보정 %p (R-208): 지키는 자리(<see cref="AtGuardPost"/>)의 수성병이 치면 +wallGuardDealPp, 맞으면 −wallGuardTakePp.
+        /// 산악병 · 수군병은 선 땅의 자기 보정(terrainCombat의 mountaineer · swimmer 값)만큼 덜 맞는다 (나쁜 땅이면 더) — 치는 쪽 보정은 지형 보정에 이미 있음.
+        /// </summary>
+        private Fix SpecialPp(CrowdSoldier s, CrowdSoldier e)
+        {
+            Fix pp = Fix.Zero;
+            if (Armies[s.Army].Troop.WallGuard && AtGuardPost(s)) pp += Rules.WallGuardDealPp;
+            var et = Armies[e.Army].Troop;
+            if (et.WallGuard && AtGuardPost(e)) pp -= Rules.WallGuardTakePp;
+            if (et.HomeTag != null) pp -= Terrain.TagPp(et.HomeTag, e.Pos);
+            return pp;
+        }
+
+        /// <summary>지키는 자리: 지키는 편이고 자기 깃발에서 wallGuardRange칸 안, 성벽 위, 또는 성문에서 wallGuardRange칸 안.</summary>
+        public bool AtGuardPost(CrowdSoldier s)
+        {
+            Fix r2 = Rules.WallGuardRange * Rules.WallGuardRange;
+            if (s.Team == FlagDefender && FlagPos.HasValue && Vec.DistanceSquared(s.Pos, FlagPos.Value) <= r2) return true;
+            if (s.Team != SiegeDefender) return false;
+            if (Terrain.IsRaised(s.Pos)) return true;
+            foreach (var g in Gates) if (Vec.DistanceSquared(s.Pos, g.Center) <= r2) return true;
+            return false;
+        }
+
         /// <summary>화살 한 대: 쏜 틱 + 거리 ÷ 화살 빠르기 뒤에 닿는다.</summary>
         private void Shoot(CrowdSoldier s, int target, CrowdTroop troop)
         {
@@ -1797,7 +1832,7 @@ namespace Game.Battle.Model.Crowd
             var e = Soldiers[target];
             Fix dist = (e.Pos - s.Pos).Length;
             int flight = System.Math.Max(1, (int)(dist / (r.ArrowSpeed * r.TickSeconds)).RoundToLong());
-            Arrows.Add(new CrowdArrow { ShooterId = s.Id, TargetId = target, From = s.Pos, To = e.Pos, FireTick = Tick, ArriveTick = Tick + flight, Damage = Spread(System.Math.Max(1, (int)(Fix.FromInt(HitDamage(troop, Armies[e.Army].Troop, BuffPp(Armies[s.Army], Armies[e.Army]) + TerrainPp(troop, s.Pos) + AptitudePp(Armies[s.Army]) - AptitudePp(Armies[e.Army]) - MoralePenaltyPp(Armies[s.Army]) + MoralePenaltyPp(Armies[e.Army]))) * r.ArrowDamageScale).RoundToLong())),
+            Arrows.Add(new CrowdArrow { ShooterId = s.Id, TargetId = target, From = s.Pos, To = e.Pos, FireTick = Tick, ArriveTick = Tick + flight, Damage = Spread(System.Math.Max(1, (int)(Fix.FromInt(HitDamage(troop, Armies[e.Army].Troop, BuffPp(Armies[s.Army], Armies[e.Army]) + TerrainPp(troop, s.Pos) + AptitudePp(Armies[s.Army]) - AptitudePp(Armies[e.Army]) - MoralePenaltyPp(Armies[s.Army]) + MoralePenaltyPp(Armies[e.Army]) + SpecialPp(s, e))) * r.ArrowDamageScale).RoundToLong())),
                 HitPct = Fix.Max(Fix.Zero, Fix.FromInt(100) + HeightDiff(s.Pos, e.Pos) * r.HeightArrowHitPctPerLevel) }); // 위에서 쏘면 잘 맞음 (R-143)
             s.LastAttackTick = Tick;
             s.LastTargetId = target;
@@ -1931,7 +1966,7 @@ namespace Game.Battle.Model.Crowd
                         int alive0 = System.Math.Max(1, a.AliveCount);
                         bool contact = engagedSoldiers * 10 >= alive0;
                         if (contact) a.Charging = false;
-                        else if (gap <= r.ChargeRange) a.Charging = true;
+                        else if (gap <= r.ChargeRange) a.Charging = !a.Troop.WallGuard; // 수성병은 돌격 못 함 (R-208)
                     }
                 }
                 if ((goal - a.Center).Length <= Fix.OneValue) { a.Order = CrowdOrders.Hold; a.Charging = false; return; }
@@ -1961,13 +1996,13 @@ namespace Game.Battle.Model.Crowd
                     int alive0 = System.Math.Max(1, a.AliveCount);
                     bool contact = engagedSoldiers * 10 >= alive0; // 10% 넘게 맞붙음
                     if (contact) a.Charging = false;
-                    else if (gap <= r.ChargeRange) a.Charging = true;
+                    else if (gap <= r.ChargeRange) a.Charging = !a.Troop.WallGuard; // 수성병은 돌격 못 함 (R-208)
                 }
             }
             var d = goal - a.Center;
             Fix dist = d.Length;
             Fix baseSpeed = (a.Charging ? r.ChargeAdvanceSpeed : r.AdvanceSpeed) * a.SpeedFactor * MoveMult(a) * TerrainSpeed(a.Troop, a.Center) * FormationPct(r.FormationSpeedPct, a.Formation) / 100
-                * SlopePct(a.Center, d) / 100; // 부대 가운데도 비탈에서 느려짐 (R-143 — 병사만 느리면 대열이 뒤처짐)
+                * SlopePct(a.Troop, a.Center, d) / 100; // 부대 가운데도 비탈에서 느려짐 (R-143 — 병사만 느리면 대열이 뒤처짐)
             if (a.Order == CrowdOrders.Move && dist <= baseSpeed * dt)
             {
                 a.Center = goal;

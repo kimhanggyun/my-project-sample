@@ -27,6 +27,10 @@ namespace Game.Tests.Campaign
             var ready = GeneralRoster.Sorted(Kit.D, s.Generals, GeneralSorts.Ready);
             Assert.Equal(GeneralStatus.SeriousInjury, ready.Last().Status); // 나머지는 모두 출전 가능
             Assert.NotEqual(s.Generals[0].GeneralId, ready[0].GeneralId);
+            // 등급 거르기 (2026-12-31): 전체 = 그대로, 고르면 그 등급만 · 등급을 다 더하면 전체
+            Assert.Equal(s.Generals.Count, GeneralRoster.OfGrade(Kit.D, s.Generals, null).Count);
+            Assert.All(GeneralRoster.OfGrade(Kit.D, s.Generals, "rare"), g => Assert.Equal("rare", Kit.D.Generals[g.GeneralId].Grade));
+            Assert.Equal(s.Generals.Count, Kit.D.Gacha.Grades.Sum(g => GeneralRoster.OfGrade(Kit.D, s.Generals, g.Id).Count));
             bool any = s.Generals.Any(g => GeneralRoster.NeedsAttention(Kit.D, s, g.GeneralId));
             var tabs = TabAlerts.Compute(Kit.D, s, new StoryFlow(Kit.D, Kit.Source, Kit.Clock()), 0);
             Assert.Equal(tabs.Contains("general"), any);

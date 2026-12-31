@@ -48,6 +48,12 @@ namespace Game.Battle.Model.Crowd
         public bool Ranged => Has("ranged");
         public bool Mounted => Has("mounted");
         public bool Polearm => Has("polearm");
+        // 특수병 (R-208, troops.md 0장): 산악병 = 비탈 · 공병 = 성문 · 사다리 · 함정 · 수성병 = 성벽 · 깃발 둘레 (수군병은 지형 규칙의 swimmer)
+        public bool Climber => Has("mountaineer");
+        /// <summary>자기 땅이 따로 있는 병종의 태그 (산악병 · 수군병), 없으면 null.</summary>
+        public string HomeTag => Has("mountaineer") ? "mountaineer" : Has(TerrainRuleDef.SwimmerTag) ? TerrainRuleDef.SwimmerTag : null;
+        public bool Engineer => Has("engineer");
+        public bool WallGuard => Has("wallGuard");
 
         /// <summary>병종 데이터 + 샘플전투2 전용 조정 (R-154, crowd.json troopTuning: 병종 id → attack · defense · attackSeconds · shootSeconds). 옛 전투와 무관.</summary>
         public static CrowdTroop Of(string id, IReadOnlyDictionary<string, TroopTypeDef> types, IReadOnlyDictionary<string, CrowdTroopTuning> tuning)

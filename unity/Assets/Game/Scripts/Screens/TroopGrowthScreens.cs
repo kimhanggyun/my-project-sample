@@ -12,9 +12,10 @@ namespace Game.Unity.Screens
 {
     /// <summary>
     /// 부대 관리 탭 (시안 06, troop-growth.md, R-52): 부대마다 병종 그림, 병력(+반투명 부상)·훈련도·결속 게이지, [훈련]·[충원] 버튼,
-    /// 병종 ⓘ 설명, 이름 옆 [승급 ›] → 승급 화면(같은 탭 안).
-    /// 2026-12-31 사용자 확정 (R-204, troops.md 0장): 기본 4병종은 0명이어도 늘 보병 · 창병 · 궁병 · 기병 차례, 승급 두 갈래는 그 아래 작은 칸 둘, 맨 아래 특수병.
-    /// 작은 칸을 누르면 그 병종(+ 3단계)의 큰 카드가 아래 판으로 열린다. 칸 차례 · 역할은 troopGrowth.json board.
+    /// 병종 ⓘ 설명.
+    /// 2026-12-31 사용자 확정 시안 (R-204 · R-207, troops.md 0장): 위에서 계열(보병 · 창병 · 궁병 · 기병 · 특수병)을 고르면 그 계열의 **가진 병종만** 같은 모양의 카드로 —
+    /// 기본병은 0명이어도 늘, 승급병은 그 아래 들여 선으로 잇는다. 수치와 버튼은 모든 카드에 바로 보인다.
+    /// 이름 옆 [승급 ›]을 누르면 승급 화면에서 갈래와 인원을 정한다 (갈래 · 단계 수는 troopGrowth.json promotions 그대로, 몇 개든). 3단계는 2단계 병종의 승급 화면에서 처음 보인다.
     /// 바꾸는 것은 모두 행동(unit.train·conscript·recruit·heal·promote)이라 온라인이면 서버도 같은 규칙.
     /// </summary>
     public sealed class TroopGrowthTabView : ITabView
@@ -23,7 +24,12 @@ namespace Game.Unity.Screens
         private const long RefillStep = 500;
         /// <summary>승급할 인원 조절 단위 (사용자 결정 2026-11-14: 100명).</summary>
         internal const long PromoteStep = 100;
-        private const float CardHeight = 252f, Indent = 70f, Spacing = 14f, SlotHeight = 124f, ListWidth = 1030f;
+        private const float CardHeight = 252f, Indent = 48f, Spacing = 14f, ListWidth = 1030f;
+        /// <summary>계열 고르기의 특수병 칸.</summary>
+        private const string SpecialLine = "special";
+        /// <summary>카드 테두리 (2026-12-31 사용자 "테두리 있는 게 가독성이 좋다, 병종을 카드 느낌으로"): 2단계 = 구리색, 3단계부터 = 먹색, 기본 · 특수병 = 뿌리 선과 같은 회갈색.</summary>
+        private static readonly Color Tier2Color = new Color(0.52f, 0.35f, 0.11f);
+        private const float Edge = 4f;
         private static readonly Color LineColor = new Color(0.47f, 0.43f, 0.37f);
 
         /// <summary>다음에 그릴 때 목록 대신 열 승급 화면 (그 부대 id). 한 번 그리면 지운다.</summary>
@@ -31,8 +37,11 @@ namespace Game.Unity.Screens
         /// <summary>승급 화면에서 고른 인원 ("부대|병종" → 인원). 목록에서 새로 열면 지운다.</summary>
         private static readonly Dictionary<string, long> Amounts = new Dictionary<string, long>();
 
-        /// <summary>다음에 그릴 때 다시 열 승급병 · 특수병 판 (그 칸의 병종 id): 판 안에서 보충 · 치료 · 훈련한 뒤에도 판이 남게.</summary>
-        private static string _reopen;
+        /// <summary>지금 보는 계열 (기본 병종 id 또는 special). null이면 첫 계열.</summary>
+        private static string _line;
+
+        /// <summary>다음 탭 그리기에서 보일 계열 (캡처 도구용).</summary>
+        internal static void Prepare(string line) => _line = line;
 
         /// <summary>메인 화면 부대 관리 탭에서 그 부대의 승급 화면을 연다 (fresh면 고른 인원을 처음으로).</summary>
         public static void OpenPromote(GameApp app, string unitId, bool fresh = true)
@@ -56,26 +65,16 @@ namespace Game.Unity.Screens
             if (promote != null && ctx.State.FindUnit(promote) != null) { TroopPromoteView.Build(app, root, promote, Amounts); return; }
 
             var list = Ui.ScrollList(root, "Units", (int)Spacing, 25);
-            ScrollMemory.Keep(list, "troops");
             Ui.Fill((RectTransform)list.parent.parent);
             var flags = TerritoryTabView.TroopsOnFlags(ctx);
-            int kinds = 0;
-            foreach (var u in ctx.State.Units) if (u.Troops + u.Wounded > 0 || flags.ContainsKey(u.UnitId)) kinds++;
-            Ui.HeaderRow(list, ctx.T("ui.tab.troop"), ctx.T("ui.troops.count", kinds));
+            Ui.HeaderRow(list, ctx.T("ui.tab.troop"), null);
             if (Game.Flow.Upkeep.On(ctx.Defs)) UpkeepLines(ctx, list);
             var growth = ctx.Defs.TroopGrowth;
-            foreach (var b in growth.Basics)
-            {
-                var u = PoolOrEmpty(ctx, b.Troop);
-                Card(app, root, list, u);
-                SlotRow(app, root, list, b.Branches, u, flags);
-            }
-            Ui.HeaderRow(list, ctx.T("ui.troops.special"), ctx.T("ui.troops.specialSub"), 84);
-            var specials = new List<TroopSlotDef>(growth.Specials);
-            foreach (var u in Others(ctx)) specials.Add(u);
-            for (int i = 0; i < specials.Count; i += 2) SlotRow(app, root, list, specials.GetRange(i, System.Math.Min(2, specials.Count - i)), null, flags);
-            if (_reopen != null) { string again = _reopen; _reopen = null; TroopSheet(app, root, again); }
-            if (TourSheet != null) { string ts = TourSheet; TourSheet = null; TroopSheet(app, root, ts); }
+            if (_line != SpecialLine && !Known(growth, _line)) _line = growth.Basics.Count > 0 ? growth.Basics[0].Troop : SpecialLine;
+            ScrollMemory.Keep(list, "troops." + _line);
+            LineTabs(app, list, flags);
+            if (_line == SpecialLine) SpecialCards(app, root, list, flags);
+            else LineCards(app, root, list, _line, flags);
             if (TourDismiss != null) { string tid = TourDismiss; TourDismiss = null; DismissSheet(app, root, tid); }
         }
 
@@ -120,12 +119,18 @@ namespace Game.Unity.Screens
         private static UnitState PoolOrEmpty(GameContext ctx, string troopType) =>
             Army.Pool(ctx.State, troopType) ?? new UnitState { UnitId = troopType, TroopType = troopType };
 
-        /// <summary>화면 칸에 없는 병종인데 병사가 있는 것 (투석기 · 배): 특수병 구역 끝에.</summary>
+        private static bool Known(TroopGrowthRules growth, string basic)
+        {
+            foreach (var b in growth.Basics) if (b.Troop == basic) return true;
+            return false;
+        }
+
+        /// <summary>화면 계열에 없는 병종인데 병사가 있는 것 (투석기 · 배): 특수병 계열 끝에.</summary>
         private static List<TroopSlotDef> Others(GameContext ctx)
         {
             var growth = ctx.Defs.TroopGrowth;
             var known = new HashSet<string>();
-            foreach (var b in growth.Basics) { known.Add(b.Troop); foreach (var c in b.Branches) if (c.Troop != null) foreach (var t in Line(ctx, c.Troop)) known.Add(t); }
+            foreach (var b in growth.Basics) foreach (var t in Line(ctx, b.Troop)) known.Add(t);
             foreach (var s in growth.Specials) if (s.Troop != null) known.Add(s.Troop);
             var list = new List<TroopSlotDef>();
             foreach (var u in ctx.State.Units)
@@ -133,130 +138,157 @@ namespace Game.Unity.Screens
             return list;
         }
 
-        /// <summary>그 병종과 거기서 더 승급하는 병종들 (2단계 → 3단계). 3단계는 두 갈래가 함께 쓰므로 데이터의 부모 갈래 칸에만 보인다 (두 번 세지 않게, R-207).</summary>
+        /// <summary>그 병종과 거기서 승급으로 닿는 병종 모두 (몇 갈래 · 몇 단계든, 한 번씩만).</summary>
         private static List<string> Line(GameContext ctx, string troopType)
         {
             var line = new List<string> { troopType };
-            for (int i = 0; i < line.Count && i < 8; i++)
-                foreach (var p in ctx.Defs.TroopGrowth.Promotions) if (p.From == line[i] && !line.Contains(p.To) && ctx.Defs.TroopTypes[p.To].Parent == p.From) line.Add(p.To);
+            for (int i = 0; i < line.Count; i++)
+                foreach (var p in ctx.Defs.TroopGrowth.Promotions) if (p.From == line[i] && !line.Contains(p.To)) line.Add(p.To);
             return line;
         }
 
-        /// <summary>작은 칸 두 개 한 줄. basic이 있으면 그 기본 병종의 승급 갈래 (들여쓰고 왼쪽에 이어지는 선), 없으면 특수병.</summary>
-        private static void SlotRow(GameApp app, RectTransform root, RectTransform list, IReadOnlyList<TroopSlotDef> slots, UnitState basic, Dictionary<string, long> flags)
+        /// <summary>가진 병종 = 묶음이 있거나 (전투로 0명이 되어도 다시 보충할 수 있게) 깃발에 나가 있음.</summary>
+        private static bool Owned(GameContext ctx, string troopType, Dictionary<string, long> flags) => Army.Pool(ctx.State, troopType) != null || flags.ContainsKey(troopType);
+
+        /// <summary>계열 고르기: 이름 · 전체 병력 (깃발에 나간 병사까지), 부상병이 있으면 빨간 점. 고른 칸은 먹색.</summary>
+        private static void LineTabs(GameApp app, RectTransform list, Dictionary<string, long> flags)
         {
-            if (slots.Count == 0) return;
-            float left = basic != null ? Indent : 0f, w = (ListWidth - left - Spacing) / 2f;
-            var row = Ui.Rect(list, "Slots_" + (basic?.TroopType ?? slots[0].NameKey));
-            Ui.Size(row, SlotHeight);
-            if (basic != null)
+            var ctx = app.Context;
+            var growth = ctx.Defs.TroopGrowth;
+            var row = Ui.Row(list, "Lines", 96, 10);
+            void Tab(string id, string name, IEnumerable<string> troops)
             {
-                var v = Ui.Place(Ui.Rect(row, "TreeV"), 35, -(Spacing + 12f), 5, Spacing + 12f + SlotHeight / 2f);
-                Ui.Background(v, LineColor).raycastTarget = false;
-                var h = Ui.Place(Ui.Rect(row, "TreeH"), 35, SlotHeight / 2f - 2.5f, Indent - 35, 5);
-                Ui.Background(h, LineColor).raycastTarget = false;
+                long total = 0, wounded = 0;
+                foreach (var t in troops)
+                {
+                    var u = Army.Pool(ctx.State, t);
+                    if (u != null) { total += u.Troops; wounded += u.Wounded; }
+                    if (flags.TryGetValue(t, out long f)) total += f;
+                }
+                bool on = id == _line;
+                var box = Ui.Rect(row, "Line_" + id);
+                Ui.Size(box, 96, -1, -1, 1);
+                var bg = Ui.Round(Ui.Background(box, on ? Palette.Text : Palette.Card));
+                var ink = on ? Palette.TextOn(Palette.Text) : Palette.Text;
+                var n = Ui.Label(Ui.Place(Ui.Rect(box, "Name"), 0, 12, LineTabWidth(growth), 40), name, 28, TextAnchor.MiddleCenter, ink);
+                n.fontStyle = FontStyle.Bold;
+                var c = Ui.Label(Ui.Place(Ui.Rect(box, "Count"), 0, 52, LineTabWidth(growth), 32), Ui.Compact(total, 1000), 22, TextAnchor.MiddleCenter, on ? ink : Palette.TextDim);
+                foreach (var t in new[] { n, c }) { Ui.Fill(t.rectTransform); t.raycastTarget = false; }
+                if (wounded > 0) RedDot(box, -10f, -10f);
+                var b = box.gameObject.AddComponent<UnityEngine.UI.Button>();
+                b.targetGraphic = bg;
+                b.onClick.AddListener(() =>
+                {
+                    if (id == _line) return;
+                    Sfx.Play("click", 0.5f);
+                    _line = id;
+                    app.ShowMain("troop");
+                });
             }
-            for (int i = 0; i < slots.Count; i++) Slot(app, root, Ui.Place(Ui.Rect(row, "Slot" + i), left + i * (w + Spacing), 0, w, SlotHeight), w, slots[i], basic, flags);
+            foreach (var b in growth.Basics) Tab(b.Troop, FormationTabView.TroopName(ctx, b.Troop), Line(ctx, b.Troop));
+            var special = new List<string>();
+            foreach (var s in growth.Specials) if (s.Troop != null) special.Add(s.Troop);
+            foreach (var s in Others(ctx)) special.Add(s.Troop);
+            Tab(SpecialLine, ctx.T("ui.troops.special"), special);
+        }
+
+        private static float LineTabWidth(TroopGrowthRules growth) => (ListWidth - 10f * growth.Basics.Count) / (growth.Basics.Count + 1);
+
+        /// <summary>오른쪽 위 빨간 점 (탭 버튼의 알림 점과 같은 색).</summary>
+        private static void RedDot(RectTransform box, float x, float y)
+        {
+            var dot = Ui.Rect(box, "Dot");
+            dot.anchorMin = dot.anchorMax = dot.pivot = new Vector2(1f, 1f);
+            dot.sizeDelta = new Vector2(16f, 16f);
+            dot.anchoredPosition = new Vector2(x, y);
+            var img = Ui.Background(dot, Palette.Seal);
+            img.sprite = UiShapes.Circle;
+            img.raycastTarget = false;
         }
 
         /// <summary>
-        /// 작은 칸: 그림 · 이름 · 역할 · 상태 한 줄. 병사가 있으면 인원 (깃발 · 3단계도) → 누르면 큰 카드 판, 없으면 [승급 ›] → 승급 화면,
-        /// 기본 병종이 0명이면 "창병 필요", 아직 만들지 않은 병종은 흐리게 "준비 중".
+        /// 한 계열의 카드: 기본병 (늘) 아래에 가진 승급병을 들여 선으로 잇는다. 여러 갈래에서 갈 수 있는 병종(3단계)은 하나뿐이라
+        /// 처음 승급해 온 갈래 → 데이터의 부모 → 가진 다른 갈래 → 기본병 차례로 붙일 곳을 고른다.
         /// </summary>
-        private static void Slot(GameApp app, RectTransform root, RectTransform box, float w, TroopSlotDef slot, UnitState basic, Dictionary<string, long> flags)
+        private static void LineCards(GameApp app, RectTransform root, RectTransform list, string basic, Dictionary<string, long> flags)
         {
             var ctx = app.Context;
-            var bg = Ui.Round(Ui.Background(box, Palette.Card));
-            const float Pic = 96f;
-            var pic = Ui.Place(Ui.TroopPicture(ctx, box, slot.Troop ?? basic?.TroopType ?? "infantry", Pic), 14, (SlotHeight - Pic) / 2f, Pic, Pic);
-            float tx = 14 + Pic + 16, tw = w - tx - 12;
-            Text Put(string text, float y, float height, int size, Color color, bool bold)
+            var promotions = ctx.Defs.TroopGrowth.Promotions;
+            var owned = new List<string>();
+            foreach (var t in Line(ctx, basic)) if (t != basic && Owned(ctx, t, flags)) owned.Add(t);
+            string Host(string troop)
             {
-                var t = Ui.Label(Ui.Place(Ui.Rect(box, "Text"), tx, y, tw, height), text, size, TextAnchor.MiddleLeft, color);
-                Ui.Fill(t.rectTransform);
-                t.raycastTarget = false;
-                if (bold) t.fontStyle = FontStyle.Bold;
-                return t;
-            }
-
-            long own = 0, extra = 0;
-            var notes = new List<string>();
-            if (slot.Troop != null)
-                foreach (var t in Line(ctx, slot.Troop))
+                bool From(string f)
                 {
-                    var u = Army.Pool(ctx.State, t);
-                    long n = u == null ? 0 : u.Troops, onFlag = flags.TryGetValue(t, out long f) ? f : 0;
-                    if (t == slot.Troop) own = n;
-                    else if (n + onFlag > 0) notes.Add(FormationTabView.TroopName(ctx, t) + " " + Ui.Compact(n + onFlag, 1000));
-                    if (t == slot.Troop && onFlag > 0) notes.Insert(0, ctx.T("ui.troops.flagOnly", Ui.Compact(onFlag, 1000)));
-                    extra += onFlag + (u == null ? 0 : u.Wounded) + (t == slot.Troop ? 0 : n);
+                    if (f == null || (f != basic && !owned.Contains(f))) return false;
+                    foreach (var p in promotions) if (p.To == troop && p.From == f) return true;
+                    return false;
                 }
-            bool have = own + extra > 0;
-            string state;
-            Color color = Palette.Text;
-            System.Action open = null;
-            if (have)
-            {
-                state = own.ToString("N0") + (notes.Count > 0 ? "  <size=" + Mathf.RoundToInt(20 * UiStyle.FontScale) + ">" + Ui.Colored(string.Join(" · ", notes), Palette.TextDim) + "</size>" : "");
-                open = () => TroopSheet(app, root, slot.Troop);
+                string first = Army.Pool(ctx.State, troop)?.ParentUnitId, parent = ctx.Defs.TroopTypes[troop].Parent;
+                if (From(first)) return first;
+                if (From(parent)) return parent;
+                foreach (var p in promotions) if (p.To == troop && From(p.From)) return p.From;
+                return basic;
             }
-            else if (slot.Troop == null || basic == null) { state = ctx.T("ui.troops.soon"); color = Palette.TextDim; }
-            else if (basic.Troops <= 0) { state = ctx.T("ui.troops.needBase", FormationTabView.TroopName(ctx, basic.TroopType)); color = Palette.TextDim; }
-            else { state = ctx.T("ui.troops.promote"); color = Palette.Seal; open = () => OpenPromote(app, basic.UnitId); }
-
-            Put(ctx.T(slot.NameKey), 8, 40, 28, open != null ? Palette.Text : Palette.TextDim, true);
-            if (slot.RoleKey != null) Put(ctx.T(slot.RoleKey), 46, 32, 22, open != null ? Palette.Good : Palette.TextDim, false);
-            var st = Put(state, 78, 38, 26, color, open != null);
-            st.resizeTextForBestFit = true; // "11,848 깃발 3.7K · 근위병 1.2K"가 칸을 넘지 않게
-            st.resizeTextMinSize = 14;
-            st.resizeTextMaxSize = st.fontSize;
-            if (open == null) { pic.gameObject.AddComponent<CanvasGroup>().alpha = 0.4f; return; }
-            var b = box.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = bg;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); open(); });
+            float y = 0f;
+            void Add(string troop, int depth, float parentBottom)
+            {
+                float top = y, h = Card(app, root, list, PoolOrEmpty(ctx, troop), depth, top - parentBottom);
+                float bottom = top + h;
+                y = bottom + Spacing;
+                foreach (var c in owned) if (Host(c) == troop) Add(c, depth + 1, bottom);
+            }
+            Add(basic, 0, 0f);
         }
 
-        /// <summary>승급병 · 특수병 판: 그 병종의 큰 카드 (병력 · 부상 · 훈련도 · 결속, 보충 · 치료 · 훈련), 있으면 3단계 카드도 아래에.</summary>
-        internal static void TroopSheet(GameApp app, RectTransform root, string troopType)
+        /// <summary>특수병 계열: 네 병종 모두 늘 같은 카드 (기본병처럼 0명이어도, 승급 없음 — R-208). 표에 없는 병종(투석기 · 배)은 가진 것만.</summary>
+        private static void SpecialCards(GameApp app, RectTransform root, RectTransform list, Dictionary<string, long> flags)
         {
             var ctx = app.Context;
-            var flags = TerritoryTabView.TroopsOnFlags(ctx);
-            var units = new List<UnitState>();
-            foreach (var t in Line(ctx, troopType))
-            {
-                var u = PoolOrEmpty(ctx, t);
-                if (t == troopType || u.Troops + u.Wounded > 0 || flags.ContainsKey(t)) units.Add(u);
-            }
-            var (content, _) = Ui.BottomSheet(root, FormationTabView.TroopName(ctx, troopType), 28 * 2 + 56 + 12 + units.Count * (CardHeight + Spacing) + 20);
-            Ui.Column(content, (int)Spacing, 0);
-            foreach (var u in units) Card(app, root, content, u);
+            foreach (var s in ctx.Defs.TroopGrowth.Specials) if (s.Troop != null) Card(app, root, list, PoolOrEmpty(ctx, s.Troop), 0, 0f);
+            foreach (var s in Others(ctx)) if (Owned(ctx, s.Troop, flags)) Card(app, root, list, PoolOrEmpty(ctx, s.Troop), 0, 0f);
         }
 
-        /// <summary>행동 뒤 다시 그리기: 승급병 · 특수병이면 열려 있던 판도 다시 연다.</summary>
-        private static void Redraw(GameApp app, string unitId)
+        private static Text Put(RectTransform box, string text, float x, float y, float w, float h, int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
         {
-            var growth = app.Context.Defs.TroopGrowth;
-            bool basic = false;
-            foreach (var b in growth.Basics) if (b.Troop == unitId) basic = true;
-            if (!basic)
-            {
-                _reopen = unitId;
-                foreach (var b in growth.Basics) foreach (var c in b.Branches) if (c.Troop != null && Line(app.Context, c.Troop).Contains(unitId)) _reopen = c.Troop;
-                Ui.KeepSheet();
-            }
-            app.ShowMain("troop");
+            var t = Ui.Label(Ui.Place(Ui.Rect(box, "Text"), x, y, w, h), text, size, anchor, color);
+            Ui.Fill(t.rectTransform);
+            t.raycastTarget = false;
+            return t;
         }
 
-        private static void Card(GameApp app, RectTransform root, RectTransform list, UnitState u)
+        /// <summary>행동 뒤 다시 그리기 (보던 계열 · 스크롤 자리는 그대로).</summary>
+        private static void Redraw(GameApp app, string unitId) => app.ShowMain("troop");
+
+        /// <summary>
+        /// 병종 카드 하나. depth만큼 들여쓰고 왼쪽 선으로 부모 카드(gap = 부모 아래 끝에서 이 카드 위까지)와 잇고, 테두리로 카드 하나하나를 또렷하게 한다.
+        /// 단계 글씨는 두지 않는다 (2026-12-31 사용자 "뿌리 표시가 있는데 단계 표시가 왜 필요하냐"). 돌려주는 값 = 카드 높이 (테두리까지).
+        /// </summary>
+        private static float Card(GameApp app, RectTransform root, RectTransform list, UnitState u, int depth, float gap)
         {
             var ctx = app.Context;
             var growth = new TroopGrowthService(ctx.Defs);
             var troops = new TroopService(ctx.Defs);
             string id = u.UnitId;
+            float dx = Indent * depth, height = CardHeight + Edge * 2f;
             var holder = Ui.Rect(list, id);
-            Ui.Size(holder, CardHeight);
-            var card = Ui.Rect(holder, "Card");
+            Ui.Size(holder, height);
+            if (depth > 0)
+            {
+                float lx = dx - Indent + 18f, mid = height / 2f;
+                Ui.Background(Ui.Place(Ui.Rect(holder, "TreeV"), lx, -gap, 5, gap + mid), LineColor).raycastTarget = false;
+                Ui.Background(Ui.Place(Ui.Rect(holder, "TreeH"), lx, mid - 2.5f, dx - lx, 5), LineColor).raycastTarget = false;
+            }
+            ctx.Defs.TroopTypes.TryGetValue(u.TroopType, out var def);
+            int tier = def == null || def.Kind == TroopTypeDef.KindSpecial ? 1 : def.Tier;
+            var frame = Ui.Rect(holder, "Frame");
+            Ui.Fill(frame);
+            frame.offsetMin = new Vector2(dx, 0);
+            Ui.Round(Ui.Background(frame, tier >= 3 ? Palette.Text : tier == 2 ? Tier2Color : LineColor)).raycastTarget = false;
+            var card = Ui.Rect(frame, "Card");
             Ui.Fill(card);
+            card.offsetMin = new Vector2(Edge, Edge);
+            card.offsetMax = new Vector2(-Edge, -Edge);
             var cardBg = Ui.Round(Ui.Background(card, Palette.Card));
             UiKit.DressCard(card, cardBg, "card.troop.standard", null); // 카드 체계: 병종 · 보통 (ui-kit.md 4.4)
 
@@ -271,7 +303,7 @@ namespace Game.Unity.Screens
                 dress.GetComponentInChildren<UnityEngine.UI.Text>().color = Color.white;
                 Ui.Place((RectTransform)dress.transform, 15 + pic / 2f - 60f, (CardHeight + pic) / 2f - 46f, 120, 40);
             }
-            float tx = 15f + pic + 19f, width = ListWidth;
+            float tx = 15f + pic + 19f, width = ListWidth - dx - Edge * 2f;
 
             string troopName = FormationTabView.TroopName(ctx, u.TroopType);
             string title = troopName; // 병종마다 묶음 하나 (army-v2.md 3장)
@@ -315,25 +347,22 @@ namespace Game.Unity.Screens
             // 막대 네 줄 (오른쪽 버튼 셋이 병력 · 부상 · 훈련도 줄 옆에 오게)
             var rows = Ui.Place(Ui.Rect(card, "Gauges"), tx, 56, width - tx - 225, 196);
             Ui.Column(rows, 10, 0);
-            const float bar = 240f;
+            float bar = 240f - dx; // 들여쓴 만큼 막대만 짧게 (숫자 자리는 그대로)
             // 병력 = 구성 막대 (R-176, 2026-11-30 사용자 B안: 한도가 없으니 "얼마나 찼나" 대신 진한 = 장수 부대에 든 병력, 옅은 = 예비 병력)
             long inUnits = System.Math.Min(u.Troops, GeneralUnits.UsedByOthers(ctx.State, null, u.UnitId)), reserve = u.Troops - inUnits;
             float unitRatio = u.Troops > 0 ? (float)inUnits / u.Troops : 0f, reserveRatio = u.Troops > 0 ? (float)reserve / u.Troops : 0f;
-            // 값 = "9,030 (배치 3,285)" 한 줄 (2026-12-01 사용자), 예비는 막대 하늘색으로
-            // 깃발에 나간 병사도 같이 "0 (배치 0 · 깃발 3,200)" — 파견하면 집을 떠나 (R-195) 여기서는 0명으로만 보였다 (2026-12-09 사용자 "원래 더 많았는데 0명")
+            // 값 = "9,030 (부대 3,285)" 한 줄 (2026-12-01 사용자), 예비는 막대 하늘색으로
+            // 깃발에 나간 병사도 같이 "0 (부대 0 · 파견 3,200)" — 파견하면 집을 떠나 (R-195) 여기서는 0명으로만 보였다 (2026-12-09 사용자 "원래 더 많았는데 0명")
             long onFlags = TerritoryTabView.TroopsOnFlags(ctx).TryGetValue(u.UnitId, out long flagTroops) ? flagTroops : 0;
             string Placed(System.Func<long, string> f) => "<size=" + Mathf.RoundToInt(20 * UiStyle.FontScale) + ">("
                 + (onFlags > 0 ? ctx.T("ui.troops.placedFlag", f(inUnits), f(onFlags)) : ctx.T("ui.troops.placed", f(inUnits))) + ")</size>";
             var troopsRow = Ui.GaugeRow(rows, ctx.T("ui.troops.row.troops"), unitRatio, new Color(0.247f, 0.435f, 0.69f), u.Troops.ToString("N0") + " " + Ui.Colored(Placed(v => v.ToString("N0")), Palette.TextDim),
                 null, reserveRatio, bar, new Color(0.62f, 0.75f, 0.90f)); // 예비 = 하늘색 (회색이면 빈 막대처럼 보임, 캡처)
-            if (onFlags > 0)
-            {
-                // 길어져 오른쪽 버튼에 닿으면 괄호 안만 줄여 쓴다 (11.9K)
-                var valueText = troopsRow.Find("Value")?.GetComponentInChildren<Text>();
-                float valueRoom = (width - tx - 225) - 80 - 24 - bar;
-                if (valueText != null && valueText.preferredWidth > valueRoom)
-                    valueText.text = u.Troops.ToString("N0") + " " + Ui.Colored(Placed(v => Ui.Compact(v, 1000)), Palette.TextDim);
-            }
+            // 길어져 오른쪽 버튼에 닿으면 괄호 안만 줄여 쓴다 (11.9K)
+            var valueText = troopsRow.Find("Value")?.GetComponentInChildren<Text>();
+            float valueRoom = (width - tx - 225) - 80 - 24 - bar;
+            if (valueText != null && valueText.preferredWidth > valueRoom)
+                valueText.text = u.Troops.ToString("N0") + " " + Ui.Colored(Placed(v => Ui.Compact(v, 1000)), Palette.TextDim);
             // 부상 = 병력 + 부상병 중 부상병 몫 (옆에 [치료])
             long withWounded = u.Troops + u.Wounded;
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.wounded"), withWounded > 0 ? (float)u.Wounded / withWounded : 0f, Palette.Bad, u.Wounded.ToString("N0"), barWidth: bar);
@@ -362,6 +391,7 @@ namespace Game.Unity.Screens
                 TrainPopup(app, root, id);
             });
             PlaceRight((RectTransform)train.transform, 20, 149, 205, 44);
+            return height;
         }
 
         /// <summary>오른쪽 글 단추 (보충 · 치료 · 훈련): 할 일이 없으면 흐린 바탕 · 흐린 글이지만 눌림 (까닭 알림).</summary>
@@ -489,8 +519,6 @@ namespace Game.Unity.Screens
         /// <summary>병종 설명 말풍선 (병종 이름 + troop.desc).</summary>
         /// <summary>캡처 투어: 다음 그리기에 이 묶음의 해산 판을 연다.</summary>
         internal static string TourDismiss;
-        /// <summary>캡처 투어: 다음 그리기에 이 병종의 판을 연다.</summary>
-        internal static string TourSheet;
 
         /// <summary>
         /// 병사 해산 판 (R-177, 2026-12-01 사용자 "인원 골라 해산"): 아래에서 올라옴 — 병종 그림 · 병력 (배치 · 예비) / 해산할 인원 [−][+][모두] /
@@ -619,6 +647,8 @@ namespace Game.Unity.Screens
                 var child = ctx.State.Units.Find(x => x.TroopType == to);
                 long have = child != null ? child.Troops : 0;
                 var (fromCount, toCount) = Pair(ctx, root, card, u.TroopType, to);
+                // 갈래의 특징 한 줄 (2026-12-31 사용자 확정: 고를 때 보이게)
+                Ui.Size(Ui.Label(card, ctx.T("troop.role." + to), 30, TextAnchor.MiddleCenter, Palette.Good), 48);
                 long needPct = p.Training.Raw / 100;
                 Condition(card, trainingPct >= needPct, ctx.T("ui.troops.cond.training", needPct, trainingPct));
                 var (costMark, costText) = CostLine(ctx, card);

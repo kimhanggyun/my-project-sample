@@ -153,7 +153,7 @@ namespace Game.Battle.Model.Crowd
             }
             foreach (var t in Traps)
             {
-                if (t.Team == a.Team || t.Used || t.SpottedTick >= 0 || Vec.DistanceSquared(t.Pos, me) > r2) continue;
+                if (t.Team == a.Team || t.Used || t.Cleared || t.SpottedTick >= 0 || Vec.DistanceSquared(t.Pos, me) > r2) continue;
                 t.Revealed = true;
                 t.SpottedTick = Tick;
                 found++;

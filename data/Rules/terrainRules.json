@@ -18,7 +18,8 @@
       "cost": 1.6,
       "costByTag": {
         "mounted": 2.5,
-        "light": 1.2
+        "light": 1.2,
+        "mountaineer": 1.1
       },
       "conceals": true,
       "flammable": true,
@@ -33,7 +34,11 @@
     },
     "hill": {
       "cost": 1.5,
-      "height": 1
+      "height": 1,
+      "costByTag": {
+        "mountaineer": 1,
+        "wallGuard": 2
+      }
     },
     "mountain": {
       "cost": 2.5,
@@ -43,7 +48,9 @@
         "siege"
       ],
       "costByTag": {
-        "mountaineer": 1.2
+        "mountaineer": 1,
+        "wallGuard": 3.5,
+        "swimmer": 3
       }
     },
     "cliff": {
@@ -61,12 +68,16 @@
       "impassable": [
         "*"
       ],
-      "water": true
+      "water": true,
+      "costByTag": {
+        "swimmer": 1.4
+      }
     },
     "ford": {
-      "cost": 2.0,
+      "cost": 2,
       "costByTag": {
-        "flammable": 1.2
+        "flammable": 1.2,
+        "swimmer": 1
       }
     },
     "bridge": {
@@ -77,7 +88,8 @@
       "costByTag": {
         "mounted": 4,
         "heavy": 3.5,
-        "light": 1.8
+        "light": 1.8,
+        "swimmer": 1
       }
     },
     "building": {
@@ -93,7 +105,8 @@
       ],
       "cost": 4,
       "costByTag": {
-        "light": 3
+        "light": 3,
+        "swimmer": 1.4
       }
     },
     "mud": {
@@ -101,12 +114,16 @@
       "costByTag": {
         "mounted": 3,
         "heavy": 3,
-        "siege": 4
+        "siege": 4,
+        "swimmer": 1
       }
     },
     "water": {
       "water": true,
-      "cost": 1
+      "cost": 1,
+      "costByTag": {
+        "swimmer": 1.4
+      }
     },
     "wall": {
       "cost": 1,

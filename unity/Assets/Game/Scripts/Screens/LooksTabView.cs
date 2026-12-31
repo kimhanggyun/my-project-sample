@@ -17,7 +17,7 @@ namespace Game.Unity.Screens
     public sealed class LooksTabView : ITabView
     {
         /// <summary>고를 병종 (1단계 + 승급 — 기본 차림이 다른 것).</summary>
-        public static readonly string[] Troops = { "infantry", "shieldbearer", "greatsword", "guard", "spearman", "pikeman", "shieldSpearman", "archer", "repeater", "crossbowman", "cavalry", "raider", "heavyCavalry", "horseArcher", "engineer" };
+        public static readonly string[] Troops = { "infantry", "shieldbearer", "greatsword", "guard", "spearman", "pikeman", "shieldSpearman", "archer", "repeater", "crossbowman", "cavalry", "raider", "heavyCavalry", "horseArcher", "mountaineer", "marine", "engineer", "wallGuard" };
         public static readonly string[] Presets = { "warrior", "standard", "strategist" };
         /// <summary>부위 칸: 세트 · H 투구 · A 갑옷 · C 등 · L 무기 묶음 · S 칼·도끼 · P 창 · B 활 · D 방패 · M 말 · 색.</summary>
         public static readonly string[] Categories = { "set", "H", "A", "C", "L", "S", "P", "B", "D", "M", "color" };

@@ -82,7 +82,8 @@ namespace Game.Unity.Boot
                 ("09_main_hiring", () => { Game.Unity.Screens.TerritoryTabView.Zoom = 1; HiringTabView.Tab = "hire"; return new MainScreen("hiring"); }, 2f), // 목록을 받아 온 뒤 찍기
             };
             if (Ctx.State.Units.Count > 0) shots.Insert(6, ("06b_troop_promote", () => { TroopGrowthTabView.PreparePromote(Ctx.State.Units[0].UnitId); return new MainScreen("troop"); }, 0f)); // 시안 06 승급 화면
-            shots.Add(("06h_troop_sheet", () => { TroopGrowthTabView.TourSheet = "shieldbearer"; return new MainScreen("troop"); }, 0f)); // 승급병 판 (R-204)
+            shots.Add(("06h_troop_spearman", () => { TroopGrowthTabView.Prepare("spearman"); return new MainScreen("troop"); }, 0f)); // 다른 계열 (R-204)
+            shots.Add(("06i_troop_special", () => { TroopGrowthTabView.Prepare("special"); return new MainScreen("troop"); }, 0f)); // 특수병 계열 (R-204)
             if (Ctx.State.Units.Count > 0) shots.Add(("06g_troop_dismiss", () => { TroopGrowthTabView.TourDismiss = Ctx.State.Units[0].UnitId; return new MainScreen("troop"); }, 0f)); // 병사 해산 판 (R-177, 예전 07d 해산 화면 대신)
             if (Ctx.State.Generals.Count > 0)
             {
