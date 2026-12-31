@@ -142,6 +142,11 @@ namespace Game.Battle.Model.Crowd
         public bool GeneralEscaping;
         /// <summary>선봉 장수가 다쳐 대열 안으로 물러남 (R-139): 체력 generalPullBackHpPct% 이하면 선봉 자리 → 앞줄 뒤 (지휘). 먼저 덤비지 않음 (R-142).</summary>
         public bool GeneralPulledBack;
+        /// <summary>적에게 둘러싸여 혼자 남음 (R-202): 체력과 관계없이 물러나고 (GeneralPulledBack도 켜짐), 적과 떨어질 때까지 말을 달린다. 켜진 틱 = GeneralCutOffTick.</summary>
+        public bool GeneralCutOff;
+        public int GeneralCutOffTick = -1;
+        /// <summary>치던 부대 가운데에 닿았는데 아무도 없음 (남은 병사가 갈라짐, R-203): 가운데 대신 가장 가까운 남은 병사를 찾아간다. 새 공격 대상이면 지움.</summary>
+        public bool HuntStragglers;
         /// <summary>적과 만남 (R-142): 적 부대가 돌격 거리 + marchReformRange 안. 만나기 전엔 장수가 성향과 관계없이 대열 뒤 (장수 자리)에서 움직인다.</summary>
         public bool GeneralEngaged;
         /// <summary>장수 자리들 (진형 자리 기준, R-142): 만나기 전 · 만난 뒤 성향 자리 · 물러나 지휘 · 부상.</summary>
@@ -1187,6 +1192,7 @@ namespace Game.Battle.Model.Crowd
             var a = Armies[army];
             ClearSiege(a); // 다른 명령이면 공성 명령을 지움 (R-145)
             if (!a.Leading || Armies[target].Team == a.Team) return;
+            if (a.OrderTarget != target) a.HuntStragglers = false;
             a.Order = CrowdOrders.Attack;
             a.OrderTarget = target;
             a.Waypoints.Clear();
@@ -1349,6 +1355,21 @@ namespace Game.Battle.Model.Crowd
                     if (near >= 0) back = (back + (s.Pos - Soldiers[near].Pos).Normalized()).Normalized();
                     Fix run = r.FleeSpeed * r.GeneralEscapeSpeed * (Fix.OneValue + Fix.FromInt(army.GeneralInfo.Might) / 200) * ground * dt;
                     _next[i] = s.Pos + back * run + Separation(s);
+                    continue;
+                }
+                if (s.IsGeneral && army.GeneralCutOff)
+                {
+                    // 고립된 장수 (R-202): 적과 generalCutOffSafeRange칸 떨어질 때까지 자기 쪽으로 달린다 (싸우지 않음). 떨어졌으면 지휘 자리로, 그 자리에 적이 있으면 그 자리에서 기다림
+                    int near = NearestEnemy(s, r.GeneralCutOffSafeRange * r.GeneralCutOffSafeRange, r.GeneralCutOffSafeRange);
+                    Vec go = Vec.Zero;
+                    if (near >= 0)
+                    {
+                        var back = new Vec(Fix.Zero, s.Team == Ally ? -Fix.OneValue : Fix.OneValue);
+                        back = (back + (s.Pos - Soldiers[near].Pos).Normalized()).Normalized();
+                        go = back * (r.FleeSpeed * r.GeneralEscapeSpeed * (Fix.OneValue + Fix.FromInt(army.GeneralInfo.Might) / 200) * ground * dt);
+                    }
+                    else if (CountNear(army.SlotWorld(s.Slot), 1 - s.Team, r.GeneralCutOffSafeRange) == 0) go = ToSlot(army, s, stepLen);
+                    _next[i] = s.Pos + go + Separation(s);
                     continue;
                 }
                 Vec want;
@@ -1533,6 +1554,8 @@ namespace Game.Battle.Model.Crowd
                 // R-145 (2026-11-23 사용자 "장수 뒤로 물러남은 20%일 때 뒤로 빠져서 체력 회복"): 성향과 관계없이 체력 generalPullBackHpPct% 이하면 물러나 회복
                 if (g.Alive && !a.GeneralPulledBack && g.Hp * 100 <= g.MaxHp * r.GeneralPullBackHpPct && a.Leading)
                     a.GeneralPulledBack = true;
+                // 고립 (R-202, 2026-12-31 사용자 영상): 곁의 병사가 무너져 적에게 둘러싸이면 체력이 남아도 물러난다 (30%까지 기다리면 1초 만에 쓰러짐)
+                if (a.Leading && !a.GeneralEscaping && !a.GeneralCutOff && CutOffNow(a)) { a.GeneralCutOff = a.GeneralPulledBack = true; a.GeneralCutOffTick = Tick; }
                 // 맹장 회복 (R-144, 2026-11-23 사용자 "뒤로 잠시 빠졌다가 체력 회복해서 다시 싸움"): 물러난 동안 맞지 않은 지 generalRegenCalmSeconds 지나면
                 // 초당 최대 체력의 generalRegenPctPerSec% 회복, generalReturnHpPct%가 되면 다시 선두
                 if (g.Alive && a.GeneralPulledBack && !a.GeneralEscaping)
@@ -1544,7 +1567,8 @@ namespace Game.Battle.Model.Crowd
                         int add = (int)a.GeneralRegenAcc.FloorToLong();
                         if (add > 0) { g.Hp = System.Math.Min(g.MaxHp, g.Hp + add); a.GeneralRegenAcc -= Fix.FromInt(add); }
                     }
-                    if (g.Hp * 100 >= g.MaxHp * r.GeneralReturnHpPct) { a.GeneralPulledBack = false; a.GeneralRegenAcc = Fix.Zero; }
+                    bool rested = !a.GeneralCutOff || Tick - a.GeneralCutOffTick >= (int)(r.GeneralCutOffSeconds / r.TickSeconds).RoundToLong();
+                    if (rested && g.Hp * 100 >= g.MaxHp * r.GeneralReturnHpPct) { a.GeneralPulledBack = a.GeneralCutOff = false; a.GeneralRegenAcc = Fix.Zero; }
                 }
                 // 장수 퇴로: 체력 generalEscapeHpPct%(최소 1) 이하 (쓰러지기 직전) 또는 부대가 퇴각 (R-148 — 부대 퇴각은 UpdateMorale)
                 if (g.Alive && !a.GeneralEscaping && (a.Routed || g.Hp <= System.Math.Max(1, g.MaxHp * r.GeneralEscapeHpPct / 100)))
@@ -1587,6 +1611,25 @@ namespace Game.Battle.Model.Crowd
                 Winner = FlagDefender >= 0 ? FlagDefender : a == e ? -2 : a > e ? Ally : Enemy; // 깃발전은 시간 끝 = 수비 승
                 EndReason = "time";
             }
+        }
+
+        /// <summary>그 편의 싸우는 병사 (장수 · 이탈자 · 무너진 부대 빼고)가 p 둘레 range칸 안에 몇인가.</summary>
+        private int CountNear(Vec p, int team, Fix range)
+        {
+            Fix r2 = range * range;
+            int n = 0;
+            foreach (var s in Soldiers)
+                if (s.Alive && s.Team == team && !s.IsGeneral && !s.Deserting && !Armies[s.Army].Routed && Vec.DistanceSquared(s.Pos, p) <= r2) n++;
+            return n;
+        }
+
+        /// <summary>장수가 적에게 둘러싸여 혼자 남았나 (R-202): 최근 1초 안에 맞았고, 둘레의 적이 generalCutOffFoes명 이상이며 자기 편 병사 × generalCutOffRatio보다 많음.</summary>
+        private bool CutOffNow(CrowdArmy a)
+        {
+            var r = Rules;
+            if (a.GeneralHitTick < 0 || Tick - a.GeneralHitTick > (int)(Fix.OneValue / r.TickSeconds).RoundToLong()) return false;
+            int foes = CountNear(a.General.Pos, 1 - a.Team, r.GeneralCutOffRange);
+            return foes >= r.GeneralCutOffFoes && foes > CountNear(a.General.Pos, a.Team, r.GeneralCutOffRange) * r.GeneralCutOffRatio;
         }
 
         /// <summary>그 편 부대가 모두 무너졌거나 싸울 수 없음.</summary>
@@ -1757,9 +1800,10 @@ namespace Game.Battle.Model.Crowd
         {
             foreach (var a in Armies)
             {
-                if (!a.Leading || !AiControls(a)) continue;
+                bool mop = a.Team == FlagDefender && a.Team == Enemy && NoLeadersLeft(1 - a.Team); // 지휘할 장수가 없는 공격 쪽: 깃발에 묶이지 않고 남은 병사를 찾아감 (R-203)
+                if (!a.Leading || !(AiControls(a) || mop)) continue;
                 if (AiSiege(a)) continue; // 공성 중엔 공성 명령 (R-145)
-                if (AiFlag(a)) continue;  // 깃발전: 공격은 깃발로, 수비는 깃발 둘레만 지킴 (R-163)
+                if (!mop && AiFlag(a)) continue;  // 깃발전: 공격은 깃발로, 수비는 깃발 둘레만 지킴 (R-163)
                 int fighting = NearestFightingEnemy(a);
                 // 치던 부대가 무너졌고 아직 싸우는 적이 있으면 그쪽으로 (무너진 부대를 쫓다 숲에 걸려 시간만 가지 않게, R-170)
                 if (a.Order == CrowdOrders.Attack && a.OrderTarget >= 0 && Standing(Armies[a.OrderTarget])
@@ -1777,6 +1821,13 @@ namespace Game.Battle.Model.Crowd
                     }
                 }
             }
+        }
+
+        /// <summary>그 편에 명령을 받을 부대(장수가 살아 있고 무너지지 않음)가 하나도 없음 (R-203).</summary>
+        private bool NoLeadersLeft(int team)
+        {
+            foreach (var o in Armies) if (o.Team == team && o.Leading) return false;
+            return true;
         }
 
         /// <summary>보이고 무너지지 않은 가장 가까운 적 부대 (없으면 -1).</summary>
@@ -1807,6 +1858,20 @@ namespace Game.Battle.Model.Crowd
                 if (best < 0 || d < bestD) { best = o.Id; bestD = d; }
             }
             return best;
+        }
+
+        /// <summary>그 부대의 남은 병사(이탈자 빼고) 가운데 p에서 가장 가까운 병사 자리 (같으면 id 작은 쪽), 없으면 fallback.</summary>
+        private static Vec NearestSoldierPos(CrowdArmy t, Vec p, Vec fallback)
+        {
+            CrowdSoldier best = null;
+            Fix bestD = Fix.Zero;
+            foreach (var s in t.Soldiers)
+            {
+                if (!s.Alive || s.IsGeneral || s.Deserting) continue;
+                Fix d = Vec.DistanceSquared(s.Pos, p);
+                if (best == null || d < bestD || (d == bestD && s.Id < best.Id)) { best = s; bestD = d; }
+            }
+            return best == null ? fallback : best.Pos;
         }
 
         /// <summary>부대 가운데를 명령대로 옮긴다. 공격이면 가까워질 때 돌격 (궁병은 사거리에서 멈춤), 맞붙으면 돌격 끝 · 느려짐.</summary>
@@ -1866,6 +1931,9 @@ namespace Game.Battle.Model.Crowd
                 var t = Armies[a.OrderTarget];
                 if (!Standing(t)) { a.Order = CrowdOrders.Hold; a.Charging = false; return; }
                 goal = t.Centroid();
+                // 남은 병사가 두 무리로 갈라지면 가운데에는 아무도 없다 (R-203, 2026-12-31 사용자 영상: 빈 가운데에 서서 시간 끝까지 멈춤) → 가장 가까운 남은 병사에게
+                if (!a.HuntStragglers && engagedSoldiers == 0 && !Shooting(a) && (goal - a.Center).Length <= Fix.OneValue) a.HuntStragglers = true;
+                if (a.HuntStragglers) goal = NearestSoldierPos(t, a.Center, goal);
                 Fix gap = (goal - a.Center).Length - a.HalfDepth - t.HalfDepth;
                 if (Shooting(a))
                 {

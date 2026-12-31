@@ -523,6 +523,78 @@ namespace Game.Tests.Battle
             Assert.True((h.Center - c0).Length < Fix.FromInt(1), "waits while hidden");
         }
 
+        // ---- R-202 고립된 장수 · R-203 갈라진 병사 쫓기 (2026-12-31 사용자 영상) ----
+
+        /// <summary>영상과 같은 전투: 넓은 한 줄 창병 150 (맹장, 위임) 대 깃발 지키는 보병 200 (지장).</summary>
+        private static CrowdBattle ThinLineAgainstInfantry(ulong seed, bool enemyAdvance = true)
+        {
+            var ally = U(0, 1, "spearman", commander: true, count: 150);
+            ally.General = "warrior"; ally.Formation = CrowdFormations.Single;
+            var s = Setup(new List<CrowdUnitSpec> { ally }, new List<CrowdUnitSpec> { U(1, 1, commander: true, count: 200) }, flag: true);
+            s.EnemyAdvance = enemyAdvance; s.Seed = seed;
+            var b = Make(s, skills: true);
+            b.SetDelegated(b.Commander(CrowdBattle.Ally).Id, true);
+            return b;
+        }
+
+        [Theory]
+        [InlineData(1UL)]
+        [InlineData(2UL)]
+        public void CutOffGeneralLeavesBeforeHeIsNearlyDead(ulong seed)
+        {
+            // 예전: 가운데 병사가 무너져 둘러싸여도 체력 30%까지 버티다 약 1초 뒤 쓰러짐 (병사 90명 넘게 남았는데)
+            var b = ThinLineAgainstInfantry(seed);
+            var a = b.Commander(CrowdBattle.Ally);
+            while (!b.IsOver && !a.GeneralCutOff) b.Step();
+            Assert.True(a.GeneralCutOff && a.GeneralPulledBack, "cut off → pulls back");
+            Assert.True(a.General.Hp * 100 > a.General.MaxHp * b.Rules.GeneralPullBackHpPct, $"left with hp {a.General.Hp}/{a.General.MaxHp}");
+            for (int t = 0; t < 50 && !b.IsOver; t++) b.Step(); // 5초 뒤에도 살아 있고 적과 떨어져 있음
+            Assert.True(a.General.Alive);
+            Fix gap = b.Soldiers.Where(s => s.Alive && s.Team == CrowdBattle.Enemy).Min(s => (s.Pos - a.General.Pos).Length);
+            _out.WriteLine($"seed {seed}: hp {a.General.Hp}/{a.General.MaxHp} gap {gap} own {a.AliveCount}");
+            Assert.True(gap > b.Rules.GeneralCutOffRange, $"gap {gap}");
+        }
+
+        [Fact]
+        public void GeneralAmongHisOwnSoldiersIsNotCutOff()
+        {
+            // 병사가 곁에 있으면 (이기고 있는 보통 전투) 고립으로 보지 않음
+            var b = Make(Setup(new List<CrowdUnitSpec> { U(1, 1, commander: true, count: 150) }, new List<CrowdUnitSpec> { U(1, 1, commander: true, count: 60) }));
+            var a = b.Commander(CrowdBattle.Ally);
+            b.OrderAttack(a.Id, b.Commander(CrowdBattle.Enemy).Id);
+            while (!b.IsOver) { b.Step(); Assert.False(a.GeneralCutOff); }
+            Assert.Equal(CrowdBattle.Ally, b.Winner);
+        }
+
+        [Theory]
+        [InlineData(true)]  // 적이 스스로 공격하는 설정
+        [InlineData(false)] // 수비 자세가 제자리여도 (지휘할 공격 장수가 없으면 찾아감)
+        public void AttackerHuntsSplitRemnantInsteadOfStandingInTheEmptyMiddle(bool enemyAdvance)
+        {
+            // 장수를 잃고 양 끝 19명만 남은 부대: 가운데(무게중심)에는 아무도 없음. 예전엔 적이 거기 서서 300초가 다 감
+            var b = ThinLineAgainstInfantry(1, enemyAdvance);
+            var a = b.Commander(CrowdBattle.Ally);
+            var e = b.Commander(CrowdBattle.Enemy);
+            var c = e.Centroid() + new Vec(Fix.Zero, Fix.FromInt(-8));
+            void Kill(CrowdSoldier s) { s.Hp = 0; s.DiedTick = b.Tick; }
+            Kill(a.General);
+            int k = 0;
+            foreach (var s in a.Soldiers.Where(x => !x.IsGeneral).OrderByDescending(x => (x.Slot.X < Fix.Zero ? -x.Slot.X : x.Slot.X).Raw).ThenBy(x => x.Id).ToList())
+                if (k++ < 19) s.Pos = c + s.Slot; else Kill(s);
+            k = 0;
+            foreach (var s in e.Soldiers)
+                if (s.IsGeneral) s.Pos = c;
+                else if (k < 50) { s.Pos = c + new Vec(Fix.FromRatio(k % 10 - 5, 2), Fix.FromRatio(k / 10 - 2, 2)); k++; }
+                else Kill(s);
+            a.Center = e.Center = c;
+            while (!b.IsOver && b.Tick < 900) b.Step();
+            _out.WriteLine($"end {b.Tick} {b.EndReason} own {a.AliveCount} foe {e.AliveCount}");
+            Assert.True(e.HuntStragglers);
+            Assert.True(b.IsOver, "the remnant was hunted down within 90 s");
+            Assert.Equal(CrowdBattle.Enemy, b.Winner);
+            Assert.NotEqual("time", b.EndReason);
+        }
+
         // ---- R-157 고침: 깊은 진형 3줄도 전장 안에서 시작 ----
 
         [Fact]
