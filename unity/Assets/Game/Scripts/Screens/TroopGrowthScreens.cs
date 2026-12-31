@@ -133,12 +133,12 @@ namespace Game.Unity.Screens
             return list;
         }
 
-        /// <summary>그 병종과 거기서 더 승급하는 병종들 (2단계 → 3단계).</summary>
+        /// <summary>그 병종과 거기서 더 승급하는 병종들 (2단계 → 3단계). 3단계는 두 갈래가 함께 쓰므로 데이터의 부모 갈래 칸에만 보인다 (두 번 세지 않게, R-207).</summary>
         private static List<string> Line(GameContext ctx, string troopType)
         {
             var line = new List<string> { troopType };
             for (int i = 0; i < line.Count && i < 8; i++)
-                foreach (var p in ctx.Defs.TroopGrowth.Promotions) if (p.From == line[i] && !line.Contains(p.To)) line.Add(p.To);
+                foreach (var p in ctx.Defs.TroopGrowth.Promotions) if (p.From == line[i] && !line.Contains(p.To) && ctx.Defs.TroopTypes[p.To].Parent == p.From) line.Add(p.To);
             return line;
         }
 

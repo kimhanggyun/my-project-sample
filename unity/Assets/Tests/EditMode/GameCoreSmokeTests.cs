@@ -16,8 +16,8 @@ namespace Game.Unity.Tests
     public class GameCoreSmokeTests
     {
         // .NET(dotnet test, CrowdDeterminismTests)에서 같은 입력으로 계산한 값. 규칙·데이터를 바꾸면 함께 다시 계산한다.
-        private const string ExpectedHash = "40729b9690fa1bfb";
-        private const int ExpectedTicks = 549;
+        private const string ExpectedHash = "78dc6aa214a1f3a3";
+        private const int ExpectedTicks = 486;
 
         private static string DataRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "data"));
 

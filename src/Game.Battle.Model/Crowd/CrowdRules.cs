@@ -58,6 +58,8 @@ namespace Game.Battle.Model.Crowd
         public Fix ArrowDamageScale { get; private set; }
         public Fix MountedRadius { get; private set; }
         public int MountedImpact { get; private set; }
+        /// <summary>말 탄 병사끼리의 부딪침 배수 (R-207).</summary>
+        public int MountedClashImpact { get; private set; }
         public int BraceDamage { get; private set; }
         public int ShootTicks => System.Math.Max(1, (int)(ShootSeconds / TickSeconds).RoundToLong());
         // 사기 · 퇴각 (R-128)
@@ -314,6 +316,7 @@ namespace Game.Battle.Model.Crowd
                 ArrowDamageScale = JsonUtil.RequireFix(o, "arrowDamageScale", c),
                 MountedRadius = JsonUtil.RequireFix(o, "mountedRadius", c),
                 MountedImpact = (int)JsonUtil.RequireLong(o, "mountedImpact", c),
+                MountedClashImpact = (int)JsonUtil.RequireLong(o, "mountedClashImpact", c),
                 BraceDamage = (int)JsonUtil.RequireLong(o, "braceDamage", c),
                 MoraleStart = JsonUtil.RequireFix(o, "moraleStart", c),
                 MoraleDeathTotal = JsonUtil.RequireFix(o, "moraleDeathTotal", c),

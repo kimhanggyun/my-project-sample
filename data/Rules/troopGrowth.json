@@ -1,5 +1,5 @@
 {
-  "_comment": "부대 키우기 (troop-growth.md, R-52). 수치는 예시 (open-values.md). training: 한 번 훈련에 오르는 훈련도·상한(0~1), 비용(돈) = 병력 1,000명당 goldPer1000 (올림). promotions: 위 단계 병종으로 승급 (from → to, to의 parent가 from). 2단계(T2)·3단계 정예(T3). 조건 = 훈련도, 비용 = 돈 (스텝 조건 없음, R-170). 승급해도 병력·훈련도·결속은 그대로",
+  "_comment": "부대 키우기 (troop-growth.md, R-52). 수치는 예시 (open-values.md). training: 한 번 훈련에 오르는 훈련도·상한(0~1), 비용(돈) = 병력 1,000명당 goldPer1000 (올림). promotions: 위 단계 병종으로 승급 (from → to, to의 parent가 from — 3단계는 같은 기본 병종의 두 갈래 어디서든, R-207). 2단계(T2)·3단계 정예(T3). 조건 = 훈련도, 비용 = 돈 (스텝 조건 없음, R-170). 승급해도 병력·훈련도·결속은 그대로",
   "training": {
     "step": 0.1,
     "max": 1,
@@ -13,8 +13,20 @@
       "gold": 400
     },
     {
+      "from": "infantry",
+      "to": "greatsword",
+      "training": 0.5,
+      "gold": 400
+    },
+    {
       "from": "spearman",
       "to": "pikeman",
+      "training": 0.5,
+      "gold": 400
+    },
+    {
+      "from": "spearman",
+      "to": "shieldSpearman",
       "training": 0.5,
       "gold": 400
     },
@@ -25,13 +37,31 @@
       "gold": 500
     },
     {
+      "from": "archer",
+      "to": "repeater",
+      "training": 0.5,
+      "gold": 500
+    },
+    {
       "from": "cavalry",
       "to": "heavyCavalry",
       "training": 0.6,
       "gold": 700
     },
     {
+      "from": "cavalry",
+      "to": "raider",
+      "training": 0.6,
+      "gold": 700
+    },
+    {
       "from": "shieldbearer",
+      "to": "guard",
+      "training": 0.8,
+      "gold": 1200
+    },
+    {
+      "from": "greatsword",
       "to": "guard",
       "training": 0.8,
       "gold": 1200
@@ -43,14 +73,32 @@
       "gold": 1200
     },
     {
+      "from": "shieldSpearman",
+      "to": "pikeWall",
+      "training": 0.8,
+      "gold": 1200
+    },
+    {
       "from": "crossbowman",
       "to": "heavyCrossbow",
       "training": 0.8,
       "gold": 1300
     },
     {
+      "from": "repeater",
+      "to": "heavyCrossbow",
+      "training": 0.8,
+      "gold": 1300
+    },
+    {
       "from": "heavyCavalry",
-      "to": "ironCavalry",
+      "to": "horseArcher",
+      "training": 0.9,
+      "gold": 1800
+    },
+    {
+      "from": "raider",
+      "to": "horseArcher",
       "training": 0.9,
       "gold": 1800
     },
@@ -78,15 +126,15 @@
     "basics": [
       { "troop": "infantry", "branches": [
         { "troop": "shieldbearer", "roleKey": "troop.role.shieldbearer" },
-        { "nameKey": "troop.greatsword", "roleKey": "troop.role.greatsword" } ] },
+        { "troop": "greatsword", "roleKey": "troop.role.greatsword" } ] },
       { "troop": "spearman", "branches": [
         { "troop": "pikeman", "roleKey": "troop.role.pikeman" },
-        { "nameKey": "troop.shieldSpearman", "roleKey": "troop.role.shieldSpearman" } ] },
+        { "troop": "shieldSpearman", "roleKey": "troop.role.shieldSpearman" } ] },
       { "troop": "archer", "branches": [
-        { "nameKey": "troop.repeater", "roleKey": "troop.role.repeater" },
+        { "troop": "repeater", "roleKey": "troop.role.repeater" },
         { "troop": "crossbowman", "roleKey": "troop.role.crossbowman" } ] },
       { "troop": "cavalry", "branches": [
-        { "nameKey": "troop.raider", "roleKey": "troop.role.raider" },
+        { "troop": "raider", "roleKey": "troop.role.raider" },
         { "troop": "heavyCavalry", "roleKey": "troop.role.heavyCavalry" } ] }
     ],
     "specials": [

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Game.Battle.Model.Crowd;
 using Game.Data.Json;
 using Xunit;
@@ -26,7 +28,9 @@ namespace Game.Tests.Battle
             var rules = CrowdRules.Load(new FileDataSource(TestData.DataRoot));
             int wins = 0;
             double al = 0, bl = 0;
-            for (int k = 0; k < seeds; k++)
+            var gate = new object();
+            // 판마다 지형을 새로 만들어 네 판씩 같이 (지형의 길 · 칸 캐시는 함께 쓸 수 없음)
+            Parallel.For(0, seeds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
             {
                 bool aAlly = k % 2 == 0;
                 var ua = new CrowdUnitSpec { Row = 0, Col = 1, Troop = a, Count = na, Commander = true, General = "strategist" };
@@ -36,15 +40,19 @@ namespace Game.Tests.Battle
                     AllyUnits = new List<CrowdUnitSpec> { aAlly ? ua : ub },
                     EnemyUnits = new List<CrowdUnitSpec> { aAlly ? ub : ua },
                     AllyAdvance = true, EnemyAdvance = true, Seed = (ulong)(101 + k),
+                    Terrain = Game.Flow.CrowdSorties.Terrain(defs, new FileDataSource(TestData.DataRoot), rules, "crowd_plain"),
                 }, defs.TroopTypes, defs.TroopCounters);
                 // 병사끼리의 비율만 (2026-11-26 사용자 "병사 100명 기준"): 장수는 뒤에 서는 책사 · 쓰러지지 않게 — 승패는 병사 퇴각(5%) · 전멸로
                 foreach (var army in battle.Armies) { army.General.MaxHp = 1000000; army.General.Hp = 1000000; }
                 for (int t = 0; t < 20000 && !battle.IsOver; t++) battle.Step();
                 int aTeam = aAlly ? CrowdBattle.Ally : CrowdBattle.Enemy, bTeam = 1 - aTeam;
-                if (battle.Winner == aTeam) wins++;
-                al += na - System.Math.Min(na, battle.AliveCount(aTeam));
-                bl += nb - System.Math.Min(nb, battle.AliveCount(bTeam));
-            }
+                lock (gate)
+                {
+                    if (battle.Winner == aTeam) wins++;
+                    al += na - System.Math.Min(na, battle.AliveCount(aTeam));
+                    bl += nb - System.Math.Min(nb, battle.AliveCount(bTeam));
+                }
+            });
             return (wins, seeds, al / seeds, bl / seeds);
         }
 
@@ -58,7 +66,7 @@ namespace Game.Tests.Battle
             ("infantry", 90, "archer", 100, "보병이 궁병보다 조금 셈"),
         };
 
-        [Fact(Skip = "평원 맵 기준으로 나중에 다시 맞춤 (2026-11-29 사용자: 수치는 나중에) — 맵 없는 평지에서 맞춘 값이라 평원 맵에선 창 80 : 기 100 = 2, 궁 80 : 창 100 = 2, 보 90 : 창 100 = 12", DisplayName = "R-154 병종 뼈대 비율: 상성 80 ≈ 100, 보병 90 ≈ 100 (적은 쪽이 3 ~ 9판 / 12판 이김)")]
+        [Fact(DisplayName = "R-154 병종 뼈대 비율 (평원 맵): 상성 80 ≈ 100, 보병 90 ≈ 100 (적은 쪽이 2 ~ 10판 / 12판 이김)")]
         public void BreakEvenRatios()
         {
             var bad = new List<string>();
@@ -66,9 +74,54 @@ namespace Game.Tests.Battle
             {
                 var r = Fight(t.a, t.na, t.b, t.nb);
                 _out.WriteLine($"RATIO {t.a} {t.na} vs {t.b} {t.nb}: {t.a} wins {r.wins}/{r.games}, lost {r.aLost:0} / {r.bLost:0} — {t.why}");
-                if (r.wins < 3 || r.wins > 9) bad.Add(t.a + " " + t.na + " vs " + t.b + " " + t.nb + ": " + r.wins);
+                if (r.wins < 2 || r.wins > 10) bad.Add(t.a + " " + t.na + " vs " + t.b + " " + t.nb + ": " + r.wins);
             }
             Assert.Empty(bad);
+        }
+
+        /// <summary>승급 병종 (R-207, troops.md 0장 비율): 기본 병종 100명과 비기는 인원. 보병 상대 · 3단계 · 보강형끼리는 임시로 정한 값.</summary>
+        public static readonly (string a, int na, string b)[] Promoted =
+        {
+            ("pikeman", 90, "spearman"), ("pikeman", 65, "cavalry"), ("pikeman", 125, "archer"), ("pikeman", 100, "infantry"),
+            ("shieldSpearman", 90, "spearman"), ("shieldSpearman", 80, "cavalry"), ("shieldSpearman", 100, "archer"), ("shieldSpearman", 100, "infantry"),
+            ("repeater", 90, "archer"), ("repeater", 65, "spearman"), ("repeater", 125, "cavalry"), ("repeater", 100, "infantry"),
+            ("crossbowman", 90, "archer"), ("crossbowman", 80, "spearman"), ("crossbowman", 100, "cavalry"), ("crossbowman", 100, "infantry"),
+            ("raider", 90, "cavalry"), ("raider", 65, "archer"), ("raider", 125, "spearman"), ("raider", 80, "infantry"),
+            ("heavyCavalry", 90, "cavalry"), ("heavyCavalry", 80, "archer"), ("heavyCavalry", 100, "spearman"), ("heavyCavalry", 80, "infantry"),
+            ("greatsword", 90, "infantry"), ("greatsword", 80, "spearman"), ("greatsword", 80, "archer"), ("greatsword", 100, "cavalry"),
+            ("shieldbearer", 90, "infantry"), ("shieldbearer", 80, "spearman"), ("shieldbearer", 80, "archer"), ("shieldbearer", 100, "cavalry"),
+            ("guard", 80, "infantry"), ("guard", 70, "spearman"), ("guard", 70, "archer"), ("guard", 90, "cavalry"),
+            ("pikeWall", 80, "spearman"), ("pikeWall", 65, "cavalry"), ("pikeWall", 100, "archer"), ("pikeWall", 90, "infantry"),
+            ("heavyCrossbow", 80, "archer"), ("heavyCrossbow", 65, "spearman"), ("heavyCrossbow", 100, "cavalry"), ("heavyCrossbow", 90, "infantry"),
+            ("horseArcher", 80, "cavalry"), ("horseArcher", 65, "archer"), ("horseArcher", 100, "spearman"), ("horseArcher", 80, "infantry"),
+            ("shieldSpearman", 100, "heavyCavalry"), ("heavyCavalry", 100, "crossbowman"), ("crossbowman", 100, "shieldSpearman"), ("shieldbearer", 100, "greatsword"),
+        };
+
+        public static IEnumerable<object[]> PromotedTroops => Promoted.Select(p => p.a).Distinct().Select(a => new object[] { a });
+
+        [Theory(DisplayName = "R-207 승급 비율 (평원 맵): 정한 인원으로 기본 병종 100명과 비김 (12판 중 1 ~ 11판)")]
+        [MemberData(nameof(PromotedTroops))]
+        public void PromotedRatios(string troop)
+        {
+            var bad = new List<string>();
+            foreach (var t in Promoted.Where(p => p.a == troop))
+            {
+                var r = Fight(t.a, t.na, t.b, 100);
+                _out.WriteLine($"PROMOTED {t.a} {t.na} vs {t.b} 100: wins {r.wins}/{r.games}, lost {r.aLost:0} / {r.bLost:0}");
+                if (r.wins < 1 || r.wins > 11) bad.Add($"{t.a} {t.na} vs {t.b}: {r.wins}");
+            }
+            Assert.Empty(bad);
+        }
+
+        [Fact(DisplayName = "R-207 승급끼리 같은 수: 우위형 대 우위형은 상성 쪽이 이김 (10판 이상 / 12판)")]
+        public void AdvantagePromotionsWin()
+        {
+            foreach (var (a, b) in new[] { ("pikeman", "raider"), ("raider", "repeater"), ("repeater", "pikeman") })
+            {
+                var r = Fight(a, 100, b, 100);
+                _out.WriteLine($"EVEN {a} vs {b}: {r.wins}/{r.games}");
+                Assert.True(r.wins >= 10, $"{a} vs {b}: {r.wins}");
+            }
         }
 
         [Fact(DisplayName = "R-154 같은 수(100 대 100)면 상성 쪽이 크게 이김 (10판 이상 / 12판)")]

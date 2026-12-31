@@ -334,7 +334,7 @@ namespace Game.Unity.Screens
             string title = T(ally ? "ui.test.sheetAlly" : "ui.test.sheetEnemy", CellName(_app.Context, CrowdUnitSpec.RowIds[u.Row], CrowdUnitSpec.ColIds[u.Col]));
             // 판은 칸 판(_root) 밖 한 단계 위에 둔다: 칸을 다시 그려도(Redraw) 판이 지워지지 않게
             var overlay = _root.parent as RectTransform ?? _root;
-            var (content, close) = Ui.BottomSheet(overlay, title, ally ? 840 : 940);
+            var (content, close) = Ui.BottomSheet(overlay, title, ally ? 936 : 1036);
             Ui.Column(content, 12, 0);
             // 고르면 판은 그대로 두고 안만 다시 그린다 (예전엔 닫고 새로 띄워 올라오는 움직임이 또 나왔음, 2026-11-29 사용자)
             void Changed() { TestBattleSetup.Save(); Redraw(); Fill(); }
@@ -343,10 +343,19 @@ namespace Game.Unity.Screens
             {
                 for (int i = content.childCount - 1; i >= 0; i--) { var old = content.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
                 var tr = Ui.Row(content, "Troops", 84, 8);
+                string basic = Game.Battle.Model.Crowd.CrowdTroop.Of(u.Troop, _app.Context.Defs.TroopTypes).BaseId;
                 foreach (var id in Troops)
                 {
                     string t = id;
-                    Ui.Size(Ui.Button(tr, T("troop." + id), () => { u.Troop = t; Changed(); }, 84, u.Troop == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                    Ui.Size(Ui.Button(tr, T("troop." + id), () => { u.Troop = t; Changed(); }, 84, basic == id ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
+                }
+                // 고른 기본 병종의 승급 (R-207): 두 갈래 · 3단계. 다시 누르면 기본 병종으로
+                var pr = Ui.Row(content, "Promoted", 84, 8);
+                foreach (var d in _app.Context.Defs.TroopTypes.Values)
+                {
+                    if (d.Kind != null || d.Tier < 2 || Game.Battle.Model.Crowd.CrowdTroop.Of(d.Id, _app.Context.Defs.TroopTypes).BaseId != basic) continue;
+                    string t = d.Id;
+                    Ui.Size(Ui.Button(pr, T(d.NameKey), () => { u.Troop = u.Troop == t ? basic : t; Changed(); }, 84, u.Troop == t ? Palette.ButtonActive : Palette.Button, 26), flexibleWidth: 1);
                 }
                 var fr = Ui.Row(content, "Formations", 84, 8);
                 foreach (var id in CrowdFormations.All)
