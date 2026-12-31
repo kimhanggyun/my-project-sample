@@ -87,7 +87,7 @@ namespace Game.Tests.Campaign
         public void Auto()
         {
             var s = Kit.Veteran();
-            // 장수 C를 비우면 궁병 9,000이 가장 많이 남는다 (보병 1,500 · 창병 0 · 기병 6,000 · 첨병 1,000)
+            // 장수 C를 비우면 궁병 9,000이 가장 많이 남는다 (보병 1,500 · 창병 0 · 기병 6,000)
             s.Compositions.RemoveAll(c => c.GeneralId == "general_c");
             Assert.True(GeneralUnits.Auto(Kit.D, s, "general_c"));
             var u = s.GeneralUnits["general_c"];

@@ -45,10 +45,13 @@ namespace Game.Flow
         public List<string> CreatableTroopTypes()
         {
             var list = new List<string>();
-            foreach (var t in _defs.TroopTypes.Values) if (t.Tier == 1) list.Add(t.Id);
+            foreach (var t in _defs.TroopTypes.Values) if (Creatable(t)) list.Add(t.Id);
             list.Sort(System.StringComparer.Ordinal);
             return list;
         }
+
+        /// <summary>1단계이고 특수병 · 없앤 병종이 아님 (R-204).</summary>
+        private static bool Creatable(TroopTypeDef t) => t.Tier == 1 && t.Kind == null;
 
         public bool CanCreate(CampaignState state) => state.Units.Count < _defs.Campaign.UnitCountMax;
 
@@ -58,7 +61,7 @@ namespace Game.Flow
         /// </summary>
         public UnitState Create(CampaignState state, string troopType)
         {
-            if (!CanCreate(state) || !_defs.TroopTypes.TryGetValue(troopType ?? "", out var t) || t.Tier != 1) return null;
+            if (!CanCreate(state) || !_defs.TroopTypes.TryGetValue(troopType ?? "", out var t) || !Creatable(t)) return null;
             if (Army.Pool(state, t.Id) != null) return null; // 병종마다 묶음 하나 (army-v2.md 3장)
             return Army.EnsurePool(_defs, state, t.Id);
         }

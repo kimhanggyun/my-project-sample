@@ -69,6 +69,7 @@
       "id": "scout",
       "nameKey": "troop.scout",
       "tier": 1,
+      "kind": "retired",
       "tags": [
         "scout",
         "light",
@@ -266,6 +267,7 @@
       "id": "engineer",
       "nameKey": "troop.engineer",
       "tier": 2,
+      "kind": "special",
       "parent": "infantry",
       "tags": [
         "infantry",
