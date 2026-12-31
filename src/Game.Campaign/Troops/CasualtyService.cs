@@ -8,11 +8,11 @@ namespace Game.Campaign.Troops
     {
         public const string WoundedRecoveryFlag = "woundedRecovery";
 
-        public static (long wounded, long dead) Apply(BalanceData b, RuleFlags flags, UnitState unit, long losses)
+        public static (long wounded, long dead) Apply(BalanceData b, RuleFlags flags, UnitState unit, long losses, long saved = 0)
         {
             if (losses <= 0) return (0, 0);
             if (losses > unit.Troops) losses = unit.Troops;
-            var (wounded, dead) = CasualtySplitter.Split(b, losses, flags.IsEnabled(WoundedRecoveryFlag));
+            var (wounded, dead) = CasualtySplitter.Split(b, losses, flags.IsEnabled(WoundedRecoveryFlag), saved);
             unit.Troops -= losses;
             unit.Wounded = checked(unit.Wounded + wounded);
             return (wounded, dead);

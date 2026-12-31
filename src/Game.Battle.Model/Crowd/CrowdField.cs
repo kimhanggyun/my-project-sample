@@ -29,6 +29,8 @@ namespace Game.Battle.Model.Crowd
         public bool Used;
         /// <summary>적이 한 번 밟아 드러남 (화면이 적에게도 그림).</summary>
         public bool Revealed;
+        /// <summary>간파로 찾은 틱 (R-205, -1 = 아직). 찾은 구덩이는 피해 가므로 밟아도 빠지지 않는다. 마름쇠는 그대로 느려짐.</summary>
+        public int SpottedTick = -1;
     }
 
     /// <summary>전투 전 함정 자리 (CrowdSetup.Traps): 편 · 종류 · 전장 좌표.</summary>
@@ -369,7 +371,7 @@ namespace Game.Battle.Model.Crowd
             Fix r2 = r.TrapRadius * r.TrapRadius;
             foreach (var t in Traps)
             {
-                if (t.Used) continue;
+                if (t.Used || (t.Kind == CrowdTrapKinds.Pit && t.SpottedTick >= 0)) continue; // 간파로 찾은 구덩이는 피해 감 (R-205)
                 bool stepped = false;
                 foreach (var s in Soldiers)
                     if (s.Alive && s.Team != t.Team && Vec.DistanceSquared(s.Pos, t.Pos) <= r2) { stepped = true; break; }

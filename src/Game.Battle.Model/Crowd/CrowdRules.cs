@@ -99,6 +99,9 @@ namespace Game.Battle.Model.Crowd
         public Fix SkillContactRange { get; private set; }
         public int ArrowRainVolleys { get; private set; }
         public Fix ArrowRainChance { get; private set; }
+        /// <summary>응급 치료 (R-206): 이만큼(초) 맞지 않은 부대만 쓴다 · AI는 처음 병사의 이 %를 넘게 잃었을 때.</summary>
+        public Fix FirstAidQuietSeconds { get; private set; }
+        public Fix FirstAidAiLossPct { get; private set; }
         /// <summary>병종(뿌리 병종 id)마다 추천 진형 (R-132, 진형 고르기에 "추천" 표시). 없으면 표시 없음.</summary>
         public System.Collections.Generic.IReadOnlyDictionary<string, string> RecommendedFormation { get; private set; } = new System.Collections.Generic.Dictionary<string, string>();
         /// <summary>지형마다 막는 소품 (R-134, 나무 기둥 · 바위): 맵 칸 하나에 몇 개 · 반지름.</summary>
@@ -345,6 +348,8 @@ namespace Game.Battle.Model.Crowd
                 SkillContactRange = JsonUtil.RequireFix(o, "skillContactRange", c),
                 ArrowRainVolleys = (int)JsonUtil.RequireLong(o, "arrowRainVolleys", c),
                 ArrowRainChance = JsonUtil.RequireFix(o, "arrowRainChance", c),
+                FirstAidQuietSeconds = JsonUtil.RequireFix(o, "firstAidQuietSeconds", c),
+                FirstAidAiLossPct = JsonUtil.RequireFix(o, "firstAidAiLossPct", c),
                 RetreatSpeed = JsonUtil.RequireFix(o, "retreatSpeed", c),
                 MapFieldWidth = JsonUtil.RequireFix(o, "mapFieldWidth", c),
                 MarchWidth = (int)JsonUtil.RequireLong(o, "marchWidth", c),

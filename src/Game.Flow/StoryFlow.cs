@@ -75,6 +75,8 @@ namespace Game.Flow
     public sealed class BattleReport
     {
         public bool Won { get; internal set; }
+        /// <summary>응급 치료로 살린 병력 (R-206, Wounded에 들어 있음).</summary>
+        public long Saved { get; internal set; }
         public List<UnitReport> Units { get; } = new List<UnitReport>();
         /// <summary>배신한 용병 장수 (R-99).</summary>
         public List<string> Betrayed { get; } = new List<string>();
@@ -456,7 +458,8 @@ namespace Game.Flow
                     {
                         var unit = state.FindUnit(PoolIdOf(ur.UnitId));
                         if (unit == null) continue;
-                        var (wounded, dead) = CasualtyService.Apply(b, plan.Setup.Flags, unit, ur.Losses);
+                        var (wounded, dead) = CasualtyService.Apply(b, plan.Setup.Flags, unit, ur.Losses, ur.SavedTroops);
+                        report.Saved += ur.SavedTroops;
                         GeneralUnits.Lose(state, corpsGeneral, unit.UnitId, ur.Losses); // 그 장수 부대 인원도 (R-174)
                         if (wounded > 0) CasualtyService.ScheduleRecovery(b, unit, Time.UtcNow.ToUnixTimeSeconds());
                         // 같은 병종 묶음의 칸들은 보고 한 줄로 모으고, 결속은 묶음마다 한 번만
