@@ -41,7 +41,7 @@ namespace Game.Flow
             return CasualtyService.Heal(u, count);
         }
 
-        /// <summary>새로 만들 수 있는 병종: 기본 병종(1단계, formation.md 4.1).</summary>
+        /// <summary>새로 만들 수 있는 병종: 기본 병종(1단계, formation.md 4.1) · 특수병 (R-208).</summary>
         public List<string> CreatableTroopTypes()
         {
             var list = new List<string>();
@@ -50,8 +50,8 @@ namespace Game.Flow
             return list;
         }
 
-        /// <summary>1단계이고 특수병 · 없앤 병종이 아님 (R-204).</summary>
-        private static bool Creatable(TroopTypeDef t) => t.Tier == 1 && t.Kind == null;
+        /// <summary>기본 병종(1단계)과 특수병 (R-208: 승급이 없으니 바로 뽑는다). 없앤 병종 · 승급 병종은 아님 (R-204).</summary>
+        private static bool Creatable(TroopTypeDef t) => t.Kind == TroopTypeDef.KindSpecial || (t.Tier == 1 && t.Kind == null);
 
         public bool CanCreate(CampaignState state) => state.Units.Count < _defs.Campaign.UnitCountMax;
 

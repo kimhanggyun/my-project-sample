@@ -26,6 +26,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(new[] { "infantry", "spearman", "archer", "cavalry" }, g.Basics.Select(b => b.Troop));
             Assert.All(g.Basics, b => Assert.Equal(2, b.Branches.Count(c => c.Troop != null))); // 승급병 여덟이 모두 있다 (R-207)
             Assert.Equal(new[] { "troop.mountaineer", "troop.marine", "troop.engineer", "troop.wallGuard" }, g.Specials.Select(s => s.NameKey));
+            Assert.All(g.Specials, s => Assert.Equal(TroopTypeDef.KindSpecial, Kit.D.TroopTypes[s.Troop].Kind)); // 넷 다 있다 (R-208)
             Assert.DoesNotContain(g.Promotions, p => p.To == "engineer" || p.From == "engineer" || p.From == "scout");
             Assert.Equal(TroopTypeDef.KindRetired, Kit.D.TroopTypes["scout"].Kind);
             // 사람 병종의 승급 2단계는 모두 어느 칸엔가 있다
@@ -33,7 +34,7 @@ namespace Game.Tests.Campaign
                 foreach (var p in g.Promotions.Where(p => p.From == b.Troop)) Assert.Contains(b.Branches, c => c.Troop == p.To);
         }
 
-        [Fact(DisplayName = "R-204 첨병은 처음 지급 · 창설에 없다, 공병도 창설할 수 없다")]
+        [Fact(DisplayName = "R-204 첨병은 처음 지급 · 창설에 없다, 승급 병종도 창설할 수 없다")]
         public void NoNewScouts()
         {
             var s = StartingKitService.CreateNewGame(Kit.D);
@@ -41,7 +42,25 @@ namespace Game.Tests.Campaign
             var troops = new TroopService(Kit.D);
             Assert.DoesNotContain("scout", troops.CreatableTroopTypes());
             Assert.Null(troops.Create(s, "scout"));
-            Assert.Null(troops.Create(s, "engineer"));
+            Assert.Null(troops.Create(s, "shieldbearer"));
+        }
+
+        [Fact(DisplayName = "R-208 특수병은 승급 없이 바로 뽑는다: 0명 묶음을 만들고 징병 · 모병으로 채움 (비용은 기본 병종과 같다)")]
+        public void SpecialsAreRecruited()
+        {
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            s.Wallet[Game.Economy.ResourceIds.Supply] = 1_000_000;
+            var runner = new PlayerActionRunner(Kit.D);
+            foreach (var slot in Kit.D.TroopGrowth.Specials)
+            {
+                long before = s.Wallet[Game.Economy.ResourceIds.Supply];
+                Assert.True(runner.Apply(s, PlayerActionRunner.CreateUnit(slot.Troop)));
+                Assert.True(runner.Apply(s, PlayerActionRunner.Conscript(slot.Troop, 500)));
+                Assert.Equal(500, s.FindUnit(slot.Troop).Troops);
+                Assert.Null(s.FindUnit(slot.Troop).ParentUnitId);
+                Assert.Equal(new TroopService(Kit.D).ConscriptCost(500), before - s.Wallet[Game.Economy.ResourceIds.Supply]);
+                Assert.Empty(new TroopGrowthService(Kit.D).PromotionsFor(s.FindUnit(slot.Troop)));
+            }
         }
 
         [Fact(DisplayName = "R-204 세이브: 첨병 묶음 → 보병 묶음 (병력 · 부상병 합, 훈련도 · 결속 가중 평균), 장수 부대 · 군단 편성도 보병, 공병은 위 병종이 없다")]
@@ -106,6 +125,17 @@ namespace Game.Tests.Campaign
             Assert.True(RetiredTroops.Apply(s));
             var u = Assert.Single(s.Units);
             Assert.Equal(("horseArcher", "horseArcher", 400L, 30L), (u.UnitId, u.TroopType, u.Troops, u.Wounded));
+        }
+
+        [Fact(DisplayName = "R-207 승급 갈래마다 화면에 보일 이름 · 역할 문구가 있다")]
+        public void BranchWords()
+        {
+            var words = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(TestData.DataRoot, "Themes", TestData.Theme, "strings.ko.json")));
+            foreach (var p in Kit.D.TroopGrowth.Promotions)
+            {
+                Assert.False(string.IsNullOrEmpty((string)words["troop.role." + p.To]), p.To);
+                Assert.False(string.IsNullOrEmpty((string)words[Kit.D.TroopTypes[p.To].NameKey]), p.To);
+            }
         }
 
         [Fact(DisplayName = "R-204 깃발의 첨병: 보유 합에 보병으로 세고, 회수하면 보병 묶음 · 장수 부대로 돌아온다")]

@@ -38,6 +38,15 @@ namespace Game.Flow
             return list;
         }
 
+        /// <summary>그 등급 장수만 (null · 빈 값 = 전체). 차례는 그대로.</summary>
+        public static List<GeneralState> OfGrade(DefinitionSet defs, IEnumerable<GeneralState> generals, string grade)
+        {
+            var list = new List<GeneralState>();
+            foreach (var g in generals)
+                if (string.IsNullOrEmpty(grade) || (defs.Generals.TryGetValue(g.GeneralId, out var d) && d.Grade == grade)) list.Add(g);
+            return list;
+        }
+
         /// <summary>
         /// 정렬한 사본. 닉네임 장수(나)는 어느 기준이든 맨 앞 (R-182). 그다음 grade = 등급(높은 순) → 레벨(높은 순) → 이름 id. level = 레벨 → 등급 → id.
         /// ready = 출전 가능 먼저 → 등급 → 레벨 → id. 모르는 기준은 grade.

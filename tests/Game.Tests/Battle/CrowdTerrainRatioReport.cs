@@ -48,7 +48,7 @@ namespace Game.Tests.Battle
         };
 
         /// <summary>지형 하나로 덮은 48 × 80 맵 (샘플전투2 맵과 같은 크기 · 시작 자리). 섞인 맵과 따로 지형 효과만 보려고.</summary>
-        private static MapDef Uniform(string terrain)
+        internal static MapDef Uniform(string terrain)
         {
             var rows = new JArray();
             for (int y = 0; y < 80; y++) rows.Add(new string('x', 48));

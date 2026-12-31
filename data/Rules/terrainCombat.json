@@ -12,31 +12,41 @@
       "polearm": 0,
       "ranged": -10,
       "mounted": -20,
-      "light": 5
+      "light": 5,
+      "mountaineer": 22
     },
     "grass": {
       "infantry": 5,
       "polearm": 0,
       "ranged": -5,
-      "mounted": -5
+      "mounted": -5,
+      "mountaineer": 10
     },
     "hill": {
       "infantry": 5,
       "polearm": 5,
       "ranged": 10,
-      "mounted": 0
+      "mounted": 0,
+      "mountaineer": 22,
+      "swimmer": -8,
+      "wallGuard": -10
     },
     "mountain": {
       "infantry": 5,
       "polearm": 0,
       "ranged": 5,
-      "mountaineer": 15
+      "mountaineer": 12,
+      "swimmer": -10,
+      "wallGuard": -15
     },
     "pass": {
       "infantry": 10,
       "polearm": 10,
       "ranged": -10,
-      "mounted": -15
+      "mounted": -15,
+      "mountaineer": 31,
+      "swimmer": -8,
+      "wallGuard": -10
     },
     "marsh": {
       "infantry": -5,
@@ -44,13 +54,15 @@
       "ranged": -5,
       "mounted": -25,
       "heavy": -10,
-      "light": 5
+      "light": 5,
+      "swimmer": 21
     },
     "ford": {
       "infantry": -10,
       "polearm": -10,
       "ranged": -15,
-      "mounted": -10
+      "mounted": -10,
+      "swimmer": 26
     },
     "bridge": {
       "infantry": 0,
@@ -78,6 +90,12 @@
     "mud": {
       "mounted": -15,
       "heavy": -10
+    },
+    "river": {
+      "swimmer": 26
+    },
+    "water": {
+      "swimmer": 26
     }
   }
 }

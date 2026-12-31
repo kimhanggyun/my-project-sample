@@ -47,7 +47,7 @@ namespace Game.Tests.Campaign
         public void EliteTier()
         {
             var g = Kit.D.TroopGrowth;
-            foreach (var t2 in Kit.D.TroopTypes.Values.Where(t => t.Tier == 2 && !t.HasTag("engineer") && !t.HasTag("naval")))
+            foreach (var t2 in Kit.D.TroopTypes.Values.Where(t => t.Tier == 2 && t.Kind != Game.Data.Defs.TroopTypeDef.KindSpecial && !t.HasTag("naval")))
             {
                 var up = g.Promotions.Where(p => p.From == t2.Id).ToList();
                 var p3 = Assert.Single(up);

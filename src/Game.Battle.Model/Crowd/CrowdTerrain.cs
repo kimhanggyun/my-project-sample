@@ -137,7 +137,7 @@ namespace Game.Battle.Model.Crowd
         private bool BlocksByRule(CrowdTroop troop, int col, int row)
         {
             if (!_rules.TryGetValue(Map.TerrainAt(col, row), out var rule)) return false;
-            if (rule.Water) return !troop.Has(TerrainRuleDef.NavalTag);
+            if (rule.Water) return !troop.Has(TerrainRuleDef.NavalTag) && !troop.Has(TerrainRuleDef.SwimmerTag); // 수군병은 헤엄쳐 건넘 (R-208)
             foreach (var t in rule.Impassable)
                 if (t == TerrainRuleDef.AllTags || troop.Has(t)) return true;
             return false;
@@ -271,6 +271,9 @@ namespace Game.Battle.Model.Crowd
                 if (row.TryGetValue(tag, out var pp)) sum += pp;
             return sum;
         }
+
+        /// <summary>그 자리 지형의 태그 하나의 전투 보정 %p (없으면 0).</summary>
+        public Fix TagPp(string tag, Vec p) => _combat.TryGetValue(TerrainAt(p), out var row) && row.TryGetValue(tag, out var pp) ? pp : Fix.Zero;
 
         public int HeightAt(Vec p) { var r = RuleAt(p); return r != null ? r.Height : 0; }
 

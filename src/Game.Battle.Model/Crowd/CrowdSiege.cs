@@ -61,13 +61,13 @@ namespace Game.Battle.Model.Crowd
 
         /// <summary>
         /// AI · 위임이 고르는 공성 명령: 지키는 쪽 궁병 · 창병 = 성벽, 보병 = 문 막기, 기병 = 없음 (성 안에서 대기 — 출격은 사람이 정함, R-153) /
-        /// 치는 쪽 궁병 = 성벽 쏘기, 기병 = 돌입 대기, 창병 = 사다리, 보병 = 성문 부수기.
+        /// 치는 쪽 궁병 = 성벽 쏘기, 기병 = 돌입 대기, 창병 = 사다리, 공병 = 충차 (R-208), 보병 = 성문 부수기.
         /// </summary>
         public string DefaultSiegeTask(CrowdArmy a)
         {
             var t = a.Troop;
             if (a.Team == SiegeDefender) return t.Ranged || t.Polearm ? SiegeTasks.Wall : t.Mounted ? null : SiegeTasks.Brace;
-            return t.Ranged ? SiegeTasks.ShootWall : t.Mounted ? SiegeTasks.WaitBreach : t.Polearm ? SiegeTasks.Ladder : SiegeTasks.Bash;
+            return t.Ranged ? SiegeTasks.ShootWall : t.Mounted ? SiegeTasks.WaitBreach : t.Polearm ? SiegeTasks.Ladder : t.Engineer ? SiegeTasks.Ram : SiegeTasks.Bash;
         }
 
         /// <summary>공성 명령 (R-145). 고를 수 없는 명령이면 무시.</summary>
@@ -203,7 +203,8 @@ namespace Game.Battle.Model.Crowd
             {
                 if (!s.Alive || s.IsGeneral || s.Team != g.Defender) continue;
                 if (Vec.DistanceSquared(s.Pos, at) > range2) continue;
-                sum += r.GateBraceWeight.TryGetValue(Armies[s.Army].Troop.BaseId, out var wgt) ? wgt : Fix.OneValue;
+                var bt = Armies[s.Army].Troop;
+                sum += r.GateBraceWeight.TryGetValue(bt.Id, out var wgt) || r.GateBraceWeight.TryGetValue(bt.BaseId, out wgt) ? wgt : Fix.OneValue;
             }
             return Fix.Min(r.GateBraceMaxPct, sum * r.GateBracePctPerWeight);
         }
@@ -313,6 +314,7 @@ namespace Game.Battle.Model.Crowd
                 Fix g2 = r.LadderGuardRange * r.LadderGuardRange;
                 foreach (var o in Soldiers) if (o.Alive && o.Team != s.Team && !o.IsGeneral && Vec.DistanceSquared(o.Pos, l.Top) <= g2) guards++;
                 Fix push = Fix.Min(r.LadderPushMaxPct, Fix.FromInt(guards) * r.LadderPushPct);
+                if (army.Troop.Engineer) push = push * r.EngineerPushPct / 100; // 공병 (R-208)
                 if (guards > 0 && _rng.Chance(push / 100))
                 {
                     _damage[i] += System.Math.Max(1, s.MaxHp * r.LadderFallDamagePct / 100);
@@ -333,7 +335,8 @@ namespace Game.Battle.Model.Crowd
                 if ((s.Pos - l.Foot).Length > r.LadderReach) continue;
                 s.ClimbLadder = k;
                 s.ClimbStart = Tick;
-                s.ClimbEnd = Tick + System.Math.Max(1, (int)(r.LadderClimbSeconds / r.TickSeconds).RoundToLong());
+                Fix climb = army.Troop.Engineer ? r.LadderClimbSeconds * r.EngineerClimbPct / 100 : r.LadderClimbSeconds; // 공병은 빨리 오름 (R-208)
+                s.ClimbEnd = Tick + System.Math.Max(1, (int)(climb / r.TickSeconds).RoundToLong());
                 l.FreeTick = Tick + System.Math.Max(1, (s.ClimbEnd - Tick) / 2); // 사다리에 둘까지
                 _next[i] = s.Pos;
                 return true;

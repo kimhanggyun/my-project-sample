@@ -356,6 +356,68 @@
       }
     },
     {
+      "id": "mountaineer",
+      "nameKey": "troop.mountaineer",
+      "tier": 2,
+      "kind": "special",
+      "parent": "infantry",
+      "tags": [
+        "infantry",
+        "melee",
+        "mountaineer"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 1,
+      "stats": {
+        "attack": 40,
+        "defense": 34,
+        "speed": 50,
+        "pursuit": 45
+      }
+    },
+    {
+      "id": "marine",
+      "nameKey": "troop.marine",
+      "tier": 2,
+      "kind": "special",
+      "parent": "infantry",
+      "tags": [
+        "infantry",
+        "melee",
+        "swimmer"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 1,
+      "stats": {
+        "attack": 41,
+        "defense": 30,
+        "speed": 48,
+        "pursuit": 40
+      }
+    },
+    {
+      "id": "wallGuard",
+      "nameKey": "troop.wallGuard",
+      "tier": 2,
+      "kind": "special",
+      "parent": "infantry",
+      "tags": [
+        "infantry",
+        "melee",
+        "shield",
+        "heavy",
+        "wallGuard"
+      ],
+      "supplyPerDay": 1,
+      "attackRange": 1,
+      "stats": {
+        "attack": 26,
+        "defense": 56,
+        "speed": 30,
+        "pursuit": 15
+      }
+    },
+    {
       "id": "engineer",
       "nameKey": "troop.engineer",
       "tier": 2,
@@ -369,8 +431,8 @@
       "supplyPerDay": 1,
       "attackRange": 1,
       "stats": {
-        "attack": 38,
-        "defense": 50,
+        "attack": 18,
+        "defense": 30,
         "speed": 42,
         "pursuit": 30
       }

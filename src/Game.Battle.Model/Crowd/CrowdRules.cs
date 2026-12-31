@@ -273,6 +273,19 @@ namespace Game.Battle.Model.Crowd
         public int TrapPitDamage { get; private set; }
         public Fix TrapPitMorale { get; private set; }
         public Fix TrapSlowPct { get; private set; }
+        // ---- 특수병 (R-208, 2026-12-31) ----
+        /// <summary>산악병: 오르막에서 느려지는 몫 · 아래에서 위로 칠 때 손해의 몫 (다른 병종의 몇 %).</summary>
+        public Fix ClimberUphillPct { get; private set; }
+        public Fix ClimberFromBelowPct { get; private set; }
+        /// <summary>공병: 성문 피해 % · 사다리 오르는 시간 % · 사다리에서 떨어질 확률 % · 이 거리(칸) 안 적 함정을 치움.</summary>
+        public Fix EngineerGatePct { get; private set; }
+        public Fix EngineerClimbPct { get; private set; }
+        public Fix EngineerPushPct { get; private set; }
+        public Fix EngineerTrapRange { get; private set; }
+        /// <summary>수성병: 지키는 깃발 · 성문에서 이 거리(칸) 안이나 성벽 위에서 받는 피해 − · 주는 피해 + (%p).</summary>
+        public Fix WallGuardRange { get; private set; }
+        public Fix WallGuardTakePp { get; private set; }
+        public Fix WallGuardDealPp { get; private set; }
         public int SkillGapTicks => System.Math.Max(1, (int)(SkillGapSeconds / TickSeconds).RoundToLong());
         public int RoutEndTicks => System.Math.Max(1, (int)(RoutEndSeconds / TickSeconds).RoundToLong());
         public int EncircleTicks => System.Math.Max(1, (int)(EncircleSeconds / TickSeconds).RoundToLong());
@@ -461,6 +474,15 @@ namespace Game.Battle.Model.Crowd
                 TrapPitDamage = (int)JsonUtil.RequireLong(o, "trapPitDamage", c),
                 TrapPitMorale = JsonUtil.RequireFix(o, "trapPitMorale", c),
                 TrapSlowPct = JsonUtil.RequireFix(o, "trapSlowPct", c),
+                ClimberUphillPct = JsonUtil.RequireFix(o, "climberUphillPct", c),
+                ClimberFromBelowPct = JsonUtil.RequireFix(o, "climberFromBelowPct", c),
+                EngineerGatePct = JsonUtil.RequireFix(o, "engineerGatePct", c),
+                EngineerClimbPct = JsonUtil.RequireFix(o, "engineerClimbPct", c),
+                EngineerPushPct = JsonUtil.RequireFix(o, "engineerPushPct", c),
+                EngineerTrapRange = JsonUtil.RequireFix(o, "engineerTrapRange", c),
+                WallGuardRange = JsonUtil.RequireFix(o, "wallGuardRange", c),
+                WallGuardTakePp = JsonUtil.RequireFix(o, "wallGuardTakePp", c),
+                WallGuardDealPp = JsonUtil.RequireFix(o, "wallGuardDealPp", c),
             };
             var rec = new System.Collections.Generic.Dictionary<string, string>();
             foreach (var p in JsonUtil.RequireObject(o, "recommendedFormation", c).Properties())

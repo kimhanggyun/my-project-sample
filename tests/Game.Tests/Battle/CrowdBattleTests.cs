@@ -656,14 +656,14 @@ namespace Game.Tests.Battle
                 if (t.LevelAt(at + dir * t.CellSize) > t.LevelAt(at)) break;
                 at = at + dir * step;
             }
-            Fix up = b.SlopePct(at, dir), down = b.SlopePct(at + dir * t.CellSize, dir * -Fix.OneValue);
+            Fix up = b.SlopePct(new CrowdTroop(), at, dir), down = b.SlopePct(new CrowdTroop(), at + dir * t.CellSize, dir * -Fix.OneValue);
             _out.WriteLine($"slope at {at.X},{at.Y}: up {up}% down {down}%");
             Assert.True(up < Fix.FromInt(100));
             Assert.True(up >= b.Rules.SlopeMinPct);
             Assert.True(down > Fix.FromInt(100) && down <= b.Rules.SlopeMaxPct);
             // 평지는 그대로
             var flat = TestField.Battle(Rules(), One("infantry", "crowd_plain"), Defs.TroopTypes, Defs.TroopCounters);
-            Assert.Equal(Fix.FromInt(100), flat.SlopePct(flat.Commander(CrowdBattle.Ally).Center, new Vec(Fix.Zero, Fix.OneValue)));
+            Assert.Equal(Fix.FromInt(100), flat.SlopePct(new CrowdTroop(), flat.Commander(CrowdBattle.Ally).Center, new Vec(Fix.Zero, Fix.OneValue)));
         }
 
         [Fact]
