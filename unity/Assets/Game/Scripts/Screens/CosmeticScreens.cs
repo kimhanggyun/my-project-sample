@@ -184,10 +184,10 @@ namespace Game.Unity.Screens
                 var ri = ring.gameObject.AddComponent<Image>();
                 ri.sprite = UiKit.Ring(14, 5); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
                 ri.color = new Color(0.20f, 0.42f, 0.25f);
-                IgnoreLayout(ring);
+                LookCells.IgnoreLayout(ring);
                 // 입음 = 초록 동그라미 ✓ (2026-12-01 사용자: 글자 대신)
                 var check = Ui.Rect(pic, "Worn");
-                IgnoreLayout(check);
+                LookCells.IgnoreLayout(check);
                 check.anchorMin = check.anchorMax = check.pivot = new Vector2(1f, 1f);
                 check.anchoredPosition = new Vector2(-8f, -8f);
                 check.sizeDelta = new Vector2(52f, 52f);
@@ -199,59 +199,11 @@ namespace Game.Unity.Screens
             else if (!owned)
             {
                 // 가격 꼬리표 (재화 아이콘 · 값) — 꼬리표만 누르면 사고 입기
-                if ((d.PriceGold != null || d.PriceGem != null) && !svc.OnSale(d)) Tag(pic, T("ui.cos.notForSale"), Palette.TextDim, new Vector2(1f, 0f), null); // 표출을 끈 판매 치장 (R-123)
-                else if (d.PriceGold != null) PriceTag(pic, ResourceIds.Gold, d.PriceGold.Value, () => BuyAndWear(svc, kind, d));
-                else if (d.PriceGem != null) PriceTag(pic, ResourceIds.Gem, d.PriceGem.Value, () => BuyAndWear(svc, kind, d));
-                else Tag(pic, Tier(d), Palette.TextDim, new Vector2(1f, 0f), null); // 결제 · 플레이 보상
+                if ((d.PriceGold != null || d.PriceGem != null) && !svc.OnSale(d)) LookCells.Tag(pic, T("ui.cos.notForSale"), Palette.TextDim, new Vector2(1f, 0f), null); // 표출을 끈 판매 치장 (R-123)
+                else if (d.PriceGold != null) LookCells.PriceTag(Ctx, pic, ResourceIds.Gold, d.PriceGold.Value, () => BuyAndWear(svc, kind, d));
+                else if (d.PriceGem != null) LookCells.PriceTag(Ctx, pic, ResourceIds.Gem, d.PriceGem.Value, () => BuyAndWear(svc, kind, d));
+                else LookCells.Tag(pic, Tier(d), Palette.TextDim, new Vector2(1f, 0f), null); // 결제 · 플레이 보상
             }
-        }
-
-        private static void IgnoreLayout(RectTransform rt)
-        {
-            var le = rt.GetComponent<LayoutElement>(); if (le == null) le = rt.gameObject.AddComponent<LayoutElement>();
-            le.ignoreLayout = true;
-        }
-
-        /// <summary>그림 모서리 꼬리표 (corner: (1,1) 오른쪽 위 · (1,0) 오른쪽 아래).</summary>
-        private static RectTransform Tag(RectTransform pic, string text, Color color, Vector2 corner, System.Action onClick)
-        {
-            var tag = Ui.Rect(pic, "Tag");
-            IgnoreLayout(tag);
-            tag.anchorMin = tag.anchorMax = tag.pivot = corner;
-            tag.anchoredPosition = new Vector2(-8f, corner.y > 0.5f ? -8f : 8f);
-            var bg = Ui.Background(tag, color);
-            bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced;
-            var t = Ui.Label(tag, text, 22, TextAnchor.MiddleCenter, Ui.OnAccent);
-            t.fontStyle = FontStyle.Bold;
-            Ui.Fill(t.rectTransform);
-            tag.sizeDelta = new Vector2(t.preferredWidth + 26f, 40f);
-            if (onClick != null) { var b = tag.gameObject.AddComponent<Button>(); b.targetGraphic = bg; b.onClick.AddListener(() => onClick()); }
-            else bg.raycastTarget = false;
-            return tag;
-        }
-
-        /// <summary>가격 꼬리표: 그림 오른쪽 아래, 어두운 바탕 + 재화 아이콘 + 값. 누르면 사기.</summary>
-        private void PriceTag(RectTransform pic, string resource, long price, System.Action buy)
-        {
-            var tag = Ui.Rect(pic, "Price");
-            IgnoreLayout(tag);
-            tag.anchorMin = tag.anchorMax = tag.pivot = new Vector2(1f, 0f);
-            tag.anchoredPosition = new Vector2(-8f, 8f);
-            var bg = Ui.Background(tag, new Color(0.16f, 0.13f, 0.10f, 0.88f));
-            bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced;
-            var h = tag.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.padding = new RectOffset(10, 14, 4, 4); h.spacing = 6; h.childAlignment = TextAnchor.MiddleCenter;
-            h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
-            var fit = tag.gameObject.AddComponent<ContentSizeFitter>();
-            fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize; fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            Icons.Make(Ctx, tag, resource, 32);
-            var t = Ui.Label(tag, price.ToString("N0"), 24, TextAnchor.MiddleLeft, Ui.OnAccent);
-            t.fontStyle = FontStyle.Bold;
-            t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(t, 36, t.preferredWidth + 2);
-            var b = tag.gameObject.AddComponent<Button>();
-            b.targetGraphic = bg;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); buy(); });
         }
 
         /// <summary>얻는 길 (기본 · 엽전 · 금괴 · 결제 · 플레이 보상).</summary>
@@ -271,28 +223,16 @@ namespace Game.Unity.Screens
             App.Show(new CosmeticScreen(_troop, ok ? T("ui.cos.wore") : T("ui.cmd.rejected"), !ok));
         }
 
-        private void BuyAndWear(CosmeticService svc, string kind, CosmeticDef d)
-        {
-            var w = new Wallet(Ctx.State.Wallet);
-            // 모자라면 알림만 (화면을 다시 그리지 않음 — 스크롤 · 입어 보기 그대로)
-            if (d.PriceGold != null && w.Get(ResourceIds.Gold) < d.PriceGold.Value) { Toast.Show(T("ui.cos.notEnough.gold"), true); return; }
-            if (d.PriceGem != null && w.Get(ResourceIds.Gem) < d.PriceGem.Value) { Toast.Show(T("ui.cos.notEnough.gem"), true); return; }
-            var box = Ui.Confirm(Root, T(d.NameKey), T("ui.cos.buyConfirm2"), T("ui.cos.buy"), () =>
+        private void BuyAndWear(CosmeticService svc, string kind, CosmeticDef d) =>
+            LookCells.AskBuy(Ctx, Root, d, T("ui.cos.buyConfirm2"), T("ui.cos.buy"), () =>
             {
                 bool ok = Ctx.Do(PlayerActionRunner.BuyCosmetic(d.Id)) && Ctx.Do(PlayerActionRunner.EquipCosmetic(_troop, kind, d.Id));
                 _keepScroll = true;
                 App.Show(new CosmeticScreen(_troop, ok ? T("ui.cos.boughtWore") : T("ui.cmd.rejected"), !ok));
-            }, (T("ui.common.cancel"), () => { }));
-            // 값은 재화 아이콘 줄로 (2026-12-01 사용자) — 본문 바로 아래
-            var price = Ui.Row(box, "Price", 60, 8);
-            price.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-            price.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            Icons.Value(Ctx, price, d.PriceGold != null ? ResourceIds.Gold : ResourceIds.Gem, (d.PriceGold ?? d.PriceGem.Value).ToString("N0"), 44, 34);
-            price.SetSiblingIndex(System.Math.Max(0, box.childCount - 2));
-        }
+            });
     }
 
-    /// <summary>치장 칸 공용 그림 · 가격 버튼 (꾸미기 화면 · 상점이 같이 씀, 2026-11-29 사용자: 상점에서도 갑옷 모양이 보이게 · 재화는 아이콘).</summary>
+    /// <summary>치장 칸 공용 그림 · 꼬리표 · 사기 물음 (꾸미기 화면 · 상점이 같이 씀, 2026-11-29 사용자: 상점에서도 갑옷 모양이 보이게 · 재화는 아이콘).</summary>
     public static class LookCells
     {
         /// <summary>그 모습의 병종 그림 (못 찍으면 미리 그린 PNG).</summary>
@@ -312,20 +252,67 @@ namespace Game.Unity.Screens
             return bg;
         }
 
-        /// <summary>사기 버튼: 재화 아이콘 + 값 (엽전 · 금괴 글자 대신, 2026-11-27 사용자).</summary>
-        public static Button PriceButton(GameContext ctx, Transform cell, string resource, long price, System.Action buy, float height = 56)
+        internal static void IgnoreLayout(RectTransform rt)
         {
-            var b = Ui.Button(cell, price.ToString("N0"), buy, height, Palette.ButtonActive, 24);
-            var label = b.GetComponentInChildren<Text>();
-            label.color = Ui.OnAccent;
-            label.rectTransform.offsetMin = new Vector2(44f, label.rectTransform.offsetMin.y);
-            var ic = Icons.Make(ctx, b.transform, resource, 36);
-            ic.gameObject.GetComponent<LayoutElement>().ignoreLayout = true;
-            ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 0.5f);
-            ic.pivot = new Vector2(0.5f, 0.5f);
-            ic.sizeDelta = new Vector2(36, 36);
-            ic.anchoredPosition = new Vector2(-12f - price.ToString("N0").Length * 7f, 0f);
-            return b;
+            var le = rt.GetComponent<LayoutElement>(); if (le == null) le = rt.gameObject.AddComponent<LayoutElement>();
+            le.ignoreLayout = true;
+        }
+
+        /// <summary>그림 모서리 꼬리표 (corner: (1,1) 오른쪽 위 · (1,0) 오른쪽 아래).</summary>
+        public static RectTransform Tag(RectTransform pic, string text, Color color, Vector2 corner, System.Action onClick)
+        {
+            var tag = Ui.Rect(pic, "Tag");
+            IgnoreLayout(tag);
+            tag.anchorMin = tag.anchorMax = tag.pivot = corner;
+            tag.anchoredPosition = new Vector2(-8f, corner.y > 0.5f ? -8f : 8f);
+            var bg = Ui.Background(tag, color);
+            bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced;
+            var t = Ui.Label(tag, text, 22, TextAnchor.MiddleCenter, Ui.OnAccent);
+            t.fontStyle = FontStyle.Bold;
+            Ui.Fill(t.rectTransform);
+            tag.sizeDelta = new Vector2(t.preferredWidth + 26f, 40f);
+            if (onClick != null) { var b = tag.gameObject.AddComponent<Button>(); b.targetGraphic = bg; b.onClick.AddListener(() => onClick()); }
+            else bg.raycastTarget = false;
+            return tag;
+        }
+
+        /// <summary>가격 꼬리표: 그림 오른쪽 아래, 어두운 바탕 + 재화 아이콘 + 값. 누르면 사기.</summary>
+        public static void PriceTag(GameContext ctx, RectTransform pic, string resource, long price, System.Action buy)
+        {
+            var tag = Ui.Rect(pic, "Price");
+            IgnoreLayout(tag);
+            tag.anchorMin = tag.anchorMax = tag.pivot = new Vector2(1f, 0f);
+            tag.anchoredPosition = new Vector2(-8f, 8f);
+            var bg = Ui.Background(tag, new Color(0.16f, 0.13f, 0.10f, 0.88f));
+            bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced;
+            var h = tag.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.padding = new RectOffset(10, 14, 4, 4); h.spacing = 6; h.childAlignment = TextAnchor.MiddleCenter;
+            h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+            var fit = tag.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize; fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            Icons.Make(ctx, tag, resource, 32);
+            var t = Ui.Label(tag, price.ToString("N0"), 24, TextAnchor.MiddleLeft, Ui.OnAccent);
+            t.fontStyle = FontStyle.Bold;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(t, 36, t.preferredWidth + 2);
+            var b = tag.gameObject.AddComponent<Button>();
+            b.targetGraphic = bg;
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); buy(); });
+        }
+
+        /// <summary>사기 전에 한 번 묻는 창 (값 = 재화 아이콘 줄). 모자라면 묻지 않고 알림만 (화면을 다시 그리지 않음 — 스크롤 · 입어 보기 그대로).</summary>
+        public static void AskBuy(GameContext ctx, RectTransform root, CosmeticDef d, string body, string primary, System.Action buy)
+        {
+            bool gold = d.PriceGold != null;
+            string res = gold ? ResourceIds.Gold : ResourceIds.Gem;
+            long cost = gold ? d.PriceGold.Value : d.PriceGem.Value;
+            if (ctx.Resource(res) < cost) { Toast.Show(ctx.T(gold ? "ui.cos.notEnough.gold" : "ui.cos.notEnough.gem"), true); return; }
+            var box = Ui.Confirm(root, ctx.T(d.NameKey), body, primary, buy, (ctx.T("ui.common.cancel"), null));
+            var price = Ui.Row(box, "Price", 60, 8); // 값은 재화 아이콘 줄로 (2026-12-01 사용자) — 본문 바로 아래
+            price.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            price.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+            Icons.Value(ctx, price, res, cost.ToString("N0"), 44, 34);
+            price.SetSiblingIndex(System.Math.Max(0, box.childCount - 2));
         }
     }
 }

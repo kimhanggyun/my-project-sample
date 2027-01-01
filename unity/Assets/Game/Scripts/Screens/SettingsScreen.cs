@@ -1,60 +1,84 @@
 using System.Collections.Generic;
+using Game.Unity.Boot;
 using Game.Unity.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Game.Unity.Screens
 {
-    /// <summary>닉네임 정하기 (공통 계정, 2~10자·글자·숫자·밑줄, 겹치면 안 됨). 입력을 멈추면 서버에 미리 확인해 "쓸 수 있음 / 이미 있음" (H7), 저장 때도 서버가 다시 확인.</summary>
-    public sealed class NicknameScreen : GameScreen
+    /// <summary>
+    /// 닉네임 바꾸기 창 (2027-01-02 사용자 시안: 한 화면 → 작은 창): 입력 · 글자 수 · 쓸 수 있는지 (입력을 멈추면 서버에 묻는다) · [취소] [저장].
+    /// 안 되는 이름이면 까닭을 입력 칸 아래에 보이고 창은 그대로, 되면 내 정보를 새 이름으로 다시 그린다.
+    /// </summary>
+    internal sealed class NicknamePopup : MonoBehaviour
     {
         private const float CheckDelay = 0.6f; // 입력을 멈추고 이만큼 지나면 묻는다
+        private GameContext _ctx;
         private Text _check;
         private string _pending;
         private float _wait;
         private int _asked;
-        /// <param name="notice">저장 실패 까닭 → 공통 토스트 (2026-11-20).</param>
-        public NicknameScreen(string notice = null) { if (notice != null) Toast.Show(notice, bad: true); }
 
-        public override void Tick(float deltaTime)
+        public static void Open(GameApp app)
         {
-            if (_pending == null || (_wait -= deltaTime) > 0f) return;
+            var ctx = app.Context;
+            var (page, close) = PopupBox.Open(app, 940, 500);
+            var me = page.gameObject.AddComponent<NicknamePopup>();
+            me._ctx = ctx;
+            Ui.Column(page, 14, 40);
+            var t = Ui.Label(page, ctx.T(ctx.Nickname == null ? "ui.top.setNickname" : "ui.nickname.title"), 40, TextAnchor.MiddleCenter);
+            t.font = Ui.TitleFont; Ui.Size(t, 66);
+            int max = Game.Online.NicknameRules.Max;
+            var input = Ui.TextInput(page, ctx.T("ui.nickname.placeholder"), max, 96, 34);
+            input.text = ctx.Nickname ?? "";
+            input.textComponent.rectTransform.offsetMax = new Vector2(-130, 0);
+            var count = Ui.Label(input.transform, "", 24, TextAnchor.MiddleRight, Palette.TextDim);
+            count.raycastTarget = false;
+            Ui.Fill(count.rectTransform); count.rectTransform.offsetMax = new Vector2(-24, 0);
+            void Count(string text) => count.text = text.Length + " / " + max;
+            Count(input.text);
+            me._check = Ui.Label(page, "", 26, TextAnchor.MiddleLeft, Palette.TextDim);
+            Ui.Size(me._check, 38);
+            Ui.Size(Ui.Label(page, ctx.T("ui.nickname.rule", Game.Online.NicknameRules.Min, max), 24, TextAnchor.MiddleLeft, Palette.TextDim), 38);
+            input.onValueChanged.AddListener(text => { Count(text); me._pending = text; me._wait = CheckDelay; me._asked++; me.Show("", Palette.TextDim); });
+            var row = Ui.Row(page, "Buttons", 92, 16);
+            Ui.Size(Ui.SecondaryButton(row, ctx.T("ui.common.cancel"), close, 92, 28), 92, 0).flexibleWidth = 1;
+            Ui.Size(Ui.PrimaryButton(row, ctx.T("ui.nickname.save"), () => me.Save(app, input.text.Trim(), close), 92, 30), 92, 0).flexibleWidth = 1;
+        }
+
+        private void Save(GameApp app, string name, System.Action close)
+        {
+            if (name.Length == 0) { Show(_ctx.T("ui.nickname.badName"), Palette.Bad); return; }
+            if (name == _ctx.Nickname) { close(); return; }
+            _pending = null; _asked++; // 저장 중에는 묻던 답을 버린다
+            _ctx.SetNickname(name, Loading.Wrap<Game.Online.NicknameResponse>(r =>
+            {
+                if (this == null) return; // 창이 닫힘
+                if (r == null) Toast.Error(_ctx, _ctx.T("ui.hire.failed"));
+                else if (!r.Ok) Show(_ctx.T("ui.nickname." + r.Reason), Palette.Bad);
+                else app.Show(new ProfileScreen(_ctx.T("ui.nickname.saved")));
+            }));
+        }
+
+        private void Update()
+        {
+            if (_pending == null || (_wait -= Time.unscaledDeltaTime) > 0f) return;
             string name = _pending.Trim();
             _pending = null;
-            if (_check == null) return;
-            if (name.Length == 0) { _check.text = ""; return; }
-            if (Ctx.Nickname != null && string.Equals(name, Ctx.Nickname, System.StringComparison.OrdinalIgnoreCase)) { Show(T("ui.nickname.current"), Palette.TextDim); return; }
+            if (name.Length == 0) return;
+            if (_ctx.Nickname != null && string.Equals(name, _ctx.Nickname, System.StringComparison.OrdinalIgnoreCase)) { Show(_ctx.T("ui.nickname.current"), Palette.TextDim); return; }
             int ask = ++_asked;
-            Show(T("ui.nickname.checking"), Palette.TextDim);
-            Ctx.CheckNickname(name, r =>
+            Show(_ctx.T("ui.nickname.checking"), Palette.TextDim);
+            _ctx.CheckNickname(name, r =>
             {
-                if (_check == null || ask != _asked) return; // 화면이 닫혔거나 더 새 입력이 있다
-                if (r == null) _check.text = ""; // 서버가 없으면 저장 때 확인
-                else if (r.Ok) Show(T("ui.nickname.available"), Palette.Good);
-                else Show(T("ui.nickname." + r.Reason), Palette.Bad);
+                if (this == null || ask != _asked) return; // 창이 닫혔거나 더 새 입력이 있다
+                if (r == null) Show("", Palette.TextDim); // 서버가 없으면 저장 때 확인
+                else if (r.Ok) Show(_ctx.T("ui.nickname.available"), Palette.Good);
+                else Show(_ctx.T("ui.nickname." + r.Reason), Palette.Bad);
             });
         }
 
         private void Show(string text, Color color) { _check.text = text; _check.color = color; }
-
-        public override void Build()
-        {
-            Ui.Column(Root, 16, 32);
-            Ui.TitleBar(Root, T("ui.nickname.title"), () => Replace(new SettingsScreen()), infoGap: false);
-            Ui.Label(Root, T("ui.nickname.note"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
-            var input = Ui.TextInput(Root, Ctx.Nickname ?? T("ui.nickname.placeholder"), Game.Online.NicknameRules.Max, 110, 34);
-            _check = Ui.Label(Root, "", Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim);
-            input.onValueChanged.AddListener(text => { _pending = text; _wait = CheckDelay; });
-            Ui.Size(Ui.Label(Root, "", Ui.FontSmall), flexibleHeight: 1);
-            var row = Ui.Row(Root, "Buttons", Ui.ButtonHeight);
-            Ui.Button(row, T("ui.nickname.save"), () => Ctx.SetNickname(input.text, Loading.Wrap<Game.Online.NicknameResponse>(r =>
-            {
-                if (Root == null) return;
-                if (r != null && r.Ok) Replace(new SettingsScreen());
-                else if (r == null) Toast.Error(Ctx, T("ui.hire.failed")); // 서버에 닿지 않음 = 오류 창 (이름이 안 되는 까닭은 입력 칸 옆에)
-                else App.Show(new NicknameScreen(T("ui.nickname." + r.Reason)));
-            })));
-        }
     }
 
     /// <summary>
@@ -212,8 +236,8 @@ namespace Game.Unity.Screens
         private void ConfirmLogout()
         {
             if (Ctx.IsGuestAccount && Ctx.OnlineEnabled)
-                Ui.Confirm(Root, T("ui.settings.guestLogoutTitle"), T("ui.settings.guestLogoutBody"), T("ui.settings.linkGoogleFirst"), LinkGoogle,
-                    (T("ui.settings.logoutAnyway"), () => DoLogout(false)), (T("ui.common.cancel"), () => { }));
+                Ui.ConfirmWith(Root, T("ui.settings.guestLogoutTitle"), T("ui.settings.guestLogoutBody"), (T("ui.settings.linkGoogleFirst"), LinkGoogle, Ui.ConfirmTone.Primary),
+                    (T("ui.settings.logoutAnyway"), () => DoLogout(false), Ui.ConfirmTone.Danger), (T("ui.common.cancel"), null, Ui.ConfirmTone.Plain));
             else
                 Ui.Confirm(Root, T("ui.settings.logout"), T("ui.settings.logoutBody"), T("ui.settings.logout"), () => DoLogout(false), (T("ui.common.cancel"), () => { }));
         }
@@ -224,7 +248,7 @@ namespace Game.Unity.Screens
             {
                 if (ok) { App.Reboot(); return; }
                 // 올리지 못한 기록이 있다: 그래도 지울지 묻는다
-                Ui.Confirm(Root, T("ui.settings.logout"), T("ui.settings.logoutPending"), T("ui.settings.logoutAnyway"), () => DoLogout(true), (T("ui.common.cancel"), () => { }));
+                Ui.ConfirmDanger(Root, T("ui.settings.logout"), T("ui.settings.logoutPending"), T("ui.settings.logoutAnyway"), () => DoLogout(true), (T("ui.common.cancel"), () => { }));
             }));
         }
 
@@ -482,7 +506,7 @@ namespace Game.Unity.Screens
             Ui.Tag(tags, T("ui.settings.rank", Ctx.State.LordLevel), Palette.Ally, 20, 40);
             var me = Ctx.State.FindGeneral(Game.Flow.AvatarGeneral.GeneralId);
             if (me != null) Ui.Tag(tags, "Lv." + me.Level, new Color(0.16f, 0.13f, 0.1f), 20, 40);
-            var change = Ui.SecondaryButton(row, T("ui.settings.change"), () => App.Show(new NicknameScreen()), 84, 26);
+            var change = Ui.SecondaryButton(row, T("ui.settings.change"), () => NicknamePopup.Open(App), 84, 26);
             Ui.Size(change, width: 180).flexibleWidth = 0;
             Ui.SetEnabled(change, Ctx.OnlineEnabled);
             RectTransform masterSlot = null;
@@ -642,7 +666,7 @@ namespace Game.Unity.Screens
                     app.Show(result(ok ? reason : null));
                     return;
                 }
-                Ui.Confirm(root(), ctx.T("ui.settings.switch.title"), ctx.T("ui.settings.switch.body"), ctx.T("ui.settings.switch.yes"),
+                Ui.ConfirmDanger(root(), ctx.T("ui.settings.switch.title"), ctx.T("ui.settings.switch.body"), ctx.T("ui.settings.switch.yes"),
                     () => ctx.SwitchToGoogle(Loading.Wrap(() => app.Reboot())), (ctx.T("ui.common.cancel"), () => { }));
             }));
         }

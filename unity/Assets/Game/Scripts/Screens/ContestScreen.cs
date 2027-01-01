@@ -152,13 +152,13 @@ namespace Game.Unity.Screens
             if (_phase == Phase.Over) { _leave?.Invoke(); return; }
             if (_play.IsOver) { ShowOver(); return; } // 마지막 장면만 남았으면 바로 결과
             if (_ask != null) return;
-            _ask = (RectTransform)Ui.Confirm(Root, T("ui.contest.quit.title"), T("ui.contest.quit.body"), T("ui.contest.quit.stay"), null, (T("ui.contest.quit.leave"), () =>
+            _ask = (RectTransform)Ui.ConfirmWith(Root, T("ui.contest.quit.title"), T("ui.contest.quit.body"), (T("ui.contest.quit.stay"), null, Ui.ConfirmTone.Primary), (T("ui.contest.quit.leave"), () =>
             {
                 var o = _settle?.Invoke(true);
                 _leave?.Invoke();
                 if (o?.Error != null) Toast.Error(Ctx, o.Error);
                 else if (o != null) Toast.Show(o.Points < 0 ? T("ui.contest.quit.lost", -o.Points) : T("ui.contest.quit.lostZero"), bad: true);
-            })).parent;
+            }, Ui.ConfirmTone.Danger)).parent;
         }
 
         // ---------------- 위: 게이지 ----------------

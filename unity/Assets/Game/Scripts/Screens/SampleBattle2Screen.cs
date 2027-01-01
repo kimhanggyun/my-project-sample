@@ -1298,7 +1298,7 @@ namespace Game.Unity.Screens
             if (IsReplay) { App.Show(new ReplayListScreen(null)); return; }
             if (!Territory) { App.ShowMain(_returnTab); return; }
             if (_battle.IsOver) { ShowResult(); return; }
-            Ui.Confirm(Root, T("ui.flagBattle.withdraw"), T("ui.flagBattle.withdrawAsk"), T("ui.flagBattle.withdraw"), () =>
+            Ui.ConfirmDanger(Root, T("ui.flagBattle.withdraw"), T("ui.flagBattle.withdrawAsk"), T("ui.flagBattle.withdraw"), () =>
             {
                 foreach (var a in _battle.TeamArmies(CrowdBattle.Ally)) if (_battle.Standing(a)) { _battle.SetDelegated(a.Id, false); _battle.OrderRetreat(a.Id); }
                 for (int i = 0; i < 20000 && !_battle.IsOver; i++) _battle.Step();

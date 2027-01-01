@@ -310,7 +310,7 @@ namespace Game.Unity.Screens
                 }, (ctx.T("ui.common.cancel"), () => { })), 64, 24);
             Ui.Size(go, 64, 170).flexibleWidth = 0;
             var del = Ui.Button(line, "", () =>
-                Ui.Confirm(root, ctx.T("ui.alt.deleteTitle", name), ctx.T("ui.alt.deleteBody", name), ctx.T("ui.alt.delete"), () =>
+                Ui.ConfirmDanger(root, ctx.T("ui.alt.deleteTitle", name), ctx.T("ui.alt.deleteBody", name), ctx.T("ui.alt.delete"), () =>
                 {
                     var end = Loading.Begin();
                     ctx.DeleteAlt(id, ok =>

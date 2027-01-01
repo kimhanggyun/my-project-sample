@@ -572,39 +572,61 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 출석 (R-112, 2026-12-03 사용자: 우편함에서 떼어 영토 지도의 달력 아이콘으로): 이번 달 출석 요약 · 28칸 (한 줄 = 한 주, R-196) · [출석 받기] (보상은 우편으로 가고 곧바로 받음).
+    /// 출석 창 (R-112 · R-196, 영토 지도의 달력 아이콘, 2027-01-02 사용자 시안: 한 화면 → 지도 위 창): 제목 (n월 출석 · 처음부터까지 · ✕) ·
+    /// 검정 카드 (횟수 · 보상 · [출석 받기]) · 28칸 (한 줄 = 한 주) · 아래 한 줄. 받은 보상 우편은 곧바로 받고, 지도를 다시 그려 위 재화 · 달력 아이콘도 바뀐다.
     /// </summary>
-    public sealed class AttendanceScreen : GameScreen
+    internal sealed class AttendancePopup
     {
-        private readonly bool _fetched;
+        private const float Width = 1030f, Height = 1276f;
+        private readonly GameApp _app;
+        private readonly RectTransform _page;
+        private readonly System.Action _close;
+        private GameContext Ctx => _app.Context;
+        private string T(string key, params object[] args) => Ctx.T(key, args);
 
-        /// <param name="fetched">이미 서버에서 상태를 받아 왔다 (다시 묻지 않음).</param>
-        public AttendanceScreen(string notice = null, bool bad = false, bool fetched = false)
+        private AttendancePopup(GameApp app, bool quiet)
         {
-            _fetched = fetched;
-            if (notice != null) Toast.Show(notice, bad);
+            _app = app;
+            (_page, _close) = PopupBox.Open(app, Width, Height, quiet);
+            Ui.Column(_page, 16, 30);
         }
 
-        public override void Build()
+        /// <param name="fetched">이미 서버에서 상태를 받아 왔다 (방금 받은 뒤 다시 그림: 다시 묻지 않고, 나타나는 움직임도 없이).</param>
+        public static void Open(GameApp app, bool fetched = false)
         {
-            var (_, list, _, _) = Ui.TitledPage(Root, T("ui.attend.title"), () => App.ShowMain("territory"), 0, infoGap: false);
-            // 열 때 서버에 상태를 묻는다 (R-185, 2026-12-03 사용자 "오늘 출석하는데 이전까지 완료가 되지? 버그 아닌가?":
-            // 예전엔 [출석 받기]를 누르기 전까지 상태를 몰라 0 / 30으로 보이다가, 누르는 순간 예전 누적 출석 칸이 한꺼번에 찍혀 오늘 것이 앞날까지 채운 것처럼 보였음)
-            // 답이 바로 오면(내장 서버) 그리기 전에 상태가 들어오고, 늦게 오면 판을 다시 그린다 (Build 안에서 화면 바꾸기는 먹지 않음 — 2026-12-03 캡처)
-            bool drawn = false;
-            void Draw()
+            var p = new AttendancePopup(app, fetched);
+            p.Draw();
+            // 열 때 서버에 상태를 묻는다 (R-185): 예전엔 [출석 받기]를 누르기 전까지 상태를 몰라 0으로 보였다
+            if (!fetched && p.Ctx.OnlineEnabled && new DailyEconomy(p.Ctx.Defs).AttendanceOn)
+                p.Ctx.AttendanceStatus(r => { if (r != null) _lastAttendance = r; if (p._page != null) p.Draw(); });
+        }
+
+        private void Draw()
+        {
+            Ui.Clear(_page);
+            if (!new DailyEconomy(Ctx.Defs).AttendanceOn || !Ctx.OnlineEnabled) { Head(T("ui.attend.title"), null); Ui.EmptyNote(_page, T("ui.attend.off")); return; }
+            AttendanceCard(_page);
+        }
+
+        /// <summary>제목 줄: 제목 · 작은 글 · ✕.</summary>
+        private void Head(string title, string note)
+        {
+            var head = Ui.Row(_page, "Head", 66, 16);
+            var h = head.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+            var t = Ui.Label(head, title, 40, TextAnchor.MiddleLeft);
+            t.font = Ui.TitleFont;
+            Ui.Size(t, 66, 0, -1, 1);
+            if (note != null)
             {
-                Ui.Clear(list);
-                AttendanceCard(list);
-                if (!new DailyEconomy(Ctx.Defs).AttendanceOn || !Ctx.OnlineEnabled) Ui.EmptyNote(list, T("ui.attend.off"));
+                var n = Ui.Label(head, note, 24, TextAnchor.MiddleRight, Palette.TextDim);
+                n.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Size(n, 66, n.preferredWidth + 4).flexibleWidth = 0;
             }
-            if (!_fetched && Ctx.OnlineEnabled && new DailyEconomy(Ctx.Defs).AttendanceOn)
-                Ctx.AttendanceStatus(r => { if (r != null) _lastAttendance = r; if (drawn && list != null) Draw(); });
-            drawn = true;
-            Draw();
+            var x = Ui.Button(head, "✕", _close, 66, new Color(0, 0, 0, 0), 40);
+            x.GetComponentInChildren<UnityEngine.UI.Text>().color = Palette.Text;
+            Ui.Size(x, 66, 66).flexibleWidth = 0;
         }
-
-        public override bool OnBack() { App.ShowMain("territory"); return true; }
 
         /// <summary>마지막 출석 결과 (차례 표시 · 이미 받음 안내).</summary>
         private static AttendanceResponse _lastAttendance;
@@ -612,7 +634,7 @@ namespace Game.Unity.Screens
         internal static void ForgetAccount() => _lastAttendance = null;
         /// <summary>한 줄 = 한 주 (7칸, 모두 같은 크기): 줄 끝 칸이 그 주의 큰 보상 (금괴).</summary>
         private const int AttendCols = 7;
-        private const float CellHeight = 204f, BandHeight = 40f;
+        private const float CellHeight = 180f, BandHeight = 40f;
         private static readonly Color Gilt = new Color(0.78f, 0.6f, 0.2f);
 
         /// <summary>
@@ -641,14 +663,17 @@ namespace Game.Unity.Screens
             var onDark = Ui.OnAccent;
             var onDarkDim = new Color(onDark.r, onDark.g, onDark.b, 0.6f);
 
-            // ---- 위 검정 카드 ----
-            var hero = Ui.Card(parent, "AttendHero", 30, 12);
+            Head(T("ui.attend.monthOf", month), daysLeft == 0 ? T("ui.attend.resetTomorrow") : T("ui.attend.resetIn", daysLeft + 1));
+
+            // ---- 위 검정 카드: 횟수 · 보상 한 줄, 그 아래 [출석 받기] ----
+            var hero = Ui.Card(parent, "AttendHero", 22, 14);
             hero.GetComponent<UnityEngine.UI.Image>().color = Palette.ButtonActive;
-            var top = Ui.Row(hero, "Top", 40, 8);
-            Ui.Size(Ui.Label(top, T("ui.attend.monthOf", month), 26, TextAnchor.MiddleLeft, onDarkDim), flexibleWidth: 1);
-            Ui.Size(Ui.Label(top, daysLeft == 0 ? T("ui.attend.resetTomorrow") : T("ui.attend.resetIn", daysLeft + 1), 22, TextAnchor.MiddleRight, onDarkDim), width: 330).flexibleWidth = 0;
-            var big = Ui.Label(hero, "<b><size=96>" + System.Math.Min(count, cells) + "</size></b>  <size=34>" + T("ui.attend.of", cells) + "</size>", 34, TextAnchor.LowerLeft, onDark);
-            Ui.Size(big, 112);
+            var top = Ui.Row(hero, "Top", 120, 16);
+            var toph = top.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            toph.childForceExpandWidth = false; toph.childAlignment = TextAnchor.MiddleLeft;
+            var big = Ui.Label(top, "<b><size=88>" + System.Math.Min(count, cells) + "</size></b>  <size=32>" + T("ui.attend.of", cells) + "</size>", 32, TextAnchor.MiddleLeft, onDark);
+            big.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(big, 120, 0, -1, 1);
 
             // 오늘 (받을 차례) · 다음 (받은 뒤) 보상을 크게
             AttendanceReward reward = null;
@@ -662,21 +687,10 @@ namespace Game.Unity.Screens
             }
             if (reward != null)
             {
-                var box = Ui.Rect(hero, "Reward");
-                Ui.Size(box, 132);
-                var bb = Ui.Background(box, new Color(1f, 1f, 1f, 0.08f));
-                bb.sprite = UiShapes.Rounded(16);
-                bb.type = UnityEngine.UI.Image.Type.Sliced;
-                var bh = box.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-                bh.padding = new RectOffset(26, 26, 14, 14);
-                bh.spacing = 20;
-                bh.childControlWidth = bh.childControlHeight = true;
-                bh.childForceExpandWidth = false; bh.childForceExpandHeight = false;
-                bh.childAlignment = TextAnchor.MiddleLeft;
-                Icons.Make(Ctx, box, reward.Resource, 92);
-                var text = Ui.Label(box, "<size=24>" + Ui.Colored(rewardTitle, onDarkDim) + "</size>\n<b>" + T("resource." + reward.Resource) + "  " + Ui.Compact(reward.Amount) + "</b>", 44, TextAnchor.MiddleLeft, onDark);
+                Icons.Make(Ctx, top, reward.Resource, 80);
+                var text = Ui.Label(top, "<size=24>" + Ui.Colored(rewardTitle, onDarkDim) + "</size>\n<b>" + T("resource." + reward.Resource) + "  " + Ui.Compact(reward.Amount) + "</b>", 38, TextAnchor.MiddleLeft, onDark);
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(text, 104, -1, -1, 1);
+                Ui.Size(text, 120, text.preferredWidth + 4).flexibleWidth = 0;
             }
 
             // 초록 [출석 받기]: 오늘 이미 받았으면 끈다. 받으면 보상 우편을 곧바로 받는다 (2026-11-16 사용자: 우편함에 따로 남지 않게)
@@ -686,15 +700,16 @@ namespace Game.Unity.Screens
                 Ctx.CheckIn(r =>
                 {
                     _lastAttendance = r;
-                    if (r == null) { end(); Toast.Error(Ctx, T("ui.hire.failed")); Replace(new AttendanceScreen(null, false, true)); return; }
+                    if (r == null) { end(); Toast.Error(Ctx, T("ui.hire.failed")); return; }
                     Ctx.ClaimMailWhere(m => m.Kind == MailKinds.Attendance || m.Kind == MailKinds.Comeback, sum2 => // 복귀 선물(R-176)도 같이
                     {
                         end();
                         string got = sum2 == null ? null : MailScreen.Amounts(Ctx, sum2);
-                        Replace(new AttendanceScreen(got != null ? T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got) : null, false, true));
+                        if (_page != null) { _app.ShowMain("territory"); Open(_app, fetched: true); }
+                        if (got != null) Toast.Show(T(r.Comeback ? "ui.attend.claimedComeback" : "ui.attend.claimed", got));
                     });
                 });
-            }, 124, doneToday ? new Color(1f, 1f, 1f, 0.1f) : Palette.Good, 36);
+            }, 104, doneToday ? new Color(1f, 1f, 1f, 0.1f) : Palette.Good, 36);
             var ct = check.GetComponentInChildren<UnityEngine.UI.Text>();
             ct.color = doneToday ? onDarkDim : onDark;
             ct.fontStyle = FontStyle.Bold;
@@ -708,10 +723,9 @@ namespace Game.Unity.Screens
                     if (econ.Cycle[j].Resource == ResourceIds.Gem) { gemIn = j - upcoming + (ready ? 0 : 1); break; }
             string foot = count >= cells ? T("ui.attend.full") : T("ui.attend.hint");
             if (gemIn > 0 && gemIn <= daysLeft) foot = T("ui.attend.nextGem", gemIn) + "  ·  " + foot;
-            Ui.Size(Ui.Label(hero, foot, 21, TextAnchor.MiddleCenter, onDarkDim), 34);
 
             // ---- 칸 (7 × 4, 같은 크기) ----
-            var card = Ui.Card(parent, "Attendance", 14, 8);
+            var card = Ui.Card(parent, "Attendance", 10, 6);
             RectTransform row = null;
             for (int i = 0; i < cells; i++)
             {
@@ -719,6 +733,7 @@ namespace Game.Unity.Screens
                 DayCell(row, i, econ.Cycle[i], i <= doneUpTo, known && i == todayAt, ready && i == todayAt);
             }
             for (int i = cells % AttendCols; i > 0 && i < AttendCols; i++) Ui.Size(Ui.Rect(row, "Empty"), CellHeight, flexibleWidth: 1);
+            Ui.Size(Ui.Label(parent, foot, 22, TextAnchor.MiddleCenter, Palette.TextDim), 34);
         }
 
         /// <summary>
