@@ -89,6 +89,9 @@ namespace Game.Campaign
         /// <summary>무료 모집을 센 날 (서버 시각 unix 일)과 그날 모집 id → 쓴 수 (R-100). 예전 세이브는 0 · 빈 것.</summary>
         public long GachaFreeDay { get; set; }
         public Dictionary<string, int> GachaFreeUsed { get; set; } = new Dictionary<string, int>();
+        /// <summary>하루 횟수가 있는 모집(엽전)을 센 날과 그날 모집 id → 뽑은 수 (R-213). 예전 세이브는 0 · 빈 것.</summary>
+        public long GachaDrawDay { get; set; }
+        public Dictionary<string, int> GachaDrawUsed { get; set; } = new Dictionary<string, int>();
         public int PracticeCount { get; set; }
         /// <summary>본 처음 안내 id (R-62). 세이브에 남아 서버·다른 기기에서도 다시 나오지 않는다.</summary>
         public List<string> SeenGuides { get; set; } = new List<string>();

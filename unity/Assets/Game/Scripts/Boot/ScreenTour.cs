@@ -98,7 +98,7 @@ namespace Game.Unity.Boot
             shots.Add(("14_replays", () => new ReplayListScreen(), 0f));
             shots.Add(("15_settings", () => new SettingsScreen(), 0f));
             // 캡처에 없던 화면 (2026-11-15 사용자 요청)
-            shots.Add(("12b_gacha_rates", () => new GachaScreen("standard", null, true), 1.5f)); // 팝업 줄이 다 들어온 뒤
+            shots.Add(("12b_gacha_rates", () => new GachaScreen("standard"), 1.5f)); // 팝업 줄이 다 들어온 뒤
             shots.Add(("13b_codex_generals", () => { CodexScreen.Tab = "generals"; return new CodexScreen(); }, 0f));
             shots.Add(("15b_profile", () => new ProfileScreen(), 0.5f));
             shots.Add(("22_main_practice", () => new MainScreen("practice"), 0f));

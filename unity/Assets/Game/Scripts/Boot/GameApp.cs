@@ -175,7 +175,7 @@ namespace Game.Unity.Boot
         /// 뒤로 키에 닫는 판 (이름): 작은 메뉴 · 말풍선, 확인 창, 아래에서 올라오는 판, 삭제 확인, 공용 작업 창 (보충 · 치료 …), 모집 확률, 전군 충원, 처음 안내.
         /// 2026-12-08 (검토 7-22): 작업 창 · 확률 · 충원 · 안내가 빠져 있어, 그 판을 연 채 뒤로 키를 누르면 판은 그대로이고 화면만 메인으로 바뀌었다. 만드는 코드가 없던 CondDim은 뺌.
         /// </summary>
-        private static readonly string[] Overlays = { "Popover", "ConfirmDim", "SheetDim", "DeleteDim", "ActionDim", "RatesDim", "RefillDim", GuideName, "QuitDim" };
+        private static readonly string[] Overlays = { "Popover", "ConfirmDim", "SheetDim", "DeleteDim", "ActionDim", "RatesDim", "RatesList", Game.Unity.UI.GachaReveal.LayerName, "RefillDim", GuideName, "QuitDim" };
         private const string GuideName = "Guide";
 
         /// <summary>
@@ -205,6 +205,8 @@ namespace Game.Unity.Boot
                 if (next != null) next.onClick.Invoke();
                 return true;
             }
+            var reveal = top.GetComponent<Game.Unity.UI.GachaReveal>();
+            if (reveal != null) { reveal.Back(); return true; } // 모집 결과: 먼저 모두 열고, 다 열렸으면 닫기
             if (top.name == "SheetDim") Game.Unity.Screens.TerritoryTabView.ForgetSheet(); // 뒤로 키로 닫은 깃발 판이 다음 지도 다시 그리기에 다시 열리지 않게
             Destroy(top.gameObject);
             return true;

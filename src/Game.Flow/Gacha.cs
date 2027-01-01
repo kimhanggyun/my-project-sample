@@ -39,6 +39,9 @@ namespace Game.Flow
         public string Grade { get; internal set; }
         /// <summary>한 번 모집에서 이 장수가 나올 확률 (등급 확률 ÷ 그 등급 장수 수).</summary>
         public Fix Rate { get; internal set; }
+        /// <summary>같은 등급의 장수 수 · 그 등급 확률: 아주 작은 확률은 <see cref="Rate"/>(소수 넷째 자리)로 0이 되므로 화면은 이 둘로 나눠 보인다 (R-213).</summary>
+        public int GradeCount { get; internal set; }
+        public Fix GradeRate { get; internal set; }
     }
 
     /// <summary>
@@ -54,6 +57,8 @@ namespace Game.Flow
         public const string BadCount = "badCount";
         public const string NotEnough = "notEnough";
         public const string NoFree = "noFree";
+        /// <summary>오늘 뽑을 수 있는 수를 넘음 (R-213).</summary>
+        public const string DailyLimit = "dailyLimit";
 
         private readonly DefinitionSet _defs;
         public GachaService(DefinitionSet defs) { _defs = defs; }
@@ -66,7 +71,7 @@ namespace Game.Flow
         /// <summary>실제로 쓰는 기간 (덮어쓰기가 있으면 그것).</summary>
         public (long starts, long ends) PeriodOf(GachaBannerDef b)
         {
-            var t = Toggles?.Find(ContentKinds.Banner, b.Id);
+            var t = Toggles?.Find(ContentKinds.Banner, b.CountKey);
             return (t?.StartsAtUnixSeconds ?? b.StartsAtUnixSeconds, t?.EndsAtUnixSeconds ?? b.EndsAtUnixSeconds);
         }
 
@@ -76,16 +81,16 @@ namespace Game.Flow
         /// <summary>그 시각에 열려 있다: 관리자가 끄지 않았고 (시작 ≤ 지금 &lt; 끝).</summary>
         public bool IsOpen(GachaBannerDef b, long nowUnixSeconds)
         {
-            if (b == null || Toggles?.IsOff(ContentKinds.Banner, b.Id) == true) return false;
+            if (b == null || Toggles?.IsOff(ContentKinds.Banner, b.CountKey) == true) return false;
             var (s, e) = PeriodOf(b);
             return (s <= 0 || nowUnixSeconds >= s) && (e <= 0 || nowUnixSeconds < e);
         }
 
-        /// <summary>지금 열린 배너 (상시 먼저 데이터 순서, 기간 배너는 끝나는 순). 관리자가 끈 배너는 빠진다 (R-122).</summary>
+        /// <summary>지금 열린 배너 (상시 먼저 데이터 순서, 기간 배너는 끝나는 순). 관리자가 끈 배너는 빠진다 (R-122). 계열 배너는 으뜸 배너에 딸린 것이라 빠진다 (<see cref="LinesOf"/>).</summary>
         public List<GachaBannerDef> OpenBanners(long nowUnixSeconds)
         {
             var list = new List<GachaBannerDef>();
-            foreach (var b in _defs.Gacha.Banners.Values) if (IsOpen(b, nowUnixSeconds)) list.Add(b);
+            foreach (var b in _defs.Gacha.Banners.Values) if (b.Group == null && IsOpen(b, nowUnixSeconds)) list.Add(b);
             var order = new List<GachaBannerDef>(list);
             list.Sort((x, y) =>
             {
@@ -95,6 +100,23 @@ namespace Game.Flow
                 return order.IndexOf(x).CompareTo(order.IndexOf(y));
             });
             return list;
+        }
+
+        /// <summary>그 모집에서 고를 수 있는 계열 (으뜸 = 종합 먼저). 계열이 없는 모집이면 그 하나.</summary>
+        public List<GachaBannerDef> LinesOf(GachaBannerDef main)
+        {
+            var list = new List<GachaBannerDef> { main };
+            foreach (var b in _defs.Gacha.Banners.Values) if (b.Group == main.Id) list.Add(b);
+            return list;
+        }
+
+        /// <summary>오늘 더 뽑을 수 있는 수 (R-213). 제한이 없으면 int.MaxValue.</summary>
+        public static int DrawsLeft(DefinitionSet defs, CampaignState state, GachaBannerDef b, long nowUnixSeconds)
+        {
+            if (b.DailyLimit <= 0) return int.MaxValue;
+            int used = 0;
+            if (state.GachaDrawDay >= GameDay.Of(defs, nowUnixSeconds)) state.GachaDrawUsed.TryGetValue(b.CountKey, out used); // 되돌린 시각도 쓴 것으로 센다 (무료와 같게)
+            return System.Math.Max(0, b.DailyLimit - used);
         }
 
         /// <summary>기간 배너가 끝날 때까지 남은 날 (올림, 하루 안이면 1). 끝이 없으면 -1. 덮어쓴 기간 포함.</summary>
@@ -112,7 +134,7 @@ namespace Game.Flow
 
         /// <summary>닫힘: 관리자가 껐거나 (R-122), 기간 배너인데 행동 시각이 기간 밖이거나 시각이 없음 (R-121). 상시 배너는 시각을 보지 않는다.</summary>
         private bool Closes(GachaBannerDef b, long nowUnixSeconds) =>
-            Toggles?.IsOff(ContentKinds.Banner, b.Id) == true || (IsLimited(b) && (nowUnixSeconds <= 0 || !IsOpen(b, nowUnixSeconds)));
+            Toggles?.IsOff(ContentKinds.Banner, b.CountKey) == true || (IsLimited(b) && (nowUnixSeconds <= 0 || !IsOpen(b, nowUnixSeconds)));
 
         public GachaResult Draw(CampaignState state, string bannerId, int count, ulong seed, long nowUnixSeconds = 0)
         {
@@ -121,7 +143,15 @@ namespace Game.Flow
             if (Closes(b, nowUnixSeconds)) { r.Reason = Closed; return r; }
             long cost = Cost(b, count);
             if (cost < 0) { r.Reason = BadCount; return r; }
+            if (DrawsLeft(_defs, state, b, nowUnixSeconds) < count) { r.Reason = DailyLimit; return r; }
             if (!new Wallet(state.Wallet).TrySpend(b.Currency, cost)) { r.Reason = NotEnough; return r; }
+            if (b.DailyLimit > 0)
+            {
+                long day = GameDay.Of(_defs, nowUnixSeconds);
+                if (day > state.GachaDrawDay) { state.GachaDrawDay = day; state.GachaDrawUsed.Clear(); } // 날이 앞으로 갈 때만 비운다 (무료와 같게)
+                state.GachaDrawUsed.TryGetValue(b.CountKey, out var used);
+                state.GachaDrawUsed[b.CountKey] = used + count;
+            }
             return Pull(state, b, count, seed, r);
         }
 
@@ -130,7 +160,7 @@ namespace Game.Flow
         {
             if (b == null || b.FreeDaily <= 0) return 0;
             int used = 0;
-            if (state.GachaFreeDay >= GameDay.Of(defs, nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.Id, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 DrawFree)
+            if (state.GachaFreeDay >= GameDay.Of(defs, nowUnixSeconds)) state.GachaFreeUsed.TryGetValue(b.CountKey, out used); // 되돌린 시각도 쓴 것으로 센다 (아래 DrawFree)
             return System.Math.Max(0, b.FreeDaily - used);
         }
 
@@ -144,8 +174,8 @@ namespace Game.Flow
             long day = GameDay.Of(_defs, nowUnixSeconds);
             // 날이 앞으로 갈 때만 비운다: "다르면" 비우면 어제 · 오늘 (또는 시각 0)을 번갈아 보내 한도를 매번 비울 수 있었다 (2026-12-06 검토 7-1)
             if (day > state.GachaFreeDay) { state.GachaFreeDay = day; state.GachaFreeUsed.Clear(); }
-            state.GachaFreeUsed.TryGetValue(b.Id, out var n);
-            state.GachaFreeUsed[b.Id] = n + 1;
+            state.GachaFreeUsed.TryGetValue(b.CountKey, out var n);
+            state.GachaFreeUsed[b.CountKey] = n + 1;
             return Pull(state, b, 1, seed, r);
         }
 
@@ -154,14 +184,14 @@ namespace Game.Flow
             var rng = new SeededRandom(seed);
             var guarantee = b.TenGuarantee == null ? null : _defs.Gacha.Grade(b.TenGuarantee);
             var pityGrade = b.PityGrade == null ? null : _defs.Gacha.Grade(b.PityGrade);
-            state.GachaPity.TryGetValue(b.Id, out int sincePity);
+            state.GachaPity.TryGetValue(b.CountKey, out int sincePity); // 계열을 바꿔 뽑아도 천장은 이어진다 (R-213)
             bool metGuarantee = false;
             for (int i = 0; i < count; i++)
             {
                 GachaGradeDef grade;
                 if (pityGrade != null && sincePity >= b.PityCount - 1) grade = pityGrade; // 천장
-                else if (count == 10 && i == count - 1 && guarantee != null && !metGuarantee) grade = AtLeast(rng, guarantee); // 10회 보장
-                else grade = Roll(rng, _defs.Gacha.Grades);
+                else if (count == 10 && i == count - 1 && guarantee != null && !metGuarantee) grade = AtLeast(rng, b, guarantee); // 10회 보장
+                else grade = Roll(rng, b);
                 if (guarantee != null && grade.Rank >= guarantee.Rank) metGuarantee = true;
                 sincePity = pityGrade != null && grade.Rank >= pityGrade.Rank ? 0 : sincePity + 1;
 
@@ -176,7 +206,7 @@ namespace Game.Flow
                 else state.Generals.Add(GeneralState.Join(_defs.Generals[id])); // 기본 스킬·특성과 함께 (등용·합류와 같게)
                 r.Pulls.Add(new GachaPull { GeneralId = id, Grade = grade.Id, Duplicate = dup });
             }
-            state.GachaPity[b.Id] = sincePity;
+            if (pityGrade != null) state.GachaPity[b.CountKey] = sincePity;
             r.Ok = true;
             return r;
         }
@@ -189,7 +219,8 @@ namespace Game.Flow
             foreach (var g in _defs.Gacha.Grades)
             {
                 var pool = PoolOf(b, g.Id);
-                foreach (var id in pool) list.Add(new GachaRate { GeneralId = id, Grade = g.Id, Rate = g.Rate / pool.Count });
+                var rate = b.RateOf(g);
+                foreach (var id in pool) list.Add(new GachaRate { GeneralId = id, Grade = g.Id, Rate = rate / pool.Count, GradeRate = rate, GradeCount = pool.Count });
             }
             return list;
         }
@@ -202,27 +233,28 @@ namespace Game.Flow
         }
 
         /// <summary>등급 확률로 하나 (누적 비교, 0 이상 1 미만 난수).</summary>
-        private static GachaGradeDef Roll(SeededRandom rng, IReadOnlyList<GachaGradeDef> grades)
+        private GachaGradeDef Roll(SeededRandom rng, GachaBannerDef b)
         {
+            var grades = _defs.Gacha.Grades;
             Fix x = rng.NextFix01(), acc = Fix.Zero;
             foreach (var g in grades)
             {
-                acc += g.Rate;
+                acc += b.RateOf(g);
                 if (x < acc) return g;
             }
             return grades[grades.Count - 1];
         }
 
         /// <summary>그 등급 이상만 남겨 확률 비율대로 하나.</summary>
-        private GachaGradeDef AtLeast(SeededRandom rng, GachaGradeDef min)
+        private GachaGradeDef AtLeast(SeededRandom rng, GachaBannerDef b, GachaGradeDef min)
         {
             var top = new List<GachaGradeDef>();
             Fix sum = Fix.Zero;
-            foreach (var g in _defs.Gacha.Grades) if (g.Rank >= min.Rank && g.Rate > Fix.Zero) { top.Add(g); sum += g.Rate; }
+            foreach (var g in _defs.Gacha.Grades) if (g.Rank >= min.Rank && b.RateOf(g) > Fix.Zero) { top.Add(g); sum += b.RateOf(g); }
             Fix x = rng.NextFix01() * sum, acc = Fix.Zero;
             foreach (var g in top)
             {
-                acc += g.Rate;
+                acc += b.RateOf(g);
                 if (x < acc) return g;
             }
             return top[top.Count - 1];

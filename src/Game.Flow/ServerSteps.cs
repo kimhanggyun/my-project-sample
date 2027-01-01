@@ -59,17 +59,19 @@ namespace Game.Flow
             foreach (var u in hired.Uses) log.Add(new HireLogEntry { ListingId = u.ListingId, AtUnixSeconds = at });
             addLog(log);
             string replayId = null;
-            if (hired.Replay != null && hired.Outcomes.Count > 0)
+            // 떠돌이 용병 (R-212)은 등록자가 없다: 이력 · 녹화 · 보상 우편 없음
+            var outcomes = hired.Outcomes.FindAll(o => !Wanderers.IsWanderer(o.ListingId));
+            if (hired.Replay != null && outcomes.Count > 0)
             {
                 hired.Replay.SavedAtUnixSeconds = at;
                 var viewers = new HashSet<string>(StringComparer.Ordinal) { accountId };
-                foreach (var o in hired.Outcomes) { var l = listingOf(o.ListingId); if (l?.OwnerAccountId != null) viewers.Add(l.OwnerAccountId); }
+                foreach (var o in outcomes) { var l = listingOf(o.ListingId); if (l?.OwnerAccountId != null) viewers.Add(l.OwnerAccountId); }
                 replayId = addReplay(ReplayService.Write(hired.Replay), viewers);
             }
-            foreach (var o in hired.Outcomes) record(o, replayId);
+            foreach (var o in outcomes) record(o, replayId);
             foreach (var c in hired.Charges)
             {
-                if (hired.BetrayedOwners.Contains(c.OwnerAccountId)) continue;
+                if (Wanderers.IsWanderer(c.ListingId) || hired.BetrayedOwners.Contains(c.OwnerAccountId)) continue;
                 long reward = hire.OwnerReward(c.Cost);
                 if (reward > 0) sendMail(c.OwnerAccountId, new Mail { Kind = MailKinds.HireReward, Resource = c.Resource, Amount = reward, ListingId = c.ListingId, CreatedAtUnixSeconds = now });
             }

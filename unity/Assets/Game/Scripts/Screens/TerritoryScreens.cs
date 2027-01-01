@@ -1916,6 +1916,7 @@ namespace Game.Unity.Screens
             bool flagBattle = FlagDefs.IsFlagKey(_regionId);
             if (_ed == null || _boardFor != _regionId) { _boardFor = _regionId; LoadArmy(Ctx.State.ArmyFor(step.BattleType)); }
             else if (_edState != Ctx.State) Rebind();
+            FormationTabView.SeatAll(_ed); // 용병이 설 칸을 판과 같게 (R-211)
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
             // 1) 적 깃발 카드 (공용, 수비 정보 "?"): 오른쪽 열 = 승패 조건 · 30분 (2026-12-06 사용자, 필요 곡식은 2026-12-08 없앰). 깃발이 아니면 승패 조건 줄
@@ -1959,7 +1960,8 @@ namespace Game.Unity.Screens
             var can = Ui.Label(bh, T("ui.terr.armyCanSend", System.Math.Min(ready, max), max), 24, TextAnchor.MiddleRight, ready > max ? Palette.Bad : Palette.TextDim);
             can.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Size(can, 48, can.preferredWidth + 6).flexibleWidth = 0;
-            FormationTabView.SortieBoard(App, Root, body, _ed, Redraw);
+            if (!Ctx.HiresFor(StepId).IsEmpty) MercRow(body);
+            FormationTabView.SortieBoard(App, Root, body, _ed, Redraw, Ctx.HiresFor(StepId));
             if (plan.Setup != null)
             {
                 int corps = plan.Compositions?.Count ?? 0;
@@ -1968,7 +1970,6 @@ namespace Game.Unity.Screens
                 Ui.Size(total, 40);
             }
             if (_leftOut > 0) Ui.Label(body, Ui.Colored(T("ui.army.leftOut", _leftOut), Palette.TextDim), 22, TextAnchor.MiddleRight);
-            if (_hired != null) Ui.Label(body, T("ui.merc.inSortie", _hired.Generals.Count), 22, TextAnchor.MiddleLeft, Palette.Good);
 
             // 관찰자 시점 (2026-12-03 사용자): 위임처럼 맡기고 전장 전체 보기로 시작
             var observe = Ui.Button(footer, T("ui.sortie.observe"), () => Sortie(step, true, true), 100, fontSize: 26);
@@ -1984,6 +1985,32 @@ namespace Game.Unity.Screens
             Ui.SetEnabled(observe, ok);
             if (!Ctx.OnlineEnabled) Ui.Label(body, Ui.Colored(T("ui.sortie.needOnline"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
             else if (!plan.Ok) Ui.Label(body, Ui.Colored(plan.Errors.Count > 0 ? WhyText.Of(Ctx, plan.Errors[0]) : T("ui.sortie.cannotStart"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>데려갈 용병 한 줄 (R-211): 초상 · 이름 · 부대 · 값 · [빼기]. 내 부대 대신이면 그 안내, 데려갈 수 없으면 까닭.</summary>
+        private void MercRow(RectTransform body)
+        {
+            var hires = Ctx.HiresFor(StepId);
+            var l = hires.Pick.Listing;
+            var card = Ui.Card(body, "Mercenary", 16, 6);
+            var row = Ui.Row(card, "Row", 84, 14);
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+            new Portrait(row, 76).Show(HireText.Face(l), HireText.Name(Ctx, l), Palette.Ally);
+            var col = Ui.Rect(row, "Info");
+            Ui.Size(col, 84, -1, -1, 1);
+            Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
+            var n = Ui.Label(col, Ui.Colored(T("ui.merc.tag"), new Color(0.72f, 0.53f, 0.16f)) + "  " + HireText.Name(Ctx, l) + "  Lv." + l.Level, 27, TextAnchor.MiddleLeft);
+            n.fontStyle = FontStyle.Bold;
+            Ui.Size(n, 42);
+            Ui.Size(Ui.Label(col, FormationTabView.TroopName(Ctx, l.TroopType) + " " + T("ui.merc.troops", l.Troops.ToString("N0")), 23, TextAnchor.MiddleLeft, Palette.TextDim), 36);
+            var price = Icons.Value(Ctx, row, l.PayWith, l.Price.ToString("N0"), 40, 27, Ctx.Resource(l.PayWith) < l.Price ? Palette.Bad : Palette.Text);
+            Ui.Size(price, 84, -1).flexibleWidth = 0;
+            Ui.Size(Ui.SecondaryButton(row, T("ui.merc.drop"), () => { Ctx.ClearNextHires(); Redraw(); }, 64, 25), 64, 130).flexibleWidth = 0;
+            if (_hireError != null) { Ui.Label(card, Ui.Colored(T("ui.merc.cantCome", WhyText.Of(Ctx, _hireError)), Palette.Bad), 23); return; }
+            var spot = hires.SpotOn(_board);
+            var mine = _board.Find(c => c.BoardRow == spot.row && c.BoardCol == spot.col);
+            if (mine != null) Ui.Label(card, Ui.Colored(T("ui.merc.instead", Ctx.GeneralName(mine.GeneralId)), Palette.Good), 23);
         }
 
         private void Redraw() => App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
@@ -2029,6 +2056,8 @@ namespace Game.Unity.Screens
         }
 
         private HiredForces _hired;
+        /// <summary>용병을 데려갈 수 없는 까닭 (용병 줄에 보인다).</summary>
+        private string _hireError;
         private List<Game.Campaign.Roster.CorpsComposition> _comps;
         /// <summary>출진판에서 빠지는 부대 수 (파견 중 · 부상 · 포로 · 병력 없음).</summary>
         private int _leftOut;
@@ -2056,7 +2085,7 @@ namespace Game.Unity.Screens
         {
             // 용병 탭에서 담은 고용도 이 공성전에 (09) · 출진판 사본 (R-186)
             var step = Ctx.Flow.LoadStep(StepId);
-            var (comps, hired) = Ctx.HiresFor(StepId).Build(Ctx.State, step.BattleType, Ctx.AccountId, out _, BoardComps());
+            var (comps, hired) = Ctx.HiresFor(StepId).Build(Ctx.State, step.BattleType, Ctx.AccountId, out _hireError, BoardComps(), _board);
             _hired = hired; _comps = comps;
             return new SortieRequest { StepId = StepId, Seed = Ctx.NewSeed(), Delegate = delegate_, Location = _location, Defense = _defense, Hired = _hired, Compositions = _comps };
         }
@@ -2076,7 +2105,7 @@ namespace Game.Unity.Screens
             }
             // 출진 확정 (곡식 · 고용비 차감)을 바로 기기 세이브에: 전에는 전투가 끝나야 저장해서, 전투 중 앱이 꺼지면 디스크 세이브는 차감 전이고
             // 이어하기의 결과 반영이 남은 곡식을 지갑에 더해 곡식 · 고용비가 공짜였다 (온라인 꺼짐 · 대기 동안, 2026-12-06 검토 5-3)
-            Ctx.ClearHires(); // 담은 용병은 이 출진에 썼다 (다음 공격에 다시 들어가지 않게, 2026-12-06 검토 7-23)
+            if (_hired != null) Ctx.ClearHires(); // 담은 용병은 이 출진에 썼다 (다음 공격에 다시 들어가지 않게, 2026-12-06 검토 7-23)
             Ctx.Save();
             _ed = null; // 출진 편성은 전투를 시작하면 끝 (다음 공격은 군단 편성부터)
             FlagBattle(plan); // 공성전 = 병사 단위 전투 (R-163)

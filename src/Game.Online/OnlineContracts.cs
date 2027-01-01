@@ -818,6 +818,9 @@ namespace Game.Online
         /// <summary>용병 세트인가 (장수 + 부대, R-179).</summary>
         [Newtonsoft.Json.JsonIgnore]
         public bool IsSet => Kind == HireKinds.General && !string.IsNullOrEmpty(UnitSnapshotJson);
+        /// <summary>떠돌이 용병 (R-212): 이름 문구 키 · 초상으로 쓸 장수 id. 유저 용병은 없음 (닉네임).</summary>
+        public string NameKey { get; set; }
+        public string Face { get; set; }
         public long CreatedAtUnixSeconds { get; set; }
         /// <summary>이력 (hiring.md 4장): 서버가 재현해 확정한 전투로만 쌓인다. 다시 등록해도 이어진다.</summary>
         public HireStats Stats { get; set; } = new HireStats();

@@ -224,6 +224,48 @@ namespace Game.Tests.Campaign
             Assert.False(new BattleVerifier(Kit.D, Kit.Source, Kit.Clock()).VerifyAndApply(Kit.Veteran(), story, null, rival.Defense, "crowd_plain", out _).Valid);
         }
 
+        [Fact(DisplayName = "R-211 · R-212 용병을 데려간 깃발전: 출진 준비 → 기기 전투 → 서버가 떠돌이 용병을 다시 만들어 같은 결과, 값만 빠지고 이력 · 보상 · 깃발 수비에는 안 남음")]
+        public void ServerReplaysWithWanderer()
+        {
+            var rival = Rival();
+            var state = Kit.Veteran();
+            state.Wallet["gold"] = 1_000_000;
+            var clock = Kit.Clock();
+            long now = clock.UtcNow.ToUnixTimeSeconds();
+            var cloud = new Game.Online.CloudSave { Revision = 1, Json = SaveJson.Write(state), SavedAtUnixSeconds = now - 100 };
+            var merc = Wanderers.Today(Kit.D, state, "me", now)[0];
+            var draft = new HireDraft(Kit.D);
+            draft.Take(merc);
+            var (comps, hired) = draft.Build(state, "field", "me", out var error);
+            Assert.Null(error);
+            var flow = new StoryFlow(Kit.D, Kit.Source, clock);
+            var plan = flow.TickAndPrepare(state, new SortieRequest { StepId = TerritoryBattles.StepIdOf(rival.RegionId), Seed = 5, Location = Here, Defense = rival.Defense, Compositions = comps, Hired = hired });
+            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
+            Assert.Equal(4, plan.Setup.Corps.Count(c => c.Team == StoryFlow.PlayerTeam));
+            Assert.Single(plan.Setup.Corps, c => c.General.Id == AvatarGeneral.HiredId);
+            Assert.True(flow.Confirm(state, plan));
+            Assert.Equal(1_000_000 - merc.Price, state.Wallet["gold"]);
+            var device = PlayOnDevice(plan, "crowd_plain");
+            var s = OnlineJson.Read<BattleSubmission>(OnlineJson.Write(CrowdSorties.SubmissionOf(plan, device, 1)));
+            var v = BattleVerifier.VerifySave(Kit.D, Kit.Source, cloud, s, now + 10, out var json, out _, out var settled, _ => null, "me", null, _ => rival.Defense, _ => "crowd_plain");
+            Assert.True(v.Valid, v.Reason);
+            var after = SaveJson.Read(json);
+            Assert.True(after.Wallet["gold"] <= 1_000_000);
+            Assert.Null(after.FindGeneral(AvatarGeneral.HiredId));
+            Assert.DoesNotContain(after.Units, u => HireRules.IsHiredUnit(u.UnitId));
+            Assert.NotEqual(AvatarGeneral.HiredId, TerritoryFlags.AttackerGeneral(s, after));
+            Assert.NotNull(TerritoryFlags.AttackerGeneral(s, after));
+            // 뒤처리: 고용 횟수는 세고, 이력 · 녹화 · 보상 우편은 없음
+            var log = new List<HireLogEntry>();
+            ServerSteps.SettleHire(Kit.D, new HireRules(Kit.D), settled, "me", now, now, log.AddRange, _ => null, (_, _) => throw new System.Exception("replay"), (_, _) => throw new System.Exception("record"), (_, _) => throw new System.Exception("mail"));
+            Assert.Equal(merc.Id, Assert.Single(log).ListingId);
+            // 다른 계정의 떠돌이 용병 id는 받지 않음 (없는 차례가 아니면 내용이 달라 다른 전투)
+            Assert.False(BattleVerifier.VerifySave(Kit.D, Kit.Source, cloud, s, now + 10, out _, out _, out _, _ => null, "someone", null, _ => rival.Defense, _ => "crowd_plain").Valid);
+            // 용병만 나간 공격: 깃발에 남을 내 장수 없음
+            s.Compositions.RemoveAll(c => c.GeneralId != AvatarGeneral.HiredId);
+            Assert.Null(TerritoryFlags.AttackerGeneral(s, after));
+        }
+
         [Fact(DisplayName = "R-166 서버 확인: 끝나지 않은 전투 기록은 받지 않음 — 0틱 · 중간 틱까지만 낸 기록은 지문 · 틱이 맞아도 거절 (손실 없는 패배로 반영하지 않음)")]
         public void ServerRejectsUnfinishedBattle()
         {

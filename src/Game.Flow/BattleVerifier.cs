@@ -62,7 +62,9 @@ namespace Game.Flow
             if (s.Hires != null && s.Hires.Count > 0)
             {
                 if (findListing == null || s.Compositions == null) return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };
-                hired = new HireRules(defs).Resolve(s.Hires, findListing, accountId, state, out var error);
+                // 떠돌이 용병은 저장되지 않는다: id로 그 전투 시각의 것을 다시 만든다 (R-212)
+                long playedAt = at;
+                hired = new HireRules(defs).Resolve(s.Hires, id => Wanderers.IsWanderer(id) ? Wanderers.Find(defs, state, accountId, id, playedAt) : findListing(id), accountId, state, out var error);
                 if (hired == null) return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie };
                 if (HireBook.CheckLimits(defs.Balance, hireLog, s.Hires, at) != null) { hired = null; return new BattleVerdict { Valid = false, Reason = VerdictReasons.HireLimit }; }
             }

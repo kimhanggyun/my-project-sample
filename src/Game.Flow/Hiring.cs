@@ -152,12 +152,11 @@ namespace Game.Flow
             error = null;
             var forces = new HiredForces();
             if (uses == null) return forces;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (uses.Count > 1) { error = Why.Of("hire.oneHired"); return null; } // 한 번의 공격에 용병 하나 (R-211)
             foreach (var use in uses)
             {
                 var l = use?.ListingId == null ? null : find(use.ListingId);
                 if (l == null || l.Version != use.Version) { error = Why.Of("hire.changed", use?.ListingId); return null; }
-                if (!seen.Add(l.Id)) { error = Why.Of("hire.twice", l.Id); return null; }
                 if (hirerAccountId != null && l.OwnerAccountId == hirerAccountId) { error = Why.Of("hire.mine"); return null; }
                 if (!IsPayResource(l.PayWith)) { error = Why.Of("hire.badPay"); return null; }
                 long cost;
@@ -167,8 +166,6 @@ namespace Game.Flow
                     if (g != null && g.GeneralId == AvatarGeneral.GeneralId) g.GeneralId = AvatarGeneral.HiredId; // 남의 닉네임 장수는 내 닉네임 장수와 다른 틀로 (R-98)
                     if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "")) { error = Why.Of("hire.generalUnreadable"); return null; }
                     if (hirer?.FindGeneral(g.GeneralId) != null) { error = Why.Of("hire.ownedGeneral", g.GeneralId); return null; }
-                    foreach (var other in forces.Generals)
-                        if (other.GeneralId == g.GeneralId) { error = Why.Of("hire.sameGeneral", g.GeneralId); return null; }
                     forces.Generals.Add(g);
                     forces.GeneralOwners[g.GeneralId] = l.OwnerAccountId;
                     // 세트의 부대 (R-179): 등록 인원 그대로, 가격은 세트 한 번

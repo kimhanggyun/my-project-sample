@@ -37,10 +37,14 @@ namespace Game.Unity.Screens
         private static bool _openPicker;
 
         /// <summary>출진 편성 모드 (2026-12-06 사용자): 공격 준비 화면이 이 군단 판을 빌려 쓸 때의 편집 사본 · 다시 그리기. null = 군단 탭.</summary>
-        private sealed class Host { public FormationEditor Editor; public System.Action Redraw; }
+        private sealed class Host { public FormationEditor Editor; public System.Action Redraw; public HireDraft Hires; }
+        /// <summary>이번 공격에 데려갈 용병 (R-211, 출진 편성에서만). 없으면 null.</summary>
+        private static HireDraft Hires => _host?.Hires != null && !_host.Hires.IsEmpty ? _host.Hires : null;
+        /// <summary>판의 용병을 눌러 옮길 칸을 고르는 중.</summary>
+        private static bool _moveMerc;
         private static Host _host;
         /// <summary>계정이 바뀜: 앞 계정의 고른 군단 · 빌려 쓰던 편집 사본을 잊는다 (2026-12-06 검토 7-24).</summary>
-        internal static void ForgetAccount() { _host = null; _sel = -1; _spot = null; _openSheet = false; _openPicker = false; Collapsed.Clear(); }
+        internal static void ForgetAccount() { _host = null; _moveMerc = false; _sel = -1; _spot = null; _openSheet = false; _openPicker = false; Collapsed.Clear(); }
         /// <summary>지금 판의 편집 사본 (출진 편성이면 그 사본, 아니면 군단 탭 편집).</summary>
         private static FormationEditor Ed(GameContext ctx) => _host?.Editor ?? ctx.Formation;
         /// <summary>판 다시 그리기 (출진 편성이면 그 화면, 아니면 군단 탭).</summary>
@@ -139,12 +143,18 @@ namespace Game.Unity.Screens
             if (_sel >= ed.Draft.Count) _sel = -1;
             if (_spot.HasValue && (ed.Draft.Exists(c => c.BoardRow == _spot.Value.row && c.BoardCol == _spot.Value.col) || ed.Draft.Count >= rank.Corps)) _spot = null;
             if (_sel < 0 && ed.Draft.Count > 0) { _sel = ed.Draft.FindIndex(c => c.Commander); if (_sel < 0) _sel = 0; }
-            // 자리가 없는 군단(예전 편성 · 새 군단)은 기본 자리부터 채워 보인다 (앞 가운데 → 가운데 왼 · 오른 → …)
-            var spots = new[] { (0, 1), (1, 0), (1, 2), (0, 0), (0, 2), (2, 1), (1, 1), (2, 0), (2, 2) };
-            for (int i = 0; i < ed.Draft.Count; i++)
-                if (!ed.Draft[i].BoardRow.HasValue || !ed.Draft[i].BoardCol.HasValue)
-                    foreach (var sp in spots)
-                        if (!ed.Draft.Exists(c => c.BoardRow == sp.Item1 && c.BoardCol == sp.Item2)) { ed.SetBoard(i, sp.Item1, sp.Item2); break; }
+            SeatAll(ed);
+            // 용병 (R-211): 빈 칸에 하나, 옮기는 중이면 누른 칸으로 (내 부대가 있는 칸이면 이번 공격만 그 부대 대신)
+            if (Hires == null) _moveMerc = false;
+            (int row, int col)? merc = Hires?.SpotOn(ed.Draft);
+            bool TakeSpot(int r, int c)
+            {
+                if (!_moveMerc || Hires == null) return false;
+                _moveMerc = false; _spot = null;
+                Hires.MoveTo(r, c);
+                Show(app);
+                return true;
+            }
 
             // ---- 부대 줄 (R-175, 2026-11-30 사용자: [부대]의 병력 줄처럼 판 위에 장수 부대들) ----
             UnitRow(app, body, onFlags);
@@ -168,9 +178,11 @@ namespace Game.Unity.Screens
                 {
                     int row = r, col = k;
                     targets.Add(cells[r, k], (r, k));
+                    if (merc == (r, k)) { MercCell(app, root, cells[r, k], targets); continue; }
                     if (ed.Draft.Exists(c => c.BoardRow == r && c.BoardCol == k)) continue;
                     EmptyCell(app, cells[r, k], ctx.T("ui.board.spot." + r + k), ed.Draft.Count < rank.Corps, _spot == (row, col), () =>
                     {
+                        if (TakeSpot(row, col)) return;
                         if (ed.Draft.Count >= rank.Corps) { Toast.Show(ctx.T("ui.board.fullMax", ed.Draft.Count, rank.Corps), bad: true); return; }
                         bool again = _spot == (row, col);
                         _spot = again ? null : (row, col); // 다시 누르면 취소
@@ -182,11 +194,14 @@ namespace Game.Unity.Screens
             for (int i = 0; i < ed.Draft.Count; i++)
             {
                 var c = ed.Draft[i];
-                var cell = cells[Mathf.Clamp(c.BoardRow ?? 0, 0, 2), Mathf.Clamp(c.BoardCol ?? 0, 0, 2)];
+                int cr = Mathf.Clamp(c.BoardRow ?? 0, 0, 2), cc = Mathf.Clamp(c.BoardCol ?? 0, 0, 2);
+                if (merc == (cr, cc)) continue; // 이번 공격은 용병이 대신 (편성은 그대로)
+                var cell = cells[cr, cc];
                 bool warn = errors.Exists(e => Game.Foundation.Why.Mentions(e, c.GeneralId));
-                CorpsCell(app, root, cell, i, warn, targets, onFlags.Contains(c.GeneralId));
+                CorpsCell(app, root, cell, i, warn, targets, onFlags.Contains(c.GeneralId), () => TakeSpot(cr, cc));
             }
-            if (_spot.HasValue) Ui.Hint(body, Ui.Colored(ctx.T("ui.army.pickHint", ctx.T("ui.board.spot." + _spot.Value.row + _spot.Value.col)), Palette.Good), 54);
+            if (_moveMerc) Ui.Hint(body, Ui.Colored(ctx.T("ui.merc.moveHint"), Palette.Good), 54);
+            else if (_spot.HasValue) Ui.Hint(body, Ui.Colored(ctx.T("ui.army.pickHint", ctx.T("ui.board.spot." + _spot.Value.row + _spot.Value.col)), Palette.Good), 54);
             else Ui.Hint(body, ctx.T("ui.army.boardHint"), 54);
 
             // ---- 고른 군단: 군단 칸을 누르면 아래에서 올라오는 판 (판을 가리지 않게, 2026-11-28 캡처) ----
@@ -200,14 +215,68 @@ namespace Game.Unity.Screens
             return errors;
         }
 
+        /// <summary>자리가 없는 군단(예전 편성 · 새 군단)은 기본 자리부터 (앞 가운데 → 가운데 왼 · 오른 → …).</summary>
+        internal static void SeatAll(FormationEditor ed)
+        {
+            var spots = new[] { (0, 1), (1, 0), (1, 2), (0, 0), (0, 2), (2, 1), (1, 1), (2, 0), (2, 2) };
+            for (int i = 0; i < ed.Draft.Count; i++)
+                if (!ed.Draft[i].BoardRow.HasValue || !ed.Draft[i].BoardCol.HasValue)
+                    foreach (var sp in spots)
+                        if (!ed.Draft.Exists(c => c.BoardRow == sp.Item1 && c.BoardCol == sp.Item2)) { ed.SetBoard(i, sp.Item1, sp.Item2); break; }
+        }
+
+        /// <summary>출진판의 용병 칸 (R-211): 내 군단 칸과 같은 꼴 + 금빛 테 · "용병" 띠. 누르면 옮길 칸 고르기, 끌면 바로 그 칸으로.</summary>
+        private static void MercCell(GameApp app, RectTransform root, RectTransform cell, DropTargets<(int row, int col)> targets)
+        {
+            var ctx = app.Context;
+            var hires = Hires;
+            var l = hires.Pick.Listing;
+            var card = Ui.Fill(Ui.Rect(cell, "Mercenary"));
+            var bg = Ui.Background(card, Palette.Card);
+            Ui.Round(bg);
+            var btn = card.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _moveMerc = !_moveMerc; _spot = null; Show(app); });
+            var prBox = Ui.Place(Ui.Rect(card, "PortraitBox"), 8, 6, 48, 48);
+            new Portrait(prBox, 46, true).Show(HireText.Face(l), HireText.Name(ctx, l), Palette.Ally);
+            var n = Ui.Label(Stretch(card, "Name", 62, 6, 10, -54), HireText.Name(ctx, l), 24);
+            n.fontStyle = FontStyle.Bold;
+            Ui.Fill(n.rectTransform);
+            Ui.Place(Ui.TroopPicture(ctx, card, l.TroopType, 132), 8, 60, 132, 132);
+            Ui.Fill(Ui.Label(Ui.Place(Ui.Rect(card, "Troop"), 150, 66, 176, 32), TroopName(ctx, l.TroopType), 22, TextAnchor.MiddleLeft, Palette.TextDim).rectTransform);
+            var cnt = Ui.Label(Ui.Place(Ui.Rect(card, "Count"), 150, 98, 176, 48), l.Troops.ToString("N0"), 34, TextAnchor.MiddleLeft);
+            cnt.fontStyle = FontStyle.Bold;
+            Ui.Fill(cnt.rectTransform);
+            var gold = new Color(0.72f, 0.53f, 0.16f);
+            var band = Stretch(card, "Band", 0, -34, 0, 0, bottomRow: true);
+            band.gameObject.AddComponent<Image>().color = gold;
+            var bt = Ui.Label(band, ctx.T("ui.merc.tag"), 20, TextAnchor.MiddleCenter, Ui.OnAccent);
+            bt.fontStyle = FontStyle.Bold;
+            Ui.Fill(bt.rectTransform);
+            var ring = Ui.Fill(Ui.Rect(card, "Ring"));
+            var ri = ring.gameObject.AddComponent<Image>();
+            ri.sprite = UiKit.Ring(Mathf.Max(4, Mathf.RoundToInt(UiStyle.CornerRadius)), 5); ri.type = Image.Type.Sliced; ri.fillCenter = false;
+            ri.color = _moveMerc ? Palette.Good : gold;
+            foreach (var gph in card.GetComponentsInChildren<Graphic>()) if (gph != bg) gph.raycastTarget = false;
+            var d = card.gameObject.AddComponent<DragItem>();
+            d.Payload = "merc";
+            d.GhostParent = root;
+            d.Dropped += (pl, screen) =>
+            {
+                _moveMerc = false;
+                if (targets.Find(screen, out var to)) hires.MoveTo(to.row, to.col); // 판 밖 = 그대로 (빼기는 위 용병 줄)
+                Show(app);
+            };
+        }
+
         /// <summary>
         /// 출진 편성 (2026-12-06 사용자 "군단 편성 이부분 활용, 출진 편성으로 이름만"): 공격 준비 화면이 군단 판(라디오 전체 · 출진 가능 · 출진 불가 · 장수 줄 · 3×3 판 · 고른 군단 판)을 그대로 쓴다.
         /// 편집은 출진판 사본(ed)에만 — 저장 · 되돌리기 · 전용 지형 없음, [자동 편성]만 (R-186). 바꾸면 redraw (그 화면 다시 그리기).
         /// </summary>
-        internal static void SortieBoard(GameApp app, RectTransform root, RectTransform body, FormationEditor ed, System.Action redraw)
+        internal static void SortieBoard(GameApp app, RectTransform root, RectTransform body, FormationEditor ed, System.Action redraw, HireDraft hires = null)
         {
             if (_host?.Editor != ed) { _sel = -1; _spot = null; _openSheet = false; _openPicker = false; }
-            _host = new Host { Editor = ed, Redraw = redraw };
+            _host = new Host { Editor = ed, Redraw = redraw, Hires = hires };
             ed.RefreshFromUnits(); // [부대]에서 바꾼 것 (R-174)
             var boardButtons = Ui.Rect(body, "BoardButtons");
             boardButtons.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
@@ -394,7 +463,7 @@ namespace Game.Unity.Screens
             return t <= 0;
         }
 
-        private static void CorpsCell(GameApp app, RectTransform root, RectTransform cell, int index, bool warn, DropTargets<(int row, int col)> targets, bool onFlag)
+        private static void CorpsCell(GameApp app, RectTransform root, RectTransform cell, int index, bool warn, DropTargets<(int row, int col)> targets, bool onFlag, System.Func<bool> tapFirst = null)
         {
             var ctx = app.Context;
             var ed = Ed(ctx);
@@ -407,7 +476,7 @@ namespace Game.Unity.Screens
             Ui.Round(bg);
             var btn = card.gameObject.AddComponent<Button>();
             btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); _sel = index; _spot = null; _openSheet = true; Show(app); });
+            btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); if (tapFirst != null && tapFirst()) return; _sel = index; _spot = null; _openSheet = true; Show(app); });
 
             // 위 줄: 초상 · ★ 이름 · 역할
             var prBox = Ui.Place(Ui.Rect(card, "PortraitBox"), 8, 6, 48, 48);

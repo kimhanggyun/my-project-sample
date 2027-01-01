@@ -783,7 +783,10 @@ namespace Game.Flow
         /// <summary>공성전에서 깃발에 남을 공격 장수: 제출 편성의 첫 군단 장수, 없으면 기본 편성의 첫 군단.</summary>
         public static string AttackerGeneral(BattleSubmission s, CampaignState state)
         {
-            if (s?.Compositions != null && s.Compositions.Count > 0 && !string.IsNullOrEmpty(s.Compositions[0].GeneralId)) return s.Compositions[0].GeneralId;
+            // 용병(내 장수가 아님)은 깃발에 남지 않는다 — 내 장수 가운데 첫째 (R-211)
+            if (s?.Compositions != null)
+                foreach (var c in s.Compositions) if (!string.IsNullOrEmpty(c?.GeneralId) && (state == null || state.FindGeneral(c.GeneralId) != null)) return c.GeneralId;
+            if (s?.Compositions != null && s.Compositions.Count > 0) return null; // 용병만 나갔으면 남을 내 장수가 없다 (집에 있던 장수를 보내지 않음)
             var comps = state?.CompositionsFor(null);
             return comps != null && comps.Count > 0 ? comps[0].GeneralId : null;
         }

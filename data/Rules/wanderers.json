@@ -1,0 +1,12 @@
+{
+  "_comment": "떠돌이 용병 (R-212, hiring-v2.md 7장): 유저가 아닌 용병. 계정마다 하루(한국 자정) countMin~countMax명이 새로 온다. 레벨 = 내 닉네임 장수 ± levelSpread, 부대 인원 = 통솔 한도 × fillMin~fillMax, 훈련도 = trainingMin~trainingMax. 값은 엽전만, 추천 가격 그대로 (balance.json hire). 얼굴은 모집에 나오는 장수 가운데 하나. 수치는 예시 (open-values.md)",
+  "countMin": 3,
+  "countMax": 5,
+  "levelSpread": 2,
+  "fillMin": 0.6,
+  "fillMax": 1,
+  "trainingMin": 0.2,
+  "trainingMax": 0.6,
+  "troopTypes": ["infantry", "spearman", "archer", "cavalry", "shieldbearer", "greatsword", "pikeman", "shieldSpearman", "crossbowman", "repeater", "heavyCavalry", "raider"],
+  "names": ["wanderer.name.1", "wanderer.name.2", "wanderer.name.3", "wanderer.name.4", "wanderer.name.5", "wanderer.name.6", "wanderer.name.7", "wanderer.name.8"]
+}
