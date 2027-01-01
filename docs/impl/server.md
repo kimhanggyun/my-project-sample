@@ -51,7 +51,7 @@
 | `POST /v1/games/{game}/hire/listings` | 내 서버 세이브의 장수·부대 등록 (같은 대상이면 갱신, Version +1). 가격이 추천 × 상한을 넘거나 · 내 것이 아니거나 · 출전 불가거나 · 등록 수 상한이면 422 | `HireListingResponse` |
 | `GET /v1/games/{game}/hire/replays/{id}` | 내 용병이 고용된 전투 녹화 (R-120): 등록의 `Recent[].ReplayId`. 그 전투의 등록자 · 고용한 사람만, 아니면 404. 게임마다 500개까지 | `HireReplayResponse` (ReplayJson) |
 | `DELETE /v1/games/{game}/hire/listings/{id}` | 내 등록 해제 (남의 것·없는 것은 404) | 204 |
-| `GET /v1/games/{game}/mail` | 내 우편 (고용 보상). 받기는 행동 `mail.claim` | `MailListResponse` |
+| `GET /v1/games/{game}/mail` | 내 우편 (고용 보상). 받기는 행동 `mail.claim`, 받을 것 없는 우편(연합장이 됨) 지우기는 `mail.read` | `MailListResponse` |
 | `POST /v1/games/{game}/attendance` | 출석 (하루 한 번, 서버 시각, R-112). 받으면 보상 우편(`attendance`). 기록은 저장소 `WithAttendance` (세이브 밖) | `AttendanceResponse` (`ok` / `already` / `off`) |
 | `POST /v1/games/{game}/coupon` | 쿠폰 쓰기 (R-197, 본문 `CouponRequest` Code). 되면 보상 우편(`coupon`). 쿠폰 목록 · 계정이 쓴 코드는 저장소 `WithCoupons` (세이브 밖 — 메모리 `Coupons` · `CouponUses`, Firestore `games/{게임}/config/coupons` · 플레이어 문서 `cpn`). 거절도 200 | `CouponResponse` (`ok` / `unknown` / `used` / `expired` / `soldOut`) |
 | `GET` · `POST /v1/games/{game}/push/settings` | 푸시 알림 설정 (R-119): attacked · allyHelp · incomeFull 켬 · 끔 (처음 모두 켬) | `PushSettings` |

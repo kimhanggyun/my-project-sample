@@ -26,8 +26,8 @@ namespace Game.Flow
         /// 공성전 전투를 받을 수 없는 까닭 (없으면 null): 깃발 · 보호 · 범위 (R-97) → 준비 시간 (R-113) → 파견 중인 장수 출진 (R-175).
         /// </summary>
         public static string SiegeRefusal(Game.Territory.TerritoryDefs territory, DefinitionSet defs, string saveJson, string accountId,
-            IReadOnlyDictionary<string, TerritoryOwner> owners, string flagKey, BattleSubmission s, long now) =>
-            TerritoryFlags.CheckSiege(territory, defs, SaveJson.Read(saveJson), accountId, owners, flagKey, now)
+            IReadOnlyDictionary<string, TerritoryOwner> owners, string flagKey, BattleSubmission s, long now, Func<string, string> allianceOf = null) =>
+            TerritoryFlags.CheckSiege(territory, defs, SaveJson.Read(saveJson), accountId, owners, flagKey, now, allianceOf)
             ?? TerritoryFlags.CheckSiegeReady(territory, owners, flagKey, accountId, now)
             ?? TerritoryFlags.SortieOnFlag(s, owners, accountId);
 
@@ -130,6 +130,11 @@ namespace Game.Flow
             if (!_receipts.Check(a)) return false;
             if (ActionKinds.IsDev(a?.Kind)) return _devAllowed();
             if (a?.Kind == ActionKinds.FlagTroops) return a.FlagKey != null && _flagTroops(a);
+            if (a?.Kind == ActionKinds.MailRead)
+            {
+                var note = _mailOf(a.MailId);
+                return note != null && MailKinds.ReadOnly(note.Kind) && Claimed.Add(note.Id);
+            }
             if (a?.Kind != ActionKinds.MailClaim) return true;
             var m = _mailOf(a.MailId);
             return m != null && m.Resource == a.PayWith && m.Amount == a.Count && Claimed.Add(m.Id);

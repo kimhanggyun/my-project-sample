@@ -92,14 +92,14 @@ namespace Game.Unity.Boot
                 shots.Add(("11c_general_record", () => { GeneralScreen.Tab = "record"; return new GeneralScreen(Ctx.State.Generals[0].GeneralId); }, 0f)); // 기록 타일
             }
             shots.Add(("12_gacha", () => new MainScreen("gacha"), 0f)); // 모집 탭 (따로 열던 모집 화면은 없앰)
-            shots.Add(("13_codex", () => new CodexScreen(), 0f));
-            if (Ctx.State.FoundSecrets.Count > 0) shots.Add(("13c_codex_detail", () => new CodexScreen(null, Ctx.State.FoundSecrets[0]), 0f)); // [그 전투 보기 ›] (원격 #223)
+            shots.Add(("13_codex", () => { CodexScreen.Tab = "generals"; return new CodexScreen(); }, 0f));
             shots.Add(("09b_hiring_mine", () => { HiringTabView.Tab = "mine"; return new MainScreen("hiring"); }, 1f)); // 등록 제한 안내 (원격 #222)
             shots.Add(("14_replays", () => new ReplayListScreen(), 0f));
             shots.Add(("15_settings", () => new SettingsScreen(), 0f));
             // 캡처에 없던 화면 (2026-11-15 사용자 요청)
             shots.Add(("12b_gacha_rates", () => new GachaScreen("standard"), 1.5f)); // 팝업 줄이 다 들어온 뒤
-            shots.Add(("13b_codex_generals", () => { CodexScreen.Tab = "generals"; return new CodexScreen(); }, 0f));
+            shots.Add(("13b_codex_rewards", () => { CodexScreen.Tab = "rewards"; return new CodexScreen(); }, 0f));
+            shots.Add(("13c_codex_secrets", () => { CodexScreen.Tab = "secrets"; return new CodexScreen(); }, 0f));
             shots.Add(("15b_profile", () => new ProfileScreen(), 0.5f));
             shots.Add(("22_main_practice", () => new MainScreen("practice"), 0f));
             // 대결 화면 (2026-12-03 사용자: 화려하게 · 가운데 카운트): 연습 일기토를 열고 카운트 중 · 공개 뒤를 찍는다 (결과는 반영하지 않음)
@@ -139,7 +139,7 @@ namespace Game.Unity.Boot
                 Ctx.State.EquippedArmor.Clear();
                 foreach (var kv in keepArmor) Ctx.State.EquippedArmor[kv.Key] = kv.Value;
             }
-            CodexScreen.Tab = "secrets";
+            CodexScreen.Tab = "generals";
 
             // 샘플전투2 (R-125, 2026-11-21): 병사 단위 전투 — 시작 화면, 맞붙는 곳 0.1초(1틱) 간격 연속 프레임, 중간 · 끝, V자 vs 두툼
             var s2 = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup
@@ -816,6 +816,7 @@ namespace Game.Unity.Boot
                 yield return Shot("71a_codex_generals", () => new MainScreen("codex"), 0.3f);
                 Game.Unity.Screens.CodexScreen.Tab = "secrets";
                 yield return Shot("71b_codex_secrets", () => new MainScreen("codex"), 0.3f);
+                Game.Unity.Screens.CodexScreen.Tab = "generals";
                 Game.Unity.Screens.FormationTabView.BoardOpen = false;
                 yield return Shot("71c_formation_title", () => new MainScreen("formation"), 0.3f);
                 var s2b = new SampleBattle2Screen(new Game.Battle.Model.Crowd.CrowdSetup

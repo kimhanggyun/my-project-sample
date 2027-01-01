@@ -79,6 +79,8 @@ namespace Game.Server
 
     public interface IGameStore
     {
+        /// <summary>마지막 접속 시각 (연합원 소식 R-214, 모르면 0).</summary>
+        long LastSeenOf(string accountId);
         CloudSave GetSave(string gameCode, string accountId);
         /// <summary>baseRevision이 지금 세이브와 같을 때만 저장. (성공, 저장 뒤 또는 지금 세이브).</summary>
         (bool ok, CloudSave current) PutSave(string gameCode, string accountId, long baseRevision, string json, long nowUnixSeconds);
@@ -502,6 +504,11 @@ namespace Game.Server
         public string EmailOf(string accountId)
         {
             lock (Fresh()) return Data.Emails != null && accountId != null && Data.Emails.TryGetValue(accountId, out var e) ? e : null;
+        }
+
+        public long LastSeenOf(string accountId)
+        {
+            lock (Fresh()) return Data.LastSeen != null && accountId != null && Data.LastSeen.TryGetValue(accountId, out var t) ? t : 0;
         }
 
         public void Touch(string accountId, long nowUnixSeconds)

@@ -205,9 +205,6 @@ namespace Game.Data.Defs
         /// <summary>치장 보상 (cosmetics.md 5장, R-111). 계정이 얻는다 (받는 장수와 상관없이). 이미 가졌으면 엽전.</summary>
         public string RewardCosmetic { get; internal set; }
         public string HintKey { get; internal set; }
-        /// <summary>분류 (13 도감 칩): story · battle · duel · land · merc. 없으면 스텝이 있으면 story, 아니면 battle.</summary>
-        public string Category { get; internal set; }
-        public static readonly string[] Categories = { "story", "battle", "duel", "land", "merc" };
 
         internal static List<SecretDef> LoadAll(JObject doc)
         {
@@ -234,7 +231,6 @@ namespace Game.Data.Defs
                     RewardTrait = reward.Value<string>("trait"),
                     RewardCosmetic = reward.Value<string>("cosmetic"),
                     HintKey = s.Value<string>("hintKey"),
-                    Category = s.Value<string>("category") ?? (cond.Value<string>("step") != null ? "story" : "battle"),
                 });
             }
             return list;

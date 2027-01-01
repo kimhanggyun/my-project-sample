@@ -3,6 +3,7 @@ using System.Linq;
 using Game.Battle.Model.Events;
 using Game.Battle.Model.Simulation;
 using Game.Campaign;
+using Game.Campaign.Roster;
 using Game.Campaign.Save;
 using Game.Data.Defs;
 using Game.Flow;
@@ -55,7 +56,7 @@ namespace Game.Tests.Campaign
         [Fact(DisplayName = "숨은 보상 데이터의 조건·받는 장수 종류는 모두 등록되어 있다")]
         public void Registered() => Assert.Empty(new SecretEngine().Validate(Kit.D));
 
-        [Fact(DisplayName = "장수 도감: 닉네임 장수 틀 빼고 모든 장수, 가진 것 표시, 얻는 곳 (모집 · 처음 · 스토리)")]
+        [Fact(DisplayName = "장수 도감: 닉네임 장수 틀 빼고 모든 장수, 가진 것 표시, 계열 (무장 · 책사)")]
         public void GeneralCodex()
         {
             var state = StartingKitService.CreateNewGame(Kit.D);
@@ -63,9 +64,35 @@ namespace Game.Tests.Campaign
             Assert.DoesNotContain(codex, e => AvatarGeneral.IsAvatar(e.GeneralId));
             Assert.Equal(Kit.D.Generals.Count - 2, codex.Count);
             Assert.All(codex, e => Assert.Equal(state.FindGeneral(e.GeneralId) != null, e.Owned));
-            Assert.Contains(codex, e => e.GeneralId == "general_h" && e.Sources.Contains("gacha") && !e.Owned);
-            Assert.All(codex, e => Assert.NotEmpty(e.Sources));
-            Assert.Contains(codex, e => e.Sources.Contains("start") && e.Owned);
+            Assert.All(codex, e => Assert.Equal(GeneralLine.Of(Kit.D.Generals[e.GeneralId]), e.Line));
+            Assert.Contains(codex, e => e.Line == GeneralLine.Warrior);
+            Assert.Contains(codex, e => e.Line == GeneralLine.Strategist);
+        }
+
+        [Fact(DisplayName = "R-215 수집 보상: 등급마다 정한 수를 모으면 차례로 하나씩, 모자라면 못 받고, 나는 세지 않고, 도감 탭에 점")]
+        public void CollectionRewardSteps()
+        {
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            s.Generals.RemoveAll(g => !AvatarGeneral.IsAvatar(g.GeneralId));
+            Assert.All(CollectionRewards.Progress(Kit.D, s), p => Assert.Equal(0, p.Owned));
+            var rare = Kit.D.Collection.StepsOf("rare");
+            var pool = Kit.D.Generals.Values.Where(g => g.Grade == "rare").ToList();
+            for (int i = 0; i < rare[0].Count - 1; i++) s.Generals.Add(GeneralState.Join(pool[i]));
+            var run = new PlayerActionRunner(Kit.D);
+            Assert.False(run.Apply(s, PlayerActionRunner.ClaimCollection("rare")));
+            Assert.False(run.Apply(s, PlayerActionRunner.ClaimCollection("nope")));
+            Assert.False(CollectionRewards.AnyReady(Kit.D, s));
+            s.Generals.Add(GeneralState.Join(pool[rare[0].Count - 1]));
+            Assert.Contains("codex", TabAlerts.Compute(Kit.D, s, new StoryFlow(Kit.D, Kit.Source, Kit.Clock()), 0));
+            s.Wallet.TryGetValue(rare[0].Resource, out long before);
+            Assert.True(run.Apply(s, PlayerActionRunner.ClaimCollection("rare")));
+            Assert.Equal(before + rare[0].Amount, s.Wallet[rare[0].Resource]);
+            Assert.False(run.Apply(s, PlayerActionRunner.ClaimCollection("rare"))); // 다음 단계는 아직
+            Assert.Equal(rare[1].Count, CollectionRewards.Progress(Kit.D, s).Single(p => p.Grade == "rare").Next.Count);
+            Assert.Equal(1, SaveJson.Read(SaveJson.Write(s)).CollectionClaimed["rare"]);
+            // 단계의 마지막 수는 그 등급 장수 수를 넘지 않는다 (다 모을 수 있게)
+            foreach (var p in CollectionRewards.Progress(Kit.D, s))
+                Assert.True(Kit.D.Collection.StepsOf(p.Grade).Last().Count <= p.Total, p.Grade + " " + p.Total);
         }
 
         [Fact(DisplayName = "v2 세이브는 v3로 바뀌고 도감·보관함은 빈 값")]

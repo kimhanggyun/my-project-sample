@@ -102,6 +102,44 @@ namespace Game.Tests.Campaign
             Assert.Null(AllianceBook.Of(book, "B"));
         }
 
+        [Fact(DisplayName = "R-214 연합장 넘기기 · 공지 · 소식: 넘겨받은 사람과 물려받은 사람에게 우편, 공지는 연합원만, 소식은 내 연합만")]
+        public void LeaderAndNotice()
+        {
+            var d = Defs();
+            var book = new Dictionary<string, Alliance>();
+            var mail = new List<(string who, Mail m)>();
+            void Send(string who, Mail m) => mail.Add((who, m));
+            AllianceBook.Create(d, book, "A", "청룡단", "x1", 0);
+            AllianceBook.Join(d, book, "B", "x1");
+            AllianceBook.Join(d, book, "C", "x1");
+            AllianceManageRequest Do(string action, string who = null, string text = null) => new AllianceManageRequest { Action = action, AccountId = who, Text = text };
+
+            Assert.Equal(AllianceReasons.NotLeader, AllianceBook.Manage(d, book, "B", Do(AllianceActions.Notice, text: "x")).Reason);
+            Assert.True(AllianceBook.Manage(d, book, "A", Do(AllianceActions.Notice, text: " <b>오늘 밤</b>\n모여요 ")).Ok);
+            Assert.Equal("b오늘 밤/b모여요", book["x1"].Notice);
+            Assert.Equal(AllianceBook.NoticeMax, AllianceBook.CleanNotice(new string('가', 200)).Length);
+            List<AllianceMemberInfo> Info(IReadOnlyList<string> ids) { var r = new List<AllianceMemberInfo>(); foreach (var i in ids) r.Add(new AllianceMemberInfo { AccountId = i }); return r; }
+            var mine = AllianceBook.List(d, book, "B", Info);
+            Assert.NotNull(mine.Alliances[0].Notice);
+            Assert.Equal(3, mine.Members.Count);
+            var other = AllianceBook.List(d, book, "Z", Info);
+            Assert.Null(other.Alliances[0].Notice);
+            Assert.Empty(other.Members);
+            AllianceBook.Manage(d, book, "A", Do(AllianceActions.Notice, text: "  "));
+            Assert.Null(book["x1"].Notice);
+
+            Assert.Equal(AllianceReasons.BadRequest, AllianceBook.Manage(d, book, "A", Do(AllianceActions.Transfer, "Z"), 5, Send).Reason);
+            Assert.True(AllianceBook.Manage(d, book, "A", Do(AllianceActions.Transfer, "C"), 5, Send).Ok);
+            Assert.Equal("C", book["x1"].LeaderAccountId);
+            Assert.Contains("A", book["x1"].Members);
+            var m = Assert.Single(mail);
+            Assert.Equal(("C", MailKinds.AllianceLeader, "청룡단", 0L), (m.who, m.m.Kind, m.m.Note, m.m.Amount));
+            AllianceBook.Leave(book, "B", 6, Send); // 연합원이 나가면 우편 없음
+            Assert.Single(mail);
+            AllianceBook.Leave(book, "C", 7, Send);
+            Assert.Equal(("A", 2), (mail[1].who, mail.Count));
+        }
+
         [Fact(DisplayName = "R-49 영토 목록에 주인의 연합 이름이 붙는다 (가짜 서버)")]
         public void TerritoryShowsAlliance()
         {

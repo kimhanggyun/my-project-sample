@@ -93,6 +93,8 @@ namespace Game.Campaign
         public long GachaDrawDay { get; set; }
         public Dictionary<string, int> GachaDrawUsed { get; set; } = new Dictionary<string, int>();
         public int PracticeCount { get; set; }
+        /// <summary>장수 도감 수집 보상: 등급 id → 받은 단계 수 (R-215). 예전 세이브는 빈 것.</summary>
+        public Dictionary<string, int> CollectionClaimed { get; set; } = new Dictionary<string, int>();
         /// <summary>본 처음 안내 id (R-62). 세이브에 남아 서버·다른 기기에서도 다시 나오지 않는다.</summary>
         public List<string> SeenGuides { get; set; } = new List<string>();
         /// <summary>배너 광고 제거 (R-64): 영구 여부, 기간제 끝나는 시각 (unix 초, 0 = 없음).</summary>

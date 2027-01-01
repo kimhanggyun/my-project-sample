@@ -1355,7 +1355,8 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 연합 (territory.md 6장, R-49): 내 연합(이름·인원·[탈퇴]) 또는 만들기(이름 입력), 다른 연합 목록과 [가입] (지금은 신청 없이 바로).
+    /// 연합 (territory.md 6장, R-49 · R-50 · R-214). 2027-01-01 사용자가 고른 시안: 들어가 있으면 내 연합만 (문장 · 인원 막대 · 공지 · 가입 신청 · 바로 가입 스위치 ·
+    /// 연합원 한 줄씩), 아니면 연합 찾기만 (이름 찾기 · 만들기 · 자리 있는 곳만 · 정렬 · 목록). 연합장은 연합원을 눌러 넘기기 · 내보내기.
     /// </summary>
     public sealed class AllianceScreen : GameScreen
     {
@@ -1366,14 +1367,19 @@ namespace Game.Unity.Screens
         /// </summary>
         private static AllianceListResponse _cache;
         /// <summary>계정이 바뀜: 앞 계정이 받은 연합 목록을 잊는다 (2026-12-06 검토 7-24).</summary>
-        internal static void ForgetAccount() => _cache = null;
+        internal static void ForgetAccount() { _cache = null; _search = ""; }
         /// <summary>지금 그려 둔 목록의 지문 (목록 JSON + 보이는 닉네임).</summary>
         private string _drawn;
 
-        // 2026-12-01 사용자 "연합 너무 구려, 화려하게": 위 = 움직이는 연합 깃발 띠(빛살 · 빛 가루 + 문장), 내 연합이면 연합원 막대 · 관리 · 연합원 칸,
-        // 없으면 연합의 좋은 점 · 만들기 칸 · 연합 목록 카드(문장 · 이름 · 인원 막대 · 가입 방식 · [가입]).
+        // 고른 정렬 · 거르기 (앱을 켜 둔 동안 기억)
+        private static string _memberSort = "flags", _listSort = "members", _search = "";
+        private static bool _roomOnly = true;
+        /// <summary>신청을 하나 처리한 뒤 남은 신청이 있으면 신청 창을 다시 연다.</summary>
+        private static bool _moreRequests;
+
         private static readonly Color Ink = new Color(0.11f, 0.12f, 0.17f);
         private static readonly Color GoldC = new Color(0.86f, 0.66f, 0.18f);
+        private static readonly Color GoldDark = new Color(0.56f, 0.42f, 0.10f);
         private static readonly Color Green = new Color(0.20f, 0.42f, 0.25f);
         private static readonly Color[] CrestColors =
         {
@@ -1384,7 +1390,8 @@ namespace Game.Unity.Screens
         public override void Build()
         {
             // [연합] 탭 (공통 타이틀, 탭이라 뒤로 없음)
-            var (header, list, _, _) = Ui.TitledPage(Root, T("ui.alliance.title"), null);
+            var (_, list, _, _) = Ui.TitledPage(Root, T("ui.alliance.title"), null, infoGap: false);
+            ScrollMemory.Keep(list, "alliance");
             if (_cache != null) Draw(list, _cache);
             else Ui.Label(list, T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             Ctx.LoadAlliances(res =>
@@ -1426,6 +1433,15 @@ namespace Game.Unity.Screens
             return sb.ToString();
         }
 
+        private void Draw(RectTransform list, AllianceListResponse res)
+        {
+            _drawn = Sig(res);
+            _max = res.MemberMax;
+            Alliance mine = res.MineId == null ? null : res.Alliances.Find(a => a.Id == res.MineId);
+            if (mine != null) MineView(list, mine, res.Members);
+            else FindView(list, res.Alliances);
+        }
+
         /// <summary>목록을 비움 (바로 숨겨서 지우는 프레임에 옛 줄 · 새 줄이 겹쳐 보이지 않게).</summary>
         private static void Clear(RectTransform list)
         {
@@ -1437,43 +1453,18 @@ namespace Game.Unity.Screens
             }
         }
 
-        private void Draw(RectTransform list, AllianceListResponse res)
-        {
-            _drawn = Sig(res);
-            {
-                Alliance mine = res.MineId == null ? null : res.Alliances.Find(a => a.Id == res.MineId);
-                _max = res.MemberMax;
-                if (mine != null) MineView(list, mine, res.MemberMax);
-                else
-                {
-                    Hero(list, null, T("ui.alliance.heroTitle"), T("ui.alliance.heroSub"), null, 0f);
-                    CreateCard(list);
-                }
-                int shown = 0;
-                foreach (var a in res.Alliances) if (a.Id != res.MineId) shown++;
-                Ui.SectionHeader(list, T("ui.alliance.listTitle", shown));
-                foreach (var a in res.Alliances)
-                {
-                    if (a.Id == res.MineId) continue;
-                    AllianceRow(list, a, res.MemberMax, mine == null);
-                }
-                if (shown == 0) Ui.EmptyNote(list, T("ui.alliance.none"));
-            }
-        }
+        // ---------------- 공통 조각 ----------------
 
-        /// <summary>연합 문장: 이름에 따라 정해지는 색 동그라미 + 금테 + 이름 첫 글자 (이름이 없으면 "盟").</summary>
+        /// <summary>연합 문장: 이름에 따라 정해지는 색 동그라미 + 금테 + 이름 첫 글자 (이름이 없으면 연합 그림).</summary>
         private RectTransform Crest(Transform parent, string name, float size)
         {
             var c = Ui.Rect(parent, "Crest");
             Ui.Size(c, size, size).flexibleWidth = 0;
-            int h = 0;
-            foreach (char ch in name ?? "") h = h * 31 + ch;
-            var color = name == null ? Palette.Seal : CrestColors[(h & 0x7fffffff) % CrestColors.Length];
             var ring = Ui.Background(c, GoldC); ring.sprite = UiShapes.Circle; ring.raycastTarget = false;
             var inner = Ui.Fill(Ui.Rect(c, "Inner"));
             inner.offsetMin = new Vector2(size * 0.07f, size * 0.07f); inner.offsetMax = new Vector2(-size * 0.07f, -size * 0.07f);
-            var ii = Ui.Background(inner, color); ii.sprite = UiShapes.Circle; ii.raycastTarget = false;
-            if (string.IsNullOrEmpty(name)) { Icons.Centered(inner, "ico.alliance", size * 0.52f, Ui.OnAccent); return c; } // 이름 없는 문장 = 연합 그림
+            var ii = Ui.Background(inner, name == null ? Palette.Seal : NameColor(name)); ii.sprite = UiShapes.Circle; ii.raycastTarget = false;
+            if (string.IsNullOrEmpty(name)) { Icons.Centered(inner, "ico.alliance", size * 0.52f, Ui.OnAccent); return c; }
             var g = Ui.Label(inner, name.Substring(0, 1), Mathf.RoundToInt(size * 0.48f), TextAnchor.MiddleCenter, Ui.OnAccent);
             g.font = Ui.TitleFont;
             g.raycastTarget = false;
@@ -1481,10 +1472,17 @@ namespace Game.Unity.Screens
             return c;
         }
 
-        /// <summary>위 띠: 먹색 바탕 · 금빛 빛살이 돌고 빛 가루가 날림 · 왼쪽 문장(떠오름) · 오른쪽 제목 · 부제 · (있으면) 인원 막대.</summary>
+        private static Color NameColor(string name)
+        {
+            int h = 0;
+            foreach (char ch in name ?? "") h = h * 31 + ch;
+            return CrestColors[(h & 0x7fffffff) % CrestColors.Length];
+        }
+
+        /// <summary>위 띠: 먹색 바탕 · 금빛 빛살이 돌고 빛 가루가 날림 · 왼쪽 문장(떠오름) · 오른쪽 제목 · 그 아래 인원 막대 또는 한 줄.</summary>
         private void Hero(RectTransform list, string crestName, string title, string sub, string gaugeText, float gauge)
         {
-            const float H = 330f;
+            const float H = 240f, C = 168f, CX = 140f, TX = 264f;
             var art = Ui.Rect(list, "Hero");
             Ui.Size(art, H);
             var ab = Ui.Background(art, Ink); ab.sprite = UiShapes.Rounded(18); ab.type = Image.Type.Sliced;
@@ -1493,7 +1491,7 @@ namespace Game.Unity.Screens
             fx.Height = H;
             var rays = Ui.Rect(art, "Rays");
             rays.anchorMin = rays.anchorMax = new Vector2(0f, 0.5f);
-            rays.anchoredPosition = new Vector2(200, 0);
+            rays.anchoredPosition = new Vector2(CX, 0);
             rays.sizeDelta = new Vector2(10, 10);
             for (int i = 0; i < 12; i++)
             {
@@ -1507,16 +1505,16 @@ namespace Game.Unity.Screens
             fx.Rays = rays;
             var holder = Ui.Rect(art, "CrestHolder");
             holder.anchorMin = holder.anchorMax = new Vector2(0f, 0.5f);
-            holder.anchoredPosition = new Vector2(200, 0);
-            holder.sizeDelta = new Vector2(220, 220);
+            holder.anchoredPosition = new Vector2(CX, 0);
+            holder.sizeDelta = new Vector2(C, C);
             var glow = Ui.Rect(holder, "Glow");
             glow.anchorMin = glow.anchorMax = new Vector2(0.5f, 0.5f);
-            glow.sizeDelta = new Vector2(280, 280);
+            glow.sizeDelta = new Vector2(C * 1.27f, C * 1.27f);
             var gi = Ui.Background(glow, new Color(1f, 0.8f, 0.35f, 0.4f)); gi.sprite = UiShapes.Circle; gi.raycastTarget = false;
             fx.Glow = gi;
-            var crest = Crest(holder, crestName, 220);
+            var crest = Crest(holder, crestName, C);
             crest.anchorMin = crest.anchorMax = new Vector2(0.5f, 0.5f);
-            crest.sizeDelta = new Vector2(220, 220);
+            crest.sizeDelta = new Vector2(C, C);
             fx.Hero = holder;
             var rnd = new System.Random((int)Game.Unity.Battle3D.GeneralLooks.Hash(crestName ?? "alliance", "crestDust")); // 고정 해시 (검토 4-10)
             for (int i = 0; i < 16; i++)
@@ -1528,161 +1526,346 @@ namespace Game.Unity.Screens
                 var si = Ui.Background(sp, new Color(1f, 0.86f, 0.45f, 0f)); si.sprite = UiShapes.Circle; si.raycastTarget = false;
                 fx.Sparks.Add((sp, si, 0.08f + (float)rnd.NextDouble() * 0.12f, (float)rnd.NextDouble()));
             }
-            var tl = Ui.Label(Ui.Place(Ui.Rect(art, "Title"), 340, 50, 660, 80), title, 56, TextAnchor.MiddleLeft, Ui.OnAccent);
+            var tl = Ui.Label(Ui.Place(Ui.Rect(art, "Title"), TX, 52, 740, 76), title, 52, TextAnchor.MiddleLeft, Ui.OnAccent);
             tl.font = Ui.TitleFont; tl.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(tl.rectTransform);
-            var sl = Ui.Label(Ui.Place(Ui.Rect(art, "Sub"), 342, 134, 660, 80), sub, 26, TextAnchor.UpperLeft, new Color(0.92f, 0.88f, 0.78f));
-            Ui.Fill(sl.rectTransform);
-            if (gaugeText != null)
+            if (gaugeText == null)
             {
-                var track = Ui.Place(Ui.Rect(art, "Track"), 342, 236, 420, 18);
-                var tk = Ui.Background(track, new Color(1, 1, 1, 0.18f)); tk.sprite = UiShapes.Rounded(9); tk.type = Image.Type.Sliced;
-                var fill = Ui.Rect(track, "Fill");
-                fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(Mathf.Clamp01(gauge), 1f); fill.offsetMin = fill.offsetMax = Vector2.zero;
-                var fi = Ui.Background(fill, GoldC); fi.sprite = UiShapes.Rounded(9); fi.type = Image.Type.Sliced;
-                var gt = Ui.Label(Ui.Place(Ui.Rect(art, "GaugeText"), 776, 222, 230, 46), gaugeText, 26, TextAnchor.MiddleLeft, Ui.OnAccent);
-                gt.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(gt.rectTransform);
+                var sl = Ui.Label(Ui.Place(Ui.Rect(art, "Sub"), TX + 2, 136, 740, 50), sub, 26, TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.78f));
+                Ui.Fill(sl.rectTransform);
+                return;
             }
-            else
+            Gauge(Ui.Place(Ui.Rect(art, "Track"), TX + 2, 156, 480, 18), new Color(1, 1, 1, 0.18f), gauge);
+            var gt = Ui.Label(Ui.Place(Ui.Rect(art, "GaugeText"), TX + 502, 142, 230, 46), gaugeText, 28, TextAnchor.MiddleLeft, Ui.OnAccent);
+            gt.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(gt.rectTransform);
+        }
+
+        private static void Gauge(RectTransform track, Color back, float value)
+        {
+            var tk = Ui.Background(track, back); tk.sprite = UiShapes.Rounded(9); tk.type = Image.Type.Sliced; tk.raycastTarget = false;
+            var fill = Ui.Rect(track, "Fill");
+            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(Mathf.Clamp01(value), 1f); fill.offsetMin = fill.offsetMax = Vector2.zero;
+            var fi = Ui.Background(fill, GoldC); fi.sprite = UiShapes.Rounded(9); fi.type = Image.Type.Sliced; fi.raycastTarget = false;
+        }
+
+        /// <summary>한 줄 카드 (높이 h, 안은 가로로 차례).</summary>
+        private static RectTransform Line(RectTransform list, string name, float h)
+        {
+            var row = Ui.Rect(list, name);
+            Ui.Size(row, h);
+            var bg = Ui.Background(row, Palette.Card); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
+            var hl = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.padding = new RectOffset(24, 24, 0, 0); hl.spacing = 16; hl.childAlignment = TextAnchor.MiddleLeft;
+            hl.childControlWidth = hl.childControlHeight = true; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+            return row;
+        }
+
+        private static RectTransform Pic(Transform parent, string ico, float size, Color color)
+        {
+            var rt = Ui.Rect(parent, "Ico");
+            Ui.Size(rt, size, size).flexibleWidth = 0;
+            Icons.Centered(rt, ico, size, color);
+            return rt;
+        }
+
+        private static Text Part(Transform parent, string text, int size, Color color, bool bold = false, bool grow = false)
+        {
+            var t = Ui.Label(parent, text, size, TextAnchor.MiddleLeft, color);
+            t.raycastTarget = false;
+            if (bold) t.fontStyle = FontStyle.Bold;
+            if (!grow) t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(t, grow ? 80 : 60, grow ? -1 : t.preferredWidth + 2, -1, grow ? 1 : -1);
+            return t;
+        }
+
+        // ---------------- 1. 내 연합 ----------------
+
+        private void MineView(RectTransform list, Alliance mine, List<AllianceMemberInfo> infos)
+        {
+            bool leader = mine.LeaderAccountId == Ctx.AccountId;
+            Hero(list, mine.Name, mine.Name, null, T("ui.alliance.count", mine.Members.Count, _max), _max > 0 ? (float)mine.Members.Count / _max : 0f);
+
+            // 공지: 연합장은 눌러서 고침. 공지가 없으면 연합장에게만 빈 줄
+            if (leader || !string.IsNullOrEmpty(mine.Notice))
             {
-                // 연합의 좋은 점 알약 셋
-                float x = 342;
-                foreach (var k in new[] { "ui.alliance.perk1", "ui.alliance.perk2", "ui.alliance.perk3" })
+                var row = Line(list, "Notice", 92);
+                Pic(row, "ico.sound", 40, Palette.Seal);
+                bool none = string.IsNullOrEmpty(mine.Notice);
+                Part(row, none ? T("ui.alliance.noticeNone") : mine.Notice, 26, none ? Palette.TextDim : Palette.Text, grow: true);
+                if (leader)
                 {
-                    var pill = Ui.Place(Ui.Rect(art, "Perk"), x, 236, 10, 46);
-                    var pi = Ui.Background(pill, new Color(1f, 1f, 1f, 0.14f)); pi.sprite = UiShapes.Rounded(12); pi.type = Image.Type.Sliced;
-                    var pt = Ui.Label(pill, T(k, _max), 22, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.62f));
-                    pt.fontStyle = FontStyle.Bold; Ui.Fill(pt.rectTransform);
-                    float w = pt.preferredWidth + 32;
-                    pill.sizeDelta = new Vector2(w, 46);
-                    x += w + 10;
+                    Pic(row, "ico.edit", 36, Palette.TextDim);
+                    Tap(row, () => NoticePopup(mine.Notice));
                 }
             }
+            if (leader && mine.Requests.Count > 0)
+            {
+                var row = Line(list, "Requests", 92);
+                Part(row, T("ui.alliance.requests", Ui.Colored("<b>" + T("ui.alliance.requestCount", mine.Requests.Count) + "</b>", Palette.Seal)), 28, Palette.Text, true);
+                var names = new List<string>();
+                foreach (var who in mine.Requests) { names.Add(Ctx.DisplayName(who)); if (names.Count == 3) break; }
+                Part(row, string.Join(", ", names), 24, Palette.TextDim, grow: true);
+                Part(row, "›", 40, Palette.TextDim);
+                Tap(row, () => RequestsPopup(mine.Requests));
+                if (_moreRequests) { _moreRequests = false; RequestsPopup(mine.Requests); }
+            }
+            _moreRequests = false;
+            if (leader)
+            {
+                var row = Line(list, "Open", 92);
+                Part(row, T("ui.alliance.openSwitch"), 28, Palette.Text, true);
+                Part(row, T(mine.Open ? "ui.alliance.openOn" : "ui.alliance.openOff"), 23, Palette.TextDim, grow: true);
+                Ui.Switch(row, mine.Open, () => Manage(mine.Open ? AllianceActions.Close : AllianceActions.Open, null));
+            }
+
+            // 연합원
+            var info = new Dictionary<string, AllianceMemberInfo>();
+            foreach (var i in infos) info[i.AccountId] = i;
+            AllianceMemberInfo Of(string id) => info.TryGetValue(id, out var x) ? x : new AllianceMemberInfo { AccountId = id };
+            var head = Ui.HeaderRow(list, T("ui.alliance.members"), T("ui.generals.count", mine.Members.Count), 84);
+            Ui.PickButton(head, Root, T("ui.alliance.sort." + _memberSort), new[] { ("flags", T("ui.alliance.sort.flags")), ("level", T("ui.alliance.sort.level")), ("seen", T("ui.alliance.sort.seen")) },
+                _memberSort, id => { _memberSort = id; Replace(new AllianceScreen()); }, 290);
+            long Key(string id) => _memberSort == "flags" ? Of(id).Flags : _memberSort == "level" ? Of(id).Level : id == Ctx.AccountId ? long.MaxValue : Of(id).LastSeenUnixSeconds;
+            var members = new List<string>(mine.Members);
+            members.Sort((a, b) => Key(a) != Key(b) ? Key(b).CompareTo(Key(a)) : mine.Members.IndexOf(a).CompareTo(mine.Members.IndexOf(b)));
+            foreach (var who in members)
+            {
+                string id = who;
+                var row = MemberRow(list, Of(id), id == mine.LeaderAccountId);
+                if (leader && id != Ctx.AccountId) Tap(row, () => MemberPopup(Of(id)));
+            }
+
+            var leave = Ui.Label(list, T("ui.alliance.leave"), 25, TextAnchor.MiddleCenter, Palette.TextDim);
+            Ui.Size(leave, 84);
+            leave.raycastTarget = true;
+            var lb = leave.gameObject.AddComponent<Button>();
+            lb.targetGraphic = leave;
+            lb.onClick.AddListener(() => Ui.Confirm(Root, T("ui.alliance.leaveTitle"), T("ui.alliance.leaveBody", mine.Name), T("ui.alliance.leaveDo"),
+                () => Ctx.LeaveAlliance(Loading.Wrap<AllianceResponse>(Reopen)), (T("ui.common.cancel"), () => { })));
         }
 
-        private void CreateCard(RectTransform list)
+        private static void Tap(RectTransform row, System.Action act)
         {
-            var card = Ui.Card(list, "Create", 22, 12);
-            var title = Ui.Label(card, T("ui.alliance.createTitle"), 36);
-            title.font = Ui.TitleFont;
-            Ui.Size(title, 52);
-            var row = Ui.Row(card, "Row", 96, 16);
-            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            Crest(row, null, 88);
-            var name = Ui.TextInput(row, T("ui.alliance.namePlaceholder"), 12, 88, 30);
-            Ui.Size(name, 88, -1, -1, 1);
-            var go = Ui.PrimaryButton(row, T("ui.alliance.create"), () => Ctx.CreateAlliance(name.text, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 88, 30);
-            Ui.Size(go, 88, 200).flexibleWidth = 0;
+            var b = row.gameObject.AddComponent<Button>();
+            b.targetGraphic = row.GetComponent<Image>();
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); act(); });
         }
 
-        /// <summary>연합 목록 한 장: 문장 · 이름 · 인원 막대 (n/30) · 가입 방식 꼬리표 · [가입] / [가입 신청] / [신청함].</summary>
-        private void AllianceRow(RectTransform list, Alliance a, int max, bool canJoin)
+        /// <summary>연합원 한 줄: 초상 · 닉네임 (연합장) · Lv · 깃발 수 · 마지막 접속. 나 = 금테.</summary>
+        private RectTransform MemberRow(RectTransform list, AllianceMemberInfo m, bool isLeader)
         {
-            var card = Ui.Rect(list, "A_" + a.Id);
-            Ui.Size(card, 150);
+            bool me = m.AccountId == Ctx.AccountId;
+            var row = Line(list, "M_" + m.AccountId, 116);
+            if (me)
+            {
+                row.GetComponent<Image>().color = GoldC;
+                var inner = Ui.Rect(row, "Inner");
+                inner.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                Ui.Fill(inner);
+                inner.offsetMin = new Vector2(4, 4); inner.offsetMax = new Vector2(-4, -4);
+                var ii = Ui.Background(inner, Palette.Card); ii.sprite = UiShapes.Rounded(13); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
+            }
+            string name = Ctx.DisplayName(m.AccountId);
+            var pic = Ui.Rect(row, "Pic");
+            Ui.Size(pic, 84, 84).flexibleWidth = 0;
+            new Portrait(pic, 84, true).Show(me ? Game.Flow.AvatarGeneral.GeneralId : Game.Flow.AvatarGeneral.HiredId, name, Palette.Ally, NameColor(name));
+            var col = Ui.Rect(row, "Info");
+            Ui.Size(col, 92, 0, -1, 1);
+            Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
+            var top = Ui.Rect(col, "Name");
+            Ui.Size(top, 46);
+            var th = top.gameObject.AddComponent<HorizontalLayoutGroup>();
+            th.spacing = 12; th.childAlignment = TextAnchor.MiddleLeft; th.childControlWidth = th.childControlHeight = true; th.childForceExpandWidth = th.childForceExpandHeight = false;
+            Part(top, name, 29, Palette.Text, true);
+            if (isLeader) Tag(top, T("ui.alliance.leader"), GoldDark);
+            Ui.Size(Ui.Label(col, m.Level > 0 ? "Lv." + m.Level : "", 24, TextAnchor.MiddleLeft, Palette.TextDim), 36);
+            Pic(row, "ico.flag", 34, Palette.Seal);
+            Ui.Size(Part(row, m.Flags.ToString("N0"), 28, Palette.Text, true), 60, 64);
+            var seen = Part(row, Seen(me ? Now : m.LastSeenUnixSeconds), 24, me ? Green : Palette.TextDim);
+            seen.alignment = TextAnchor.MiddleRight;
+            Ui.Size(seen, 60, 150);
+            return row;
+        }
+
+        private static void Tag(Transform parent, string text, Color color)
+        {
+            var tag = Ui.Rect(parent, "Tag");
+            var bg = Ui.Background(tag, color); bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
+            var t = Ui.Label(tag, text, 20, TextAnchor.MiddleCenter, Ui.OnAccent);
+            t.fontStyle = FontStyle.Bold; t.raycastTarget = false;
+            Ui.Size(tag, 36, t.preferredWidth + 24).flexibleWidth = 0;
+            Ui.Fill(t.rectTransform);
+        }
+
+        private long Now => Ctx.Clock.UtcNow.ToUnixTimeSeconds();
+
+        /// <summary>마지막 접속을 대강: 접속 중 (10분 안) · n분 전 · n시간 전 · 어제 · n일 전.</summary>
+        private string Seen(long at)
+        {
+            if (at <= 0) return "";
+            long s = System.Math.Max(0, Now - at);
+            if (s < 600) return T("ui.alliance.seen.now");
+            if (s < 3600) return T("ui.alliance.seen.minutes", s / 600 * 10);
+            if (s < 86400) return T("ui.alliance.seen.hours", s / 3600);
+            return s < 2 * 86400 ? T("ui.alliance.seen.yesterday") : T("ui.alliance.seen.days", s / 86400);
+        }
+
+        // ---------------- 2. 팝업: 연합원 · 신청 · 공지 · 만들기 ----------------
+
+        private void MemberPopup(AllianceMemberInfo m)
+        {
+            var (page, close) = PopupBox.Open(App, 940, 320);
+            string id = m.AccountId, name = Ctx.DisplayName(id);
+            Ui.Column(page, 24, 40);
+            MemberRow(page, m, false);
+            var row = Ui.Row(page, "Buttons", 92, 16);
+            void Ask(string key, string action) => Ui.Confirm(App.CurrentRoot, T("ui.alliance." + key), T("ui.alliance." + key + "Ask", name), T("ui.alliance." + key + "Do"), () => { close(); Manage(action, id); }, (T("ui.common.cancel"), () => { }));
+            Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.transfer"), () => Ask("transfer", AllianceActions.Transfer), 92, 28), 92, 0).flexibleWidth = 1;
+            Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.kick"), () => Ask("kick", AllianceActions.Kick), 92, 28), 92, 0).flexibleWidth = 1;
+        }
+
+        private void RequestsPopup(List<string> requests)
+        {
+            float h = Mathf.Min(1300, 190 + requests.Count * 116);
+            var (page, close) = PopupBox.Open(App, 940, h);
+            var t = Ui.Label(Ui.Place(Ui.Rect(page, "Title"), 40, 30, 860, 70), T("ui.alliance.requestTitle"), 40, TextAnchor.MiddleCenter);
+            t.font = Ui.TitleFont; Ui.Fill(t.rectTransform);
+            var area = Ui.Fill(Ui.Rect(page, "Area"));
+            area.offsetMin = new Vector2(20, 36); area.offsetMax = new Vector2(-20, -116);
+            var list = Ui.ScrollList(area, "Requests", 12, 12);
+            Ui.Fill((RectTransform)list.parent.parent);
+            foreach (var who in requests)
+            {
+                string id = who, name = Ctx.DisplayName(who);
+                var row = Line(list, "Req_" + id, 104);
+                Part(row, name, 28, Palette.Text, true, true);
+                void Act(string action) { close(); _moreRequests = requests.Count > 1; Manage(action, id); }
+                Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.reject"), () => Act(AllianceActions.Reject), 72, 25), 72, 140).flexibleWidth = 0;
+                Ui.Size(Ui.PrimaryButton(row, T("ui.alliance.accept"), () => Act(AllianceActions.Accept), 72, 25), 72, 160).flexibleWidth = 0;
+            }
+        }
+
+        private void NoticePopup(string now) => InputPopup(T("ui.alliance.noticeTitle"), T("ui.alliance.noticeHint", Game.Flow.AllianceBook.NoticeMax), now, Game.Flow.AllianceBook.NoticeMax, T("ui.alliance.noticeSave"),
+            (text, close) => Manage(AllianceActions.Notice, null, text, close));
+
+        /// <summary>글 한 줄을 받는 창: 제목 · 입력 · [취소] [확인]. 안 되면 창은 그대로.</summary>
+        private void InputPopup(string title, string hint, string text, int max, string ok, System.Action<string, System.Action> submit)
+        {
+            var (page, close) = PopupBox.Open(App, 940, 420);
+            Ui.Column(page, 24, 40);
+            var t = Ui.Label(page, title, 40, TextAnchor.MiddleCenter);
+            t.font = Ui.TitleFont; Ui.Size(t, 66);
+            var input = Ui.TextInput(page, hint, max, 96, 28);
+            input.text = text ?? "";
+            var row = Ui.Row(page, "Buttons", 92, 16);
+            Ui.Size(Ui.SecondaryButton(row, T("ui.common.cancel"), close, 92, 28), 92, 0).flexibleWidth = 1;
+            Ui.Size(Ui.PrimaryButton(row, ok, () => submit(input.text, close), 92, 30), 92, 0).flexibleWidth = 1;
+        }
+
+        // ---------------- 3. 연합 찾기 ----------------
+
+        private void FindView(RectTransform list, List<Alliance> all)
+        {
+            Hero(list, null, T("ui.alliance.heroTitle"), T("ui.alliance.heroSub"), null, 0f);
+
+            var find = Ui.Row(list, "Find", 88, 16);
+            var fh = find.GetComponent<HorizontalLayoutGroup>();
+            fh.childForceExpandWidth = false; fh.childAlignment = TextAnchor.MiddleLeft;
+            var input = Ui.TextInput(find, T("ui.alliance.searchHint"), 12, 88, 28);
+            Ui.Size(input, 88, 0, -1, 1);
+            input.textComponent.rectTransform.offsetMin = ((Graphic)input.placeholder).rectTransform.offsetMin = new Vector2(76, 0);
+            var glass = Icons.Centered(input.transform, "ico.search", 36, Palette.TextDim).rectTransform;
+            glass.anchorMin = glass.anchorMax = glass.pivot = new Vector2(0f, 0.5f); glass.anchoredPosition = new Vector2(24, 0);
+            input.text = _search;
+            Ui.Size(Ui.PrimaryButton(find, T("ui.alliance.create"), () => InputPopup(T("ui.alliance.createTitle"), T("ui.alliance.namePlaceholder"), null, 12, T("ui.alliance.create"),
+                (name, close) => Ctx.CreateAlliance(name, Loading.Wrap<AllianceResponse>(r => Done(r, close)))), 88, 28), 88, 210).flexibleWidth = 0;
+
+            var opts = Ui.Row(list, "Options", 70, 14);
+            var oh = opts.GetComponent<HorizontalLayoutGroup>();
+            oh.childForceExpandWidth = false; oh.childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(Ui.Button(opts, T("ui.alliance.roomOnly"), () => { _roomOnly = !_roomOnly; Replace(new AllianceScreen()); }, 70, _roomOnly ? Palette.ButtonActive : Palette.Button, 26), 70, 260).flexibleWidth = 0;
+            Ui.Size(Ui.Rect(opts, "Gap"), 70, -1, -1, 1);
+            Ui.PickButton(opts, Root, T("ui.alliance.sort." + _listSort), new[] { ("members", T("ui.alliance.sort.members")), ("new", T("ui.alliance.sort.new")), ("name", T("ui.alliance.sort.name")) },
+                _listSort, id => { _listSort = id; Replace(new AllianceScreen()); }, 290);
+
+            var rows = Ui.Rect(list, "Rows");
+            Ui.Column(rows, 0, 0);
+            void Fill()
+            {
+                Clear(rows);
+                var shown = new List<Alliance>();
+                string q = _search.Trim();
+                foreach (var a in all)
+                    if ((!_roomOnly || a.Members.Count < _max) && (q.Length == 0 || a.Name.IndexOf(q, System.StringComparison.OrdinalIgnoreCase) >= 0)) shown.Add(a);
+                shown.Sort((a, b) =>
+                {
+                    int c = _listSort == "members" ? b.Members.Count.CompareTo(a.Members.Count) : _listSort == "new" ? b.CreatedAtUnixSeconds.CompareTo(a.CreatedAtUnixSeconds) : 0;
+                    return c != 0 ? c : string.CompareOrdinal(a.Name, b.Name);
+                });
+                if (shown.Count == 0) Ui.EmptyNote(rows, T("ui.alliance.none"));
+                else LazyCards.Add(rows, shown.Count, 14f, _ => 144f, (i, host) => AllianceRow(host, shown[i]));
+            }
+            Fill();
+            input.onValueChanged.AddListener(v => { _search = v; Fill(); });
+        }
+
+        /// <summary>연합 목록 한 줄: 문장 · 이름 · 가입 방식 · 인원 막대 · [가입] / [신청] / 신청함 / 가득 참.</summary>
+        private void AllianceRow(RectTransform host, Alliance a)
+        {
+            var card = Ui.Fill(Ui.Rect(host, "A_" + a.Id));
             var bg = Ui.Background(card, Palette.Card); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
-            var crest = Crest(card, a.Name, 110);
+            var crest = Crest(card, a.Name, 104);
             crest.anchorMin = crest.anchorMax = crest.pivot = new Vector2(0f, 0.5f);
+            crest.sizeDelta = new Vector2(104, 104);
             crest.anchoredPosition = new Vector2(22, 0);
-            var nm = Ui.Label(Ui.Place(Ui.Rect(card, "Name"), 154, 18, 460, 54), a.Name, 34);
+            var nm = Ui.Label(Ui.Place(Ui.Rect(card, "Name"), 148, 20, 600, 54), a.Name + "  <size=23>" + Ui.Colored(T(a.Open ? "ui.alliance.modeOpen" : "ui.alliance.modeAsk"), Palette.TextDim) + "</size>", 33);
             nm.fontStyle = FontStyle.Bold; nm.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(nm.rectTransform);
-            var tag = Ui.Place(Ui.Rect(card, "Mode"), 154 + nm.preferredWidth + 16, 26, 10, 40);
-            var ti = Ui.Background(tag, a.Open ? Green : Palette.TextDim); ti.sprite = UiShapes.Rounded(10); ti.type = Image.Type.Sliced;
-            var tt = Ui.Label(tag, T(a.Open ? "ui.alliance.modeOpen" : "ui.alliance.modeAsk"), 20, TextAnchor.MiddleCenter, Ui.OnAccent);
-            tt.fontStyle = FontStyle.Bold; Ui.Fill(tt.rectTransform);
-            tag.sizeDelta = new Vector2(tt.preferredWidth + 24, 40);
-            var track = Ui.Place(Ui.Rect(card, "Track"), 156, 92, 300, 16);
-            var tk = Ui.Background(track, Palette.Track); tk.sprite = UiShapes.Rounded(8); tk.type = Image.Type.Sliced;
-            var fill = Ui.Rect(track, "Fill");
-            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(max > 0 ? Mathf.Clamp01((float)a.Members.Count / max) : 0f, 1f); fill.offsetMin = fill.offsetMax = Vector2.zero;
-            var fi = Ui.Background(fill, GoldC); fi.sprite = UiShapes.Rounded(8); fi.type = Image.Type.Sliced;
-            var mc = Ui.Label(Ui.Place(Ui.Rect(card, "Count"), 470, 80, 160, 40), T("ui.alliance.count", a.Members.Count, max), 24, TextAnchor.MiddleLeft, Palette.TextDim);
+            Gauge(Ui.Place(Ui.Rect(card, "Track"), 150, 94, 380, 16), Palette.Track, _max > 0 ? (float)a.Members.Count / _max : 0f);
+            var mc = Ui.Label(Ui.Place(Ui.Rect(card, "Count"), 548, 82, 160, 40), a.Members.Count + " / " + _max, 24, TextAnchor.MiddleLeft, Palette.TextDim);
             Ui.Fill(mc.rectTransform);
             string id = a.Id;
-            bool requested = a.Requests != null && a.Requests.Contains(Ctx.AccountId);
-            bool can = canJoin && !requested && a.Members.Count < max;
-            var join = can ? Ui.PrimaryButton(card, T(a.Open ? "ui.alliance.join" : "ui.alliance.apply"), () => Ctx.JoinAlliance(id, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 84, 28)
-                : Ui.SecondaryButton(card, T(requested ? "ui.alliance.requested" : "ui.alliance.join"), () => { }, 84, 26);
+            bool requested = a.Requests != null && a.Requests.Contains(Ctx.AccountId), full = a.Members.Count >= _max;
+            var join = full || requested ? Ui.SecondaryButton(card, T(full ? "ui.alliance.fullShort" : "ui.alliance.requested"), () => { }, 80, 26)
+                : Ui.PrimaryButton(card, T(a.Open ? "ui.alliance.join" : "ui.alliance.apply"), () => Ctx.JoinAlliance(id, Loading.Wrap<AllianceResponse>(Reopen)), 80, 28);
             var jr = (RectTransform)join.transform;
             jr.anchorMin = jr.anchorMax = jr.pivot = new Vector2(1f, 0.5f);
             jr.anchoredPosition = new Vector2(-22, 0);
-            jr.sizeDelta = new Vector2(220, 84);
-            if (!can) Ui.SetEnabled(join, false);
+            jr.sizeDelta = new Vector2(200, 80);
+            if (full || requested) Ui.SetEnabled(join, false);
         }
 
-        /// <summary>내 연합: 위 띠(문장 · 이름 · 연합원 막대) · 연합장이면 가입 방식 · 신청 · 연합원 칸(두 줄씩, 연합장 ★ · 나) · 탈퇴.</summary>
-        private void MineView(RectTransform list, Alliance mine, int max)
+        // ---------------- 보내기 · 결과 ----------------
+
+        private void Manage(string action, string who, string text = null, System.Action close = null) =>
+            Ctx.ManageAlliance(action, who, Loading.Wrap<AllianceResponse>(r => Done(r, close)), text);
+
+        /// <summary>입력 창에서 보낸 것: 됐을 때만 창을 닫고 다시 그린다.</summary>
+        private void Done(AllianceResponse r, System.Action close)
         {
-            bool leader = mine.LeaderAccountId == Ctx.AccountId;
-            Hero(list, mine.Name, mine.Name, T(mine.Open ? "ui.alliance.modeOpen" : "ui.alliance.modeAsk") + (leader ? "  ·  " + T("ui.alliance.youLead") : ""),
-                T("ui.alliance.count", mine.Members.Count, max), max > 0 ? (float)mine.Members.Count / max : 0f);
-            if (leader)
-            {
-                var manage = Ui.Card(list, "Manage", 22, 10);
-                var mh = Ui.Row(manage, "Mode", 72, 12);
-                mh.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                mh.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                var ml = Ui.Label(mh, T(mine.Open ? "ui.alliance.openOn" : "ui.alliance.openOff"), 26);
-                ml.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Size(ml, 72, -1, -1, 1);
-                Ui.Size(Ui.SecondaryButton(mh, T(mine.Open ? "ui.alliance.close" : "ui.alliance.open"), () => Ctx.ManageAlliance(mine.Open ? AllianceActions.Close : AllianceActions.Open, null, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 64, 24), 64, 320).flexibleWidth = 0;
-                if (mine.Requests.Count > 0) Ui.Size(Ui.Label(manage, T("ui.alliance.requests", mine.Requests.Count), 26, TextAnchor.MiddleLeft, Palette.Seal), 44);
-                foreach (var who in mine.Requests)
-                {
-                    string id = who;
-                    var row = Ui.Row(manage, "Req" + id, 84, 12);
-                    row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                    row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                    Crest(row, Short(id), 64);
-                    var nl = Ui.Label(row, Short(id), 28); nl.fontStyle = FontStyle.Bold; Ui.Size(nl, 84, -1, -1, 1);
-                    Ui.Size(Ui.PrimaryButton(row, T("ui.alliance.accept"), () => Ctx.ManageAlliance(AllianceActions.Accept, id, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 68, 26), 68, 160).flexibleWidth = 0;
-                    Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.reject"), () => Ctx.ManageAlliance(AllianceActions.Reject, id, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 68, 24), 68, 140).flexibleWidth = 0;
-                }
-            }
-            Ui.SectionHeader(list, T("ui.alliance.members", mine.Members.Count));
-            var grid = Ui.Rect(list, "Members");
-            var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(505, 110); gl.spacing = new Vector2(20, 12);
-            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 2;
-            Ui.Size(grid, ((mine.Members.Count + 1) / 2) * 122);
-            foreach (var who in mine.Members)
-            {
-                string id = who;
-                bool isLeader = id == mine.LeaderAccountId, me = id == Ctx.AccountId;
-                var cell = Ui.Rect(grid, "M_" + id);
-                var cb = Ui.Background(cell, me ? Color.Lerp(Palette.Card, Green, 0.10f) : Palette.Card); cb.sprite = UiShapes.Rounded(14); cb.type = Image.Type.Sliced;
-                var cr = Crest(cell, Short(id), 76);
-                cr.anchorMin = cr.anchorMax = cr.pivot = new Vector2(0f, 0.5f);
-                cr.anchoredPosition = new Vector2(16, 0);
-                var nm = Ui.Label(Ui.Place(Ui.Rect(cell, "Name"), 108, 14, 260, 46), Short(id), 28);
-                nm.fontStyle = FontStyle.Bold; nm.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(nm.rectTransform);
-                var badge = Ui.Label(Ui.Place(Ui.Rect(cell, "Badge"), 108, 58, 260, 38), (isLeader ? Ui.Colored("★ " + T("ui.alliance.leader"), GoldC) + "  " : "") + (me ? T("ui.alliance.me") : ""), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                Ui.Fill(badge.rectTransform);
-                if (leader && !me)
-                {
-                    var kick = Ui.Button(cell, T("ui.alliance.kick"), () => Ctx.ManageAlliance(AllianceActions.Kick, id, Loading.Wrap<AllianceResponse>(r => Reopen(r))), 56, Palette.Danger, 22);
-                    kick.GetComponentInChildren<Text>().color = Ui.OnAccent;
-                    var kr = (RectTransform)kick.transform;
-                    kr.anchorMin = kr.anchorMax = kr.pivot = new Vector2(1f, 0.5f);
-                    kr.anchoredPosition = new Vector2(-14, 0); kr.sizeDelta = new Vector2(130, 56);
-                }
-            }
-            var leaveRow = Ui.Row(list, "Leave", 72, 0);
-            leaveRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-            leaveRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            var leave = Ui.Button(leaveRow, T("ui.alliance.leave"), () => Ui.Confirm(Root, T("ui.alliance.leaveTitle"), T("ui.alliance.leaveBody", mine.Name), T("ui.alliance.leave"),
-                () => Ctx.LeaveAlliance(Loading.Wrap<AllianceResponse>(r => Reopen(r))), (T("ui.common.cancel"), () => { })), 64, Palette.Danger, 24);
-            leave.GetComponentInChildren<Text>().color = Ui.OnAccent;
-            Ui.Size(leave, 64, 220).flexibleWidth = 0;
+            if (close != null && (r == null || !r.Ok)) { Toast.Error(Ctx, r == null ? T("ui.hire.failed") : T("ui.alliance.result." + r.Reason)); return; }
+            close?.Invoke();
+            Reopen(r);
         }
-
-        private string Short(string accountId) => Ctx.DisplayName(accountId);
 
         private void Reopen(AllianceResponse r)
         {
             if (Root == null) return;
             // 결과는 토스트 (2026-11-20), 안 됐으면 오류 창 (2026-12-07)
-            if (r == null || !r.Ok) Toast.Error(Ctx, r == null ? T("ui.hire.failed") : T("ui.alliance.result." + r.Reason));
-            else Toast.Show(T("ui.alliance.result." + r.Reason));
+            if (r == null || !r.Ok) { _moreRequests = false; Toast.Error(Ctx, r == null ? T("ui.hire.failed") : T("ui.alliance.result." + r.Reason)); }
+            else
+            {
+                Toast.Show(T("ui.alliance.result." + r.Reason));
+                // 바뀐 연합을 들고 있던 목록에 바로 적는다 (다시 받는 동안 옛 모습이 보이지 않게)
+                if (_cache != null)
+                {
+                    if (r.Alliance != null)
+                    {
+                        int at = _cache.Alliances.FindIndex(a => a.Id == r.Alliance.Id);
+                        if (at >= 0) _cache.Alliances[at] = r.Alliance; else _cache.Alliances.Add(r.Alliance);
+                    }
+                    _cache.MineId = _cache.Alliances.Find(a => a.Members.Contains(Ctx.AccountId))?.Id;
+                    if (r.Alliance == null && r.Reason != AllianceReasons.Requested) _cache = null; // 탈퇴: 새로 받는다
+                }
+            }
             Replace(new AllianceScreen());
         }
     }

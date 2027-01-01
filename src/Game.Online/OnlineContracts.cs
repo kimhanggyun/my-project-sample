@@ -451,6 +451,18 @@ namespace Game.Online
         public bool Open { get; set; } = true;
         /// <summary>가입 신청한 계정 (Open이 false일 때).</summary>
         public List<string> Requests { get; set; } = new List<string>();
+        /// <summary>연합장이 쓴 한 줄 공지 (R-214, 없으면 null). 연합원에게만 보낸다.</summary>
+        public string Notice { get; set; }
+    }
+
+    /// <summary>연합원 한 명 (R-214): 닉네임 장수 레벨 · 꽂은 깃발 수 · 마지막 접속. 같은 연합원에게만 보낸다.</summary>
+    public sealed class AllianceMemberInfo
+    {
+        public string AccountId { get; set; }
+        public int Level { get; set; }
+        public int Flags { get; set; }
+        /// <summary>마지막 접속 (0 = 모름).</summary>
+        public long LastSeenUnixSeconds { get; set; }
     }
 
     public static class AllianceActions
@@ -460,6 +472,10 @@ namespace Game.Online
         public const string Accept = "accept";
         public const string Reject = "reject";
         public const string Kick = "kick";
+        /// <summary>연합장 넘기기 (R-214): AccountId = 새 연합장 (연합원만).</summary>
+        public const string Transfer = "transfer";
+        /// <summary>공지 쓰기 (R-214): Text (빈 글 = 지움).</summary>
+        public const string Notice = "notice";
     }
 
     /// <summary>연합장의 관리 (R-50): 가입 방식 바꾸기, 신청 수락·거절, 내보내기.</summary>
@@ -467,8 +483,10 @@ namespace Game.Online
     {
         /// <summary><see cref="AllianceActions"/>.</summary>
         public string Action { get; set; }
-        /// <summary>수락·거절·내보내기할 계정.</summary>
+        /// <summary>수락·거절·내보내기·넘겨받을 계정.</summary>
         public string AccountId { get; set; }
+        /// <summary>공지 글.</summary>
+        public string Text { get; set; }
     }
 
     public sealed class AllianceListResponse
@@ -477,6 +495,8 @@ namespace Game.Online
         /// <summary>요청한 계정의 연합 id (없으면 null).</summary>
         public string MineId { get; set; }
         public int MemberMax { get; set; }
+        /// <summary>내 연합원들 (R-214, 연합이 없으면 빈 것).</summary>
+        public List<AllianceMemberInfo> Members { get; set; } = new List<AllianceMemberInfo>();
     }
 
     public sealed class AllianceRequest
@@ -962,6 +982,11 @@ namespace Game.Online
         public const string Comeback = "comeback";
         /// <summary>쿠폰 보상 (R-197): 자원 · 양, Note = 쿠폰 코드.</summary>
         public const string Coupon = "coupon";
+        /// <summary>연합장이 됨 (R-214): 앞 연합장이 넘겼거나 나감. Note = 연합 이름, Amount 0. [확인] = mail.read로 지운다.</summary>
+        public const string AllianceLeader = "allianceLeader";
+
+        /// <summary>받을 것 없이 읽고 지우는 우편 (mail.read).</summary>
+        public static bool ReadOnly(string kind) => kind == AllianceLeader;
     }
 
     /// <summary>출석 결과 (R-112). 받았으면 Mail이 우편함에 들어가 있다.</summary>
@@ -1096,6 +1121,10 @@ namespace Game.Online
         public const string UnitDismiss = "unit.dismiss";
         /// <summary>우편 받기: MailId, Resource(SkillId 칸 대신 PayWith), Count = 양. 서버는 우편이 있는지 먼저 확인한다.</summary>
         public const string MailClaim = "mail.claim";
+        /// <summary>받을 것 없는 우편을 읽고 지우기 (R-214): MailId. 서버는 <see cref="MailKinds.ReadOnly"/> 우편인지 확인한다.</summary>
+        public const string MailRead = "mail.read";
+        /// <summary>장수 도감 수집 보상 받기 (R-215): Grade = 등급 id. 그 등급의 다음 단계 하나.</summary>
+        public const string CollectionClaim = "codex.collect";
         /// <summary>장수 모집: BannerId, Count(1·10), Seed (R-51).</summary>
         public const string GachaDraw = "gacha.draw";
         /// <summary>무료 모집 1회: BannerId, Seed, DoneAtUnixSeconds (R-100). 하루 freeDaily번.</summary>
@@ -1185,6 +1214,8 @@ namespace Game.Online
         public string Situation { get; set; }
         public List<ActionCorps> Corps { get; set; }
         public string GeneralId { get; set; }
+        /// <summary>등급 id (codex.collect, R-215).</summary>
+        public string Grade { get; set; }
         public string SkillId { get; set; }
         public string UnitId { get; set; }
         public string TroopType { get; set; }

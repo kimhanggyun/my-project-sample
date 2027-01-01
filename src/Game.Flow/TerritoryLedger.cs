@@ -64,6 +64,14 @@ namespace Game.Flow
             return sent;
         }
 
+        /// <summary>그 계정이 꽂은 깃발 수 (R-214 연합원 소식).</summary>
+        public static int FlagsOf(IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId)
+        {
+            int n = 0;
+            foreach (var kv in owners) if (kv.Value.OwnerAccountId == accountId && FlagDefs.IsFlagKey(kv.Key)) n++;
+            return n;
+        }
+
         /// <summary>목록 보기: 주인 사본, 요청한 계정의 지역에만 지금 받을 수 있는 수입.</summary>
         /// <param name="allianceOf">계정 → 연합 (없으면 null). 주인의 연합 이름을 붙인다 (R-49).</param>
         public static TerritoryResponse View(TerritoryDefs defs, Dictionary<string, TerritoryOwner> owners, string accountId, long now, Func<string, Alliance> allianceOf = null)

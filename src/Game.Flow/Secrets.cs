@@ -56,8 +56,6 @@ namespace Game.Flow
         public bool Found { get; internal set; }
         /// <summary>못 찾은 칸에 보이는 힌트 키.</summary>
         public string HintKey { get; internal set; }
-        /// <summary>분류 (못 찾아도 보인다).</summary>
-        public string Category { get; internal set; }
         /// <summary>찾은 기록 (찾았고 기록이 있을 때만).</summary>
         public SecretFind Find { get; internal set; }
     }
@@ -68,8 +66,8 @@ namespace Game.Flow
         public string GeneralId { get; internal set; }
         public string Grade { get; internal set; }
         public bool Owned { get; internal set; }
-        /// <summary>얻는 곳: gacha (모집 목록) · start (처음 지급) · story (스토리 합류 · 등용).</summary>
-        public List<string> Sources { get; } = new List<string>();
+        /// <summary>능력치로 나눈 계열 (모집과 같은 기준 R-213): warrior · strategist, 어느 쪽도 아니면 null.</summary>
+        public string Line { get; internal set; }
     }
 
     public sealed class SecretRegistry
@@ -206,32 +204,21 @@ namespace Game.Flow
             {
                 bool found = state.FoundSecrets.Contains(s.Id);
                 state.SecretFinds.TryGetValue(s.Id, out var find);
-                list.Add(new CodexEntry { SecretId = found ? s.Id : null, Found = found, HintKey = found ? null : s.HintKey, Category = s.Category, Find = found ? find : null });
+                list.Add(new CodexEntry { SecretId = found ? s.Id : null, Found = found, HintKey = found ? null : s.HintKey, Find = found ? find : null });
             }
             return list;
         }
 
-        /// <summary>장수 도감 (13 시안): 데이터의 모든 장수 (닉네임 장수 틀 빼고), 가졌는지 · 얻는 곳.</summary>
+        /// <summary>장수 도감 (13 시안): 데이터의 모든 장수 (닉네임 장수 틀 빼고), 가졌는지 · 계열.</summary>
         public static List<GeneralCodexEntry> GeneralCodex(DefinitionSet d, CampaignState state)
         {
             var list = new List<GeneralCodexEntry>();
             foreach (var g in d.Generals.Values)
             {
                 if (AvatarGeneral.IsAvatar(g.Id)) continue;
-                var e = new GeneralCodexEntry { GeneralId = g.Id, Grade = g.Grade, Owned = state.FindGeneral(g.Id) != null };
-                foreach (var b in d.Gacha.Banners.Values) if (Contains(b.Pool, g.Id)) { e.Sources.Add("gacha"); break; }
-                if (d.StartingKit != null && Contains(d.StartingKit.Generals, g.Id)) e.Sources.Add("start");
-                if (e.Sources.Count == 0) e.Sources.Add("story");
-                list.Add(e);
+                list.Add(new GeneralCodexEntry { GeneralId = g.Id, Grade = g.Grade, Line = GeneralLine.Of(g), Owned = state.FindGeneral(g.Id) != null });
             }
             return list;
-        }
-
-        private static bool Contains(IReadOnlyList<string> list, string id)
-        {
-            if (list == null) return false;
-            foreach (var x in list) if (x == id) return true;
-            return false;
         }
     }
 

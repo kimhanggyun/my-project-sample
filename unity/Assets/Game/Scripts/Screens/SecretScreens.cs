@@ -34,13 +34,250 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 도감 (13 시안): 고정 머리([‹] · "도감" · 진행 고리 찾은 수 / 전체 · ⓘ) + 탭 숨은 보상 · 장수.
-    /// 숨은 보상: 분류 칩(아이콘 + 찾은 수) · 3열 도장 격자 (찾은 것 = 주홍 도장 + 이름 + 스킬/특성, 못 찾은 것 = "?" · 눌러야 힌트) · 찾은 것 누르면 자세히 (스텝 · 날짜 · 받은 것 · 받은 장수 · 조건 공개).
-    /// 장수: 등급 칩 · 4열 카드 (가진 장수 초상 · 못 가진 장수 실루엣 "???", 등급 테두리는 보임) · 얻는 곳 · [모집 ›].
+    /// 도감 (13 시안, 2027-01-01 사용자가 고른 시안으로 다시 짬): [장수] [수집 보상] [숨은 보상].
+    /// 장수: 부대 탭과 같은 머리 줄([등급 ▾] [계열 ▾] [보유 ▾]) + 4열 카드 (못 가진 장수 = 그림자 · "???"), 내리면 이어서 나옴.
+    /// 수집 보상 (R-215): 등급마다 다음 단계 하나 · 막대 · [받기]. 숨은 보상 (R-53): 3열 카드, 누르면 그 카드 안에서 힌트 또는 조건 · 받은 장수.
     /// </summary>
     public sealed class CodexScreen : GameScreen
     {
-        /// <summary>타일 오른쪽 위 [NEW] (레이아웃 밖).</summary>
+        private static string _tab = "generals";
+        /// <summary>캡처 도구: 처음 열 탭 (generals / rewards / secrets).</summary>
+        public static string Tab { set => _tab = value; }
+        // 고른 거르기 (null = 전체, 앱을 켜 둔 동안 기억)
+        private static string _grade, _line, _own;
+
+        private static readonly Color Seal = new Color(0.75f, 0.22f, 0.15f);
+        private static readonly Color Dark = new Color(0.2f, 0.19f, 0.18f);
+        private static readonly Color Shade = new Color(0.45f, 0.42f, 0.4f);
+
+        public override void Build()
+        {
+            var (header, body, _) = Ui.PageLayout(Root, 0);
+            Ui.NoTitle(header); // 아래 탭 [도감] 안이라 타이틀 없음
+            var tabs = Ui.MajorTabs(header, new[] { ("generals", T("ui.codex.tab.generals"), "fig.general"), ("rewards", T("ui.codex.tab.rewards"), "fig.coins"), ("secrets", T("ui.codex.tab.secrets"), "fig.scroll") },
+                _tab, id => { _tab = id; Replace(new CodexScreen()); }, band: false);
+            if (_tab != "rewards" && CollectionRewards.AnyReady(Ctx.Defs, Ctx.State)) Mark(tabs, 2f / 3f); // 받을 수집 보상
+            if (_tab != "secrets" && Ctx.CodexHasNew) Mark(tabs, 1f);
+            if (_tab == "rewards") BuildRewards(body);
+            else if (_tab == "secrets") BuildSecrets(body);
+            else BuildGenerals(body);
+        }
+
+        /// <summary>탭 오른쪽 위 빨간 점 (right = 그 탭 오른쪽 끝의 가로 자리 0~1).</summary>
+        private static void Mark(RectTransform tabs, float right)
+        {
+            var dot = Ui.Rect(tabs, "Alert");
+            dot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            dot.anchorMin = dot.anchorMax = new Vector2(right, 1f);
+            dot.sizeDelta = new Vector2(22, 22);
+            dot.anchoredPosition = new Vector2(-24, -24);
+            var img = Ui.Background(dot, Palette.Seal);
+            img.sprite = UiShapes.Circle; img.raycastTarget = false;
+        }
+
+        // ---------------- 장수 ----------------
+
+        private void BuildGenerals(RectTransform body)
+        {
+            ScrollMemory.Keep(body, "codex." + _grade + "." + _line + "." + _own);
+            var all = SecretEngine.GeneralCodex(Ctx.Defs, Ctx.State);
+            int owned = 0;
+            foreach (var g in all) if (g.Owned) owned++;
+            List<GeneralCodexEntry> Pick(string grade, string line, string own) =>
+                all.FindAll(g => (grade == null || g.Grade == grade) && (line == null || g.Line == line) && (own == null || g.Owned == (own == "yes")));
+
+            var head = Ui.HeaderRow(body, T("ui.codex.tab.generals"), owned.ToString("N0") + " / " + all.Count.ToString("N0"));
+            void Filter(string key, string current, IEnumerable<(string id, string name)> options, System.Func<string, int> count, System.Action<string> pick)
+            {
+                var items = new List<(string, string)> { ("", T("ui.filter.all") + "  " + Ui.Colored(T("ui.generals.count", count(null).ToString("N0")), Palette.TextDim)) };
+                string now = T("ui.filter.all");
+                foreach (var (id, name) in options)
+                {
+                    items.Add((id, name + "  " + Ui.Colored(T("ui.generals.count", count(id).ToString("N0")), Palette.TextDim)));
+                    if (id == current) now = name;
+                }
+                Ui.PickButton(head, Root, T(key, now), items, current ?? "", id => { pick(id == "" ? null : id); Replace(new CodexScreen()); }, 222);
+            }
+            var grades = new List<(string, string)>();
+            var byRank = new List<GachaGradeDef>(Ctx.Defs.Gacha.Grades);
+            byRank.Sort((a, b) => b.Rank.CompareTo(a.Rank));
+            foreach (var gr in byRank) if (all.Exists(g => g.Grade == gr.Id)) grades.Add((gr.Id, T("grade." + gr.Id))); // 신화(나만)는 도감에 없음
+            Filter("ui.generals.grade", _grade, grades, id => Pick(id, _line, _own).Count, id => _grade = id);
+            Filter("ui.codex.line", _line, new[] { (GeneralLine.Warrior, T("ui.codex.line.warrior")), (GeneralLine.Strategist, T("ui.codex.line.strategist")) }, id => Pick(_grade, id, _own).Count, id => _line = id);
+            Filter("ui.codex.own", _own, new[] { ("yes", T("ui.codex.own.yes")), ("no", T("ui.codex.own.no")) }, id => Pick(_grade, _line, id).Count, id => _own = id);
+
+            var shown = Pick(_grade, _line, _own);
+            shown.Sort((a, b) =>
+            {
+                int ra = Ctx.Defs.Gacha.Grade(a.Grade)?.Rank ?? -1, rb = Ctx.Defs.Gacha.Grade(b.Grade)?.Rank ?? -1;
+                if (ra != rb) return rb.CompareTo(ra);
+                if (a.Owned != b.Owned) return a.Owned ? -1 : 1;
+                return string.CompareOrdinal(a.GeneralId, b.GeneralId);
+            });
+            if (shown.Count == 0) { Ui.EmptyNote(body, T("ui.filter.none")); return; }
+            const int Cols = 4;
+            LazyCards.Add(body, (shown.Count + Cols - 1) / Cols, 12f, _ => 236f, (r, host) =>
+            {
+                for (int i = r * Cols; i < System.Math.Min(shown.Count, (r + 1) * Cols); i++) GeneralCell(Cell(host, i % Cols, Cols), shown[i]);
+            });
+        }
+
+        /// <summary>줄 안의 칸 하나 (col번째, 가로를 cols로 똑같이 나눔).</summary>
+        private static RectTransform Cell(RectTransform row, int col, int cols)
+        {
+            var c = Ui.Rect(row, "C" + col);
+            c.anchorMin = new Vector2((float)col / cols, 0f); c.anchorMax = new Vector2((col + 1f) / cols, 1f);
+            c.offsetMin = new Vector2(6f, 0f); c.offsetMax = new Vector2(-6f, 0f);
+            return c;
+        }
+
+        private void GeneralCell(RectTransform cell, GeneralCodexEntry g)
+        {
+            var color = GradeLabel.ColorOf(g.Grade);
+            var frame = Ui.Background(cell, color); frame.sprite = UiShapes.Rounded(16); frame.type = Image.Type.Sliced;
+            var inner = Ui.Fill(Ui.Rect(cell, "Inner"));
+            inner.offsetMin = new Vector2(4, 4); inner.offsetMax = new Vector2(-4, -4);
+            var ii = Ui.Background(inner, g.Owned ? Palette.Card : Color.Lerp(Palette.Card, Shade, 0.28f)); ii.sprite = UiShapes.Rounded(13); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
+            var pic = Ui.Rect(cell, "Pic");
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
+            pic.sizeDelta = new Vector2(150, 150); pic.anchoredPosition = new Vector2(0, -20);
+            string name = g.Owned ? Ctx.GeneralName(g.GeneralId) : "???";
+            if (g.Owned) new Portrait(pic, 150, true).Show(g.GeneralId, name, color);
+            else
+            {
+                var pb = Ui.Background(pic, Shade); pb.sprite = UiShapes.Circle; pb.raycastTarget = false;
+                Icons.Centered(pic, "ico.user", 96, Dark);
+            }
+            var nm = Ui.Label(cell, name, 24, TextAnchor.MiddleCenter, g.Owned ? Palette.Text : Palette.TextDim);
+            nm.raycastTarget = false; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (g.Owned) nm.fontStyle = FontStyle.Bold;
+            nm.rectTransform.anchorMin = Vector2.zero; nm.rectTransform.anchorMax = new Vector2(1f, 0f); nm.rectTransform.pivot = new Vector2(0.5f, 0f);
+            nm.rectTransform.sizeDelta = new Vector2(0f, 44f); nm.rectTransform.anchoredPosition = new Vector2(0f, 12f);
+            if (!g.Owned) return;
+            string gid = g.GeneralId;
+            var b = cell.gameObject.AddComponent<Button>();
+            b.targetGraphic = frame;
+            b.onClick.AddListener(() => App.Show(new GeneralScreen(gid)));
+        }
+
+        // ---------------- 수집 보상 (R-215) ----------------
+
+        private void BuildRewards(RectTransform body)
+        {
+            foreach (var row in CollectionRewards.Progress(Ctx.Defs, Ctx.State))
+            {
+                var p = row;
+                var card = Ui.Card(body, p.Grade, 24, 14);
+                var top = Ui.Row(card, "Top", 60, 16);
+                var th = top.GetComponent<HorizontalLayoutGroup>();
+                th.childForceExpandWidth = th.childForceExpandHeight = false; th.childAlignment = TextAnchor.MiddleLeft;
+                var tag = Ui.Rect(top, "Grade");
+                Ui.Size(tag, 44, 100).flexibleWidth = 0;
+                var tb = Ui.Background(tag, GradeLabel.ColorOf(p.Grade)); tb.sprite = UiShapes.Rounded(11); tb.type = Image.Type.Sliced;
+                var tt = Ui.Label(tag, T("grade." + p.Grade), 24, TextAnchor.MiddleCenter, Ui.OnAccent);
+                tt.fontStyle = FontStyle.Bold; Ui.Fill(tt.rectTransform);
+                var goal = Ui.Label(top, p.Next == null ? T("ui.codex.rewardDone") : T("ui.codex.rewardGoal", p.Next.Count.ToString("N0")), 30, TextAnchor.MiddleLeft);
+                goal.fontStyle = FontStyle.Bold;
+                Ui.Size(goal, 60, -1, -1, 1);
+                if (p.Next != null) Ui.Size(Icons.Value(Ctx, top, p.Next.Resource, p.Next.Amount.ToString("N0"), 44, 30), 60).flexibleWidth = 0;
+
+                int target = p.Next?.Count ?? p.Owned;
+                var low = Ui.Row(card, "Low", 76, 20);
+                var lh = low.GetComponent<HorizontalLayoutGroup>();
+                lh.childForceExpandWidth = false; lh.childAlignment = TextAnchor.MiddleLeft;
+                var hold = Ui.Rect(low, "Bar");
+                Ui.Size(hold, 76, -1, -1, 1);
+                var track = Ui.Rect(hold, "Track");
+                track.anchorMin = new Vector2(0f, 0.5f); track.anchorMax = new Vector2(1f, 0.5f); track.sizeDelta = new Vector2(0f, 18f);
+                var ti = Ui.Background(track, Palette.Track); ti.sprite = UiShapes.Rounded(9); ti.type = Image.Type.Sliced;
+                var fill = Ui.Rect(track, "Fill");
+                fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(target <= 0 ? 0f : Mathf.Clamp01((float)p.Owned / target), 1f); fill.offsetMin = fill.offsetMax = Vector2.zero;
+                var fi = Ui.Background(fill, Palette.Good); fi.sprite = UiShapes.Rounded(9); fi.type = Image.Type.Sliced;
+                var n = Ui.Label(low, p.Next == null ? p.Owned.ToString("N0") : System.Math.Min(p.Owned, target).ToString("N0") + " / " + target.ToString("N0"), 26, TextAnchor.MiddleRight, Palette.TextDim);
+                Ui.Size(n, 76, 130).flexibleWidth = 0;
+                if (p.Next == null) continue;
+                var get = p.CanClaim ? Ui.PrimaryButton(low, T("ui.hire.claim"), () => Claim(p), 76, 28) : Ui.SecondaryButton(low, T("ui.codex.collecting"), () => { }, 76, 25);
+                Ui.Size(get, 76, 190).flexibleWidth = 0;
+                if (!p.CanClaim) Ui.SetEnabled(get, false);
+            }
+        }
+
+        private void Claim(CollectionProgress p)
+        {
+            if (!Ctx.Do(PlayerActionRunner.ClaimCollection(p.Grade))) { Toast.Show(T("ui.hire.failed"), bad: true); return; }
+            Toast.Show(T("ui.territory.got", MailScreen.Amounts(Ctx, new SortedDictionary<string, long> { [p.Next.Resource] = p.Next.Amount })));
+            Replace(new CodexScreen());
+        }
+
+        // ---------------- 숨은 보상 (R-53) ----------------
+
+        private void BuildSecrets(RectTransform body)
+        {
+            var codex = SecretEngine.Codex(Ctx.Defs, Ctx.State);
+            int found = 0;
+            foreach (var e in codex) if (e.Found) found++;
+            Ui.HeaderRow(body, T("ui.codex.tab.secrets"), found + " / " + codex.Count);
+            const int Cols = 3;
+            RectTransform row = null;
+            for (int i = 0; i < codex.Count; i++)
+            {
+                if (i % Cols == 0) { row = Ui.Rect(body, "Row" + i); Ui.Size(row, 320); }
+                SecretCell(Cell(row, i % Cols, Cols), codex[i], Ctx.Defs.Secrets[i]);
+            }
+        }
+
+        /// <summary>숨은 보상 카드: 앞 = 도장 · 이름 · 꼬리표 (못 찾음 = "?"), 누르면 그 자리에서 뒤집혀 조건 · 받은 장수 (못 찾음 = 힌트), 다시 누르면 앞.</summary>
+        private void SecretCell(RectTransform cell, CodexEntry e, SecretDef def)
+        {
+            var bg = Ui.Background(cell, e.Found ? Palette.Card : Dark); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
+            bool back = false;
+            RectTransform face = null;
+            string name = def.RewardTrait != null ? T("trait." + def.RewardTrait)
+                : def.RewardSkill != null ? (Ctx.Defs.Skills.TryGetValue(def.RewardSkill, out var sd) ? T(sd.NameKey) : def.RewardSkill)
+                : def.RewardCosmetic != null ? T("cos." + def.RewardCosmetic) : SecretText.Name(Ctx, def.Id);
+            string kind = T(def.RewardTrait != null ? "ui.codex.trait" : def.RewardSkill != null ? "ui.codex.skill" : "ui.codex.cosmetic");
+            var light = new Color(0.9f, 0.86f, 0.78f);
+            Text Line(string text, int size, Color color, bool bold = false)
+            {
+                var t = Ui.Label(face, text, size, TextAnchor.MiddleCenter, color);
+                t.raycastTarget = false;
+                if (bold) t.fontStyle = FontStyle.Bold;
+                return t;
+            }
+            void Draw()
+            {
+                if (face != null) { face.gameObject.SetActive(false); Object.Destroy(face.gameObject); }
+                face = Ui.Fill(Ui.Rect(cell, "Face"));
+                Ui.Column(face, 12, 20).childAlignment = TextAnchor.MiddleCenter;
+                if (back)
+                {
+                    Line(e.Found ? name : T("ui.codex.hint"), 27, e.Found ? Palette.Text : new Color(0.95f, 0.8f, 0.45f), true);
+                    Line(e.Found ? T("secret.condition." + def.Id) : e.HintKey != null ? T(e.HintKey) : "?", 23, e.Found ? Palette.TextDim : light);
+                    if (e.Found && e.Find?.GeneralId != null) Line(T("ui.codex.receiver") + "\n" + Ui.Colored(Ctx.GeneralName(e.Find.GeneralId), Palette.Text), 23, Palette.TextDim);
+                    return;
+                }
+                var hold = Ui.Rect(face, "Hold");
+                Ui.Size(hold, 130);
+                var stamp = Ui.Rect(hold, "Stamp");
+                stamp.anchorMin = stamp.anchorMax = new Vector2(0.5f, 0.5f); stamp.sizeDelta = new Vector2(130, 130);
+                var si = Ui.Background(stamp, e.Found ? Seal : Shade); si.sprite = UiShapes.Circle; si.raycastTarget = false;
+                if (e.Found) Icons.Centered(stamp, def.RewardSkill != null ? "ico.skill" : "ico.user", 72, Color.white); // 스킬 = 별, 특성 = 사람
+                else
+                {
+                    var q = Ui.Label(stamp, "?", 68, TextAnchor.MiddleCenter, light);
+                    q.raycastTarget = false; Ui.Fill(q.rectTransform);
+                }
+                Line(e.Found ? name : T("ui.codex.notFound"), e.Found ? 29 : 24, e.Found ? Palette.Text : light, e.Found);
+                if (e.Found) Line(kind, 22, Palette.Ally, true);
+                if (e.Found && Ctx.CodexIsNew(def.Id)) NewMark(face); // 새로 찾은 것: 눌러 볼 때까지
+            }
+            Draw();
+            var b = cell.gameObject.AddComponent<Button>();
+            b.targetGraphic = bg;
+            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); if (e.Found) Ctx.SeeCodex(def.Id); back = !back; Draw(); });
+        }
+
+        /// <summary>카드 오른쪽 위 [NEW] (레이아웃 밖).</summary>
         private void NewMark(RectTransform tile)
         {
             var tag = Ui.Rect(tile, "New");
@@ -52,242 +289,6 @@ namespace Game.Unity.Screens
             var t = Ui.Label(tag, T("ui.codex.new"), 20, TextAnchor.MiddleCenter, Color.white);
             t.fontStyle = FontStyle.Bold;
             Ui.Fill(t.rectTransform);
-        }
-
-        private static string _tab = "secrets";
-        /// <summary>캡처 도구: 처음 열 탭 (secrets / generals).</summary>
-        public static string Tab { set => _tab = value; }
-        private static string _cat = "all";
-        private static string _grade = "all";
-        private readonly string _hint;
-        private readonly string _detail;
-
-        private static readonly Color Seal = new Color(0.75f, 0.22f, 0.15f);
-        private static readonly Color Dark = new Color(0.2f, 0.19f, 0.18f);
-
-        public CodexScreen(string hint = null, string detail = null) { _hint = hint; _detail = detail; }
-
-        public override void Build()
-        {
-            var (header, body, _) = Ui.PageLayout(Root, 0);
-            var codex = SecretEngine.Codex(Ctx.Defs, Ctx.State);
-            var gens = SecretEngine.GeneralCodex(Ctx.Defs, Ctx.State);
-            int found = 0, owned = 0;
-            foreach (var e in codex) if (e.Found) found++;
-            foreach (var g in gens) if (g.Owned) owned++;
-
-            // [‹]: 숨은 보상 자세히를 볼 때만 (목록으로). 아래 탭 [도감]으로 열린 목록은 뒤로 없음 (2026-11-20 사용자, 탭이라).
-            // 탭 밖에서 따로 연 목록(캡처 등)은 예전처럼 장수 탭으로.
-            System.Action back = _detail != null ? () => Replace(new CodexScreen())
-                : HostTab == null ? () => App.ShowMain("general") : (System.Action)null;
-            var top = Ui.TitleBar(header, T("ui.codex.head"), back);
-            bool sec = _tab == "secrets";
-            Ring(top, sec ? found : owned, sec ? codex.Count : gens.Count);
-            Ui.MajorTabs(header, new[] { ("secrets", T("ui.codex.tab.secrets"), "fig.scroll"), ("generals", T("ui.codex.tab.generals"), "fig.general") }, _tab, id => { _tab = id; Replace(new CodexScreen()); }, band: false);
-
-            if (!sec) BuildGenerals(header, body, gens);
-            else if (_detail != null) BuildDetail(body, codex);
-            else BuildSecrets(header, body, codex);
-        }
-
-        /// <summary>진행 고리: 원 안에 찾은 수 / 전체.</summary>
-        private void Ring(Transform parent, int n, int total)
-        {
-            var ring = Ui.Rect(parent, "Ring");
-            Ui.Size(ring, 100, 100);
-            Ui.Background(ring, Palette.Card).sprite = UiShapes.Circle;
-            var fill = Ui.Rect(ring, "Fill");
-            Ui.Fill(fill);
-            var img = Ui.Background(fill, Palette.Good);
-            img.sprite = UiShapes.Circle;
-            img.type = Image.Type.Filled;
-            img.fillMethod = Image.FillMethod.Radial360;
-            img.fillOrigin = 2;
-            img.fillClockwise = true;
-            img.fillAmount = total <= 0 ? 0f : (float)n / total;
-            var hole = Ui.Rect(ring, "Hole");
-            Ui.Fill(hole);
-            hole.offsetMin = new Vector2(10, 10);
-            hole.offsetMax = new Vector2(-10, -10);
-            Ui.Background(hole, Palette.Card).sprite = UiShapes.Circle;
-            Ui.Fill(Ui.Label(ring, n + "/" + total, 24, TextAnchor.MiddleCenter).rectTransform);
-        }
-
-        private static string CatIcon(string cat)
-        {
-            switch (cat)
-            {
-                case "story": return "ico.codex";
-                case "battle": return "ico.battle";
-                case "duel": return "ico.sword";
-                case "land": return "ico.flag";
-                case "merc": return "ico.group";
-                default: return "ico.skill";
-            }
-        }
-
-        // ---- 숨은 보상: 칩 + 도장 격자 ----
-        private void BuildSecrets(RectTransform header, RectTransform body, List<CodexEntry> codex)
-        {
-            var chips = new List<(string, string)> { ("all", T("ui.codex.cat.all")) };
-            foreach (var c in SecretDef.Categories)
-            {
-                int n = 0, f = 0;
-                foreach (var e in codex) if (e.Category == c) { n++; if (e.Found) f++; }
-                chips.Add((c, T("ui.codex.cat." + c) + " " + f + "/" + n));
-            }
-            Ui.MinorTabs(header, chips, _cat, id => { _cat = id; Replace(new CodexScreen()); });
-
-            var defs = Ctx.Defs.Secrets;
-            RectTransform row = null;
-            int col = 0;
-            for (int i = 0; i < codex.Count; i++)
-            {
-                var e = codex[i];
-                if (_cat != "all" && e.Category != _cat) continue;
-                if (col % 3 == 0) row = Ui.Row(body, "Row" + i, 340, 14);
-                col++;
-                var def = defs[i];
-                var tile = Ui.Card(row, def.Id, 12, 4);
-                Ui.Size(tile, 340, 300, -1, 1);
-                tile.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-                // 분류 표시: 왼쪽 위 작은 그림 (2026-12-13 한자 글자 대신)
-                var catRow = Ui.Rect(tile, "Cat");
-                Ui.Size(catRow, 28);
-                var catPic = Icons.Centered(catRow, CatIcon(e.Category), 26, Palette.TextDim).rectTransform;
-                catPic.anchorMin = catPic.anchorMax = catPic.pivot = new Vector2(0f, 0.5f);
-                catPic.anchoredPosition = Vector2.zero;
-                var stamp = Ui.Rect(tile, "Stamp");
-                Ui.Size(stamp, 130, 130);
-                string id = def.Id;
-                if (e.Found)
-                {
-                    Ui.Background(stamp, Seal).sprite = UiShapes.Circle;
-                    Icons.Centered(stamp, def.RewardSkill != null ? "ico.skill" : "ico.user", 72, Color.white); // 스킬 = 별, 특성 = 사람
-                    Ui.Label(tile, SecretText.Name(Ctx, id), 24, TextAnchor.MiddleCenter);
-                    Ui.Tag(tile, T(def.RewardSkill != null ? "ui.codex.skill" : "ui.codex.trait"), Palette.Ally, 18, 34);
-                    if (Ctx.CodexIsNew(id)) NewMark(tile); // 새로 찾은 것 (13 시안 3): 눌러 볼 때까지
-                    tile.gameObject.AddComponent<Button>().onClick.AddListener(() => { Ctx.SeeCodex(id); Replace(new CodexScreen(null, id)); });
-                }
-                else
-                {
-                    var bg = tile.GetComponent<Image>();
-                    if (bg != null) bg.color = Dark;
-                    Ui.Background(stamp, new Color(0.45f, 0.42f, 0.4f)).sprite = UiShapes.Circle;
-                    Ui.Fill(Ui.Label(stamp, "?", 64, TextAnchor.MiddleCenter, new Color(0.85f, 0.82f, 0.78f)).rectTransform);
-                    bool open = _hint == id;
-                    Ui.Label(tile, open && e.HintKey != null ? T(e.HintKey) : T("ui.codex.tapHint"), 20, TextAnchor.MiddleCenter, open ? new Color(0.95f, 0.9f, 0.7f) : new Color(0.7f, 0.67f, 0.63f));
-                    tile.gameObject.AddComponent<Button>().onClick.AddListener(() => Replace(new CodexScreen(open ? null : id)));
-                }
-            }
-            if (row != null) for (; col % 3 != 0; col++) Ui.Size(Ui.Rect(row, "Pad"), 340, 300, -1, 1);
-            if (_cat == "all" || _cat == "land" || _cat == "merc")
-            {
-                var later = Ui.Card(body, "Later", 16, 4);
-                Ui.Label(later, T("ui.codex.later"), 22, TextAnchor.MiddleCenter, Palette.TextDim);
-            }
-        }
-
-        // ---- 찾은 것 자세히 ----
-        private void BuildDetail(RectTransform body, List<CodexEntry> codex)
-        {
-            SecretDef def = null;
-            CodexEntry entry = null;
-            for (int i = 0; i < codex.Count; i++) if (codex[i].SecretId == _detail) { entry = codex[i]; def = Ctx.Defs.Secrets[i]; }
-            if (def == null) { Ui.Label(body, T("ui.codex.unknown"), Ui.FontSmall); return; }
-            var card = Ui.Card(body, "Detail", 24, 10);
-            card.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-            var stamp = Ui.Rect(card, "Stamp");
-            Ui.Size(stamp, 230, 230);
-            Ui.Background(stamp, Seal).sprite = UiShapes.Circle;
-            Icons.Centered(stamp, def.RewardSkill != null ? "ico.skill" : "ico.user", 128, Color.white);
-            Ui.Label(card, SecretText.Name(Ctx, def.Id), Ui.FontTitle - 14, TextAnchor.MiddleCenter);
-            var tags = Ui.Row(card, "Tags", 48, 8);
-            Ui.Spacer(tags, 0, 1);
-            Ui.Size(Ui.Tag(tags, T("ui.codex.cat." + def.Category), Palette.TextDim, 20, 44), width: 180);
-            var find = entry.Find;
-            if (find?.StepId != null) Ui.Size(Ui.Tag(tags, T("step." + find.StepId + ".name"), Palette.Ally, 20, 44), width: 260);
-            if (find != null && find.AtUnixSeconds > 0) Ui.Size(Ui.Tag(tags, System.DateTimeOffset.FromUnixTimeSeconds(find.AtUnixSeconds).ToLocalTime().ToString("yyyy.MM.dd"), Palette.TextDim, 20, 44), width: 200);
-            Ui.Spacer(tags, 0, 1);
-
-            var got = Ui.Card(body, "Got", 18, 6);
-            Ui.Label(got, T("ui.codex.got"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Label(got, SecretText.Reward(Ctx, def), 26);
-            if (find?.GeneralId != null) Ui.Label(got, T("ui.codex.receiver") + "  " + Ui.Colored(Ctx.GeneralName(find.GeneralId), Palette.Ally), 24);
-            var cond = Ui.Card(body, "Condition", 18, 6);
-            Ui.Label(cond, T("ui.codex.condition"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Label(cond, T("secret.condition." + def.Id), 24);
-            // 그 전투 녹화가 남아 있으면 바로 보기 (녹화 목록의 재생과 같은 확인 경로)
-            var battle = find == null ? null : Ctx.Replays.FindNear(find.StepId, find.AtUnixSeconds);
-            if (battle != null) Ui.Button(body, T("ui.codex.watchBattle"), () => PlayBattle(battle), 88, fontSize: 26);
-            Ui.Button(body, T("ui.common.close"), () => Replace(new CodexScreen()), 96, fontSize: 28);
-        }
-
-        private void PlayBattle(Game.Flow.ReplayRecord rec)
-        {
-            var playback = Ctx.ReplayService.Check(rec);
-            if (playback.Ok) { App.Show(CrowdSortie.Replay(Ctx, playback)); return; }
-            Ctx.MarkReplayUnplayable(rec.Id);
-            App.Show(new ReplayListScreen(T(playback.Status == ReplayStatus.VersionChanged ? "ui.replay.versionChanged" : "ui.replay.broken")));
-        }
-
-        // ---- 장수 도감 ----
-        /// <summary>장수 도감에 지금 보이는 수 (장수 1000명 — 한 번에 다 만들지 않고 [더 보기]로 늘림, 2026-12-03).</summary>
-        private static int _shownGenerals = PageSize;
-        private const int PageSize = 48;
-
-        private void BuildGenerals(RectTransform header, RectTransform body, List<GeneralCodexEntry> gens)
-        {
-            var chips = new List<(string, string)> { ("all", T("ui.codex.cat.all")) };
-            foreach (var gr in Ctx.Defs.Gacha.Grades) if (gr.Rate > Game.Foundation.Math.Fix.Zero) chips.Add((gr.Id, T("grade." + gr.Id))); // 신화(확률 0, 나만)는 도감에 없음
-            Ui.MinorTabs(header, chips, _grade, id => { _grade = id; _shownGenerals = PageSize; Replace(new CodexScreen()); });
-            gens.Sort((a, b) =>
-            {
-                int ra = Ctx.Defs.Gacha.Grade(a.Grade)?.Rank ?? -1, rb = Ctx.Defs.Gacha.Grade(b.Grade)?.Rank ?? -1;
-                if (ra != rb) return rb.CompareTo(ra);
-                if (a.Owned != b.Owned) return a.Owned ? -1 : 1;
-                return string.CompareOrdinal(a.GeneralId, b.GeneralId);
-            });
-            RectTransform row = null;
-            int col = 0, total = 0;
-            foreach (var g in gens) if (_grade == "all" || g.Grade == _grade) total++;
-            foreach (var g in gens)
-            {
-                if (_grade != "all" && g.Grade != _grade) continue;
-                if (col >= _shownGenerals) break;
-                if (col % 4 == 0) row = Ui.Row(body, "Row" + col, 330, 10);
-                col++;
-                var color = GradeLabel.ColorOf(g.Grade);
-                var card = Ui.Card(row, g.GeneralId, 8, 4);
-                Ui.Size(card, 330, 220, -1, 1);
-                card.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-                var outline = card.gameObject.AddComponent<Outline>();
-                outline.effectColor = color;
-                outline.effectDistance = new Vector2(4, -4);
-                var pic = Ui.Rect(card, "Pic");
-                Ui.Size(pic, 160, 160);
-                if (g.Owned) new Portrait(pic, 160, true).Show(g.GeneralId, Ctx.GeneralName(g.GeneralId), color);
-                else
-                {
-                    Ui.Background(pic, Dark).sprite = UiShapes.Circle;
-                    Ui.Fill(Ui.Label(pic, "?", 60, TextAnchor.MiddleCenter, new Color(0.5f, 0.47f, 0.44f)).rectTransform);
-                }
-                Ui.Label(card, g.Owned ? Ctx.GeneralName(g.GeneralId) : "???", 22, TextAnchor.MiddleCenter, g.Owned ? Palette.Text : Palette.TextDim);
-                var src = new List<string>();
-                foreach (var s in g.Sources) src.Add(T("ui.codex.src." + s));
-                Ui.Label(card, string.Join(" · ", src), 18, TextAnchor.MiddleCenter, Palette.TextDim);
-                if (g.Owned)
-                {
-                    string gid = g.GeneralId;
-                    card.gameObject.AddComponent<Button>().onClick.AddListener(() => App.Show(new GeneralScreen(gid)));
-                }
-            }
-            if (row != null) for (int k = col; k % 4 != 0; k++) Ui.Size(Ui.Rect(row, "Pad"), 330, 220, -1, 1);
-            if (col < total)
-                Ui.SecondaryButton(body, T("ui.codex.more", col.ToString("N0"), total.ToString("N0")), () => { _shownGenerals += PageSize; Replace(new CodexScreen()); }, 80, 26);
-            var more = Ui.Card(body, "More", 16, 6);
-            Ui.Label(more, T("ui.codex.missing"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-            Ui.Button(more, T("ui.codex.toGacha"), () => App.ShowMain("gacha"), 76, fontSize: 26);
         }
     }
 }

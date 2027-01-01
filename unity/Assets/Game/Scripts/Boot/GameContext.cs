@@ -780,8 +780,8 @@ namespace Game.Unity.Boot
         public void CreateAlliance(string name, Action<AllianceResponse> done) => Online.CreateAlliance(name, done);
         public void JoinAlliance(string id, Action<AllianceResponse> done) => Online.JoinAlliance(id, done);
         public void LeaveAlliance(Action<AllianceResponse> done) => Online.LeaveAlliance(done);
-        public void ManageAlliance(string action, string accountId, Action<AllianceResponse> done) =>
-            Online.ManageAlliance(new AllianceManageRequest { Action = action, AccountId = accountId }, done);
+        public void ManageAlliance(string action, string accountId, Action<AllianceResponse> done, string text = null) =>
+            Online.ManageAlliance(new AllianceManageRequest { Action = action, AccountId = accountId, Text = text }, done);
 
 
         /// <summary>
@@ -886,6 +886,14 @@ namespace Game.Unity.Boot
         public bool ClaimMail(Mail mail)
         {
             if (mail?.Id == null || ClaimedMail.Contains(mail.Id) || !Do(PlayerActionRunner.ClaimMail(mail))) return false;
+            ClaimedMail.Add(mail.Id);
+            return true;
+        }
+
+        /// <summary>받을 것 없는 우편을 읽고 지우기 (행동 mail.read, R-214).</summary>
+        public bool ReadMail(Mail mail)
+        {
+            if (mail?.Id == null || ClaimedMail.Contains(mail.Id) || !Do(PlayerActionRunner.ReadMail(mail))) return false;
             ClaimedMail.Add(mail.Id);
             return true;
         }

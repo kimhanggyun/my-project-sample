@@ -894,8 +894,9 @@ namespace Game.Flow
         /// 공성전 출진 검사 (기기 · 서버 같은 코드, R-97 · R-172): 깃발이 있고, 내 깃발이 아니고, 보호 중이 아니며, **그 깃발 원이 내 깃발 원 하나와 겹친다**
         /// (내 위치는 보지 않는다, 2026-11-29 사용자). 되면 null, 아니면 까닭. 장부를 모르는 기기(출진 준비)는 owners = null — 깃발 키만 본다 (서버가 다시 본다).
         /// </summary>
+        /// <param name="allianceOf">계정 → 연합 id (없으면 null). 같은 연합원의 깃발은 못 친다 (R-214). null = 보지 않음.</param>
         public static string CheckSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, IReadOnlyDictionary<string, TerritoryOwner> owners,
-            string flagKey, long now)
+            string flagKey, long now, Func<string, string> allianceOf = null)
         {
             var fd = territory?.Flags;
             if (fd == null || !FlagDefs.TryParseKey(flagKey, out var cell)) return Why.Of("siege.noFlag", flagKey);
@@ -903,6 +904,8 @@ namespace Game.Flow
             {
                 if (!owners.TryGetValue(flagKey, out var o)) return Why.Of("siege.noFlag", flagKey);
                 if (o.OwnerAccountId == accountId) return Why.Of("siege.mine");
+                string mine = allianceOf?.Invoke(accountId);
+                if (mine != null && mine == allianceOf(o.OwnerAccountId)) return Why.Of("siege.ally");
                 if (o.ProtectedUntilUnixSeconds > now) return Why.Of("siege.protected");
                 if (!OverlapsMine(fd, owners, accountId, o)) return Why.Of("siege.noOverlap");
                 // 오프라인 수비 보호 (R-168): 주인이 오늘 깃발을 dailyLossCap개 잃었으면 그날은 그만 · 계급 차가 rankGapMax를 넘으면 못 침
@@ -924,9 +927,9 @@ namespace Game.Flow
             o?.SiegeAttackerId != null && (fd == null || now <= o.SiegeStartedAtUnixSeconds + fd.SiegePrepSeconds + fd.SiegeWindowSeconds);
 
         public static SiegeResponse StartSiege(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Dictionary<string, TerritoryOwner> owners,
-            SiegeRequest req, long now, Action<string, Mail> sendMail)
+            SiegeRequest req, long now, Action<string, Mail> sendMail, Func<string, string> allianceOf = null)
         {
-            string err = CheckSiege(territory, defs, state, accountId, owners, req?.FlagKey, now);
+            string err = CheckSiege(territory, defs, state, accountId, owners, req?.FlagKey, now, allianceOf);
             if (err != null) return new SiegeResponse { Reason = SiegeReasons.BadTarget, Message = err };
             var fd = territory.Flags;
             var o = owners[req.FlagKey];

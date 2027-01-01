@@ -363,7 +363,7 @@ namespace Game.Flow
             if (s == null || s.BaseRevision != _save.Revision) { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = Copy(_save) }); return; }
             _hireLog.RemoveAll(e => Now - e.AtUnixSeconds >= HireBook.DaySeconds);
             string flagKey = ServerSteps.FlagKeyOf(s);
-            if (flagKey != null && ServerSteps.SiegeRefusal(TerritoryData, _defs, _save.Json, AccountId, _owners, flagKey, s, Now) != null)
+            if (flagKey != null && ServerSteps.SiegeRefusal(TerritoryData, _defs, _save.Json, AccountId, _owners, flagKey, s, Now, AllianceIdOf) != null)
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
             var v = BattleVerifier.VerifySave(_defs, _source, _save, s, Now, out var json, out var at, out var hired, FindListing, AccountId, _hireLog,
                 region => TerritoryLedger.DefenseOf(_owners, region), region => CrowdSorties.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));
@@ -536,9 +536,24 @@ namespace Game.Flow
 
         /// <summary>연합 (가짜: 메모리만, 나 혼자).</summary>
         private readonly Dictionary<string, Alliance> _alliances = new Dictionary<string, Alliance>();
+        private string AllianceIdOf(string accountId) => AllianceBook.Of(_alliances, accountId)?.Id;
+
+        /// <summary>연합원 소식 (R-214, 가짜: 내 것만 안다).</summary>
+        private List<AllianceMemberInfo> MemberInfo(IReadOnlyList<string> members)
+        {
+            LoadSave(_ => { });
+            var list = new List<AllianceMemberInfo>();
+            foreach (var m in members)
+            {
+                var info = new AllianceMemberInfo { AccountId = m, Flags = TerritoryLedger.FlagsOf(_owners, m) };
+                if (m == AccountId) { info.Level = SaveJson.Read(_save.Json).FindGeneral(AvatarGeneral.GeneralId)?.Level ?? 1; info.LastSeenUnixSeconds = Now; }
+                list.Add(info);
+            }
+            return list;
+        }
 
         public void GetAlliances(Action<AllianceListResponse> done) =>
-            done?.Invoke(TerritoryData == null ? null : AllianceBook.List(TerritoryData, _alliances, AccountId));
+            done?.Invoke(TerritoryData == null ? null : AllianceBook.List(TerritoryData, _alliances, AccountId, MemberInfo));
 
         public void CreateAlliance(string name, Action<AllianceResponse> done) =>
             done?.Invoke(TerritoryData == null ? null : AllianceBook.Create(TerritoryData, _alliances, AccountId, name, "a-" + (_alliances.Count + 1) + "-" + Now, Now));
@@ -546,10 +561,10 @@ namespace Game.Flow
         public void JoinAlliance(string allianceId, Action<AllianceResponse> done) =>
             done?.Invoke(TerritoryData == null ? null : AllianceBook.Join(TerritoryData, _alliances, AccountId, allianceId));
 
-        public void LeaveAlliance(Action<AllianceResponse> done) => done?.Invoke(AllianceBook.Leave(_alliances, AccountId));
+        public void LeaveAlliance(Action<AllianceResponse> done) => done?.Invoke(AllianceBook.Leave(_alliances, AccountId, Now, SendMail));
 
         public void ManageAlliance(AllianceManageRequest req, Action<AllianceResponse> done) =>
-            done?.Invoke(TerritoryData == null ? null : AllianceBook.Manage(TerritoryData, _alliances, AccountId, req));
+            done?.Invoke(TerritoryData == null ? null : AllianceBook.Manage(TerritoryData, _alliances, AccountId, req, Now, SendMail));
 
         public void CollectFlag(string regionId, Action<MailListResponse> done) =>
             done?.Invoke(new MailListResponse { Mail = TerritoryLedger.Collect(TerritoryData, _owners, AccountId, Now, (who, m) => SendMail(who, m), regionId) });
@@ -598,7 +613,7 @@ namespace Game.Flow
         public void StartSiege(SiegeRequest req, Action<SiegeResponse> done)
         {
             LoadSave(_ => { });
-            done?.Invoke(TerritoryFlags.StartSiege(TerritoryData, _defs, StateNow(), AccountId, _owners, req, Now, SendMail));
+            done?.Invoke(TerritoryFlags.StartSiege(TerritoryData, _defs, StateNow(), AccountId, _owners, req, Now, SendMail, AllianceIdOf));
         }
 
         public void CancelSiege(string flagKey, Action<bool?> done) =>
