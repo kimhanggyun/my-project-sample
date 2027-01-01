@@ -195,7 +195,7 @@ namespace Game.Unity.Screens
             Ui.PickMenu(Root, anchor, 420,
                 (T("ui.replay.video"), T("ui.replay.later"), false, () => { }),
                 (Ui.Colored(T("ui.replay.delete"), Palette.Bad), "", true, () =>
-                    Ui.Confirm(Root, T("ui.replay.deleteTitle"), T("ui.replay.deleteBody", StepName(rec.StepId)), T("ui.replay.delete"),
+                    Ui.ConfirmDanger(Root, T("ui.replay.deleteTitle"), T("ui.replay.deleteBody", StepName(rec.StepId)), T("ui.replay.delete"),
                         () => { Ctx.DeleteReplay(rec.Id); Replace(new ReplayListScreen()); }, (T("ui.common.cancel"), () => { }))));
         }
 

@@ -115,7 +115,6 @@ namespace Game.Unity.Boot
             }
             shots.Add(("24_main_prisoner", () => new MainScreen("prisoner"), 0f));
             shots.Add(("25_mail", () => new MailScreen(null, null), 1f));
-            shots.Add(("25b_attendance", () => new AttendanceScreen(), 1f)); // 출석 = 영토 지도 달력 아이콘 (2026-12-03)
             shots.Add(("26_main_alliance", () => new MainScreen("alliance"), 1f));
             shots.Add(("27_main_shop", () => { ShopTabView.Tab = ShopTabView.Gold; return new MainScreen("shop"); }, 0f));
             shots.Add(("27b_shop_gem", () => { ShopTabView.Tab = ShopTabView.Gem; return new MainScreen("shop"); }, 0f)); // 상점 위 탭 (2026-11-16)
@@ -761,6 +760,28 @@ namespace Game.Unity.Boot
                 yield return null;
                 Ui.Confirm(_app.CurrentRoot, Ctx.T("ui.quit.title"), Ctx.T("ui.quit.body"), Ctx.T("ui.quit.yes"), null, (Ctx.T("ui.common.cancel"), null));
                 yield return Shot("70c_confirm_two_buttons", null, 0.3f); // 버튼 좌우 (1)
+                // 창으로 바뀐 것 (2027-01-02): 세로로 쌓은 버튼 셋 · 닉네임 · 출석
+                _app.Show(new MainScreen("general"));
+                yield return null;
+                Ui.ConfirmWith(_app.CurrentRoot, Ctx.T("ui.settings.guestLogoutTitle"), Ctx.T("ui.settings.guestLogoutBody"), (Ctx.T("ui.settings.linkGoogleFirst"), null, Ui.ConfirmTone.Primary),
+                    (Ctx.T("ui.settings.logoutAnyway"), null, Ui.ConfirmTone.Danger), (Ctx.T("ui.common.cancel"), null, Ui.ConfirmTone.Plain));
+                yield return Shot("70c2_confirm_three_buttons", null, 0.3f);
+                _app.Show(new ProfileScreen());
+                yield return null;
+                Game.Unity.Screens.NicknamePopup.Open(_app);
+                yield return Shot("70c3_nickname_popup", null, 0.3f);
+                _app.Show(new MainScreen("territory"));
+                yield return null;
+                Game.Unity.Screens.AttendancePopup.Open(_app);
+                yield return Shot("25b_attendance", null, 1f);
+                _app.Show(new MainScreen("practice"));
+                yield return null;
+                Game.Unity.Screens.PracticeTabView.PickForTour(_app);
+                yield return Shot("22d_practice_pick", null, 0.5f);
+                _app.Show(new MainScreen("shop"));
+                yield return null;
+                Game.Unity.Screens.ShopTabView.ExchangeForTour(_app);
+                yield return Shot("27d_shop_exchange", null, 0.3f);
                 yield return Shot("70d_recruit_gacha", () => new MainScreen("gacha"), 0.3f);
                 yield return Shot("70e_recruit_hiring", () => new MainScreen("hiring"), 0.6f); // 대 · 중 · 소 세그먼트 · 정렬 단추 · 빈 목록 (9)
                 Game.Unity.Screens.TerritoryTabView.Seg = "map";

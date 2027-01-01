@@ -282,8 +282,8 @@ namespace Game.Unity.Screens
         {
             var ctx = app.Context;
             var root = app.CurrentRoot;
-            Ui.Confirm(root, ctx.T("ui.leave.title"), ctx.T("ui.leave.body"), ctx.T("ui.leave.save"), () => { if (guard.SaveForLeave(app)) go(); },
-                (ctx.T("ui.leave.discard"), () => { guard.Discard(app); go(); }), (ctx.T("ui.common.cancel"), null));
+            Ui.ConfirmWith(root, ctx.T("ui.leave.title"), ctx.T("ui.leave.body"), (ctx.T("ui.leave.save"), () => { if (guard.SaveForLeave(app)) go(); }, Ui.ConfirmTone.Primary),
+                (ctx.T("ui.leave.discard"), () => { guard.Discard(app); go(); }, Ui.ConfirmTone.Danger), (ctx.T("ui.common.cancel"), null, Ui.ConfirmTone.Plain));
         }
 
         private void Select(MainTabEntry tab)
@@ -412,10 +412,6 @@ namespace Game.Unity.Screens
 
         private static long Stat(GameContext ctx, GeneralState g, string id) => CorpsValidator.EffectiveStat(ctx.Defs, g, id).FloorToLong();
 
-        /// <summary>한 번에 보이는 장수 카드 수 (2026-12-06 사용자 "장수가 1천 명 가까이 되면?": 다 만들면 처음 열 때 멈춤 → 도감처럼 [더 보기]).</summary>
-        private const int PageSize = 40;
-        private static int _shown = PageSize;
-
         /// <summary>[등급: 전체 ▾]: 목록에 등급마다 인원. 고르면 pick(등급 id, 전체 = null).</summary>
         internal static void GradeButton(GameContext ctx, RectTransform head, RectTransform root, string grade, IReadOnlyCollection<GeneralState> generals, System.Action<string> pick, float width = 230)
         {
@@ -447,23 +443,25 @@ namespace Game.Unity.Screens
             var sorted = Listed(ctx);
             var head = Ui.HeaderRow(list, ctx.T("ui.tab.general"), ctx.T("ui.generals.count", sorted.Count.ToString("N0")));
             // 등급 거르기 (처음 = 전체) · 정렬 — 부대 탭도 같은 단추
-            GradeButton(ctx, head, root, _grade, ctx.State.Generals, id => { _grade = id; _shown = PageSize; Ui.Clear(root); Build(app, root); });
-            SortButton(ctx, head, root, _sort, by => { _sort = by; _shown = PageSize; Ui.Clear(root); Build(app, root); });
+            GradeButton(ctx, head, root, _grade, ctx.State.Generals, id => { _grade = id; Ui.Clear(root); Build(app, root); });
+            SortButton(ctx, head, root, _sort, by => { _sort = by; Ui.Clear(root); Build(app, root); });
             // [모집] · [도감] 버튼은 뺌 (2026-12-01 사용자: 아래 탭 줄에 모집 · 도감이 있음)
 
-            var grid = Ui.Rect(list, "Grid");
-            var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(505, 470);
-            g.spacing = new Vector2(20, 22);
-            g.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            g.constraintCount = 2;
-            g.childAlignment = TextAnchor.UpperCenter;
-
-            int count = 0;
-            foreach (var gs in sorted)
+            // 두 장씩 한 줄, 보이는 줄부터 만든다 (2027-01-02: [더 보기] 없이 이어서 — 부대 탭과 같은 방식)
+            if (sorted.Count == 0) { Ui.EmptyNote(list, ctx.T("ui.filter.none")); return; }
+            LazyCards.Add(list, (sorted.Count + 1) / 2, 22f, _ => 470f, (r, host) =>
             {
-                if (count++ >= _shown) break;
-                var gen = gs;
+                for (int i = r * 2; i < System.Math.Min(sorted.Count, r * 2 + 2); i++)
+                {
+                    var cell = Ui.Rect(host, "C" + i % 2);
+                    cell.anchorMin = new Vector2(i % 2 * 0.5f, 0f); cell.anchorMax = new Vector2(i % 2 * 0.5f + 0.5f, 1f);
+                    cell.offsetMin = new Vector2(i % 2 * 10f, 0f); cell.offsetMax = new Vector2(i % 2 * 10f - 10f, 0f);
+                    Card(cell, sorted[i]);
+                }
+            });
+
+            void Card(RectTransform cell, GeneralState gen)
+            {
                 string id = gen.GeneralId;
                 ctx.Defs.Generals.TryGetValue(id, out var gdef);
                 string grade = gdef?.Grade;
@@ -487,16 +485,12 @@ namespace Game.Unity.Screens
                 d.HealCost = healCost;
                 d.StatusLeft = healLeft > 0 ? ctx.T("ui.heal.left", Cards.LeftText(ctx, healLeft)) : null;
                 d.OnHeal = () => Cards.Heal(ctx, root, id, () => { Ui.Clear(root); Build(app, root); });
-                Ui.GeneralCard(ctx, grid, d, () => app.Show(new GeneralScreen(id)), anchor =>
+                Ui.Fill(Ui.GeneralCard(ctx, cell, d, () => app.Show(new GeneralScreen(id)), anchor =>
                     Ui.StatTip(ctx, root, anchor,
                         ("leadership", ctx.T("stat.leadership"), d.Leadership.ToString()),
                         ("might", ctx.T("stat.might"), d.Might.ToString()),
-                        ("intellect", ctx.T("stat.intellect"), d.Intellect.ToString())));
+                        ("intellect", ctx.T("stat.intellect"), d.Intellect.ToString()))));
             }
-            int total = sorted.Count;
-            if (total == 0) Ui.EmptyNote(list, ctx.T("ui.filter.none"));
-            if (total > _shown)
-                Ui.SecondaryButton(list, ctx.T("ui.codex.more", System.Math.Min(_shown, total).ToString("N0"), total.ToString("N0")), () => { _shown += PageSize; Ui.Clear(root); Build(app, root); }, 80, 26);
         }
 
         /// <summary>상태 띠 색: 경상 노랑 / 중상 주황 / 포로 빨강.</summary>

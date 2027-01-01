@@ -101,7 +101,7 @@ namespace Game.Unity.Screens
                 }
                 if (ed.Situation != null) // 2군단부터 지울 수 있음
                     items.Add((ctx.T("ui.army.remove", armyName), null, true, () =>
-                        Ui.Confirm(root, ctx.T("ui.army.removeTitle", armyName), ctx.T("ui.army.removeBody"), ctx.T("ui.army.removeGo"), () =>
+                        Ui.ConfirmDanger(root, ctx.T("ui.army.removeTitle", armyName), ctx.T("ui.army.removeBody"), ctx.T("ui.army.removeGo"), () =>
                         {
                             if (ctx.Do(PlayerActionRunner.RemovePreset(ed.Situation))) { ctx.SelectFormationSituation(null); Toast.Show(ctx.T("ui.army.removed", armyName)); }
                             app.ShowMain("formation");

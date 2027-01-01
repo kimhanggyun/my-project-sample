@@ -19,6 +19,50 @@ namespace Game.Unity.UI
         public static string Key(Density d) => d == Density.Mini ? "mini" : d == Density.Compact ? "compact" : d == Density.Standard ? "standard" : "detail";
         public static string Role(string content, Density d) => "card." + content + "." + Key(d);
 
+        // ---------------- 작은 장수 칸 (도감 · 장수 고르기가 같이 씀, 2027-01-02) ----------------
+
+        private static readonly Color UnknownMark = new Color(0.2f, 0.19f, 0.18f);
+        private static readonly Color UnknownShade = new Color(0.45f, 0.42f, 0.4f);
+
+        /// <summary>줄 안의 칸 하나 (col번째, 가로를 cols로 똑같이 나눔).</summary>
+        public static RectTransform GridCell(RectTransform row, int col, int cols)
+        {
+            var c = Ui.Rect(row, "C" + col);
+            c.anchorMin = new Vector2((float)col / cols, 0f); c.anchorMax = new Vector2((col + 1f) / cols, 1f);
+            c.offsetMin = new Vector2(6f, 0f); c.offsetMax = new Vector2(-6f, 0f);
+            return c;
+        }
+
+        /// <summary>작은 장수 칸: 등급 색 테두리 · 얼굴 · 이름. id = null이면 아직 모르는 장수 ("???"). bottom = 이름 아래에 비워 둘 높이 (능력치 줄 등).</summary>
+        public static void SmallGeneral(GameContext ctx, RectTransform cell, string id, string grade, Action onTap, float bottom = 0f)
+        {
+            bool known = id != null;
+            var color = GradeLabel.ColorOf(grade);
+            var frame = Ui.Background(cell, color); frame.sprite = UiShapes.Rounded(16); frame.type = Image.Type.Sliced;
+            var inner = Ui.Fill(Ui.Rect(cell, "Inner"));
+            inner.offsetMin = new Vector2(4, 4); inner.offsetMax = new Vector2(-4, -4);
+            var ii = Ui.Background(inner, known ? Palette.Card : Color.Lerp(Palette.Card, UnknownShade, 0.28f)); ii.sprite = UiShapes.Rounded(13); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
+            var pic = Ui.Rect(cell, "Pic");
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
+            pic.sizeDelta = new Vector2(150, 150); pic.anchoredPosition = new Vector2(0, -20);
+            string name = known ? ctx.GeneralName(id) : "???";
+            if (known) new Portrait(pic, 150, true).Show(id, name, color);
+            else
+            {
+                var pb = Ui.Background(pic, UnknownShade); pb.sprite = UiShapes.Circle; pb.raycastTarget = false;
+                Icons.Centered(pic, "ico.user", 96, UnknownMark);
+            }
+            var nm = Ui.Label(cell, name, 24, TextAnchor.MiddleCenter, known ? Palette.Text : Palette.TextDim);
+            nm.raycastTarget = false; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (known) nm.fontStyle = FontStyle.Bold;
+            nm.rectTransform.anchorMin = Vector2.zero; nm.rectTransform.anchorMax = new Vector2(1f, 0f); nm.rectTransform.pivot = new Vector2(0.5f, 0f);
+            nm.rectTransform.sizeDelta = new Vector2(0f, 44f); nm.rectTransform.anchoredPosition = new Vector2(0f, 12f + bottom);
+            if (onTap == null) return;
+            var b = cell.gameObject.AddComponent<Button>();
+            b.targetGraphic = frame;
+            b.onClick.AddListener(() => onTap());
+        }
+
         // ---------------- 내용 ----------------
 
         public sealed class TroopInfo

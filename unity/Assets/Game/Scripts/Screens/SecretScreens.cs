@@ -118,46 +118,12 @@ namespace Game.Unity.Screens
             const int Cols = 4;
             LazyCards.Add(body, (shown.Count + Cols - 1) / Cols, 12f, _ => 236f, (r, host) =>
             {
-                for (int i = r * Cols; i < System.Math.Min(shown.Count, (r + 1) * Cols); i++) GeneralCell(Cell(host, i % Cols, Cols), shown[i]);
+                for (int i = r * Cols; i < System.Math.Min(shown.Count, (r + 1) * Cols); i++)
+                {
+                    string gid = shown[i].Owned ? shown[i].GeneralId : null;
+                    Cards.SmallGeneral(Ctx, Cards.GridCell(host, i % Cols, Cols), gid, shown[i].Grade, gid == null ? (System.Action)null : () => App.Show(new GeneralScreen(gid)));
+                }
             });
-        }
-
-        /// <summary>줄 안의 칸 하나 (col번째, 가로를 cols로 똑같이 나눔).</summary>
-        private static RectTransform Cell(RectTransform row, int col, int cols)
-        {
-            var c = Ui.Rect(row, "C" + col);
-            c.anchorMin = new Vector2((float)col / cols, 0f); c.anchorMax = new Vector2((col + 1f) / cols, 1f);
-            c.offsetMin = new Vector2(6f, 0f); c.offsetMax = new Vector2(-6f, 0f);
-            return c;
-        }
-
-        private void GeneralCell(RectTransform cell, GeneralCodexEntry g)
-        {
-            var color = GradeLabel.ColorOf(g.Grade);
-            var frame = Ui.Background(cell, color); frame.sprite = UiShapes.Rounded(16); frame.type = Image.Type.Sliced;
-            var inner = Ui.Fill(Ui.Rect(cell, "Inner"));
-            inner.offsetMin = new Vector2(4, 4); inner.offsetMax = new Vector2(-4, -4);
-            var ii = Ui.Background(inner, g.Owned ? Palette.Card : Color.Lerp(Palette.Card, Shade, 0.28f)); ii.sprite = UiShapes.Rounded(13); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
-            var pic = Ui.Rect(cell, "Pic");
-            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
-            pic.sizeDelta = new Vector2(150, 150); pic.anchoredPosition = new Vector2(0, -20);
-            string name = g.Owned ? Ctx.GeneralName(g.GeneralId) : "???";
-            if (g.Owned) new Portrait(pic, 150, true).Show(g.GeneralId, name, color);
-            else
-            {
-                var pb = Ui.Background(pic, Shade); pb.sprite = UiShapes.Circle; pb.raycastTarget = false;
-                Icons.Centered(pic, "ico.user", 96, Dark);
-            }
-            var nm = Ui.Label(cell, name, 24, TextAnchor.MiddleCenter, g.Owned ? Palette.Text : Palette.TextDim);
-            nm.raycastTarget = false; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-            if (g.Owned) nm.fontStyle = FontStyle.Bold;
-            nm.rectTransform.anchorMin = Vector2.zero; nm.rectTransform.anchorMax = new Vector2(1f, 0f); nm.rectTransform.pivot = new Vector2(0.5f, 0f);
-            nm.rectTransform.sizeDelta = new Vector2(0f, 44f); nm.rectTransform.anchoredPosition = new Vector2(0f, 12f);
-            if (!g.Owned) return;
-            string gid = g.GeneralId;
-            var b = cell.gameObject.AddComponent<Button>();
-            b.targetGraphic = frame;
-            b.onClick.AddListener(() => App.Show(new GeneralScreen(gid)));
         }
 
         // ---------------- 수집 보상 (R-215) ----------------
@@ -222,7 +188,7 @@ namespace Game.Unity.Screens
             for (int i = 0; i < codex.Count; i++)
             {
                 if (i % Cols == 0) { row = Ui.Rect(body, "Row" + i); Ui.Size(row, 320); }
-                SecretCell(Cell(row, i % Cols, Cols), codex[i], Ctx.Defs.Secrets[i]);
+                SecretCell(Cards.GridCell(row, i % Cols, Cols), codex[i], Ctx.Defs.Secrets[i]);
             }
         }
 

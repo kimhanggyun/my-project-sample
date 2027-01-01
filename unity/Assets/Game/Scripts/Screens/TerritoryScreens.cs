@@ -383,7 +383,7 @@ namespace Game.Unity.Screens
                 JoinPrompt();
             });
             if (TourJoinPrompt) { TourJoinPrompt = false; if (!hasAlliance) JoinPrompt(); }
-            var attend = MapButton(left, "ico.attend", null, () => app.Show(new AttendanceScreen())); // 출석 (2026-12-03 사용자: 우편함에서 떼어 냄)
+            var attend = MapButton(left, "ico.attend", null, () => AttendancePopup.Open(app)); // 출석 (2026-12-03 사용자: 우편함에서 떼어 냄)
             // 오늘 도장을 찍기 전이면 번쩍이는 금빛 고리 + 붉은 점, 찍었으면 작은 확인 표시 (2026-12-13 사용자). 서버에 닿지 않으면 그대로
             AttendMark(ctx, attend);
             ctx.RefreshAttendance(() => { if (attend != null) AttendMark(ctx, attend); });
@@ -740,7 +740,7 @@ namespace Game.Unity.Screens
                 CornerBadge(card, "−", Palette.Bad, () =>
                 {
                     if (ids.Count <= 1)
-                        Ui.Confirm(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => Recall(app, root, flagKey, null), (ctx.T("ui.common.cancel"), () => { }));
+                        Ui.ConfirmDanger(root, ctx.T("ui.terr.recallLastTitle"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.recallLastGo"), () => Recall(app, root, flagKey, null), (ctx.T("ui.common.cancel"), () => { }));
                     else Recall(app, root, flagKey, new List<string> { id }); // 판은 닫지 않는다: 지도의 판은 다시 그려도 열려 있고 (_sheetFlag, 안 됐을 때도) 마지막 장수면 깃발이 없어져 닫힌다 · 내 깃발 목록은 그 자리에 다시 그려짐
                 });
             }
@@ -1639,7 +1639,7 @@ namespace Game.Unity.Screens
             leave.raycastTarget = true;
             var lb = leave.gameObject.AddComponent<Button>();
             lb.targetGraphic = leave;
-            lb.onClick.AddListener(() => Ui.Confirm(Root, T("ui.alliance.leaveTitle"), T("ui.alliance.leaveBody", mine.Name), T("ui.alliance.leaveDo"),
+            lb.onClick.AddListener(() => Ui.ConfirmDanger(Root, T("ui.alliance.leaveTitle"), T("ui.alliance.leaveBody", mine.Name), T("ui.alliance.leaveDo"),
                 () => Ctx.LeaveAlliance(Loading.Wrap<AllianceResponse>(Reopen)), (T("ui.common.cancel"), () => { })));
         }
 
@@ -1718,7 +1718,7 @@ namespace Game.Unity.Screens
             Ui.Column(page, 24, 40);
             MemberRow(page, m, false);
             var row = Ui.Row(page, "Buttons", 92, 16);
-            void Ask(string key, string action) => Ui.Confirm(App.CurrentRoot, T("ui.alliance." + key), T("ui.alliance." + key + "Ask", name), T("ui.alliance." + key + "Do"), () => { close(); Manage(action, id); }, (T("ui.common.cancel"), () => { }));
+            void Ask(string key, string action) => Ui.ConfirmDanger(App.CurrentRoot, T("ui.alliance." + key), T("ui.alliance." + key + "Ask", name), T("ui.alliance." + key + "Do"), () => { close(); Manage(action, id); }, (T("ui.common.cancel"), () => { }));
             Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.transfer"), () => Ask("transfer", AllianceActions.Transfer), 92, 28), 92, 0).flexibleWidth = 1;
             Ui.Size(Ui.SecondaryButton(row, T("ui.alliance.kick"), () => Ask("kick", AllianceActions.Kick), 92, 28), 92, 0).flexibleWidth = 1;
         }

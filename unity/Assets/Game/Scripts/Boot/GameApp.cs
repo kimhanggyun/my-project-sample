@@ -50,7 +50,7 @@ namespace Game.Unity.Boot
                 Game.Unity.Screens.TerritoryTabView.ForgetAccount();
                 Game.Unity.Screens.AllianceScreen.ForgetAccount();
                 Game.Unity.Screens.TerritorySortieScreen.ForgetAccount();
-                Game.Unity.Screens.AttendanceScreen.ForgetAccount();
+                Game.Unity.Screens.AttendancePopup.ForgetAccount();
                 Game.Unity.Screens.FormationTabView.ForgetAccount();
                 Context = GameContext.Create(
                     GameDataPaths.Data(),

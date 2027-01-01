@@ -26,6 +26,17 @@ namespace Game.Unity.UI
             return UiKit.DressButton(b, "button.primary");
         }
 
+        /// <summary>되돌리기 어려운 일의 버튼 (탈퇴 · 내보내기 · 삭제): 붉은 바탕 + 밝은 굵은 글자.</summary>
+        public static Button DangerButton(Transform parent, string text, Action onClick, float height = ButtonHeight, int fontSize = FontBody)
+        {
+            var b = UiKit.DressButton(Button(parent, text, onClick, height, Palette.Button, fontSize), "button.secondary");
+            if (b.targetGraphic != null) b.targetGraphic.color = Palette.Danger;
+            var t = b.GetComponentInChildren<Text>();
+            t.color = OnAccent;
+            t.fontStyle = FontStyle.Bold;
+            return b;
+        }
+
         /// <summary>주요 버튼 켜기·끄기 (꺼짐 = 회색 바탕 + 흐린 글자).</summary>
         public static void SetPrimaryEnabled(Button b, bool on)
         {
@@ -1362,20 +1373,51 @@ namespace Game.Unity.UI
             return (content, close);
         }
 
-        /// <summary>확인 창 (역할 pop.confirm): 가운데 창 — 제목 · 설명 · 주요 버튼 1 + 보조 버튼들. 아무 버튼이나 누르면 닫는다.</summary>
-        public static RectTransform Confirm(RectTransform overlayRoot, string title, string body, string primary, Action onPrimary, params (string label, Action act)[] others)
+        /// <summary>확인 창 버튼 모양: 보조 · 주요 · 되돌리기 어려운 일 (붉은색).</summary>
+        public enum ConfirmTone { Plain, Primary, Danger }
+
+        /// <summary>확인 창: 가운데 창 — 제목 · 설명 · 주요 버튼 1 + 보조 버튼들. 아무 버튼이나 누르면 닫는다.</summary>
+        public static RectTransform Confirm(RectTransform overlayRoot, string title, string body, string primary, Action onPrimary, params (string label, Action act)[] others) =>
+            ConfirmWith(overlayRoot, title, body, (primary, onPrimary, ConfirmTone.Primary), Plain(others));
+
+        /// <summary>되돌리기 어려운 일을 묻는 확인 창 (탈퇴 · 내보내기 · 삭제 …): 주요 버튼이 붉은색 (2027-01-02 사용자 시안).</summary>
+        public static RectTransform ConfirmDanger(RectTransform overlayRoot, string title, string body, string primary, Action onPrimary, params (string label, Action act)[] others) =>
+            ConfirmWith(overlayRoot, title, body, (primary, onPrimary, ConfirmTone.Danger), Plain(others));
+
+        private static (string, Action, ConfirmTone)[] Plain((string label, Action act)[] others)
         {
+            var list = new (string, Action, ConfirmTone)[others.Length];
+            for (int i = 0; i < others.Length; i++) list[i] = (others[i].label, others[i].act, ConfirmTone.Plain);
+            return list;
+        }
+
+        /// <summary>
+        /// 확인 창 (역할 pop.confirm), 버튼마다 모양을 정함. 둘까지는 한 줄 좌우 (왼쪽 보조 · 오른쪽 주요, 2026-11-27 사용자), 셋부터는 세로로 쌓음 (주요가 맨 위, 2027-01-02 사용자).
+        /// 버튼이 둘 이상이면 바깥을 눌러도 닫힌다 (아무 일도 하지 않음). 하나뿐인 알림 창은 [확인]을 눌러야 닫힌다.
+        /// </summary>
+        public static RectTransform ConfirmWith(RectTransform overlayRoot, string title, string body, (string label, Action act, ConfirmTone tone) main, params (string label, Action act, ConfirmTone tone)[] others)
+        {
+            const float ButtonH = 92f, Gap = 16f;
+            bool stacked = others.Length > 1;
             var dim = Rect(overlayRoot, "ConfirmDim");
             dim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Fill(dim);
             var cdim = Background(dim, new Color(0.08f, 0.06f, 0.05f, 0.55f));
             dim.SetAsLastSibling();
+            void Close() { if (dim != null) UnityEngine.Object.Destroy(dim.gameObject); }
+            if (others.Length > 0)
+            {
+                var outside = dim.gameObject.AddComponent<Button>();
+                outside.targetGraphic = cdim; outside.transition = Selectable.Transition.None;
+                outside.onClick.AddListener(Close);
+            }
             var box = Rect(dim, "Confirm");
             box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.sizeDelta = new Vector2(900, 400);
+            box.sizeDelta = new Vector2(900, 400 + (stacked ? others.Length * (ButtonH + Gap) : 0f));
             var bi = Background(box, Palette.Background);
             bi.sprite = UiArt.Frame(20f);
             bi.type = Image.Type.Sliced;
+            box.gameObject.AddComponent<Button>().transition = Selectable.Transition.None; // 창 누름이 바깥(닫기)으로 새지 않게
             UiKit.DressPanel(box, bi, cdim, "pop.confirm"); // 창 꾸밈 (ui-kit.md 4.7)
             Column(box, 16, 34);
             var t = Label(box, title, 44, TextAnchor.MiddleCenter);
@@ -1383,14 +1425,24 @@ namespace Game.Unity.UI
             Size(t, 80);
             var bodyText = Label(box, body, 26, TextAnchor.MiddleCenter, Palette.TextDim);
             Size(bodyText, -1, -1, 1);
-            void Close() { if (dim != null) UnityEngine.Object.Destroy(dim.gameObject); }
-            // 버튼은 한 줄 좌우 (2026-11-27 사용자 "2버튼은 좌우야"): 왼쪽 보조(취소 등) · 오른쪽 주요 버튼
-            var row = Row(box, "Buttons", 92, 16);
-            var rh = row.GetComponent<HorizontalLayoutGroup>();
-            rh.childControlWidth = true;
-            rh.childForceExpandWidth = true;
-            foreach (var o in others) { var x = o; Size(SecondaryButton(row, x.label, () => { Close(); x.act?.Invoke(); }, 92, 28), 92, 0).flexibleWidth = 1; }
-            Size(PrimaryButton(row, primary, () => { Close(); onPrimary?.Invoke(); }, 92, 32), 92, 0).flexibleWidth = 1;
+            Transform row = box;
+            if (!stacked)
+            {
+                row = Row(box, "Buttons", ButtonH, (int)Gap);
+                var rh = row.GetComponent<HorizontalLayoutGroup>();
+                rh.childControlWidth = true;
+                rh.childForceExpandWidth = true;
+            }
+            void Add((string label, Action act, ConfirmTone tone) x)
+            {
+                void Tap() { Close(); x.act?.Invoke(); }
+                var b = x.tone == ConfirmTone.Primary ? PrimaryButton(row, x.label, Tap, ButtonH, 32)
+                    : x.tone == ConfirmTone.Danger ? DangerButton(row, x.label, Tap, ButtonH, 30)
+                    : SecondaryButton(row, x.label, Tap, ButtonH, 28);
+                Size(b, ButtonH, 0).flexibleWidth = 1;
+            }
+            if (stacked) { Add(main); foreach (var o in others) Add(o); }
+            else { foreach (var o in others) Add(o); Add(main); }
             return box;
         }
 
@@ -1414,6 +1466,10 @@ namespace Game.Unity.UI
             public Func<int, long, List<(string label, string value)>> Lines;
             /// <summary>비용 (재화 id, 값). null = 비용 줄 없음.</summary>
             public Func<int, long, (string resource, long cost)> Cost;
+            /// <summary>"낼 것 → 받을 것" 줄 (재화 아이콘 + 값, 막대를 끌면 바로 바뀜). null = 없음.</summary>
+            public Func<long, (string from, long pay, string to, long get)> Swap;
+            /// <summary>막대 아래 작은 글: 왼쪽 (손실) · 오른쪽 (한도). null = 없음.</summary>
+            public string FootLeft, FootRight;
             public string Primary;
             public Action<int, long> OnOk;
 
@@ -1467,7 +1523,7 @@ namespace Game.Unity.UI
             int mode = s.Mode;
             long amount = -1;
             var values = new List<Text>();
-            RectTransform costRow = null;
+            RectTransform costRow = null, swapRow = null;
 
             long[] amts = null;
             if (s.Steps != null)
@@ -1500,6 +1556,14 @@ namespace Game.Unity.UI
                     stepTexts[i].text = "+" + amts[i].ToString("N0");
                     Ui.SetEnabled(stepButtons[i].minus, amts[i] > 0);
                     Ui.SetEnabled(stepButtons[i].plus, amts[i] + s.Steps[i].Step <= s.Steps[i].Max);
+                }
+                if (swapRow != null)
+                {
+                    for (int i = swapRow.childCount - 1; i >= 0; i--) { var old = swapRow.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
+                    var (from, pay, to, get) = s.Swap(Math.Max(0, amount));
+                    Size(Icons.Value(ctx, swapRow, from, pay.ToString("N0"), 48, 36), 72, -1).flexibleWidth = 0;
+                    Size(Label(swapRow, "→", 34, TextAnchor.MiddleCenter, Palette.TextDim), 72, 56).flexibleWidth = 0;
+                    Size(Icons.Value(ctx, swapRow, to, get.ToString("N0"), 48, 36, Palette.Good), 72, -1).flexibleWidth = 0;
                 }
                 if (costRow != null)
                 {
@@ -1555,7 +1619,7 @@ namespace Game.Unity.UI
             void Build()
             {
                 for (int i = box.childCount - 1; i >= 0; i--) { var old = box.GetChild(i).gameObject; old.SetActive(false); UnityEngine.Object.Destroy(old); }
-                values.Clear(); costRow = null; stepTexts.Clear(); stepButtons.Clear();
+                values.Clear(); costRow = swapRow = null; stepTexts.Clear(); stepButtons.Clear();
                 float h = 68f + 12f;
                 long max = s.MaxOf != null ? Math.Max(0, s.MaxOf(mode)) : 0;
                 if (s.MaxOf != null && max > 0)
@@ -1568,6 +1632,13 @@ namespace Game.Unity.UI
                 t.font = TitleFont;
                 Size(t, 68);
                 if (s.Sub != null) { Size(Label(box, s.Sub, 24, TextAnchor.MiddleCenter, Palette.TextDim), 36); h += 48f; }
+                if (s.Swap != null)
+                {
+                    swapRow = Row(box, "Swap", 72, 14);
+                    var wh = swapRow.GetComponent<HorizontalLayoutGroup>();
+                    wh.childForceExpandWidth = false; wh.childAlignment = TextAnchor.MiddleCenter;
+                    h += 84f;
+                }
                 if (s.Modes != null)
                 {
                     var mr = Row(box, "Modes", 64, 12);
@@ -1597,6 +1668,13 @@ namespace Game.Unity.UI
                 {
                     if (max > 0) { AmountSlider(box, s.AmountLabel, amount, Math.Min(Math.Max(1, s.Min), max), max, Math.Max(1, s.Step), x => { amount = x; Refresh(); }, null, 64, true); h += 112f; }
                     else { Size(Label(box, s.EmptyText ?? "", 26, TextAnchor.MiddleCenter, Palette.Bad), 56); h += 68f; }
+                }
+                if (s.FootLeft != null || s.FootRight != null)
+                {
+                    var fr = Row(box, "Foot", 40, 12);
+                    Size(Label(fr, s.FootLeft ?? "", 24, TextAnchor.MiddleLeft, Palette.TextDim), 40, -1, -1, 1);
+                    Size(Label(fr, s.FootRight ?? "", 24, TextAnchor.MiddleRight, Palette.TextDim), 40, -1, -1, 1);
+                    h += 52f;
                 }
                 if (s.Cost != null || s.StepCosts != null)
                 {

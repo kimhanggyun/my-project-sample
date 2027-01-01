@@ -153,7 +153,7 @@ namespace Game.Unity.Screens
 
         /// <summary>
         /// [치장] 묶음 (R-111): 그 탭의 수단(엽전 · 금괴)으로 사는 갑옷 · 말 색 (결제 치장은 [현금] 탭). 산 것은 꾸미기에서 입힌다.
-        /// 칸 = 입은 모습 그림 · 이름 · [재화 아이콘 값] (꾸미기 화면과 같은 칸, 2026-11-29 사용자: 사는 갑옷 모양이 보여야), 셋씩 한 줄.
+        /// 칸 = 꾸미기 화면과 같은 칸 (입은 모습 그림 · 이름, 그림 오른쪽 아래 가격 꼬리표, 가진 것은 오른쪽 위 초록 "가짐", 2027-01-02 사용자 시안), 셋씩 한 줄. 가격을 누르면 한 번 묻고 산다.
         /// </summary>
         private static void CosmeticSection(GameApp app, RectTransform list, string pay)
         {
@@ -172,7 +172,7 @@ namespace Game.Unity.Screens
             for (int i = items.Count % 3; i > 0 && i < 3; i++) EvenWidth(Ui.Rect(row, "Empty"));
         }
 
-        private const float CellHeight = 340f; // 그림 220 + 이름 34 + 버튼 56 + 여백
+        private const float CellHeight = 290f; // 그림 220 + 이름 40 + 여백 (꾸미기와 같음)
 
         /// <summary>칸 너비 고르게: 기본 너비 0 + 남는 너비를 똑같이 (안 글자 길이에 따라 칸이 달라지던 것, 캡처 2026-11-29).</summary>
         private static void EvenWidth(RectTransform cell)
@@ -194,64 +194,78 @@ namespace Game.Unity.Screens
             UiKit.DressCard(cell, bg, "card.item.standard", null); // 카드 체계: 아이템 · 보통 (ui-kit.md 4.4)
             Ui.Column(cell, 4, 8);
             bool horse = d.Kind == CosmeticKinds.Horse;
-            Ui.Size(LookCells.Picture(ctx, cell, LineOf(d), horse ? null : id, horse ? id : null), 220, flexibleWidth: 1);
-            Ui.Size(Ui.Label(cell, ctx.T(d.NameKey), 22, TextAnchor.MiddleCenter), 34);
-            if (CosmeticService.Owns(ctx.State, id))
-            {
-                var owned = Ui.SecondaryButton(cell, ctx.T("ui.shop.owned"), () => { }, 56, 22);
-                Ui.SetEnabled(owned, false);
-                return;
-            }
+            var pic = LookCells.Picture(ctx, cell, LineOf(d), horse ? null : id, horse ? id : null).rectTransform;
+            Ui.Size(pic, 220, flexibleWidth: 1);
+            var nm = Ui.Label(cell, ctx.T(d.NameKey), 24, TextAnchor.MiddleCenter);
+            nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(nm, 40);
+            if (CosmeticService.Owns(ctx.State, id)) { LookCells.Tag(pic, ctx.T("ui.shop.owned"), Palette.Good, new Vector2(1f, 1f), null); return; }
             bool gold = d.PriceGold != null;
-            string res = gold ? ResourceIds.Gold : ResourceIds.Gem;
-            long price = gold ? d.PriceGold.Value : d.PriceGem.Value;
-            LookCells.PriceButton(ctx, cell, res, price, () =>
-            {
-                if (ctx.Resource(res) < price) { Toast.Show(ctx.T(gold ? "ui.cos.notEnough.gold" : "ui.cos.notEnough.gem"), true); return; }
-                bool ok = ctx.Do(PlayerActionRunner.BuyCosmetic(id));
-                Toast.Show(ok ? ctx.T("ui.shop.cosmeticBought", ctx.T(d.NameKey)) : ctx.T("ui.cmd.rejected"), !ok);
-                app.ShowMain(TabId);
-            });
+            LookCells.PriceTag(ctx, pic, gold ? ResourceIds.Gold : ResourceIds.Gem, gold ? d.PriceGold.Value : d.PriceGem.Value, () =>
+                LookCells.AskBuy(ctx, app.CurrentRoot, d, ctx.T("ui.shop.cosmeticAsk"), ctx.T("ui.shop.buyGo"), () =>
+                {
+                    bool ok = ctx.Do(PlayerActionRunner.BuyCosmetic(id));
+                    Toast.Show(ok ? ctx.T("ui.shop.cosmeticBought", ctx.T(d.NameKey)) : ctx.T("ui.cmd.rejected"), !ok);
+                    app.ShowMain(TabId);
+                }));
         }
 
         /// <summary>
-        /// [바꾸기] 묶음 (R-112): 그 탭의 수단을 내는 비율만 (엽전구매 탭 = 엽전 ↔ 곡식, 금괴 탭 = 금괴 → 엽전 · 곡식). 비율마다 한 줄 = 열 묶음
-        /// (2026-11-16 사용자: "금괴 10 → 엽전 1,000" 하나만): [낼 아이콘 값] → [받을 아이콘 값](손실 뒤) · [바꾸기], 아래 작은 글 = 손실 · 오늘 남은 한도. 시각은 서버 시각.
+        /// [바꾸기] 묶음 (R-112): 그 탭의 수단을 내는 비율만 (엽전구매 탭 = 엽전 ↔ 곡식, 금괴 탭 = 금괴 → 엽전 · 곡식). 비율마다 한 줄 = 낼 것 → 받을 것 · [바꾸기]
+        /// → 얼마나 바꿀지 막대로 고르는 창 (2027-01-02 사용자 시안). 시각은 서버 시계로 맞춘 행동 시각.
         /// </summary>
         private static void ExchangeSection(GameApp app, RectTransform list, string pay)
         {
             var ctx = app.Context;
-            var econ = new DailyEconomy(ctx.Defs);
             var rates = new List<ExchangeRate>();
-            foreach (var r in econ.Rates) if (pay == ResourceIds.Gem ? r.From == ResourceIds.Gem : r.From != ResourceIds.Gem) rates.Add(r);
+            foreach (var r in new DailyEconomy(ctx.Defs).Rates) if (pay == ResourceIds.Gem ? r.From == ResourceIds.Gem : r.From != ResourceIds.Gem) rates.Add(r);
             if (rates.Count == 0) return;
             Ui.SectionHeader(list, ctx.T("ui.shop.exchange"));
-            long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
-            foreach (var rate in rates)
+            foreach (var x in rates)
             {
+                var rate = x;
                 var card = Ui.Strip(Ui.Card(list, rate.Key, 16, 4));
-                long left = econ.LeftToday(ctx.State, rate, now);
-                long amount = rate.Give * 10, get = DailyEconomy.Output(rate, amount);
-                string from = rate.From, to = rate.To;
                 var row = Ui.Row(card, "Row", 80, 12);
                 row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                Icons.Value(ctx, row, from, Ui.Compact(amount), 44, 30);
+                Icons.Value(ctx, row, rate.From, ctx.T("resource." + rate.From), 48, 30);
                 Ui.Size(Ui.Label(row, "→", 30, TextAnchor.MiddleCenter, Palette.TextDim), 80, 50).flexibleWidth = 0;
-                Icons.Value(ctx, row, to, Ui.Compact(get), 44, 30);
+                Icons.Value(ctx, row, rate.To, ctx.T("resource." + rate.To), 48, 30);
                 Ui.Size(Ui.Rect(row, "Gap"), 10, flexibleWidth: 1);
-                var b = Ui.Button(row, ctx.T("ui.shop.exchange"), () =>
+                Ui.Size(Ui.PrimaryButton(row, ctx.T("ui.shop.exchange"), () => AskExchange(app, rate), 72, 26), 72, 200).flexibleWidth = 0;
+            }
+        }
+
+        /// <summary>캡처 투어: 첫 비율의 바꾸기 창을 연다.</summary>
+        internal static void ExchangeForTour(GameApp app) { foreach (var r in new DailyEconomy(app.Context.Defs).Rates) { AskExchange(app, r); return; } }
+
+        /// <summary>바꾸기 창: 낼 것 → 받을 것 (막대를 끌면 바로 바뀜) · 막대 · 손실 · 오늘 남은 한도 · [취소] [바꾸기].</summary>
+        private static void AskExchange(GameApp app, ExchangeRate rate)
+        {
+            var ctx = app.Context;
+            long left = new DailyEconomy(ctx.Defs).LeftToday(ctx.State, rate, ctx.Clock.UtcNow.ToUnixTimeSeconds());
+            long have = ctx.Resource(rate.From), give = System.Math.Max(1, rate.Give);
+            long max = System.Math.Min(have, left) / give * give; // 비율의 배수까지
+            long step = give > 1 ? give : max >= 1000 ? 100 : 1;
+            string amount = ctx.T("resource." + rate.From);
+            Ui.ActionPopup(ctx, app.CurrentRoot, new Ui.ActionSpec
+            {
+                Title = ctx.T("ui.shop.exchange"),
+                Swap = pay => (rate.From, pay, rate.To, DailyEconomy.Output(rate, pay)),
+                MaxOf = _ => max,
+                Min = step, Step = step,
+                StartOf = _ => System.Math.Max(step, max / 2 / step * step), // 가운데쯤에서 시작 (다 내는 것은 끝까지 끌어야)
+                AmountLabel = amount,
+                EmptyText = left < give ? ctx.T("ui.shop.exchangeDone") : ctx.T("ui.shop.exchangeShort", amount),
+                FootLeft = rate.LossPct > 0 ? ctx.T("ui.shop.exchangeLoss", rate.LossPct) : null,
+                FootRight = left == long.MaxValue ? null : ctx.T("ui.shop.exchangeLeft", left.ToString("N0")),
+                Primary = ctx.T("ui.shop.exchange"),
+                OnOk = (_, pay) =>
                 {
-                    bool ok = ctx.Do(PlayerActionRunner.Exchange(from, to, amount, ctx.Clock.UtcNow.ToUnixTimeSeconds()));
+                    bool ok = ctx.Do(PlayerActionRunner.Exchange(rate.From, rate.To, pay, ctx.Clock.UtcNow.ToUnixTimeSeconds()));
                     Toast.Show(ok ? ctx.T("ui.shop.exchanged") : ctx.T("ui.shop.exchangeFailed"), !ok);
                     app.ShowMain(TabId);
-                }, 72, Palette.ButtonActive, 24);
-                b.GetComponentInChildren<Text>().color = Ui.OnAccent;
-                Ui.Size(b, width: 200).flexibleWidth = 0;
-                if (!(get > 0 && amount <= left && ctx.Resource(from) >= amount)) Ui.SetEnabled(b, false); // 끌 때만 (켤 때는 주요 색 그대로)
-                string info = ((rate.LossPct > 0 ? ctx.T("ui.shop.exchangeLoss", rate.LossPct) : "")
-                    + (left == long.MaxValue ? "" : "  " + ctx.T("ui.shop.exchangeLeft", Ui.Compact(left)))).Trim();
-                if (info.Length > 0) Ui.Label(card, info, 20, TextAnchor.MiddleLeft, Palette.TextDim);
-            }
+                },
+            });
         }
 
         private static void Buy(GameApp app, string productId)
