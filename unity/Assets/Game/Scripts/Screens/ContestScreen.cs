@@ -12,29 +12,55 @@ using Random = UnityEngine.Random;
 namespace Game.Unity.Screens
 {
     /// <summary>
-    /// 전투 직전 대결 (일기토·논쟁, battle.md 2.7, 2.7.8). 대전 게임처럼:
+    /// 대결 (일기토·논쟁, general-growth.md 2.4). 대전 게임처럼:
     /// 위: 좌우 장수 이름·체력 게이지·기운 게이지, 가운데 라운드·3·2·1 카운트.
     /// 무대: 두 장수가 말을 달려 들어와 마주 서고, 공개되면 고른 행동을 한다 (2026-12-03 새로 짬: 창 = 휙휙 돌려 두 번 찌르기 · 검 = 크게 들어 슥 긋기 ·
     /// 활 = 등에서 꺼내 시위를 당겨 쏨 · 회피 = 잔상 남기며 뒤로 · 기운 = 무기를 세우고 금빛이 모여듦 · 퇴각 = 말이 휙 뒤돌아 달아남 · 필살 = 어두운 무대에 이름 띠, 잔상 돌진 연타).
     /// 둘 다 치면 가운데서 무기가 부딪혀 불꽃, 회심은 히트 스톱 · 확대.
-    /// 맞으면 흔들리고 피해 숫자(회심은 크게), 기운이 오르면 +%. 끝나면 쓰러지거나 물러나고, 결과와 전투 영향을 보여준다.
-    /// 논쟁은 같은 무대에서 말(말풍선)로 겨룬다. 계산은 규칙 쪽(<see cref="ContestPlay"/>), 고른 기록이 전투에 그대로 들어간다.
+    /// 맞으면 흔들리고 피해 숫자(회심은 크게), 기운이 오르면 +%. 끝나면 쓰러지거나 물러나고, 그 자리에서 승패 · 점수 · 보상을 보여 준다 (결과 화면 없음, 2027-01-01 사용자).
+    /// 논쟁은 실내에서 제자리에 선 채 말풍선으로 겨룬다 (ContestScreen.Debate.cs). 계산은 규칙 쪽(<see cref="IContestPlay"/>).
+    /// 왼쪽 위 뒤로 = 싸우는 중이면 "진 것으로 처리" 알림. 자동 = 켜고 끄기 (라운드마다 대신 고르고 장면은 그대로).
     /// 장수 모습은 코드로 만든 임시 인형 (그림은 아트 단계에서 바꾼다).
     /// </summary>
-    public sealed class ContestScreen : GameScreen
+    public sealed partial class ContestScreen : GameScreen
     {
-        /// <summary>뒤로 키: 대결 중엔 아무것도 하지 않는다.</summary>
-        public override bool OnBack() => true;
+        /// <summary>끝난 뒤 그 자리에서 보여 줄 것.</summary>
+        public sealed class Outcome
+        {
+            /// <summary>바뀐 점수 (지면 −), 다음 보상까지 앞 · 뒤 값과 목표 (목표 0 = 점수 줄 없음).</summary>
+            public long Points, Before, After, Target;
+            /// <summary>다음 보상 이름 ("무력 +1").</summary>
+            public string Next;
+            /// <summary>이번에 받은 보상 줄.</summary>
+            public readonly List<string> Lines = new List<string>();
+            /// <summary>반영하지 못했으면 그 글 (팝업).</summary>
+            public string Error;
+        }
+
+        public override bool OnBack()
+        {
+            if (_ask != null) { UnityEngine.Object.Destroy(_ask.gameObject); _ask = null; }
+            else Back();
+            return true;
+        }
 
         private const float ChooseSeconds = 3f;   // 설계 2.7.1: 3·2·1
-        private const float RevealSeconds = 2.4f; // 행동 + 맞음 연출
+        private const float AutoSeconds = 0.9f;   // 자동이면 짧게 보고 바로
+        private const float RevealSeconds = 2.4f, DebateRevealSeconds = 3f; // 행동 + 맞음 연출 (논쟁은 읽을 시간)
         private const float Dash = 150f;
 
         private enum Phase { Choosing, Reveal, Over }
 
-        private IContestPlay _play;
-        /// <summary>전투 중 일기토 (R-71): 끝나면 부를 것 (전투로 돌아감). 전투 직전 대결이면 null.</summary>
-        private readonly Action _onDone;
+        private readonly IContestPlay _play;
+        /// <summary>끝나자마자 (true = 중간에 나감) 반영하고 보여 줄 것을 돌려준다.</summary>
+        private readonly Func<bool, Outcome> _settle;
+        private readonly Action _leave;
+        /// <summary>한 번 더 (자동을 켜 두었으면 그대로).</summary>
+        private readonly Action<bool> _again;
+        private bool _auto;
+        private Outcome _outcome;
+        /// <summary>나가기 알림 (떠 있는 동안 멈춤).</summary>
+        private RectTransform _ask;
         private Phase _phase;
         private float _left;
         private string _pending;
@@ -56,35 +82,31 @@ namespace Game.Unity.Screens
         private Image _dim;
         private readonly List<(RectTransform rt, float speed, float phase)> _embers = new List<(RectTransform, float, float)>();
         private Text _banner;
-        private Text _detail, _effect;
+        private Text _detail, _sub;
         // 아래
         private RectTransform _actions;
         private readonly Dictionary<string, Button> _actionButtons = new Dictionary<string, Button>();
-        private Button _autoButton, _nextButton;
+        private RectTransform _row;
 
         // 짧은 움직임 (Tick에서 돈다)
         private float _clock;
         private readonly List<Tween> _tweens = new List<Tween>();
         private sealed class Tween { public float Start, Duration; public Action<float> Step; public Action Done; }
 
-        /// <summary>전투 중 일기토: 한 판을 마치면 onDone (선택 기록을 전투에 넣고 돌아간다).</summary>
-        public ContestScreen(IContestPlay play, Action onDone) { _play = play; _onDone = onDone; }
-
-        /// <summary>대결 연습 (R-59): 끝 버튼 문구를 바꾸고, 전투 영향 문구는 숨긴다.</summary>
-        public ContestScreen(IContestPlay play, Action onDone, string doneLabelKey, bool showBattleEffect) : this(play, onDone)
+        public ContestScreen(IContestPlay play, Func<bool, Outcome> settle, Action leave, Action<bool> again, bool auto = false)
         {
-            _doneLabelKey = doneLabelKey;
-            _showBattleEffect = showBattleEffect;
+            _play = play;
+            _settle = settle;
+            _leave = leave;
+            _again = again;
+            _auto = auto;
         }
-
-        private readonly string _doneLabelKey;
-        private readonly bool _showBattleEffect = true;
 
         public override void Build()
         {
             _debate = _play.Def.Id == "debate";
             Ui.Column(Root, 10, 20);
-            Ui.Size(Ui.Label(Root, T("ui.contest." + _play.Def.Id), 52, TextAnchor.MiddleCenter), 70);
+            Ui.TitleBar(Root, T("ui.contest." + _play.Def.Id), Back);
             BuildHud();
             BuildStage();
             _detail = Ui.Label(Root, "", 28, TextAnchor.MiddleCenter);
@@ -97,10 +119,46 @@ namespace Game.Unity.Screens
             grid.childAlignment = TextAnchor.MiddleCenter;
             Ui.Size(_actions, 220);
 
-            var row = Ui.Row(Root, "Buttons", Ui.ButtonHeight);
-            _autoButton = Ui.Button(row, T("ui.contest.auto"), () => { _play.AutoFinish(); ShowOver(); });
-            _nextButton = Ui.Button(row, T(_doneLabelKey ?? (_onDone != null ? "ui.duel.backToBattle" : "ui.contest.next")), Next, color: Palette.ButtonActive);
+            _row = Ui.Row(Root, "Buttons", Ui.ButtonHeight, 16);
+            AutoSwitch();
             BeginChoosing();
+        }
+
+        /// <summary>아래: 자동 켜고 끄기. 켜면 이번 라운드부터 대신 고르고, 끄면 다음 고르기부터 직접 (고르는 중에 끄면 3초를 다시).</summary>
+        private void AutoSwitch()
+        {
+            Ui.Clear(_row);
+            var h = _row.GetComponent<HorizontalLayoutGroup>();
+            h.childAlignment = TextAnchor.MiddleCenter;
+            h.childForceExpandWidth = false;
+            h.childForceExpandHeight = false;
+            var t = Ui.Label(_row, T("ui.contest.auto"), 36, TextAnchor.MiddleRight);
+            t.fontStyle = FontStyle.Bold; t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(t, 72).flexibleWidth = 0;
+            Ui.Switch(_row, _auto, () =>
+            {
+                _auto = !_auto;
+                AutoSwitch();
+                if (_phase != Phase.Choosing) return;
+                _left = _auto ? Mathf.Min(_left, AutoSeconds) : ChooseSeconds;
+                _shownCount = -1;
+                EnableActions();
+            }, 136, 72);
+        }
+
+        /// <summary>뒤로: 끝났으면 목록으로, 싸우는 중이면 진 것으로 처리된다고 알린다.</summary>
+        private void Back()
+        {
+            if (_phase == Phase.Over) { _leave?.Invoke(); return; }
+            if (_play.IsOver) { ShowOver(); return; } // 마지막 장면만 남았으면 바로 결과
+            if (_ask != null) return;
+            _ask = (RectTransform)Ui.Confirm(Root, T("ui.contest.quit.title"), T("ui.contest.quit.body"), T("ui.contest.quit.stay"), null, (T("ui.contest.quit.leave"), () =>
+            {
+                var o = _settle?.Invoke(true);
+                _leave?.Invoke();
+                if (o?.Error != null) Toast.Error(Ctx, o.Error);
+                else if (o != null) Toast.Show(o.Points < 0 ? T("ui.contest.quit.lost", -o.Points) : T("ui.contest.quit.lostZero"), bad: true);
+            })).parent;
         }
 
         // ---------------- 위: 게이지 ----------------
@@ -224,6 +282,8 @@ namespace Game.Unity.Screens
             public Color TeamTint;
             /// <summary>보는 쪽 (1 = 상대 쪽, -1 = 뒤돌아섬).</summary>
             public float Facing = 1f;
+            /// <summary>논쟁: 내미는 소매와 손.</summary>
+            public CanvasGroup Gesture;
         }
 
         private void BuildStage()
@@ -236,7 +296,23 @@ namespace Game.Unity.Screens
             _stage.offsetMin = new Vector2(-40f, -40f); _stage.offsetMax = new Vector2(40f, 40f); // 흔들려도 가장자리가 비지 않게
             // 하늘: 위 먹빛 남색 → 아래 노을 (일기토) / 위 먹 → 아래 옅은 금빛 (논쟁)
             var sky = Ui.Background(_stage, Color.white);
-            sky.sprite = _debate ? Gradient(new Color(0.12f, 0.11f, 0.10f), new Color(0.55f, 0.45f, 0.30f)) : Gradient(new Color(0.07f, 0.07f, 0.16f), new Color(0.78f, 0.36f, 0.18f));
+            sky.sprite = _debate ? Gradient(new Color(0.20f, 0.16f, 0.12f), new Color(0.36f, 0.29f, 0.21f)) : Gradient(new Color(0.07f, 0.07f, 0.16f), new Color(0.78f, 0.36f, 0.18f));
+            if (_debate) Hall(); else Field();
+            // 필살 때 배경만 어둡게 (장수는 밝게 남음)
+            _dim = Ui.Background(Ui.Fill(Ui.Rect(_stage, "Dim")), new Color(0f, 0f, 0f, 0f));
+            _dim.raycastTarget = false;
+            _a = MakeFigure(0.27f, Palette.Ally, +1f, _play.GeneralA, true);
+            _b = MakeFigure(0.73f, Palette.Enemy, -1f, _play.GeneralB, false);
+            // 들어오기: 두 장수가 양옆에서 말을 달려 (논쟁은 걸어서) 마주 선다
+            Ride(_a, 0.05f, 0.9f, -560f, 0f);
+            Ride(_b, 0.05f, 0.9f, -560f, 0f);
+            Sound(0.05f, "drum", 0.7f);
+            Overlay();
+        }
+
+        /// <summary>일기토 배경: 달 · 먼 산 · 들판 · 불티.</summary>
+        private void Field()
+        {
             var moon = Ui.Rect(_stage, "Moon");
             moon.anchorMin = moon.anchorMax = new Vector2(0.5f, 0.66f);
             moon.sizeDelta = new Vector2(520f, 520f);
@@ -271,18 +347,14 @@ namespace Game.Unity.Screens
                 e.anchorMin = e.anchorMax = new Vector2(Random.value, 0f);
                 float sz = 8f + Random.value * 14f;
                 e.sizeDelta = new Vector2(sz, sz);
-                var ei = Ui.Background(e, _debate ? new Color(1f, 0.95f, 0.7f, 0.7f) : new Color(1f, 0.6f, 0.25f, 0.8f)); ei.sprite = Soft; ei.raycastTarget = false;
+                var ei = Ui.Background(e, new Color(1f, 0.6f, 0.25f, 0.8f)); ei.sprite = Soft; ei.raycastTarget = false;
                 _embers.Add((e, 40f + Random.value * 60f, Random.value * 10f));
             }
-            // 필살 때 배경만 어둡게 (장수는 밝게 남음)
-            _dim = Ui.Background(Ui.Fill(Ui.Rect(_stage, "Dim")), new Color(0f, 0f, 0f, 0f));
-            _dim.raycastTarget = false;
-            _a = MakeFigure(0.27f, Palette.Ally, +1f, _play.GeneralA, true);
-            _b = MakeFigure(0.73f, Palette.Enemy, -1f, _play.GeneralB, false);
-            // 들어오기: 두 장수가 양옆에서 말을 달려 마주 선다
-            Ride(_a, 0.05f, 0.9f, -560f, 0f);
-            Ride(_b, 0.05f, 0.9f, -560f, 0f);
-            Sound(0.05f, "drum", 0.7f);
+        }
+
+        /// <summary>장수 위에 겹치는 것: 큰 카운트 · 번쩍임 · 끝난 글.</summary>
+        private void Overlay()
+        {
             // 가운데 큰 카운트 (3 · 2 · 1 → 대결!)
             _bigCount = Ui.Label(_stage, "", 220, TextAnchor.MiddleCenter, Color.white);
             _bigCount.font = Ui.TitleFont; _bigCount.fontStyle = FontStyle.Bold; _bigCount.raycastTarget = false;
@@ -293,18 +365,23 @@ namespace Game.Unity.Screens
             var bs = _bigCount.gameObject.AddComponent<Shadow>(); bs.effectColor = new Color(0f, 0f, 0f, 0.6f); bs.effectDistance = new Vector2(8f, -10f);
             _flash = Ui.Background(Ui.Fill(Ui.Rect(_stage, "Flash")), new Color(1f, 1f, 1f, 0f));
             _flash.raycastTarget = false;
-            _banner = Ui.Label(_stage, "", 64, TextAnchor.MiddleCenter);
-            _banner.fontStyle = FontStyle.Bold;
-            var bno = _banner.gameObject.AddComponent<Outline>(); bno.effectColor = new Color(0f, 0f, 0f, 0.8f); bno.effectDistance = new Vector2(3f, -3f);
-            var br = _banner.rectTransform;
-            br.anchorMin = new Vector2(0f, 0.62f);
-            br.anchorMax = new Vector2(1f, 0.95f);
-            br.offsetMin = br.offsetMax = Vector2.zero;
-            _effect = Ui.Label(_stage, "", 28, TextAnchor.LowerCenter, Palette.Text);
-            var er = _effect.rectTransform;
-            er.anchorMin = new Vector2(0.04f, 0.02f);
-            er.anchorMax = new Vector2(0.96f, 0.2f);
-            er.offsetMin = er.offsetMax = Vector2.zero;
+            // 끝난 글: 큰 승리 · 패배, 그 아래 까닭 한 줄
+            _banner = StageText(160, 0.80f, 220f, 5f);
+            _banner.font = Ui.TitleFont;
+            _sub = StageText(40, 0.80f, 60f, 2f);
+            _sub.rectTransform.anchoredPosition = new Vector2(0f, -130f);
+        }
+
+        private Text StageText(int size, float y, float height, float outline)
+        {
+            var t = Ui.Label(_stage, "", size, TextAnchor.MiddleCenter, Color.white);
+            t.fontStyle = FontStyle.Bold; t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
+            var o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.08f, 0.04f, 0.02f, 0.9f); o.effectDistance = new Vector2(outline, -outline);
+            var rt = t.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, y);
+            rt.sizeDelta = new Vector2(900f, height);
+            return t;
         }
 
         private static RectTransform Part(Transform parent, string name, Vector2 pos, Vector2 size, Color color, Sprite sprite = null, Vector2? pivot = null)
@@ -365,7 +442,7 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 대결 장수 (2026-12-03 사용자 "장난감 병정이냐 — 현실감 있게, 적성대로 무기" · "말만 간다고 공격이냐 — 창은 휙휙 휘두르며 찌르고, 검은 슥 긋고, 활은 등에서 꺼내 쏘고, 후퇴는 말이 휙 뒤돈다"):
         /// 전투와 같은 3D 장수 모형을 옆에서 찍은 그림 + 손 무기는 따로 그려 손 자리(모형 손을 그림에 비춘 자리)에 붙여 휘두른다.
-        /// 무기 = 그 장수 부대 병종의 손 무기 (창 계열 P = 창, 그 밖 = 검 · 궁병은 허리 검), 방패는 그림에 남기고, 활은 등에 멘다. 논쟁은 맨손으로 서서.
+        /// 무기 = 장수 특성(적성)의 손 무기 (AptitudeRules.WeaponLine: 보병 검 + 방패 · 창병 창 · 기병 기병창 · 궁병 검 + 화살통), 활은 모두 등에 멘다. 논쟁은 맨손으로 서서 윤건 · 도포.
         /// 그림을 못 찍으면 예전 도형 인형.
         /// </summary>
         private Puppet MakeFigure(float anchorX, Color team, float dir, string generalId, bool ally)
@@ -398,6 +475,7 @@ namespace Game.Unity.Screens
             img.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // 모형 앞(+z)이 그림 왼쪽 → 뒤집어 오른쪽을 봄 (상대 쪽은 root가 다시 뒤집음)
             p.Body = img;
             if (art.Kind != null) BuildArm(p, art.Kind);
+            if (_debate) BuildGesture(p);
             p.Bubble = Ui.Label(_stage, "", 32, TextAnchor.MiddleCenter);
             var bub = p.Bubble.rectTransform;
             bub.anchorMin = bub.anchorMax = new Vector2(anchorX, 0.14f);
@@ -421,18 +499,25 @@ namespace Game.Unity.Screens
                 long might = Stat("might").FloorToLong(), intel = Stat("intellect").FloorToLong();
                 string preset = might >= intel + 10 ? "warrior" : intel >= might + 10 ? "strategist" : "standard";
                 var look = Game.Unity.Battle3D.SoldierLook.ForGeneral(Ctx, preset, false);
-                // 무기 = 그 장수 부대 병종 (장수 = 부대 1:1, R-174). 부대가 없으면 보병 (검)
+                // 무기 = 장수 특성, 여럿이면 이끄는 부대와 같은 것 (연습 상대는 얼굴 장수의 특성)
                 var gu = generalId != null ? Game.Campaign.Roster.GeneralUnits.Of(Ctx.State, generalId) : null;
                 var pool = gu?.UnitId != null ? Ctx.State.FindUnit(gu.UnitId) : null;
-                var weapons = Game.Unity.Battle3D.SoldierLook.Resolve(Ctx, pool?.TroopType ?? "infantry", null, null);
+                string line = Game.Data.Defs.AptitudeRules.WeaponLine(Ctx.Defs, Ctx.FaceId(generalId), pool?.TroopType);
+                var weapons = Game.Unity.Battle3D.SoldierLook.Resolve(Ctx, line, null, null);
                 string right = weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotRight), left = weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotLeft);
-                string kind = _debate ? null : right != null && right.StartsWith("P") ? "spear" : "sword";
+                string kind = _debate ? null : line == "cavalry" ? "lance" : right != null && right.StartsWith("P") ? "spear" : "sword";
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotRight, null); // 손 무기는 따로 그려 휘두른다
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotLeft, _debate || left == null || left.StartsWith("B") ? null : left); // 방패만 남김 (활은 등에서 꺼냄)
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotBack, _debate ? null : weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotBack));
                 // 투구 · 갑옷 (· 등이 비면 망토) = 그 장수의 초상과 같은 것 (색은 편 색)
                 Game.Unity.Battle3D.GeneralLooks.DressShape(Ctx, Ctx.FaceId(generalId), look, !_debate);
-                if (_debate) look.Mounted = false; // 논쟁은 서서
+                if (_debate)
+                {
+                    // 논쟁은 서서, 투구 · 갑옷 대신 윤건 · 긴 도포
+                    look.Mounted = false;
+                    look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotHat, "H08");
+                    look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotArmor, "A07");
+                }
                 look.WithTeamColors(ally ? "ally" : "enemy");
                 var sprite = TroopPictureRenderer.ForLookLarge(look, 512);
                 if (sprite == null) return null;
@@ -452,9 +537,10 @@ namespace Game.Unity.Screens
 
         // ---------------- 대결 무기 (코드로 그린 그림, 2026-12-03) ----------------
 
-        private const float SpearLen = 0.66f, SwordLen = 0.30f, BowLen = 0.40f; // 그림 크기에 대한 길이
+        private const float SpearLen = 0.66f, LanceLen = 0.80f, SwordLen = 0.30f, BowLen = 0.40f; // 그림 크기에 대한 길이
         private const float BowBackScale = 0.6f; // 등에 멘 활 (2026-12-03 캡처: 너무 커서 장수를 가렸음)
-        private const float SpearGrip = 0.30f, SwordGrip = 0.085f;               // 쥐는 자리 (아래에서)
+        private const float SpearGrip = 0.30f, LanceGrip = 0.27f, SwordGrip = 0.085f; // 쥐는 자리 (아래에서)
+        private const float LanceAxis = 52f / 170f;                                // 기병창 그림에서 자루의 자리 (오른쪽은 작은 깃발)
 
         /// <summary>손 무기: 손 자리를 축으로 도는 팔(Arm) 아래 무기 그림 (세로 그림, 위 = 날 끝).</summary>
         private void BuildArm(Puppet p, string kind)
@@ -466,17 +552,18 @@ namespace Game.Unity.Screens
             p.Arm = arm;
             p.ArmGroup = arm.gameObject.AddComponent<CanvasGroup>();
             p.ArmGroup.blocksRaycasts = false;
-            bool spear = kind == "spear";
-            var sprite = spear ? SpearArt : SwordArt;
-            float len = p.Size * (spear ? SpearLen : SwordLen);
+            bool spear = kind == "spear", lance = kind == "lance";
+            var sprite = lance ? LanceArt(p.TeamTint) : spear ? SpearArt : SwordArt;
+            float grip = lance ? LanceGrip : spear ? SpearGrip : SwordGrip;
+            float len = p.Size * (lance ? LanceLen : spear ? SpearLen : SwordLen);
             float w = len * sprite.rect.width / sprite.rect.height;
             var wpn = Ui.Rect(arm, "Weapon");
             wpn.anchorMin = wpn.anchorMax = new Vector2(0.5f, 0.5f);
-            wpn.pivot = new Vector2(0.5f, spear ? SpearGrip : SwordGrip);
+            wpn.pivot = new Vector2(lance ? LanceAxis : 0.5f, grip);
             wpn.sizeDelta = new Vector2(w, len); wpn.anchoredPosition = Vector2.zero;
             var wi = Ui.Background(wpn, Color.white); wi.sprite = sprite; wi.raycastTarget = false;
-            p.WeaponLen = len * (1f - (spear ? SpearGrip : SwordGrip));
-            p.ArmRest = spear ? 72f : 78f;
+            p.WeaponLen = len * (1f - grip);
+            p.ArmRest = lance ? 62f : spear ? 72f : 78f;
             p.ArmAngle = p.ArmRest; p.ArmPush = 0f;
             ApplyArm(p);
         }
@@ -606,6 +693,46 @@ namespace Game.Unity.Screens
                 float hw = Mathf.Max(4.5f * (1f - t), 12.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(t), 0.75f)), 0.9f));
                 var st = Steel(0.35f + 0.55f * Mathf.Clamp01((x - cx + hw) / (2f * hw + 0.01f)));
                 if (ax < 1.2f) st = Steel(1f);
+                c = Over(c, st, Cov(ax - hw));
+            }
+            return c;
+        });
+
+        /// <summary>기병창: 굵고 긴 자루 (금 띠) · 금 손막이 · 긴 날 · 날 아래 편 색 작은 깃발 (금 테, 끝이 갈라짐).</summary>
+        private static Sprite LanceArt(Color team) => Paint("lance_" + ColorUtility.ToHtmlStringRGB(team), 170, 680, new Vector2(LanceAxis, LanceGrip), (x, y) =>
+        {
+            const float cx = 52f;
+            float ax = Mathf.Abs(x - cx);
+            var c = new Color(0, 0, 0, 0);
+            // 깃발: 자루에서 오른쪽으로, 끝으로 갈수록 아래로 처지고 좁아짐
+            float u = (x - cx - 4f) / 108f;
+            if (u >= 0f && u <= 1f)
+            {
+                float top = 486f - 46f * u + 5f * Mathf.Sin(u * 7f), bottom = 400f - 18f * u + 5f * Mathf.Sin(u * 7f + 0.6f);
+                float mid = (top + bottom) * 0.5f, notch = 1f - 0.24f * (1f - Mathf.Min(1f, Mathf.Abs(y - mid) / ((top - bottom) * 0.5f)));
+                float d = Mathf.Max(Mathf.Max(y - top, bottom - y), (u - notch) * 108f);
+                var cloth = new Color(team.r * 0.62f, team.g * 0.62f, team.b * 0.62f, 1f) * (0.88f + 0.16f * Mathf.Sin(u * 9f));
+                cloth.a = 1f;
+                c = Over(c, GoldMetal, Cov(d));
+                c = Over(c, cloth, Cov(d + 5f));
+            }
+            var wood = Color.Lerp(new Color(0.20f, 0.07f, 0.06f), new Color(0.52f, 0.20f, 0.14f), Mathf.Clamp01((x - cx + 5.6f) / 11.2f));
+            c = Over(c, wood, Cov(Mathf.Max(ax - 5.6f, Mathf.Max(6f - y, y - 502f))));
+            c = Over(c, Steel(0.3f + 0.4f * Mathf.Clamp01((x - cx + 7f) / 14f)), Cov(Mathf.Max(ax - 7f, y - 20f)));
+            foreach (float band in new[] { 96f, 300f, 392f, 492f })
+                c = Over(c, GoldMetal, Cov(Mathf.Max(ax - 7.2f, Mathf.Abs(y - band) - 5f)));
+            // 손막이: 손 바로 위, 아래가 넓은 나팔
+            if (y > 204f && y < 262f)
+            {
+                float hw = 7f + 24f * Mathf.Pow((262f - y) / 58f, 1.6f);
+                c = Over(c, GoldMetal * (0.72f + 0.34f * Mathf.Clamp01((x - cx + hw) / (2f * hw))), Cov(ax - hw));
+            }
+            if (y >= 498f)
+            {
+                float t = (y - 498f) / 180f;
+                float hw = t < 0.16f ? Mathf.Lerp(6f, 14f, t / 0.16f) : 14f * Mathf.Pow(Mathf.Clamp01((1f - t) / 0.84f), 0.8f);
+                var st = Steel(0.35f + 0.6f * Mathf.Clamp01((x - cx + hw) / (2f * hw + 0.01f)));
+                if (ax < 1.4f) st = Steel(1f);
                 c = Over(c, st, Cov(ax - hw));
             }
             return c;
@@ -782,7 +909,8 @@ namespace Game.Unity.Screens
             p.Facing = 1f;
             p.Root.localScale = new Vector3(p.Dir, 1f, 1f);
             p.Weapon.localRotation = Quaternion.Euler(0f, 0f, p.WeaponRest);
-            if (p.Lean != null) p.Lean.anchoredPosition = Vector2.zero;
+            if (p.Lean != null) { p.Lean.anchoredPosition = Vector2.zero; p.Lean.localRotation = Quaternion.identity; }
+            if (p.Gesture != null) p.Gesture.alpha = 0f;
             if (p.Arm != null) { p.ArmAngle = p.ArmRest; p.ArmPush = 0f; ApplyArm(p); p.ArmGroup.alpha = 1f; }
             if (p.Bow != null) BowRest(p);
             p.Body.color = p.Team;
@@ -959,20 +1087,32 @@ namespace Game.Unity.Screens
         {
             switch (_play.Def.Action(action).Base)
             {
-                case "bow": return _debate ? 0.55f : 0.85f;
-                case "special": return _debate ? 0.55f : 0.95f;
-                default: return 0.55f;
+                case "bow": return _debate ? SayHit : 0.85f;
+                case "special": return _debate ? EchoHit : 0.95f;
+                default: return _debate ? SayHit : 0.55f;
             }
         }
 
-        /// <summary>고른 행동 (기본 행동 id: attack / evade / charge / bow / retreat / special). 무기 인형이면 무기 종류대로, 아니면(논쟁 · 도형) 예전 몸짓.</summary>
-        private void Act(Puppet p, Puppet other, string action)
+        /// <summary>고른 행동 (기본 행동 id: attack / evade / charge / bow / retreat / special). 무기 인형이면 무기 종류대로, 아니면(도형) 예전 몸짓. leaves = 물러나는 데 성공해 그대로 나감.</summary>
+        private void Act(Puppet p, Puppet other, string action, bool leaves)
         {
             string kind = _play.Def.Action(action).Base;
-            if (p.Arm == null) { ActPlain(p, other, kind); return; }
-            bool spear = p.Kind == "spear";
+            if (p.Arm == null) { ActPlain(p, other, kind, leaves); return; }
+            bool spear = p.Kind == "spear", lance = p.Kind == "lance";
             switch (kind)
             {
+                case "attack" when lance:
+                    // 기병창: 뒤로 물러나며 창을 겨드랑이에 눕혀 → 멀리서 달려와 크게 한 번
+                    Sound(0f, "drum", 0.6f);
+                    Ride(p, 0f, 0.18f, 0f, -170f, false);
+                    Pose(p, 0f, 0.18f, 3f, -p.Size * 0.05f);
+                    Ride(p, 0.18f, 0.4f, -170f, Dash * 1.1f);
+                    Ghost(p, 0.34f); Ghost(p, 0.42f); Ghost(p, 0.5f);
+                    Pose(p, 0.47f, 0.08f, 1f, p.Size * 0.13f, 2); Streak(p, 0.46f, true); Streak(p, 0.53f, true);
+                    Animate(0.55f, 0.01f, _ => _shake = Mathf.Max(_shake, 0.25f));
+                    Pose(p, 0.95f, 0.3f, p.ArmRest, 0f);
+                    Ride(p, 0.95f, 0.45f, Dash * 1.1f, 0f);
+                    break;
                 case "attack":
                     Sound(0f, "drum", 0.5f);
                     Ride(p, 0f, 0.36f, 0f, Dash);
@@ -1007,6 +1147,22 @@ namespace Game.Unity.Screens
                     Pose(p, 0.7f, 0.25f, p.ArmRest, 0f);
                     Ride(p, 0.9f, 0.3f, -120f, 0f, false);
                     break;
+                case "charge" when lance:
+                    // 기운 모으기: 창을 앞으로 겨누고 말이 앞발을 든다
+                    Glow(p, 0f, 1.2f, new Color(1f, 0.85f, 0.25f));
+                    Pose(p, 0f, 0.25f, 14f, 0f);
+                    Animate(0.1f, 1.0f, t =>
+                    {
+                        float k = t < 0.25f ? Mathf.SmoothStep(0f, 1f, t / 0.25f) : t > 0.8f ? Mathf.SmoothStep(1f, 0f, (t - 0.8f) / 0.2f) : 1f;
+                        p.Lean.localRotation = Quaternion.Euler(0f, 0f, 15f * k + 1.2f * k * Mathf.Sin(t * 26f));
+                        p.Root.anchoredPosition = new Vector2(0f, 26f * k);
+                    });
+                    Animate(1.08f, 0.01f, _ => { Dust(p, 1.5f); Dust(p, 1.2f); });
+                    Gather(p, 0.05f, new Color(1f, 0.82f, 0.3f));
+                    GroundRing(p, 0.1f, new Color(1f, 0.8f, 0.3f));
+                    GroundRing(p, 0.5f, new Color(1f, 0.8f, 0.3f));
+                    Pose(p, 1.15f, 0.25f, p.ArmRest, 0f);
+                    break;
                 case "charge":
                     // 기운 모으기: 무기를 하늘로 세워(창은 천천히 돌림) · 금빛이 모여듦 · 발밑 고리
                     Glow(p, 0f, 1.2f, new Color(1f, 0.85f, 0.25f));
@@ -1026,9 +1182,28 @@ namespace Game.Unity.Screens
                 case "retreat":
                     // 말이 휙 뒤돌아 달아났다가 다시 돌아섬
                     Turn(p, 0.05f, 0.2f, -1f);
+                    if (leaves) { Ride(p, 0.25f, 1.1f, 0f, -900f); break; }
                     Ride(p, 0.22f, 0.5f, 0f, -170f);
                     Turn(p, 0.95f, 0.2f, 1f);
                     Ride(p, 1.15f, 0.4f, -170f, 0f);
+                    break;
+                case "special" when lance:
+                    // 필살: 이름 띠 → 뒤로 물러나 창을 눕히고 → 무대 끝까지 꿰뚫고 지나갔다가 돌아옴
+                    CutIn(p, 0f, action);
+                    Glow(p, 0f, 0.7f, new Color(1f, 0.25f, 0.2f));
+                    Sound(0.02f, "gong", 0.9f);
+                    Pose(p, 0.3f, 0.25f, 2f, -p.Size * 0.04f);
+                    Ride(p, 0.35f, 0.25f, 0f, -150f, false);
+                    Flash(0.62f, 0.3f, 0.5f);
+                    Animate(0.64f, 0.01f, _ => _shake = 0.45f);
+                    Ride(p, 0.62f, 0.62f, -150f, 820f);
+                    for (int i = 0; i < 7; i++) Ghost(p, 0.68f + i * 0.07f);
+                    Pose(p, 0.8f, 0.1f, 1f, p.Size * 0.12f, 2);
+                    Streak(p, 0.8f, true); Streak(p, 0.88f, true); Streak(p, 0.96f, true);
+                    Pose(p, 1.3f, 0.2f, p.ArmRest, 0f);
+                    Turn(p, 1.3f, 0.16f, -1f);
+                    Ride(p, 1.46f, 0.55f, 820f, 0f);
+                    Turn(p, 2.03f, 0.16f, 1f);
                     break;
                 case "special":
                     // 필살: 화면이 어두워지며 이름 띠 → 붉은 기운 → 잔상 돌진 → 세 번 찌르기 / 엇갈려 두 번 베기
@@ -1062,14 +1237,14 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <summary>무기 없는 몸짓 (논쟁 · 도형 인형).</summary>
-        private void ActPlain(Puppet p, Puppet other, string kind)
+        /// <summary>무기 없는 몸짓 (도형 인형 — 그림을 못 찍었을 때).</summary>
+        private void ActPlain(Puppet p, Puppet other, string kind, bool leaves)
         {
             switch (kind)
             {
                 case "attack":
                     Move(p, 0f, 0.25f, 0f, Dash);
-                    Swing(p, 0.15f, 0.35f, _debate ? 40f : 95f);
+                    Swing(p, 0.15f, 0.35f, 95f);
                     Move(p, 0.6f, 0.3f, Dash, 0f);
                     break;
                 case "evade":
@@ -1084,14 +1259,14 @@ namespace Game.Unity.Screens
                     Arrow(p, other, 0.25f);
                     break;
                 case "retreat":
-                    Move(p, 0.1f, 0.5f, 0f, -140f);
+                    Move(p, 0.1f, leaves ? 0.9f : 0.5f, 0f, leaves ? -700f : -140f);
                     break;
                 case "special":
                     Glow(p, 0f, 0.5f, new Color(1f, 0.25f, 0.2f));
                     Flash(0.35f, 0.4f, 0.55f);
                     Animate(0.4f, 0.01f, _ => _shake = 0.5f);
                     Move(p, 0.35f, 0.2f, 0f, Dash * 1.6f);
-                    Swing(p, 0.4f, 0.35f, _debate ? 60f : 120f);
+                    Swing(p, 0.4f, 0.35f, 120f);
                     Move(p, 0.9f, 0.3f, Dash * 1.6f, 0f);
                     break;
             }
@@ -1269,15 +1444,14 @@ namespace Game.Unity.Screens
             Flash(delay, 0.25f, 0.6f);
         }
 
-        /// <summary>화살(논쟁은 날카로운 말): 손에서 상대 쪽으로 날아간다 (무기 없는 몸짓).</summary>
+        /// <summary>화살: 손에서 상대 쪽으로 날아간다 (무기 없는 몸짓).</summary>
         private void Arrow(Puppet from, Puppet to, float delay)
         {
             var rt = Ui.Rect(_stage, "Arrow");
             rt.anchorMin = rt.anchorMax = from.Root.anchorMin;
-            rt.sizeDelta = _debate ? new Vector2(60f, 40f) : new Vector2(70f, 8f);
-            var img = Ui.Background(rt, _debate ? new Color(1f, 1f, 1f, 0f) : new Color(0.9f, 0.9f, 0.85f));
+            rt.sizeDelta = new Vector2(70f, 8f);
+            var img = Ui.Background(rt, new Color(0.9f, 0.9f, 0.85f));
             img.raycastTarget = false;
-            if (_debate) { var tx = Ui.Label(rt, "!!", 40, TextAnchor.MiddleCenter, Palette.Bad); Ui.Fill(tx.rectTransform); }
             float sx = 0f, ex = (to.Root.anchorMin.x - from.Root.anchorMin.x) * _stage.rect.width;
             rt.anchoredPosition = new Vector2(sx, 200f);
             rt.gameObject.SetActive(false);
@@ -1371,7 +1545,7 @@ namespace Game.Unity.Screens
 
         public override void Tick(float deltaTime)
         {
-            if (_play == null) return;
+            if (_play == null || _ask != null) return; // 나가기 알림이 떠 있으면 멈춤
             RunTweens(deltaTime);
             Ambient(deltaTime);
             if (_phase == Phase.Over) return;
@@ -1438,7 +1612,7 @@ namespace Game.Unity.Screens
         private void BeginChoosing()
         {
             _phase = Phase.Choosing;
-            _left = ChooseSeconds;
+            _left = _auto ? AutoSeconds : ChooseSeconds;
             _pending = null;
             ResetPuppet(_a);
             ResetPuppet(_b);
@@ -1446,12 +1620,22 @@ namespace Game.Unity.Screens
             _round.text = T("ui.contest.roundOf", number, _play.Def.MaxRounds);
             _shownCount = -1;
             _banner.text = "";
-            _effect.text = "";
-            _detail.text = T(number == 1 ? "ui.contest.start" : "ui.contest.pick");
+            _sub.text = "";
             BuildActions();
+            EnableActions();
             RefreshGauges();
-            Ui.SetEnabled(_autoButton, true);
-            Ui.SetEnabled(_nextButton, false);
+        }
+
+        /// <summary>자동이면 행동 버튼을 막고 안내 글도 자동으로.</summary>
+        private void EnableActions()
+        {
+            _pending = null;
+            foreach (var kv in _actionButtons)
+            {
+                Ui.SetEnabled(kv.Value, !_auto);
+                if (!_auto && _play.Def.Action(kv.Key).RequiresFullCharge) Ui.Recolor(kv.Value, Palette.ButtonActive);
+            }
+            _detail.text = T(_auto ? "ui.contest.autoOn" : _play.Rounds().Count == 0 ? "ui.contest.start" : "ui.contest.pick");
         }
 
         private void BuildActions()
@@ -1468,44 +1652,55 @@ namespace Game.Unity.Screens
 
         private void Pick(string action)
         {
-            if (_phase != Phase.Choosing) return;
+            if (_phase != Phase.Choosing || _auto) return;
             _pending = action;
             foreach (var kv in _actionButtons)
                 Ui.Recolor(kv.Value, kv.Key == action ? Palette.Good : _play.Def.Action(kv.Key).RequiresFullCharge ? Palette.ButtonActive : Palette.Button);
             _detail.text = T("ui.contest.chosen", ActionName(action));
         }
 
-        /// <summary>동시 공개: 고른 것(없으면 무작위)으로 라운드를 돌리고 두 장수가 행동한다. 그다음 맞음·기운 변화.</summary>
+        /// <summary>동시 공개: 고른 것(자동이면 대신 고른 것, 없으면 무작위)으로 라운드를 돌리고 두 장수가 행동한다. 그다음 맞음·기운 변화.</summary>
         private void Reveal()
         {
             var before = _play.Rounds();
-            bool timeout = _pending == null;
-            if (timeout || !_play.Choose(_pending)) _play.ChooseRandom(_play.Seed);
+            bool timeout = !_auto && _pending == null;
+            if (_auto) _play.ChooseAuto();
+            else if (timeout || !_play.Choose(_pending)) _play.ChooseRandom(_play.Seed);
             var rounds = _play.Rounds();
             _phase = Phase.Reveal;
-            _left = RevealSeconds;
+            _left = _debate ? DebateRevealSeconds : RevealSeconds;
             _count.text = "";
             Punch(T("ui.contest.go"), new Color(1f, 0.85f, 0.35f), 0.75f); // 공개 = "대결!"
             Flash(0f, 0.25f, 0.35f);
             foreach (var b in _actionButtons.Values) Ui.SetEnabled(b, false);
             if (rounds.Count == before.Count) { _left = 0f; return; }
+            if (_play.IsOver && _outcome == null) _outcome = _settle?.Invoke(false); // 정해진 순간 반영 (마지막 장면을 보기 전에 앱을 꺼도 남게)
             var r = rounds[rounds.Count - 1];
+            if (_auto && _actionButtons.TryGetValue(r.ActionA, out var picked)) Ui.Recolor(picked, Palette.Good);
             var prev = before.Count > 0 ? before[before.Count - 1] : null;
-
-            _a.Bubble.text = Ui.Colored(ActionName(r.ActionA), Palette.Ally);
-            _b.Bubble.text = Ui.Colored(ActionName(r.ActionB), Palette.Enemy);
-            Animate(1.6f, 0.01f, _ => { _a.Bubble.text = ""; _b.Bubble.text = ""; });
-            Act(_a, _b, r.ActionA);
-            Act(_b, _a, r.ActionB);
 
             // 결과: 맞은 쪽 흔들림·숫자, 기운 변화
             var def = _play.Def;
             long dmgA = ((prev?.ResourceA ?? def.Start) - r.ResourceA).FloorToLong();
             long dmgB = ((prev?.ResourceB ?? def.Start) - r.ResourceB).FloorToLong();
-            // 맞는 때 = 상대 행동대로 (찌르기 · 베기 0.55, 활 0.85, 필살 0.95), 둘 다 치면 가운데서 무기가 부딪힘
+            string gone = _play.IsOver && _play.Result.End == ContestEnds.Retreat ? _play.Result.Retreater : null;
+            if (_debate)
+            {
+                Talk(_a, _b, r.ActionA, r.ActionB, dmgB > 0, gone == "A");
+                Talk(_b, _a, r.ActionB, r.ActionA, dmgA > 0, gone == "B");
+            }
+            else
+            {
+                _a.Bubble.text = Ui.Colored(ActionName(r.ActionA), Palette.Ally);
+                _b.Bubble.text = Ui.Colored(ActionName(r.ActionB), Palette.Enemy);
+                Animate(1.6f, 0.01f, _ => { _a.Bubble.text = ""; _b.Bubble.text = ""; });
+                Act(_a, _b, r.ActionA, gone == "A");
+                Act(_b, _a, r.ActionB, gone == "B");
+            }
+            // 맞는 때 = 상대 행동대로 (찌르기 · 베기 0.55, 활 0.85, 필살 0.95, 논쟁은 말풍선이 닿을 때), 둘 다 치면 가운데서 무기가 부딪힘
             float hitA = ImpactOf(r.ActionB), hitB = ImpactOf(r.ActionA);
-            if (dmgA > 0) Hit(_a, hitA, dmgA, r.CritOnA);
-            if (dmgB > 0) Hit(_b, hitB, dmgB, r.CritOnB);
+            if (dmgA > 0) { if (_debate) Flinch(_a, hitA, dmgA, r.CritOnA); else Hit(_a, hitA, dmgA, r.CritOnA); }
+            if (dmgB > 0) { if (_debate) Flinch(_b, hitB, dmgB, r.CritOnB); else Hit(_b, hitB, dmgB, r.CritOnB); }
             string ba = def.Action(r.ActionA).Base, bb = def.Action(r.ActionB).Base;
             if (!_debate && _a.Arm != null && _b.Arm != null && (ba == "attack" || ba == "special") && (bb == "attack" || bb == "special")) Clash(Mathf.Min(hitA, hitB) - 0.06f);
             long gainA = (r.ChargeA - (prev?.ChargeA ?? Fix.Zero)).FloorToLong();
@@ -1517,65 +1712,89 @@ namespace Game.Unity.Screens
             _detail.text = (timeout ? Ui.Colored(T("ui.contest.timeout"), Palette.TextDim) + "\n" : "") + (dmgA <= 0 && dmgB <= 0 && gainA <= 0 && gainB <= 0 ? T("ui.contest.nothing") : "");
         }
 
+        /// <summary>끝: 무대 위 큰 승패, 아래 행동 자리에 점수 · 보상 카드와 [대결 목록] [한 번 더].</summary>
         private void ShowOver()
         {
+            if (_phase == Phase.Over) return;
             _phase = Phase.Over;
-            Ui.Clear(_actions);
-            _actionButtons.Clear();
+            if (_outcome == null) _outcome = _settle?.Invoke(false);
             RefreshGauges();
             _round.text = "";
             _count.text = "";
             _bigCount.text = "";
             var r = _play.Result;
-            _banner.text = ResultText(r);
-            _effect.text = _showBattleEffect ? EffectText(r) : "";
-            // 쓰러진 쪽은 넘어지고, 물러난 쪽은 무대 밖으로
-            if (r.End == ContestEnds.Fall && r.Winner != null)
+            string winner = r.End == ContestEnds.Retreat ? (r.Retreater == "A" ? "B" : "A") : r.Winner;
+            string side = winner == "A" ? "won" : winner == "B" ? "lost" : "draw";
+            _banner.text = T("ui.contest.over." + side);
+            _banner.color = side == "won" ? new Color(1f, 0.84f, 0.34f) : side == "lost" ? new Color(1f, 0.46f, 0.38f) : Color.white;
+            string why = side == "draw" ? "draw" : side + (r.End == ContestEnds.Retreat ? "Retreat" : r.End == ContestEnds.Fall ? "Fall" : "Left");
+            _sub.text = T("ui.contest.why." + _play.Def.Id + "." + why);
+            Animate(0f, 0.35f, t => _banner.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.9f, 1f, 1f - Mathf.Pow(1f - t, 3f)));
+            Sfx.Play(side == "won" ? "cheer" : "gong", 0.7f);
+            var win = winner == "A" ? _a : winner == "B" ? _b : null;
+            var lose = winner == "A" ? _b : winner == "B" ? _a : null;
+            if (r.End == ContestEnds.Fall && lose != null)
             {
-                // 진 쪽은 뒤로 넘어가며 흙먼지, 이긴 쪽은 무기를 하늘로 세우고 금빛
-                var loser = r.Winner == "A" ? _b : _a;
-                var winner = r.Winner == "A" ? _a : _b;
-                Animate(0.1f, 0.6f, t => { loser.Root.localRotation = Quaternion.Euler(0f, 0f, 85f * loser.Dir * t * t); loser.Body.color = Color.Lerp(loser.Team, Darker(loser.Team, 0.5f), t); });
-                Animate(0.62f, 0.01f, _ => { Dust(loser, 2f); Dust(loser, 1.6f); Dust(loser, 1.8f); _shake = 0.3f; Sfx.Play("drum", 0.8f); });
-                Pose(winner, 0.6f, 0.3f, 92f, 0f);
-                Glow(winner, 0.6f, 1.2f, Gold);
+                if (_debate) GiveUp(lose);
+                else
+                {
+                    // 진 쪽은 뒤로 넘어가며 흙먼지
+                    Animate(0.1f, 0.6f, t => { lose.Root.localRotation = Quaternion.Euler(0f, 0f, 85f * lose.Dir * t * t); lose.Body.color = Color.Lerp(lose.Team, Darker(lose.Team, 0.5f), t); });
+                    Animate(0.62f, 0.01f, _ => { Dust(lose, 2f); Dust(lose, 1.6f); Dust(lose, 1.8f); _shake = 0.3f; Sfx.Play("drum", 0.8f); });
+                }
             }
-            if (r.End == ContestEnds.Retreat && r.Retreater != null)
+            // 이긴 쪽은 무기를 하늘로 세우고 금빛 (물러난 쪽은 이미 나가고 없다)
+            if (win != null) { Pose(win, 0.4f, 0.3f, 92f, 0f); Glow(win, 0.4f, 1.2f, Gold); }
+            OverPanel();
+        }
+
+        private void OverPanel()
+        {
+            Ui.Clear(_actions);
+            _actionButtons.Clear();
+            _detail.gameObject.SetActive(false);
+            _actions.gameObject.SetActive(false);
+            var card = Ui.Card(Root, "Over", 24, 10);
+            Ui.Size(card, 310); // 행동 자리와 같은 높이 (무대가 밀리지 않게)
+            card.SetSiblingIndex(_row.GetSiblingIndex());
+            card.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            var o = _outcome;
+            if (o != null && o.Error == null)
             {
-                // 말이 휙 뒤돌아 무대 밖으로 달아남
-                var gone = r.Retreater == "A" ? _a : _b;
-                if (gone.Lean != null) { Turn(gone, 0.1f, 0.22f, -1f); Ride(gone, 0.32f, 1.0f, 0f, -900f); }
-                else Move(gone, 0.1f, 0.9f, 0f, -700f);
+                foreach (var line in o.Lines)
+                {
+                    var t = Ui.Label(card, line, 30, TextAnchor.MiddleCenter, Palette.Good);
+                    t.fontStyle = FontStyle.Bold;
+                }
+                if (o.Target > 0)
+                {
+                    var row = Ui.Row(card, "Points", 52, 12);
+                    row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+                    Text L(string s, int size, Color c, TextAnchor a) { var x = Ui.Label(row, s, size, a, c); x.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Size(x, 52).flexibleWidth = 0; return x; }
+                    L(T("ui.practice.until", o.Next), 28, Palette.Text, TextAnchor.MiddleLeft);
+                    Ui.Size(Ui.Rect(row, "Gap"), 1, 0, -1, 1);
+                    if (o.Points != 0) L((o.Points > 0 ? "+" : "−") + T("ui.practice.pointsOnly", System.Math.Abs(o.Points)), 34, o.Points > 0 ? Palette.Good : Palette.Bad, TextAnchor.MiddleRight).fontStyle = FontStyle.Bold;
+                    L(T("ui.practice.points", o.After, o.Target), 28, Palette.TextDim, TextAnchor.MiddleRight);
+                    // 막대: 진한 것 = 그대로인 점수, 옅은 것 = 이번에 얻은 (붉으면 잃은) 점수. 보상을 받고 다시 0부터면 모두 이번 점수
+                    bool wrapped = o.Points > 0 && o.After < o.Before;
+                    long keep = wrapped ? 0 : System.Math.Min(o.Before, o.After), reach = wrapped ? o.After : System.Math.Max(o.Before, o.After);
+                    var solid = Ui.Gauge(card, Palette.Good, 16);
+                    var extra = Ui.Rect(solid.parent, "Change");
+                    extra.SetSiblingIndex(solid.GetSiblingIndex());
+                    extra.anchorMin = new Vector2((float)keep / o.Target, 0f);
+                    extra.anchorMax = new Vector2((float)reach / o.Target, 1f);
+                    extra.offsetMin = extra.offsetMax = Vector2.zero;
+                    Ui.Background(extra, o.Points < 0 ? Color.Lerp(Palette.Bad, Palette.Track, 0.35f) : Color.Lerp(Palette.Good, Palette.Track, 0.45f)).raycastTarget = false;
+                    Ui.SetGauge(solid, (float)keep / o.Target);
+                }
             }
-            _detail.text = "";
-            Ui.SetEnabled(_autoButton, false);
-            Ui.SetEnabled(_nextButton, true);
-        }
-
-        private void Next()
-        {
-            if (!_play.IsOver) return;
-            _onDone?.Invoke();
-        }
-
-        private string ResultText(ContestResult r)
-        {
-            if (r.End == ContestEnds.Retreat) return Ui.Colored(T(r.Retreater == "A" ? "ui.contest.iRetreated" : "ui.contest.theyRetreated"), Palette.TextDim);
-            if (r.Winner == null) return T("ui.contest.draw");
-            bool won = r.Winner == "A";
-            string key = r.End == ContestEnds.Fall ? (won ? "ui.contest.wonFall" : "ui.contest.lostFall") : (won ? "ui.contest.won" : "ui.contest.lost");
-            return Ui.Colored(T(key), won ? Palette.Good : Palette.Bad);
-        }
-
-        /// <summary>전투에 주는 영향 (battle.md 2.7.5 일기토, 2.7.6 논쟁).</summary>
-        private string EffectText(ContestResult r)
-        {
-            string outcome;
-            if (r.End == ContestEnds.Retreat) outcome = r.Retreater == "A" ? "iRetreated" : "theyRetreated";
-            else if (r.Winner == null) outcome = "draw";
-            else outcome = (r.Winner == "A" ? "won" : "lost") + (r.End == ContestEnds.Fall ? "Fall" : "");
-            string key = "ui.contest.effect." + _play.Def.Id + "." + outcome;
-            return Ctx.Defs.Strings.ContainsKey(key) ? T(key) : "";
+            Ui.Clear(_row);
+            var h = _row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = true;
+            h.childForceExpandHeight = true;
+            Ui.Size(Ui.SecondaryButton(_row, T("ui.practice.list"), () => _leave?.Invoke()), Ui.ButtonHeight, 0).flexibleWidth = 1;
+            Ui.Size(Ui.PrimaryButton(_row, T("ui.practice.again"), () => _again?.Invoke(_auto), Ui.ButtonHeight), Ui.ButtonHeight, 0).flexibleWidth = 1;
+            if (o?.Error != null) Toast.Error(Ctx, o.Error);
         }
 
         private string ActionName(string id) => T(_play.Def.Action(id).NameKey);

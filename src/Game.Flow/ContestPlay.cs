@@ -19,6 +19,7 @@ namespace Game.Flow
         List<string> Available();
         bool Choose(string actionId);
         string ChooseRandom(ulong seed);
-        void AutoFinish();
+        /// <summary>자동이 켜져 있을 때 이번 라운드를 대신 고른다 (물러나지 않음).</summary>
+        string ChooseAuto();
     }
 }

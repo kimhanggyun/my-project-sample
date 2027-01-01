@@ -1197,6 +1197,8 @@ namespace Game.Online
         public string ContestId { get; set; }
         public string OpponentId { get; set; }
         public List<string> Choices { get; set; }
+        /// <summary>연습 대결: 끝나기 전에 나감 = 물러남으로 진다 (Choices = 나갈 때까지 고른 것).</summary>
+        public bool Quit { get; set; }
         /// <summary>처음 안내 id (R-62).</summary>
         public string GuideId { get; set; }
         /// <summary>결제: 상품 id, 스토어 영수증 (R-64).</summary>

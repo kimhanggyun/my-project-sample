@@ -37,21 +37,49 @@ namespace Game.Progression
     /// </summary>
     public static class GrowthEngine
     {
-        /// <summary>대결 결과 하나를 카운터에 더한다. outcome: "win" / "loss" / "retreat" / "draw". points = 이기면 더할 점수.</summary>
-        public static void RecordContest(IDictionary<string, long> counters, string track, string outcome, long points = 1)
+        /// <summary>
+        /// 대결 결과 하나를 카운터에 더한다. outcome: "win" / "loss" / "retreat" / "draw". points = 이기면 더하고 지거나 물러나면 빼는 점수
+        /// (무승부는 그대로, pointsFloor = 이미 보상을 받은 점수 아래로는 안 내려감). 바뀐 점수(+/−)를 돌려준다.
+        /// </summary>
+        public static long RecordContest(IDictionary<string, long> counters, string track, string outcome, long points = 1, long pointsFloor = 0)
         {
             void Inc(string k, long d = 1) { counters.TryGetValue(k, out var v); counters[k] = v + d; }
+            counters.TryGetValue(Counters.Points(track), out var before);
+            void Lose()
+            {
+                long floor = System.Math.Min(before, System.Math.Max(0, pointsFloor)); // 이미 바닥보다 적으면 올리지 않는다
+                long after = System.Math.Max(floor, before - points);
+                if (after != before) counters[Counters.Points(track)] = after;
+            }
             switch (outcome)
             {
                 case "win": Inc(Counters.Wins(track)); Inc(Counters.Streak(track)); Inc(Counters.Points(track), points); break;
-                case "loss": Inc(Counters.Losses(track)); counters[Counters.Streak(track)] = 0; break;
-                case "retreat": Inc(Counters.Retreats(track)); counters[Counters.Streak(track)] = 0; break;
+                case "loss": Inc(Counters.Losses(track)); counters[Counters.Streak(track)] = 0; Lose(); break;
+                case "retreat": Inc(Counters.Retreats(track)); counters[Counters.Streak(track)] = 0; Lose(); break;
                 default: Inc(Counters.Draws(track)); break;
             }
             counters.TryGetValue(Counters.Wins(track), out var w);
             counters.TryGetValue(Counters.Losses(track), out var l);
             counters[Counters.WinLossDiff(track)] = w - l;
+            counters.TryGetValue(Counters.Points(track), out var now);
+            return now - before;
         }
+
+        /// <summary>이 카운터로 이미 받은 "몇마다" 보상의 가장 높은 자리 (100점마다를 두 번 받았으면 200). 없으면 0.</summary>
+        public static long RewardedUpTo(IReadOnlyList<GrowthTrackDef> tracks, string counter, IReadOnlyDictionary<string, long> granted)
+        {
+            long top = 0;
+            foreach (var t in tracks)
+                for (int i = 0; i < t.Rules.Count; i++)
+                {
+                    var r = t.Rules[i];
+                    if (r.Counter != counter || r.Every <= 0 || !granted.TryGetValue(RuleKey(t, i), out var n)) continue;
+                    top = System.Math.Max(top, n * r.Every);
+                }
+            return top;
+        }
+
+        private static string RuleKey(GrowthTrackDef t, int i) => t.Track + "#" + i + ":" + t.Rules[i].Counter;
 
         /// <summary>새로 받을 보상 목록. granted에 받은 횟수를 기록한다.</summary>
         public static List<GrowthReward> Evaluate(IReadOnlyList<GrowthTrackDef> tracks, RuleFlags flags,
@@ -64,7 +92,7 @@ namespace Game.Progression
                 for (int i = 0; i < t.Rules.Count; i++)
                 {
                     var r = t.Rules[i];
-                    string key = t.Track + "#" + i + ":" + r.Counter;
+                    string key = RuleKey(t, i);
                     counters.TryGetValue(r.Counter, out var value);
                     granted.TryGetValue(key, out var already);
                     long due = 0;

@@ -108,7 +108,7 @@ namespace Game.Unity.Boot
                 Game.Unity.Screens.ContestScreen Duel()
                 {
                     var match = new PracticeService(Ctx.Defs).Start(Ctx.State, Ctx.State.Generals[0].GeneralId, "duel", Ctx.Defs.Practice.Opponents[0].Id, 7, Ctx.Clock.UtcNow.ToUnixTimeSeconds());
-                    return match == null ? null : new Game.Unity.Screens.ContestScreen(new PracticeContestPlay(Ctx.Defs, match), () => { }, "ui.practice.finish", false);
+                    return match == null ? null : new Game.Unity.Screens.ContestScreen(new PracticeContestPlay(Ctx.Defs, match), _ => null, () => { }, _ => { });
                 }
                 shots.Add(("22b_practice_duel_count", () => (GameScreen)Duel() ?? new MainScreen("practice"), 0.6f));
                 shots.Add(("22c_practice_duel_clash", () => (GameScreen)Duel() ?? new MainScreen("practice"), 3.8f));

@@ -270,15 +270,18 @@ namespace Game.Battle.Model.Contests
 
     /// <summary>
     /// 대결 AI (ai.md 9장): 상태(체력·기운)와 성향으로 행동 가중치를 정하고 시드 난수로 고른다.
-    /// 기운이 가득 차면 필살, 체력이 적으면 퇴각·회피, 상대 기운이 가득 차면 활쏘기·퇴각 경향.
+    /// 기운이 가득 차면 필살, 체력이 적으면 퇴각·회피, 상대 기운이 가득 차면 활쏘기 경향. 퇴각은 체력이 lowResourceAtOrBelow 이하일 때만 (2027-01-01 사용자).
     /// </summary>
     public sealed class AiContestChooser : IContestChooser
     {
         private readonly AiRules _ai;
         private readonly IRandom _rng;
+        private readonly bool _mayRetreat;
 
-        public AiContestChooser(AiRules ai, IRandom rng)
+        /// <summary>mayRetreat = false: 플레이어 대신 고르는 자동 (물러나면 지는 것이라 고르지 않는다).</summary>
+        public AiContestChooser(AiRules ai, IRandom rng, bool mayRetreat = true)
         {
+            _mayRetreat = mayRetreat;
             _ai = ai;
             _rng = rng;
         }
@@ -307,6 +310,7 @@ namespace Game.Battle.Model.Contests
 
         private int Weight(ContestSession s, string b, ContestFighter me, ContestFighter opp)
         {
+            if (b == ContestBase.Retreat && (!_mayRetreat || me.Resource > _ai.ContestLowResourceAtOrBelow)) return 0;
             int w = b == ContestBase.Special ? _ai.ContestFullChargeSpecialWeight : (_ai.ContestBaseWeights.TryGetValue(b, out var bw) ? bw : 0);
             if (me.Resource <= _ai.ContestLowResourceAtOrBelow)
             {

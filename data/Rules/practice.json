@@ -1,5 +1,5 @@
 {
-  "_comment": "연습 대결 (general-growth.md 2.4, R-59): AI 상대와 일기토 · 논쟁. 이기면 상대마다 points 점 (지거나 비기면 0, 2027-01-01 사용자: 점수제) → growthTracks의 duelPoints · debatePoints. 경험치는 없음 (깃발 전투 승리로 옮김, flags.json battle.rewards). face = 얼굴로 쓸 장수 그림. dailyLimit 0 = 제한 없음. 수치는 임시값",
+  "_comment": "연습 대결 (general-growth.md 2.4, R-59): AI 상대와 일기토 · 논쟁. 이기면 상대마다 points 점, 지거나 물러나면 그만큼 잃음 (비기면 0, 2027-01-01 사용자: 점수제) → growthTracks의 duelPoints · debatePoints. 경험치는 없음 (깃발 전투 승리로 옮김, flags.json battle.rewards). face = 얼굴로 쓸 장수 그림. dailyLimit 0 = 제한 없음. 수치는 임시값",
   "dailyLimit": 0,
   "opponents": [
     { "id": "p_rookie", "nameKey": "practice.p_rookie", "stat": 40, "points": 1, "face": "enemy_general_02", "temperament": "calm" },

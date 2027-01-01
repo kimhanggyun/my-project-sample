@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Text;
-using Game.Battle.Model.Contests;
 using Game.Campaign.Roster;
 using Game.Flow;
 using Game.Unity.Boot;
@@ -13,7 +11,7 @@ namespace Game.Unity.Screens
     /// <summary>
     /// 대결 연습 탭 (general-growth.md 2.4, R-59, 2027-01-01 사용자 시안):
     /// 머리 = 제목 · [등급 ▾] [정렬 ▾] (장수 탭과 같은 단추), 그 아래 장수 가로 줄 (초상 · 이름 Lv · 깃발 · 칼 · 책 세로, 부상이면 초상 아래 띠),
-    /// 일기토 · 논쟁 묶음 = 전적 · 고른 장수의 능력치 · 다음 보상까지 점수 막대 · 상대 셋 (얼굴 · 난이도 마름모 · 견줌 막대 · 승리 점수 · [대결]).
+    /// 일기토 · 논쟁 묶음 = 전적 · 고른 장수의 능력치 · 다음 보상까지 점수 막대 · 상대 셋 (얼굴 · 난이도 마름모 · 견줌 막대 · 승리 · 패배 점수 · [대결]).
     /// 맹장은 숨은 보상이라 여기에 보이지 않는다.
     /// </summary>
     public sealed class PracticeTabView : ITabView
@@ -136,17 +134,14 @@ namespace Game.Unity.Screens
             mine.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
 
             // 다음 보상까지: 무력 +1 ……… 5 / 100점
-            foreach (var p in svc.Progress(g))
+            var (reward, value, target) = PracticeDuel.Next(ctx, svc, g, cid);
+            if (target > 0)
             {
-                if (p.track.Track != cid || p.target <= 0) continue;
-                string reward = p.rule.RewardStat != null
-                    ? (ctx.Defs.Stats.TryGetValue(p.rule.RewardStat, out var sd) ? ctx.T(sd.NameKey) : p.rule.RewardStat) + " +" + p.rule.RewardAdd.FloorToLong()
-                    : ctx.T("trait." + p.rule.RewardTrait);
                 var pr = Line(sec, "Next", 30, 8);
                 Free(Ui.Label(pr, reward, 22, TextAnchor.MiddleLeft), 30);
                 Gap(pr);
-                Free(Ui.Label(pr, ctx.T("ui.practice.points", p.value, p.target), 22, TextAnchor.MiddleRight, Palette.TextDim), 30);
-                Ui.SetGauge(Ui.Gauge(sec, Palette.Good, 10), (float)p.value / p.target);
+                Free(Ui.Label(pr, ctx.T("ui.practice.points", value, target), 22, TextAnchor.MiddleRight, Palette.TextDim), 30);
+                Ui.SetGauge(Ui.Gauge(sec, Palette.Good, 10), (float)value / target);
             }
 
             var row = Ui.Row(sec, "Opponents", 372, 12);
@@ -200,8 +195,10 @@ namespace Game.Unity.Screens
             Free(Ui.Label(cmp, them.ToString(), 26, TextAnchor.MiddleRight, Palette.TextDim), 34).fontStyle = FontStyle.Bold;
             Ui.SetGauge(Ui.Gauge(col, vc, 8), me + them > 0 ? (float)me / (me + them) : 0.5f);
 
-            Ui.Size(Ui.Label(col, ctx.T("ui.practice.winPoints", o.Points), 22, TextAnchor.MiddleCenter), 34);
-            var go = Ui.PrimaryButton(col, ctx.T("ui.practice.go"), () => PracticeScreen.Start(app, generalId, cid, o.Id), 60, 26);
+            var pts = Ui.Label(col, Ui.Colored(ctx.T("ui.practice.winPoints", o.Points), Palette.Good) + Ui.Colored(" · ", Palette.TextDim) + Ui.Colored(ctx.T("ui.practice.losePoints", o.Points), Palette.Bad), 22, TextAnchor.MiddleCenter);
+            pts.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(pts, 34);
+            var go = Ui.PrimaryButton(col, ctx.T("ui.practice.go"), () => PracticeDuel.Start(app, generalId, cid, o.Id), 60, 26);
             Ui.SetPrimaryEnabled(go, can);
         }
 
@@ -227,60 +224,52 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 연습 대결 (R-59): 전투 대결과 같은 화면(ContestScreen)에서 장수가 마주 서서 싸운다.
-    /// 끝나면 같은 시드·선택을 행동으로 반영하고 (서버도 같은 규칙) 결과·보상 화면을 보여 준다.
+    /// 연습 대결 한 판 (R-59): 대결 화면(ContestScreen)을 열고, 끝나는 순간 (중간에 나가면 물러난 것으로) 같은 시드·선택을 행동으로 반영한다 (서버도 같은 규칙).
+    /// 결과는 대결 화면이 그 자리에서 보여 준다.
     /// </summary>
-    public sealed class PracticeScreen : GameScreen
+    public static class PracticeDuel
     {
-        private readonly PracticeOutcome _outcome;
-        private readonly bool _saved;
-        private readonly string _generalId, _contestId;
-
-        private PracticeScreen(string generalId, string contestId, PracticeOutcome outcome, bool saved)
-        {
-            _generalId = generalId;
-            _contestId = contestId;
-            _outcome = outcome;
-            _saved = saved;
-        }
-
-        public static void Start(GameApp app, string generalId, string contestId, string opponentId)
+        public static void Start(GameApp app, string generalId, string contestId, string opponentId, bool auto = false)
         {
             var ctx = app.Context;
             var svc = new PracticeService(ctx.Defs);
             var match = svc.Start(ctx.State, generalId, contestId, opponentId, ctx.NewSeed(), ctx.Clock.UtcNow.ToUnixTimeSeconds());
-            if (match == null) { app.Show(new PracticeScreen(generalId, contestId, null, false)); return; }
-            var play = new PracticeContestPlay(ctx.Defs, match);
-            app.Show(new ContestScreen(play, () =>
+            if (match == null)
             {
-                var action = match.ToAction(ctx.Clock.UtcNow.ToUnixTimeSeconds());
-                var copy = SaveJson.Read(SaveJson.Write(ctx.State));
-                ctx.Actions.CatchUp(copy, action.DoneAtUnixSeconds); // 실제 적용(Do)처럼 그 시각까지의 시간 경과를 먼저 — 그 사이 부상이 풀리면 결과가 달라졌다 (검토 5-12)
-                var outcome = svc.Apply(copy, action); // 화면 표시용 미리보기
-                bool saved = outcome != null && ctx.Do(action);
-                app.Show(new PracticeScreen(generalId, contestId, outcome, saved));
-            }, "ui.practice.finish", false));
+                app.ShowMain("practice");
+                Toast.Error(ctx, ctx.T("ui.practice.cannot"));
+                return;
+            }
+            app.Show(new ContestScreen(new PracticeContestPlay(ctx.Defs, match), _ => Settle(ctx, svc, match),
+                () => app.ShowMain("practice"), on => Start(app, generalId, contestId, opponentId, on), auto));
         }
 
-        public override void Build()
+        private static ContestScreen.Outcome Settle(GameContext ctx, PracticeService svc, PracticeMatch match)
         {
-            // 공통 타이틀 (← 제목) · 몸통 결과 카드 · 아래 [돌아가기]
-            var (_, body, footer, _) = Ui.TitledPage(Root, T("ui.contest." + _contestId) + " · " + Ctx.GeneralName(_generalId), () => App.ShowMain("practice"), 120, infoGap: false);
-            var card = Ui.Card(body, "Result");
-            Ui.Label(card, _outcome == null ? T("ui.practice.cannot") : !_saved ? Ui.Colored(T("ui.practice.notSaved"), Palette.Bad) : ResultText(), Ui.FontBody, TextAnchor.MiddleCenter);
-            Ui.Button(footer, T("ui.common.back"), () => App.ShowMain("practice"), 92, Palette.ButtonActive);
+            var action = match.ToAction(ctx.Clock.UtcNow.ToUnixTimeSeconds());
+            var copy = SaveJson.Read(SaveJson.Write(ctx.State));
+            ctx.Actions.CatchUp(copy, action.DoneAtUnixSeconds); // 실제 적용(Do)처럼 그 시각까지의 시간 경과를 먼저 — 그 사이 부상이 풀리면 결과가 달라졌다 (검토 5-12)
+            var show = new ContestScreen.Outcome();
+            var (_, before, _) = Next(ctx, svc, copy.FindGeneral(match.GeneralId), match.ContestId);
+            var o = svc.Apply(copy, action); // 화면 표시용 미리보기
+            if (o == null || !ctx.Do(action)) { show.Error = ctx.T("ui.practice.notSaved"); return show; }
+            (show.Next, show.After, show.Target) = Next(ctx, svc, copy.FindGeneral(match.GeneralId), match.ContestId);
+            show.Before = before;
+            show.Points = o.Points;
+            foreach (var r in o.Rewards) show.Lines.Add(ctx.T("ui.practice.reward", r.Stat != null ? StatName(ctx, r.Stat) + " +" + r.Add.FloorToLong() : ctx.T("trait." + r.Trait)));
+            foreach (var f in o.Secrets) show.Lines.Add(ctx.T("ui.practice.secret") + "  " + SecretText.Found(ctx, f));
+            return show;
         }
 
-        public override bool OnBack() { App.ShowMain("practice"); return true; }
+        private static string StatName(GameContext ctx, string id) => ctx.Defs.Stats.TryGetValue(id, out var d) ? ctx.T(d.NameKey) : id;
 
-        private string ResultText()
+        /// <summary>이 대결의 다음 보상: 이름 · 지금 값 · 목표 (없으면 목표 0).</summary>
+        public static (string name, long value, long target) Next(GameContext ctx, PracticeService svc, GeneralState g, string contestId)
         {
-            var sb = new StringBuilder(T("ui.practice.outcome." + _outcome.Outcome));
-            if (_outcome.Points > 0) sb.Append("  ").Append(Ui.Colored(T("ui.practice.gotPoints", _outcome.Points), Palette.Good));
-            foreach (var r in _outcome.Rewards)
-                sb.Append("\n").Append(T("ui.practice.reward", r.Stat != null ? (Ctx.Defs.Stats.TryGetValue(r.Stat, out var sd) ? T(sd.NameKey) : r.Stat) + " +" + r.Add.FloorToLong() : T("trait." + r.Trait)));
-            foreach (var f in _outcome.Secrets) sb.Append("\n\n").Append(Ui.Colored(T("ui.practice.secret"), Palette.Good)).Append("\n").Append(SecretText.Found(Ctx, f));
-            return sb.ToString();
+            foreach (var p in svc.Progress(g))
+                if (p.track.Track == contestId && p.target > 0)
+                    return (p.rule.RewardStat != null ? StatName(ctx, p.rule.RewardStat) + " +" + p.rule.RewardAdd.FloorToLong() : ctx.T("trait." + p.rule.RewardTrait), p.value, p.target);
+            return (null, 0, 0);
         }
     }
 }

@@ -30,6 +30,18 @@ namespace Game.Data.Defs
             return null;
         }
 
+        /// <summary>
+        /// 일기토에서 쓰는 무기의 종류 (2027-01-01 사용자: 장수 특성대로, 보이는 것만): 적성 하나 = 그것, 여럿이면 이끄는 부대와 같은 것 (없으면 첫째).
+        /// 적성이 없는 장수는 부대의 것, 그것도 없으면 보병.
+        /// </summary>
+        public static string WeaponLine(DefinitionSet defs, string generalId, string ledTroopType)
+        {
+            string led = LineOf(defs, ledTroopType);
+            if (generalId == null || !defs.Generals.TryGetValue(generalId, out var g) || g.Aptitude.Count == 0) return led ?? "infantry";
+            foreach (var a in g.Aptitude) if (a == led) return a;
+            return g.Aptitude[0];
+        }
+
         /// <summary>그 장수가 그 병종을 이끌면 적성 가산점을 받나.</summary>
         public static bool Matches(DefinitionSet defs, string generalId, string troopType)
         {

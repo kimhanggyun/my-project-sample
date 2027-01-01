@@ -43,7 +43,7 @@ namespace Game.Tests.Campaign
             var rec = PracticeService.RecordOf(g, "duel");
             Assert.Equal(1, rec.wins + rec.losses + rec.retreats + rec.draws);
             Assert.Equal((1, 0L), (g.Level, g.Exp)); // 경험치는 깃발 전투에서만 (2027-01-01 사용자)
-            Assert.Equal(o.Outcome == "win" ? 1 : 0, o.Points);
+            Assert.Equal(o.Outcome == "win" ? 1 : 0, o.Points); // 0점에서는 져도 0
             Assert.Equal(1, PracticeService.TodayCount(Kit.D, s, Now));
             // 서버도 같은 규칙: 행동으로 적용하면 같은 세이브
             Assert.True(new PlayerActionRunner(Kit.D).Apply(copy, ReplayJsonCopy(action)));
@@ -51,7 +51,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(Game.Flow.SaveJson.Write(s), Game.Flow.SaveJson.Write(copy));
         }
 
-        [Fact(DisplayName = "R-59 대결 화면용 연습 (PracticeContestPlay): 몇 라운드 고르고 나머지 자동으로 끝내도 그 선택으로 행동이 반영된다")]
+        [Fact(DisplayName = "R-59 대결 화면용 연습 (PracticeContestPlay): 몇 라운드 고르고 나머지를 한 라운드씩 자동으로 골라도 그 선택으로 행동이 반영된다")]
         public void ContestScreenAdapter()
         {
             var svc = new PracticeService(Kit.D);
@@ -62,7 +62,8 @@ namespace Game.Tests.Campaign
             Assert.True(play.Choose(play.Available()[0]));
             Assert.Single(play.Rounds());
             Assert.NotNull(play.ChooseRandom(3));
-            play.AutoFinish();
+            while (!play.IsOver) Assert.NotNull(play.ChooseAuto());
+            Assert.Null(play.ChooseAuto());
             Assert.True(play.IsOver);
             Assert.NotNull(play.Result);
             Assert.Equal(play.Rounds().Count, play.Choices.Count);
@@ -116,7 +117,95 @@ namespace Game.Tests.Campaign
             Assert.Fail("약한 상대에게 이긴 판이 없습니다.");
         }
 
-        [Fact(DisplayName = "R-59 이기면 상대마다 정한 점수 (1 · 2 · 4), 지거나 비기면 0 — 이미 쌓인 점수는 줄지 않는다")]
+        [Fact(DisplayName = "R-59 자동 · 시간 초과 무작위는 물러나지 않고, 상대는 체력이 30 이하일 때만 물러난다")]
+        public void RetreatOnlyWhenLow()
+        {
+            var svc = new PracticeService(Kit.D);
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            int opponentLeft = 0;
+            foreach (var contest in new[] { "duel", "debate" })
+                foreach (var opp in Kit.D.Practice.Opponents)
+                    for (ulong seed = 1; seed <= 120; seed++)
+                    {
+                        var m = svc.Start(s, "general_a", contest, opp.Id, seed, Now);
+                        var play = new PracticeContestPlay(Kit.D, m);
+                        while (!play.IsOver) Assert.NotNull(seed % 2 == 0 ? play.ChooseAuto() : play.ChooseRandom(seed));
+                        Assert.All(play.Choices, c => Assert.NotEqual("retreat", play.Def.Action(c).Base));
+                        var rounds = play.Rounds();
+                        for (int i = 0; i < rounds.Count; i++)
+                        {
+                            if (play.Def.Action(rounds[i].ActionB).Base != "retreat") continue;
+                            opponentLeft++;
+                            Assert.True(i > 0 && rounds[i - 1].ResourceB <= Game.Foundation.Math.Fix.FromInt(30), $"{contest} {opp.Id} {seed}: {i + 1}라운드");
+                        }
+                    }
+            Assert.True(opponentLeft > 0);
+        }
+
+        [Fact(DisplayName = "R-59 중간에 나가면 물러난 것으로 진다: 점수를 잃고, 끝난 판에 나감을 붙이거나 안 끝난 판을 그냥 보내면 반영하지 않는다")]
+        public void QuitIsLoss()
+        {
+            var svc = new PracticeService(Kit.D);
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            var g = s.FindGeneral("general_a");
+            g.Records[Counters.Points("duel")] = 10;
+            var m = svc.Start(s, "general_a", "duel", "p_veteran", 5, Now);
+            var none = m.ToAction(Now); // 하나도 고르지 않고
+            Assert.True(none.Quit);
+            var o = svc.Apply(s, ReplayJsonCopy(none));
+            Assert.Equal(("retreat", -2L, 8L), (o.Outcome, o.Points, g.Records[Counters.Points("duel")]));
+            Assert.True(m.Play("evade"));
+            if (!m.IsOver)
+            {
+                var quit = m.ToAction(Now);
+                Assert.Equal(-2, svc.Apply(s, quit).Points);
+                quit.Quit = false;
+                Assert.Null(svc.Apply(s, quit));
+            }
+            var done = PlayOut(svc, s, "duel", "p_veteran", 3).ToAction(Now);
+            Assert.False(done.Quit);
+            done.Quit = true;
+            Assert.Null(svc.Apply(s, done));
+            Assert.Equal(1, PracticeService.RecordOf(g, "duel").retreats - 1);
+        }
+
+        [Fact(DisplayName = "R-59 잃는 점수의 바닥: 0점, 그리고 이미 보상을 받은 100점 (무력 +1은 그대로)")]
+        public void PointsFloor()
+        {
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            var g = s.FindGeneral("general_a");
+            long Play(string outcome, long points)
+            {
+                ContestRecords.Record(Kit.D, GrowthFlags(), s, g, "duel", outcome, points, Now, new List<FoundSecret>(), out var changed);
+                return changed;
+            }
+            long P() => g.Records[Counters.Points("duel")];
+            g.Records[Counters.Points("duel")] = 1;
+            Assert.Equal((-1L, 0L), (Play("loss", 4), P())); // 0 아래로는 안 내려감
+            Assert.Equal((0L, 0L), (Play("retreat", 4), P()));
+            g.Records[Counters.Points("duel")] = 99;
+            Assert.Equal((4L, 103L), (Play("win", 4), P())); // 99 + 4 = 103 → 무력 +1, 3점부터 다시
+            var might = g.StatGrowth["might"];
+            Assert.Equal((-2L, 101L), (Play("loss", 2), P()));
+            Assert.Equal((-1L, 100L), (Play("loss", 2), P())); // 받은 보상 아래로는 안 내려감
+            Assert.Equal((0L, 100L), (Play("loss", 2), P()));
+            Assert.Equal((0L, 100L), (Play("draw", 2), P()));
+            Assert.Equal(might, g.StatGrowth["might"]);
+        }
+
+        [Fact(DisplayName = "R-59 일기토 무기 = 장수 특성: 하나면 그것, 여럿이면 이끄는 부대와 같은 것 (없으면 첫째), 특성이 없으면 부대의 것")]
+        public void WeaponByAptitude()
+        {
+            string W(string general, string led) => Game.Data.Defs.AptitudeRules.WeaponLine(Kit.D, general, led);
+            Assert.Equal("cavalry", W("enemy_general_01", null));
+            Assert.Equal("cavalry", W("enemy_general_01", "infantry"));
+            Assert.Equal("infantry", W("enemy_general_03", "cavalry")); // 보병 · 궁병
+            Assert.Equal("archer", W("enemy_general_03", "crossbowman")); // 승급 병종도 그 기본 병종으로
+            Assert.Equal("spearman", W("nobody", "pikeman"));
+            Assert.Equal("infantry", W(null, null));
+        }
+
+        [Fact(DisplayName = "R-59 이기면 상대마다 정한 점수 (1 · 2 · 4)를 얻고 지면 그만큼 잃는다, 비기면 그대로")]
         public void PointsByOpponent()
         {
             var svc = new PracticeService(Kit.D);
@@ -125,16 +214,16 @@ namespace Game.Tests.Campaign
             {
                 var s = StartingKitService.CreateNewGame(Kit.D);
                 var g = s.FindGeneral("general_a");
-                g.Records[Counters.Points("duel")] = 10;
+                g.Records[Counters.Points("duel")] = 50;
                 bool won = false, other = false;
                 for (ulong seed = 1; seed < 300 && !(won && other); seed++)
                 {
                     g.StatGrowth["might"] = Game.Foundation.Math.Fix.FromInt(seed % 2 == 0 ? 45 : -50); // 센 장수 · 약한 장수를 번갈아
-                    long before = g.Records[Counters.Points("duel")];
+                    long before = g.Records[Counters.Points("duel")] = 50;
                     var o = svc.Apply(s, PlayOut(svc, s, "duel", opp.Id, seed).ToAction(Now));
                     Assert.NotNull(o);
                     bool win = o.Outcome == "win";
-                    Assert.Equal(win ? opp.Points : 0, o.Points);
+                    Assert.Equal(win ? opp.Points : o.Outcome == "draw" ? 0 : -System.Math.Min(opp.Points, before), o.Points);
                     Assert.Equal(before + o.Points, g.Records[Counters.Points("duel")]);
                     if (win) won = true; else other = true;
                 }
