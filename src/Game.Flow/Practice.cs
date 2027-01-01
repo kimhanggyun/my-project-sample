@@ -14,12 +14,16 @@ namespace Game.Flow
     public static class ContestRecords
     {
         /// <summary>
-        /// outcome: win / loss / retreat / draw, points = 이기면 받을 점수. 새로 받은 성장 보상을 돌려준다 (능력치·특성은 이미 반영).
+        /// outcome: win / loss / retreat / draw, points = 이기면 받고 지거나 물러나면 잃는 점수 (이미 보상을 받은 점수 아래로는 안 내려감). 새로 받은 성장 보상을 돌려준다 (능력치·특성은 이미 반영).
         /// 숨은 보상으로 이어진 것(맹장)은 여기에 없고 secrets에 담긴다: 처음이면 도감이 열리고, 이미 가진 특성이면 특성서로 보관.
         /// </summary>
-        public static List<GrowthReward> Record(DefinitionSet defs, RuleFlags flags, CampaignState state, GeneralState g, string contestId, string outcome, long points, long nowUnixSeconds, List<FoundSecret> secrets)
+        public static List<GrowthReward> Record(DefinitionSet defs, RuleFlags flags, CampaignState state, GeneralState g, string contestId, string outcome, long points, long nowUnixSeconds, List<FoundSecret> secrets) =>
+            Record(defs, flags, state, g, contestId, outcome, points, nowUnixSeconds, secrets, out _);
+
+        /// <summary>같은 것 + 실제로 바뀐 점수 (changed, 지면 음수).</summary>
+        public static List<GrowthReward> Record(DefinitionSet defs, RuleFlags flags, CampaignState state, GeneralState g, string contestId, string outcome, long points, long nowUnixSeconds, List<FoundSecret> secrets, out long changed)
         {
-            GrowthEngine.RecordContest(g.Records, contestId, outcome, points);
+            changed = GrowthEngine.RecordContest(g.Records, contestId, outcome, points, GrowthEngine.RewardedUpTo(defs.GrowthTracks, Counters.Points(contestId), g.GrantedRewards));
             var rewards = GrowthEngine.Evaluate(defs.GrowthTracks, flags, g.Records, g.GrantedRewards);
             foreach (var r in rewards)
             {
@@ -75,11 +79,11 @@ namespace Game.Flow
             return Session.Play(myAction, theirs);
         }
 
-        /// <summary>끝난 판을 행동으로 (세이브에 반영·서버 제출).</summary>
+        /// <summary>끝난 판을 행동으로 (세이브에 반영·서버 제출). 끝나지 않았으면 중간에 나간 것 = 물러남으로 진다.</summary>
         public PlayerAction ToAction(long nowUnixSeconds) => new PlayerAction
         {
             Kind = ActionKinds.ContestPractice, GeneralId = GeneralId, ContestId = ContestId, OpponentId = OpponentId,
-            Seed = Seed, Choices = new List<string>(Choices), DoneAtUnixSeconds = nowUnixSeconds,
+            Seed = Seed, Choices = new List<string>(Choices), Quit = !IsOver, DoneAtUnixSeconds = nowUnixSeconds,
         };
     }
 
@@ -88,7 +92,7 @@ namespace Game.Flow
         public ContestResult Result { get; internal set; }
         /// <summary>win / loss / retreat / draw.</summary>
         public string Outcome { get; internal set; }
-        /// <summary>받은 점수 (이겼을 때만).</summary>
+        /// <summary>바뀐 점수 (이기면 +, 지거나 물러나면 −, 무승부 0).</summary>
         public long Points { get; internal set; }
         /// <summary>이 판으로 연 숨은 보상.</summary>
         public List<FoundSecret> Secrets { get; } = new List<FoundSecret>();
@@ -97,7 +101,7 @@ namespace Game.Flow
 
     /// <summary>
     /// 연습 대결 (general-growth.md 2.4, R-59): 장수 키우기에서 AI 상대와 일기토·논쟁.
-    /// 이기면 상대마다 정한 점수 → 성장 보상 (경험치는 없음). 하루 횟수 상한은 데이터(0 = 없음, 서버 연동 후 서버 값).
+    /// 이기면 상대마다 정한 점수를 얻고 지거나 물러나면 그만큼 잃는다 → 점수로 성장 보상 (경험치는 없음). 하루 횟수 상한은 데이터(0 = 없음, 서버 연동 후 서버 값).
     /// </summary>
     public sealed class PracticeService
     {
@@ -151,25 +155,25 @@ namespace Game.Flow
         }
 
         /// <summary>
-        /// 행동을 세이브에 반영: 같은 시드·선택으로 다시 돌려 (선택이 그 라운드에 고를 수 없거나 모자라거나 남으면 실패),
+        /// 행동을 세이브에 반영: 같은 시드·선택으로 다시 돌려 (선택이 그 라운드에 고를 수 없거나 모자라거나 남으면 실패. 중간에 나간 판(Quit)은 모자라야 하고 물러남으로 진다),
         /// 전적·점수·성장 보상·오늘 횟수. 실패하면 null이고 세이브는 그대로.
         /// </summary>
         public PracticeOutcome Apply(CampaignState state, PlayerAction a)
         {
-            if (a?.Choices == null || a.Choices.Count == 0) return null;
+            if (a?.Choices == null || a.Choices.Count == 0 && !a.Quit) return null;
             long now = a.DoneAtUnixSeconds;
             var match = Start(state, a.GeneralId, a.ContestId, a.OpponentId, a.Seed, now);
             if (match == null) return null;
             foreach (var c in a.Choices)
                 if (match.IsOver || !match.Play(c)) return null;
-            if (!match.IsOver) return null;
+            if (match.IsOver == a.Quit) return null;
 
             var g = state.FindGeneral(a.GeneralId);
             var result = match.Session.Result;
-            var o = new PracticeOutcome { Result = result, Outcome = ContestRecords.OutcomeOf(result, "A") };
+            var o = new PracticeOutcome { Result = result, Outcome = a.Quit ? "retreat" : ContestRecords.OutcomeOf(result, "A") };
             long points = _defs.Practice.Opponent(a.OpponentId).Points;
-            if (o.Outcome == "win") o.Points = points;
-            o.Rewards = ContestRecords.Record(_defs, _flags, state, g, a.ContestId, o.Outcome, points, now, o.Secrets);
+            o.Rewards = ContestRecords.Record(_defs, _flags, state, g, a.ContestId, o.Outcome, points, now, o.Secrets, out var changed);
+            o.Points = changed;
             long day = DayOf(_defs, now);
             if (day > state.PracticeDay) { state.PracticeDay = day; state.PracticeCount = 0; } // 날이 앞으로 갈 때만 (2026-12-06 검토 7-2)
             state.PracticeCount++;
@@ -239,22 +243,22 @@ namespace Game.Flow
         public string ChooseRandom(ulong seed)
         {
             var options = Available();
+            options.RemoveAll(id => Def.Action(id).Base == Game.Battle.Model.Contests.ContestBase.Retreat); // 못 고른 사이에 물러나 지는 일이 없게
             if (options.Count == 0) return null;
             var rng = new Game.Foundation.Random.SeededRandom(unchecked(seed + (ulong)_match.Choices.Count * 0x9E3779B97F4A7C15UL));
             string pick = options[rng.NextInt(0, options.Count)];
             return Choose(pick) ? pick : null;
         }
 
-        /// <summary>남은 라운드를 내 쪽도 AI가 (연습 기록에는 고른 행동으로 남는다).</summary>
-        public void AutoFinish()
+        /// <summary>자동: 이번 라운드 내 행동을 AI가 고른다 (물러나지는 않는다). 고른 행동 id, 끝났으면 null. 기록에는 고른 행동으로 남는다.</summary>
+        public string ChooseAuto()
         {
-            var ai = new Game.Battle.Model.Contests.AiContestChooser(_defs.Ai, new Game.Foundation.Random.SeededRandom(_match.Seed ^ 0xA5A5A5A5UL));
             var s = _match.Session;
-            for (int guard = 0; guard < 100 && !s.IsOver; guard++)
-            {
-                string a = ai.Choose(s, s.A, s.B);
-                if (!_match.Play(a) && !s.IsOver) ChooseRandom(_match.Seed);
-            }
+            if (s.IsOver) return null;
+            ulong seed = unchecked((_match.Seed ^ 0xA5A5A5A5UL) + (ulong)_match.Choices.Count * 0x9E3779B97F4A7C15UL); // 라운드마다 따로 — 켰다 꺼도 같은 라운드는 같은 선택
+            var ai = new Game.Battle.Model.Contests.AiContestChooser(_defs.Ai, new Game.Foundation.Random.SeededRandom(seed), mayRetreat: false);
+            string pick = ai.Choose(s, s.A, s.B);
+            return _match.Play(pick) ? pick : ChooseRandom(_match.Seed);
         }
     }
 }
