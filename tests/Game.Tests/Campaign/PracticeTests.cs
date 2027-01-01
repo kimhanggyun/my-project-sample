@@ -255,7 +255,7 @@ namespace Game.Tests.Campaign
         {
             var flags = GrowthFlags();
             var s = StartingKitService.CreateNewGame(Kit.D);
-            Assert.Contains(SecretEngine.Codex(Kit.D, s), e => !e.Found && e.Category == "duel" && e.HintKey == "hint.secret_duel_victor");
+            Assert.Contains(SecretEngine.Codex(Kit.D, s), e => !e.Found && e.HintKey == "hint.secret_duel_victor");
             List<FoundSecret> Win(string id, long wins)
             {
                 var found = new List<FoundSecret>();

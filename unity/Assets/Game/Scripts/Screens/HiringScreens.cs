@@ -128,7 +128,7 @@ namespace Game.Unity.Screens
             bool wanderer = Wanderers.IsWanderer(l.Id);
             var card = Ui.Card(body, l.Id, 20, 10);
             card.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => OpenDetail(app, root, l, state));
-            HireText.SetCard(ctx, card, HireText.Face(l), HireText.Name(ctx, l), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), null, wanderer ? ctx.T("ui.merc.wanderer") : null);
+            HireText.SetCard(ctx, card, HireText.Face(l), HireText.Name(ctx, l), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), wanderer ? ctx.T("ui.merc.wanderer") : null);
             var row = Ui.Row(card, "Deal", 76, 16);
             var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
@@ -191,52 +191,43 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>
-        /// 내 용병 (2026-12-03 사용자 "부대 편성을 보여 줘야 하는 거 아닌가? 등록 버튼만"): [부대] 탭과 같은 세트 카드 (나 초상 · 이름 · Lv | 병종 그림 · 병종 · 인원 · 훈련도),
-        /// 아래 [용병 등록] 하나. 부대가 없으면 병종 칸이 비어 있고(누르면 [부대]) 등록이 꺼진다. 깃발에 나가 있으면 까닭 한 줄.
+        /// 내 용병 (2027-01-01 사용자 "부대 탭 카드처럼, 진형만 빼면"): 내 부대 카드 하나 + [용병 등록]. 등록했으면 같은 카드가 등록한 인원 · 값 · 이력을 보이고
+        /// [등록 내리기] [다시 등록]. 부대가 없으면 카드의 [+ 부대 편성하기], 깃발에 나가 있으면 까닭 한 줄.
         /// </summary>
         private static void BuildMine(GameApp app, RectTransform root, RectTransform body)
         {
             var ctx = app.Context;
             var me = ctx.State.FindGeneral(AvatarGeneral.GeneralId);
-            var card = Ui.Card(body, "Me", 20, 10);
-            if (me == null) { Ui.Label(card, ctx.T("ui.merc.noAvatar"), Ui.FontSmall, TextAnchor.MiddleLeft, Palette.TextDim); return; }
-            var title = Ui.Label(card, ctx.T("ui.merc.mySetTitle"), 28, TextAnchor.MiddleLeft);
-            title.fontStyle = FontStyle.Bold;
-            var gu = GeneralUnits.Of(ctx.State, me.GeneralId);
-            var pool = gu?.UnitId != null ? ctx.State.FindUnit(gu.UnitId) : null;
-            long setTroops = pool == null ? 0 : System.Math.Min(pool.Troops, gu.Troops);
-            HireText.SetCard(ctx, card, me.GeneralId, ctx.GeneralName(me.GeneralId), me.Level, setTroops > 0 ? pool.TroopType : null, setTroops,
-                pool == null ? 0 : HireText.TrainingPct(pool.Training.Raw), setTroops > 0 ? null : (System.Action)(() => app.ShowMain("unit")));
-            bool onFlag = TerritoryTabView.OnFlags(ctx).Contains(me.GeneralId);
-            if (onFlag) Ui.Label(card, Ui.Colored(ctx.T("ui.merc.blocked"), Palette.Bad), 22);
-            var rg = Ui.PrimaryButton(card, ctx.T("ui.merc.registerSet"), () => HirePricePopup.Open(app), 88, 28);
-            Ui.SetPrimaryEnabled(rg, !onFlag && GeneralStatus.CanDeploy(me.Status) && setTroops > 0);
-
-            Ui.SectionHeader(body, ctx.T("ui.merc.myListings"));
+            if (me == null) { Ui.EmptyNote(body, ctx.T("ui.merc.noAvatar")); return; }
             var loading = Ui.Label(body, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             ctx.LoadListings(HireKinds.General, gres =>
             {
                 if (body == null) return;
                 Object.Destroy(loading.gameObject);
-                if (gres == null) { Ui.Label(body, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
-                int n = 0;
-                foreach (var l in gres.Listings)
+                if (gres == null) Ui.Label(body, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad);
+                var mine = gres?.Listings.Find(l => l.OwnerAccountId == ctx.AccountId);
+                if (mine != null) mine.TroopType = Game.Campaign.Roster.RetiredTroops.Of(mine.TroopType); // 예전 첨병 등록 = 보병 (R-204)
+
+                // 부대 탭과 같은 카드에서 진형만 뺌 (2027-01-01 사용자). 등록했으면 그 카드 하나가 등록한 값을 보인다
+                string busy = UnitsTabView.BusyOf(ctx, me);
+                UnitsTabView.UnitCard(ctx, root, body, me, mine == null ? busy : null, () => app.ShowMain("hiring"), null, mine == null ? null : ctx.T("ui.merc.listed"), new UnitsTabView.MercCard { Listed = mine });
+                var gu = GeneralUnits.Of(ctx.State, me.GeneralId);
+                bool ready = busy == null && gu?.UnitId != null && gu.Troops > 0 && GeneralStatus.CanDeploy(me.Status);
+                if (busy != null) Ui.Label(body, Ui.Colored(ctx.T("ui.merc.blocked"), Palette.Bad), 23);
+                var row = Ui.Row(body, "Buttons", 92, 16);
+                if (mine != null)
                 {
-                    if (l.OwnerAccountId != ctx.AccountId) continue;
-                    n++;
-                    var c = Ui.Card(body, l.Id, 20, 8);
-                    HireText.SetCard(ctx, c, me.GeneralId, ctx.GeneralName(me.GeneralId), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), null);
-                    HireText.PriceRow(ctx, c, l);
-                    Ui.Label(c, HireText.Stats(ctx, l), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                    string id = l.Id;
-                    Ui.Button(c, ctx.T("ui.hire.unregister"), () => ctx.Unregister(id, Loading.Wrap<bool?>(ok =>
+                    string id = mine.Id;
+                    Ui.Size(Ui.SecondaryButton(row, ctx.T("ui.hire.unregister"), () => ctx.Unregister(id, Loading.Wrap<bool?>(ok =>
                     {
                         app.ShowMain("hiring");
                         if (ok == null) Toast.Error(ctx, ctx.T("ui.hire.failed"));
                         else if (ok == false) Toast.Error(ctx, ctx.T("ui.hire.unregisterFailed"));
-                    })), 64, Palette.Danger, 24);
+                    })), 92, 28), 92, 0).flexibleWidth = 1;
                 }
-                if (n == 0) Ui.EmptyNote(body, ctx.T("ui.merc.noListings"));
+                var rg = Ui.PrimaryButton(row, ctx.T(mine == null ? "ui.merc.registerSet" : "ui.merc.again"), () => HirePricePopup.Open(app), 92, 30);
+                Ui.Size(rg, 92, 0).flexibleWidth = 1;
+                Ui.SetPrimaryEnabled(rg, ready);
             });
         }
     }
@@ -263,9 +254,9 @@ namespace Game.Unity.Screens
 
         /// <summary>
         /// 세트 카드 (용병 = 장수 + 부대, [부대] 탭 카드와 같은 꼴): 왼쪽 장수 초상 · 이름 · Lv, 오른쪽 병종 그림 · 병종 · 인원 · 훈련도 막대.
-        /// troopType이 없으면 병종 칸 = "+ 부대 없음" (onEmpty가 있으면 누를 수 있음). 자리는 앵커로 고정 (좌우 넘침 없게).
+        /// 자리는 앵커로 고정 (좌우 넘침 없게).
         /// </summary>
-        public static void SetCard(GameContext ctx, RectTransform parent, string portraitId, string name, int level, string troopType, long troops, int trainingPct, System.Action onEmpty, string tag = null)
+        public static void SetCard(GameContext ctx, RectTransform parent, string portraitId, string name, int level, string troopType, long troops, int trainingPct, string tag = null)
         {
             var top = Ui.Rect(parent, "Set");
             Ui.Size(top, 210);
@@ -302,19 +293,6 @@ namespace Game.Unity.Screens
             var sb = Ui.Background(slot, Palette.PictureBack);
             sb.sprite = UiShapes.Rounded(14); sb.type = UnityEngine.UI.Image.Type.Sliced;
             UiKit.PictureWell(sb);
-            if (string.IsNullOrEmpty(troopType))
-            {
-                var plus = Ui.Label(slot, ctx.T("ui.merc.slotEmpty"), 28, TextAnchor.MiddleCenter, Palette.TextDim);
-                Ui.Fill(plus.rectTransform);
-                plus.raycastTarget = false;
-                if (onEmpty != null)
-                {
-                    var tap = slot.gameObject.AddComponent<UnityEngine.UI.Button>();
-                    tap.targetGraphic = sb;
-                    tap.onClick.AddListener(() => { Sfx.Play("click", 0.5f); onEmpty(); });
-                }
-                return;
-            }
             var tp = Ui.TroopPicture(ctx, slot, troopType, 130);
             tp.anchorMin = tp.anchorMax = new Vector2(0f, 0.5f); tp.pivot = new Vector2(0f, 0.5f);
             tp.sizeDelta = new Vector2(130, 150); tp.anchoredPosition = new Vector2(10f, 0f);
@@ -382,23 +360,7 @@ namespace Game.Unity.Screens
             if (me == null) return;
             string blocked = TerritoryTabView.OnFlags(ctx).Contains(me.GeneralId) ? ctx.T("ui.hire.result.onFlag") : troops <= 0 ? ctx.T("ui.hire.result.noAvatarUnit") : null;
 
-            var dim = Ui.Rect(app.CurrentRoot, "ActionDim"); // 뒤로 키로 닫힘
-            Ui.Fill(dim);
-            dim.SetAsLastSibling();
-            void Close() { if (dim != null) Object.Destroy(dim.gameObject); }
-            var shade = Ui.Background(GachaReveal.Bleed(Ui.Rect(dim, "Shade")), new Color(0.08f, 0.06f, 0.05f, 0.6f));
-            var sb = shade.gameObject.AddComponent<UnityEngine.UI.Button>();
-            sb.targetGraphic = shade; sb.transition = UnityEngine.UI.Selectable.Transition.None;
-            sb.onClick.AddListener(Close);
-            var box = Ui.Rect(dim, "Box");
-            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.sizeDelta = new Vector2(940, blocked == null ? 800 : 870);
-            var bi = Ui.Background(box, Palette.Background);
-            bi.sprite = UiArt.Frame(20f); bi.type = UnityEngine.UI.Image.Type.Sliced;
-            box.gameObject.AddComponent<UnityEngine.UI.Button>().transition = UnityEngine.UI.Selectable.Transition.None; // 창 누름이 바깥(닫기)으로 새지 않게
-            UiKit.DressPanel(box, bi, shade, "pop.confirm");
-            var inside = Ui.Rect(box, "Inside");
-            Ui.Fill(inside);
+            var (inside, Close) = PopupBox.Open(app, 940, blocked == null ? 800 : 870);
 
             void Draw()
             {
@@ -520,11 +482,17 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 우편 한 줄 (공통 카드): 왼쪽 큰 아이콘(받는 재화 · 공성 알림은 종) · 종류 이름 + 받는 것(아이콘 + 값) · 오른쪽 [받기].
         /// </summary>
-        private void MailRow(RectTransform list, string name, string title, string iconId, SortedDictionary<string, long> gets, bool alert, System.Action claim)
+        private void MailRow(RectTransform list, string name, string title, string iconId, SortedDictionary<string, long> gets, bool alert, System.Action claim, string claimText = null)
         {
             var card = Ui.Strip(Ui.Card(list, name, 16, 4));
             var row = Ui.Row(card, "Row", 110, 16);
-            Icons.Make(Ctx, row, iconId, 80);
+            if (iconId.StartsWith("ico."))
+            {
+                var ico = Ui.Rect(row, "Ico");
+                Ui.Size(ico, 80, 80).flexibleWidth = 0;
+                Icons.Centered(ico, iconId, 64, Palette.Seal);
+            }
+            else Icons.Make(Ctx, row, iconId, 80);
             var col = Ui.Rect(row, "Info");
             Ui.Size(col, flexibleWidth: 1);
             Ui.Column(col, 4, 0).childAlignment = TextAnchor.MiddleLeft;
@@ -535,7 +503,7 @@ namespace Game.Unity.Screens
                 amounts.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
                 foreach (var kv in gets) Icons.Value(Ctx, amounts, kv.Key, kv.Value.ToString("N0"), 36, 26);
             }
-            if (claim != null) Ui.Size(Ui.SecondaryButton(row, T("ui.hire.claim"), () => claim(), 80, 26), width: 170).flexibleWidth = 0;
+            if (claim != null) Ui.Size(Ui.SecondaryButton(row, claimText ?? T("ui.hire.claim"), () => claim(), 80, 26), width: 170).flexibleWidth = 0;
         }
 
         private static SortedDictionary<string, long> Sum(IEnumerable<Mail> mail)
@@ -587,6 +555,12 @@ namespace Game.Unity.Screens
                     var item = m;
                     // 종류별 (R-112 출석 · R-113 공성전 알림, 영토 수입, 운영 선물, 그 밖 = 고용 보상)
                     if (m.Kind == MailKinds.SiegeAlert) { MailRow(list, m.Id, T("ui.mail.siegeAlert", T("ui.mail.myFlag")), "bell", null, true, null); continue; }
+                    if (MailKinds.ReadOnly(m.Kind))
+                    {
+                        // 연합장이 됨 (R-214): 받을 것 없이 [확인] = 지움
+                        MailRow(list, m.Id, T("ui.mail.allianceLeader", m.Note), "ico.crown", null, false, () => { Ctx.ReadMail(item); Replace(new MailScreen(null, _backTab)); }, T("ui.common.ok"));
+                        continue;
+                    }
                     string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.Coupon ? "coupon" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
                     string title = T("ui.mail.kind." + kind)
                         + (m.Kind == MailKinds.AdminGift && !string.IsNullOrEmpty(m.Note) ? " · " + m.Note : "")

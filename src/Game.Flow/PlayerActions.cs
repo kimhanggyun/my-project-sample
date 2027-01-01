@@ -141,6 +141,9 @@ namespace Game.Flow
                 new Economy.Wallet(s.Wallet).Add(a.PayWith, a.Count);
                 return true;
             }));
+            // 받을 것 없는 우편 지우기 (R-214): 세이브는 그대로, 우편함은 서버가 지운다 (ActionGate)
+            Register(new Handler(ActionKinds.MailRead, (s, a) => a.MailId != null));
+            Register(new Handler(ActionKinds.CollectionClaim, (s, a) => CollectionRewards.Claim(defs, s, a.Grade) != null)); // 수집 보상 (R-215)
             // 교환 · 금괴 해금 (R-112): 하루 한도는 행동 시각의 날 (시각 없는 교환은 거절: 0과 지금을 섞어 한도를 비우지 못하게)
             var daily = new DailyEconomy(defs);
             Register(new Handler(ActionKinds.Exchange, (s, a) => a.DoneAtUnixSeconds > 0 && daily.Exchange(s, a.PayWith, a.Situation, a.Count, a.DoneAtUnixSeconds) > 0));
@@ -283,6 +286,9 @@ namespace Game.Flow
 
         public static PlayerAction ClaimMail(Mail mail) =>
             new PlayerAction { Kind = ActionKinds.MailClaim, MailId = mail.Id, PayWith = mail.Resource, Count = mail.Amount };
+
+        public static PlayerAction ReadMail(Mail mail) => new PlayerAction { Kind = ActionKinds.MailRead, MailId = mail.Id };
+        public static PlayerAction ClaimCollection(string grade) => new PlayerAction { Kind = ActionKinds.CollectionClaim, Grade = grade };
 
         public static PlayerAction RemovePreset(string situation) => new PlayerAction { Kind = ActionKinds.FormationRemovePreset, Situation = situation };
         public static PlayerAction BuySkillBook(string skillId) => new PlayerAction { Kind = ActionKinds.SkillBookBuy, SkillId = skillId };

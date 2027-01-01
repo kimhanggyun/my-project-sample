@@ -28,6 +28,8 @@ namespace Game.Flow
             if (s.Prisoners.Count > 0) on.Add("prisoner");
             // 연습 대결: 오늘 남은 횟수
             if (defs.Practice.DailyLimit > 0 && PracticeService.TodayCount(defs, s, nowUnixSeconds) < defs.Practice.DailyLimit) on.Add("practice");
+            // 도감: 받을 수 있는 수집 보상 (R-215)
+            if (CollectionRewards.AnyReady(defs, s)) on.Add("codex");
             return on;
         }
     }

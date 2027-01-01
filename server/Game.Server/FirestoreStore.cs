@@ -285,6 +285,8 @@ namespace Game.Server
 
         public string RoleOf(string accountId) => ReadAccount(accountId)?.Role;
 
+        public long LastSeenOf(string accountId) => accountId == null ? 0 : ReadAccount(accountId)?.LastSeenAt ?? 0;
+
         public void Touch(string accountId, long nowUnixSeconds)
         {
             if (accountId == null) return;

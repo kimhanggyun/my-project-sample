@@ -1,0 +1,37 @@
+{
+  "_comment": "장수 도감 수집 보상 (R-215, secrets.md 8장): 등급마다 모은 장수 수(count)에 닿으면 자원. 차례로 하나씩 받는다. 나(신화)는 세지 않는다. 수치는 예시 (open-values.md)",
+  "grades": [
+    { "grade": "common", "steps": [
+      { "count": 10, "resource": "gold", "amount": 5000 },
+      { "count": 30, "resource": "gold", "amount": 10000 },
+      { "count": 100, "resource": "gold", "amount": 30000 },
+      { "count": 200, "resource": "gold", "amount": 60000 },
+      { "count": 400, "resource": "gold", "amount": 100000 }
+    ] },
+    { "grade": "advanced", "steps": [
+      { "count": 10, "resource": "gold", "amount": 10000 },
+      { "count": 30, "resource": "gold", "amount": 20000 },
+      { "count": 100, "resource": "gold", "amount": 50000 },
+      { "count": 200, "resource": "gold", "amount": 100000 }
+    ] },
+    { "grade": "rare", "steps": [
+      { "count": 3, "resource": "gem", "amount": 50 },
+      { "count": 10, "resource": "gem", "amount": 100 },
+      { "count": 30, "resource": "gem", "amount": 150 },
+      { "count": 80, "resource": "gem", "amount": 200 },
+      { "count": 150, "resource": "gem", "amount": 300 }
+    ] },
+    { "grade": "hero", "steps": [
+      { "count": 3, "resource": "gem", "amount": 100 },
+      { "count": 10, "resource": "gem", "amount": 200 },
+      { "count": 25, "resource": "gem", "amount": 300 },
+      { "count": 50, "resource": "gem", "amount": 500 }
+    ] },
+    { "grade": "legend", "steps": [
+      { "count": 1, "resource": "gem", "amount": 200 },
+      { "count": 3, "resource": "gem", "amount": 300 },
+      { "count": 7, "resource": "gem", "amount": 500 },
+      { "count": 15, "resource": "gem", "amount": 1000 }
+    ] }
+  ]
+}

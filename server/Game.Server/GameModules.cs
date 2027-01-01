@@ -224,9 +224,10 @@ namespace Game.Server
             if (s == null || s.BaseRevision != save.Revision)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.StaleSave, Save = save };
             string flagKey = ServerSteps.FlagKeyOf(s);
+            var allies = flagKey != null ? _store.ReadAlliances(Code) : null; // 같은 연합원의 깃발은 못 친다 (R-214)
             // 깃발 공성전: 깃발 · 보호 · 범위 (R-97) · 준비 1분 (R-113) · 파견 중 장수 출진 금지 (R-175) — 기기 안 가짜 서버와 같은 함수 (검토 7-20g)
             if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)),
-                    owners => ServerSteps.SiegeRefusal(_territory, _defs, save.Json, accountId, owners, flagKey, s, Now)) != null)
+                    owners => ServerSteps.SiegeRefusal(_territory, _defs, save.Json, accountId, owners, flagKey, s, Now, who => AllianceBook.Of(allies, who)?.Id)) != null)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
             var verdict = BattleVerifier.VerifySave(_defs, _source, save, s, Now, out var json, out var at, out var hired, id => _store.GetListing(Code, id), accountId,
                 _store.HireLog(Code, accountId, Now), region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => TerritoryLedger.DefenseOf(owners, region)),
@@ -551,7 +552,36 @@ namespace Game.Server
             return scope;
         }
 
-        public AllianceListResponse Alliances(string accountId) => _territory == null ? new AllianceListResponse() : AllianceBook.List(_territory, _store.ReadAlliances(Code), accountId);
+        public AllianceListResponse Alliances(string accountId) => _territory == null ? new AllianceListResponse() : AllianceBook.List(_territory, _store.ReadAlliances(Code), accountId, MemberInfo);
+
+        /// <summary>연합원 소식을 다시 읽지 않는 시간 (초): 연합 탭을 열 때마다 연합원마다 세이브를 읽지 않게.</summary>
+        private const long MemberInfoSeconds = 120;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long at, AllianceMemberInfo info)> _memberInfo = new System.Collections.Concurrent.ConcurrentDictionary<string, (long, AllianceMemberInfo)>();
+
+        /// <summary>연합원 소식 (R-214): 닉네임 장수 레벨 · 깃발 수 · 마지막 접속. 계정마다 <see cref="MemberInfoSeconds"/>초 기억.</summary>
+        private List<AllianceMemberInfo> MemberInfo(IReadOnlyList<string> members)
+        {
+            long now = Now;
+            if (_memberInfo.Count > 5000) _memberInfo.Clear();
+            var stale = new List<string>();
+            foreach (var m in members) if (!_memberInfo.TryGetValue(m, out var c) || now - c.at >= MemberInfoSeconds || now < c.at) stale.Add(m);
+            if (stale.Count > 0)
+            {
+                var scope = new TerritoryScope();
+                foreach (var m in stale) scope = scope.Or(TerritoryScope.Owner(m));
+                var flags = _store.WithTerritory(Code, scope, owners => { var n = new Dictionary<string, int>(); foreach (var m in stale) n[m] = TerritoryLedger.FlagsOf(owners, m); return n; });
+                foreach (var m in stale)
+                {
+                    var save = _store.GetSave(Code, m);
+                    int level = save?.Json == null ? 1 : FromJson(save.Json).FindGeneral(AvatarGeneral.GeneralId)?.Level ?? 1;
+                    _memberInfo[m] = (now, new AllianceMemberInfo { AccountId = m, Level = level, Flags = flags[m],
+                        LastSeenUnixSeconds = Math.Max(_store.LastSeenOf(m), save?.SavedAtUnixSeconds ?? 0) }); // 앱을 켠 때와 마지막으로 무엇을 한 때 중 나중
+                }
+            }
+            var list = new List<AllianceMemberInfo>();
+            foreach (var m in members) if (_memberInfo.TryGetValue(m, out var c)) list.Add(c.info);
+            return list;
+        }
 
         public AllianceResponse CreateAlliance(string accountId, AllianceRequest req) =>
             _territory == null ? new AllianceResponse { Ok = false, Reason = AllianceReasons.NotFound }
@@ -561,11 +591,11 @@ namespace Game.Server
             _territory == null ? new AllianceResponse { Ok = false, Reason = AllianceReasons.NotFound }
                 : _store.WithAlliances(Code, AllianceScope.Account(accountId).Id(allianceId), a => AllianceBook.Join(_territory, a, accountId, allianceId));
 
-        public AllianceResponse LeaveAlliance(string accountId) => _store.WithAlliances(Code, AllianceScope.Account(accountId), a => AllianceBook.Leave(a, accountId));
+        public AllianceResponse LeaveAlliance(string accountId) => _store.WithAlliances(Code, AllianceScope.Account(accountId), a => AllianceBook.Leave(a, accountId, Now, (who, m) => _store.AddMail(Code, who, m)));
 
         public AllianceResponse ManageAlliance(string accountId, AllianceManageRequest req) =>
             _territory == null ? new AllianceResponse { Ok = false, Reason = AllianceReasons.NotFound }
-                : _store.WithAlliances(Code, AllianceScope.Account(accountId).And(req?.AccountId), a => AllianceBook.Manage(_territory, a, accountId, req));
+                : _store.WithAlliances(Code, AllianceScope.Account(accountId).And(req?.AccountId), a => AllianceBook.Manage(_territory, a, accountId, req, Now, (who, m) => _store.AddMail(Code, who, m)));
 
         public DefenseResponse RegisterDefense(string accountId, DefenseRequest req)
         {
@@ -629,13 +659,14 @@ namespace Game.Server
         {
             var state = StateNow(accountId);
             var pushes = new List<PushMessage>();
+            var alliances = _store.ReadAlliances(Code);
             var res = _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey).Or(TerritoryScope.Owner(accountId)), owners => TerritoryFlags.StartSiege(_territory, _defs, state, accountId, owners, req, Now, (who, m) =>
             {
                 _store.AddMail(Code, who, m);
                 // 공성전 준비 시작 = 수비자 · 그 연합원에게 푸시 (R-119)
                 if (m.Kind == MailKinds.SiegeAlert && owners.TryGetValue(m.RegionId ?? "", out var flag))
-                    pushes.AddRange(PushRules.ForSiegeStart(flag, accountId, AllianceBook.Of(_store.ReadAlliances(Code), who), null));
-            }));
+                    pushes.AddRange(PushRules.ForSiegeStart(flag, accountId, AllianceBook.Of(alliances, who), null));
+            }, who => AllianceBook.Of(alliances, who)?.Id));
             Push.Send(pushes);
             return res;
         }

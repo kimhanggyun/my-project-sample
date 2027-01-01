@@ -603,6 +603,20 @@ namespace Game.Server.Tests
             var aId = Assert.Single((await Read<AllianceListResponse>(await b.GetAsync(route))).Alliances, x => x.Id == made.Alliance.Id).Requests.Single();
             var accepted = await Read<AllianceResponse>(await b.PostAsync(manage, Body(new AllianceManageRequest { Action = AllianceActions.Accept, AccountId = aId })));
             Assert.Equal(2, accepted.Alliance.Members.Count);
+
+            // R-214: 연합원 소식(레벨 · 깃발 · 접속), 공지, 연합장 넘기기 → 우편 → [확인]으로 지움
+            await b.PostAsync(manage, Body(new AllianceManageRequest { Action = AllianceActions.Notice, Text = "오늘 밤 모여요" }));
+            var info = await Read<AllianceListResponse>(await a.GetAsync(route));
+            Assert.Equal(2, info.Members.Count);
+            Assert.All(info.Members, m => Assert.True(m.Level >= 1));
+            Assert.Equal("오늘 밤 모여요", info.Alliances.Single(x => x.Id == made.Alliance.Id).Notice);
+            Assert.Equal(HttpStatusCode.OK, (await b.PostAsync(manage, Body(new AllianceManageRequest { Action = AllianceActions.Transfer, AccountId = aId }))).StatusCode);
+            var note = Assert.Single((await Read<MailListResponse>(await a.GetAsync(OnlineRoutes.Mail(ServerSetup.DefaultGame)))).Mail, m => m.Kind == MailKinds.AllianceLeader);
+            Assert.Equal(made.Alliance.Name, note.Note);
+            var aSave = await Read<CloudSave>(await a.GetAsync(OnlineRoutes.Save(ServerSetup.DefaultGame)));
+            var read = await Read<ActionVerdict>(await a.PostAsync(OnlineRoutes.Actions(ServerSetup.DefaultGame), Body(new ActionSubmission { BaseRevision = aSave.Revision, Actions = { PlayerActionRunner.ReadMail(note) } })));
+            Assert.True(read.Valid, read.Reason);
+            Assert.DoesNotContain((await Read<MailListResponse>(await a.GetAsync(OnlineRoutes.Mail(ServerSetup.DefaultGame)))).Mail, m => m.Id == note.Id);
         }
 
         [Fact(DisplayName = "닉네임: 정하면 내 계정·이름 찾기에 나오고, 남이 쓰는 이름(대소문자 무시)·규칙 밖은 422")]

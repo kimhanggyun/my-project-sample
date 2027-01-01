@@ -339,6 +339,10 @@ namespace Game.Tests.Campaign
             var owners = new Dictionary<string, TerritoryOwner> { [rival.RegionId] = rival, [mine.RegionId] = mine }; // 겹친 내 깃발 (R-172)
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax;
             Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
+            // R-214: 같은 연합원의 깃발은 못 친다
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now, who => who == "me" ? "x1" : "x2"));
+            Assert.Null(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now, who => null));
+            Assert.Contains("siege.ally", TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now, who => "x1"));
             rival.OwnerRank = me.LordLevel - Flags.RankGapMax - 1;
             if (rival.OwnerRank > 0) Assert.NotNull(TerritoryFlags.CheckSiege(Defs, Kit.D, me, "me", owners, rival.RegionId, Now));
             me.LordLevel = rival.OwnerRank + Flags.RankGapMax + 5;

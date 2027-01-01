@@ -521,6 +521,16 @@ namespace Game.Unity.UI
                     Add(s, Ink.K, "M15 8.6 Q17.6 12 15 15.4 L16.5 16.6 Q19.8 12 16.5 7.4Z");
                     Add(s, Ink.M, "M18.2 5.8 Q22.4 12 18.2 18.2 L19.7 19.4 Q24.4 12 19.7 4.6Z");
                     return s;
+                case "ico.edit": // 고치기: 연필
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M3 21 L4.2 15.6 L15.2 4.6 L19.4 8.8 L8.4 19.8Z");
+                    Add(s, Ink.M, "M16.2 3.6 L18 1.8 L22.2 6 L20.4 7.8Z");
+                    return s;
+                case "ico.search": // 찾기: 돋보기
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRing(s, Ink.K, 10, 10, 7.5f, 7.5f, 2.4f);
+                    Add(s, Ink.K, "M14.6 16.4 L16.4 14.6 L22 20.2 L20.2 22Z");
+                    return s;
                 case "ico.fast": // 빠르기: 오른쪽 겹 화살
                     s.W = 24; s.H = 24; s.Scale = 6;
                     Add(s, Ink.K, "M3 4 L11 12 L3 20 L3 16.5 L7.5 12 L3 7.5Z");
