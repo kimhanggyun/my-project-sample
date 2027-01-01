@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Game.Data.Defs;
 
 namespace Game.Data.Validation
@@ -111,6 +112,14 @@ namespace Game.Data.Validation
                     if (r.RewardStat != null && !d.Stats.ContainsKey(r.RewardStat)) errors.Add($"성장 '{t.Track}': 없는 능력치 '{r.RewardStat}'.");
                     if (r.Every <= 0 && r.AtLeast == null) errors.Add($"성장 '{t.Track}': 규칙 '{r.Counter}'에 every 또는 atLeast가 필요합니다.");
                 }
+            foreach (var t in d.GrowthTracks)
+                foreach (var r in t.Rules)
+                    if (r.Secret != null && !d.Secrets.Any(s => s.Id == r.Secret && s.ByGrowth && s.RewardTrait == r.RewardTrait))
+                        errors.Add($"성장 '{t.Track}': 숨은 보상 '{r.Secret}'이 없거나 result growth · 같은 특성이 아닙니다.");
+            foreach (var s in d.Secrets)
+                if (s.ByGrowth && !d.GrowthTracks.Any(t => t.Rules.Any(r => r.Secret == s.Id))) errors.Add($"숨은 보상 '{s.Id}': 여는 성장 보상이 없습니다.");
+            foreach (var o in d.Practice.Opponents)
+                if (o.Face != null && !d.Generals.ContainsKey(o.Face)) errors.Add($"연습 상대 '{o.Id}': 없는 얼굴 장수 '{o.Face}'.");
             var secretIds = new HashSet<string>();
             foreach (var sc in d.Secrets)
             {

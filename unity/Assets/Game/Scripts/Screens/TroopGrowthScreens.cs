@@ -371,11 +371,20 @@ namespace Game.Unity.Screens
             long morale = u.Morale.FloorToLong(), moraleMax = System.Math.Max(1, ctx.Defs.Campaign.MoraleMax.FloorToLong());
             Ui.GaugeRow(rows, ctx.T("ui.troops.row.morale"), (float)morale / moraleMax, new Color(0.788f, 0.588f, 0.169f), morale.ToString(), barWidth: bar);
 
-            // 오른쪽 = [보충] [치료] [훈련] (2026-12-06 사용자): 누르면 공용 작업 창 (장수 바로 치료와 같은 창). 할 일이 없으면 흐리게 (누르면 까닭 알림).
+            // 오른쪽 = [해산] [보충] / [치료] / [훈련] (2026-12-06 사용자): 누르면 공용 작업 창 (장수 바로 치료와 같은 창). 할 일이 없으면 흐리게 (누르면 까닭 알림).
             // 단추에는 글만 (부상병 수 · "최대"는 왼쪽 줄에 이미 보여서 뺌)
             long room = troops.Room(ctx.State, u);
             var refill = ActButton(card, ctx.T("ui.troops.refillButton"), room > 0, () => RefillPopup(app, root, id));
-            PlaceRight((RectTransform)refill.transform, 20, 53, 205, 44);
+            PlaceRight((RectTransform)refill.transform, 20, 53, 98, 44);
+            // [해산] = 병력 줄에서 [보충] 왼쪽에 나란히 (2027-01-01 사용자: 늘리는 보충 창 안에 있던 것). 덜 쓰는 것이라 테두리만, 병력이 없으면 흐리게
+            void Dismiss()
+            {
+                if (u.Troops <= 0) { Toast.Show(ctx.T("ui.troops.why.noTroops"), bad: true); return; }
+                DismissSheet(app, root, id);
+            }
+            var dismiss = u.Troops > 0 ? Ui.SecondaryButton(card, ctx.T("ui.troops.dismissButton"), Dismiss, 44, 26) : ActButton(card, ctx.T("ui.troops.dismissButton"), false, Dismiss);
+            dismiss.GetComponentInChildren<Text>().color = Palette.TextDim;
+            PlaceRight((RectTransform)dismiss.transform, 20 + 98 + 9, 53, 98, 44);
             var heal = ActButton(card, ctx.T("ui.troops.heal"), u.Wounded > 0, () =>
             {
                 if (u.Wounded <= 0) { Toast.Show(ctx.T("ui.troops.why.noWounded"), bad: true); return; }
@@ -406,7 +415,7 @@ namespace Game.Unity.Screens
 
         /// <summary>
         /// [보충] 창 (공용 작업 창, 2026-12-06 사용자 "세그먼트 말고 2줄, +,- 버튼, 최종 확정"): 징병(곡식) · 모병(엽전) 두 줄 [−] +N [+] (500명 단위,
-        /// 끝 = 그 재화로 살 수 있는 만큼 — 병력 한도는 없음 R-176) · 병력 지금 → 뒤 · 비용 두 재화 · [보충 확정] = 징병 · 모병을 함께. 아래 [해산] 작은 단추.
+        /// 끝 = 그 재화로 살 수 있는 만큼 — 병력 한도는 없음 R-176) · 병력 지금 → 뒤 · 비용 두 재화 · [보충 확정] = 징병 · 모병을 함께.
         /// </summary>
         private static void RefillPopup(GameApp app, RectTransform root, string id)
         {
@@ -446,7 +455,6 @@ namespace Game.Unity.Screens
                     Toast.Show(ctx.T("ui.troops.result." + (ok ? TroopGrowthService.Ok : "failed")), !ok);
                     Redraw(app, id);
                 },
-                Link = u.Troops > 0 ? (ctx.T("ui.troops.dismissMenu"), () => DismissSheet(app, root, id)) : ((string, System.Action)?)null,
             });
         }
 
@@ -647,8 +655,6 @@ namespace Game.Unity.Screens
                 var child = ctx.State.Units.Find(x => x.TroopType == to);
                 long have = child != null ? child.Troops : 0;
                 var (fromCount, toCount) = Pair(ctx, root, card, u.TroopType, to);
-                // 갈래의 특징 한 줄 (2026-12-31 사용자 확정: 고를 때 보이게)
-                Ui.Size(Ui.Label(card, ctx.T("troop.role." + to), 30, TextAnchor.MiddleCenter, Palette.Good), 48);
                 long needPct = p.Training.Raw / 100;
                 Condition(card, trainingPct >= needPct, ctx.T("ui.troops.cond.training", needPct, trainingPct));
                 var (costMark, costText) = CostLine(ctx, card);
@@ -692,16 +698,19 @@ namespace Game.Unity.Screens
             }
         }
 
-        /// <summary>그림 둘: 왼쪽 지금 병종 · 가운데 화살표 · 오른쪽 승급 병종 (오른쪽 위 ⓘ = 병종 설명, [병력] 카드와 같은 자리).</summary>
+        /// <summary>그림 둘: 왼쪽 지금 병종 · 가운데 화살표 · 오른쪽 승급 병종 (둘 다 오른쪽 위 ⓘ = 병종 설명, [병력] 카드와 같은 자리).</summary>
         private static (Text from, Text to) Pair(GameContext ctx, RectTransform root, RectTransform card, string from, string to)
         {
             const float W = 974f, Pic = 220f;
             var pair = Ui.Rect(card, "Pair");
             Ui.Size(pair, 330);
-            var (_, fromCount) = Side(ctx, pair, 20, Pic, from);
-            var (side, toCount) = Side(ctx, pair, W - 20 - Pic, Pic, to);
-            var infoBox = Ui.Place(Ui.Rect(side, "InfoBox"), Pic - 46 - 8, 8, 46, 46);
-            Ui.Fill((RectTransform)Ui.SmallInfo(infoBox, anchor => TroopGrowthTabView.TroopTip(ctx, root, anchor, to)).transform);
+            var (left, fromCount) = Side(ctx, pair, 20, Pic, from);
+            var (right, toCount) = Side(ctx, pair, W - 20 - Pic, Pic, to);
+            foreach (var (side, troop) in new[] { (left, from), (right, to) })
+            {
+                var infoBox = Ui.Place(Ui.Rect(side, "InfoBox"), Pic - 46 - 8, 8, 46, 46);
+                Ui.Fill((RectTransform)Ui.SmallInfo(infoBox, anchor => TroopGrowthTabView.TroopTip(ctx, root, anchor, troop)).transform);
+            }
             var arrow = Ui.Label(Ui.Place(Ui.Rect(pair, "Arrow"), W / 2 - 120, 60, 240, 100), "→", 96, TextAnchor.MiddleCenter, Palette.TextDim);
             Ui.Fill(arrow.rectTransform);
             arrow.raycastTarget = false;

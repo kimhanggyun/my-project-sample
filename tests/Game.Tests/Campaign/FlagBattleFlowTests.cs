@@ -94,6 +94,10 @@ namespace Game.Tests.Campaign
             Assert.All(setup.EnemyUnits, u => Assert.Equal((Fix?)Kit.D.Campaign.MoraleBase, u.Morale)); // 수비 사본 = 꽂을 때 부대 사기
         }
 
+        [Fact(DisplayName = "R-97 깃발 전투 승리 경험치: 틀의 300 × 전투 배율 = 30")]
+        public void WinExp() =>
+            Assert.Equal(30, Game.Progression.LevelEngine.BattleExp(Kit.D.Levels, TerritoryBattles.StepFor(TerritoryBattles.TryLoad(Kit.Source), Rival().RegionId).RewardExp));
+
         [Fact(DisplayName = "R-184 출진 군단 한도: 스텝에 maxCorps가 없으면 계급 판 한도(9) — 깃발전에 5군단도 한도 오류 없음")]
         public void CorpsLimitFollowsRank()
         {
@@ -179,6 +183,13 @@ namespace Game.Tests.Campaign
             Assert.True(v.Valid, v.Reason);
             Assert.Equal(s.ClaimedHash, v.Hash);
             Assert.Equal(device.Winner == CrowdBattle.Ally ? StoryFlow.PlayerTeam : device.Winner == CrowdBattle.Enemy ? StoryFlow.EnemyTeam : null, v.Winner);
+            // 경험치 (2027-01-01 사용자: 대결 연습에서 깃발 전투로 옮김): 이기면 출진 장수마다 30, 지면 없음
+            if (v.Winner == StoryFlow.PlayerTeam)
+            {
+                Assert.Equal(plan.PlayerCorps.Values.Select(c => c.GeneralId).Distinct().OrderBy(x => x), report.ExpGains.Keys.OrderBy(x => x));
+                Assert.All(report.ExpGains.Values, x => Assert.Equal(30, x.gained));
+            }
+            else Assert.Empty(report.ExpGains);
             long after = server.Units.Sum(u => u.Troops);
             _out.WriteLine($"troops {before} -> {after}");
             Assert.True(after < before, "losses are applied");

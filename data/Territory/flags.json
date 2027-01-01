@@ -27,6 +27,7 @@
     "battleType": "field",
     "map": "test_plain",
     "maxMinutes": 10,
+    "rewards": { "exp": 300 },
     "camp": "camp_north",
     "enemy": [
       {

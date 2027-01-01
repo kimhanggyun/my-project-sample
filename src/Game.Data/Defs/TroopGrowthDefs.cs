@@ -19,8 +19,6 @@ namespace Game.Data.Defs
     {
         public string Troop { get; internal set; }
         public string NameKey { get; internal set; }
-        /// <summary>한 줄 역할 문구 열쇠 (기본 병종은 null).</summary>
-        public string RoleKey { get; internal set; }
         /// <summary>기본 병종의 승급 갈래 (보이는 차례).</summary>
         public IReadOnlyList<TroopSlotDef> Branches { get; internal set; } = new List<TroopSlotDef>();
 
@@ -105,7 +103,6 @@ namespace Game.Data.Defs
                 {
                     Troop = id,
                     NameKey = id != null ? troops[id].NameKey : JsonUtil.RequireString(s, "nameKey", File + ".board"),
-                    RoleKey = s.Value<string>("roleKey"),
                     Branches = Slots(s["branches"], troops),
                 });
             }

@@ -211,7 +211,7 @@ namespace Game.Tests.Campaign
     /// <summary>성장: 기록 카운터·보상 규칙 엔진, 부대 결속 (general-growth.md 2.3, battle.md 2.19.1).</summary>
     public class GrowthTests
     {
-        [Fact(DisplayName = "일기토 100승마다 무력 +1, 승패 차 50 이상이면 특성 한 번만")]
+        [Fact(DisplayName = "일기토 100점마다 무력 +1 (기본 1승 = 1점), 승패 차 50 이상이면 특성 한 번만")]
         public void Rewards()
         {
             var counters = new Dictionary<string, long>();
@@ -235,7 +235,7 @@ namespace Game.Tests.Campaign
         [Fact(DisplayName = "성장 스위치(duelGrowth)를 끄면 보상 없음")]
         public void GrowthOff()
         {
-            var counters = new Dictionary<string, long> { ["duelWins"] = 300 };
+            var counters = new Dictionary<string, long> { ["duelPoints"] = 300 };
             Assert.Empty(GrowthEngine.Evaluate(Kit.D.GrowthTracks, Flags(Kit.D, "{\"duelGrowth\": false}"), counters, new Dictionary<string, long>()));
         }
 

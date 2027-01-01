@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Game.Campaign;
+using Game.Campaign.Roster;
 using Game.Flow;
 using Game.Online;
 using Game.Progression;
@@ -26,7 +27,7 @@ namespace Game.Tests.Campaign
             return m;
         }
 
-        [Fact(DisplayName = "R-59 연습 대결: 같은 시드·선택으로 다시 돌리면 같은 결과, 전적·경험치가 들고 오늘 횟수가 오른다")]
+        [Fact(DisplayName = "R-59 연습 대결: 같은 시드·선택으로 다시 돌리면 같은 결과, 전적·점수가 들고 (경험치는 없음) 오늘 횟수가 오른다")]
         public void SameResultAndRecords()
         {
             var svc = new PracticeService(Kit.D);
@@ -41,7 +42,8 @@ namespace Game.Tests.Campaign
             var g = s.FindGeneral("general_a");
             var rec = PracticeService.RecordOf(g, "duel");
             Assert.Equal(1, rec.wins + rec.losses + rec.retreats + rec.draws);
-            Assert.Equal(Kit.D.Practice.Exp[o.Outcome], g.Exp); // 레벨 1 → 100까지 안 차므로 그대로
+            Assert.Equal((1, 0L), (g.Level, g.Exp)); // 경험치는 깃발 전투에서만 (2027-01-01 사용자)
+            Assert.Equal(o.Outcome == "win" ? 1 : 0, o.Points);
             Assert.Equal(1, PracticeService.TodayCount(Kit.D, s, Now));
             // 서버도 같은 규칙: 행동으로 적용하면 같은 세이브
             Assert.True(new PlayerActionRunner(Kit.D).Apply(copy, ReplayJsonCopy(action)));
@@ -90,13 +92,13 @@ namespace Game.Tests.Campaign
             Assert.Equal(PracticeService.NoGeneral, svc.Check(s, "general_h", "duel", "p_rookie", Now));
         }
 
-        [Fact(DisplayName = "R-59 연습 승리도 전투 대결과 같은 성장 보상: 일기토 100승마다 무력 +1")]
+        [Fact(DisplayName = "R-59 성장 보상: 일기토 100점마다 무력 +1")]
         public void GrowthReward()
         {
             var svc = new PracticeService(Kit.D);
             var s = StartingKitService.CreateNewGame(Kit.D);
             var g = s.FindGeneral("general_a");
-            g.Records[Counters.Wins("duel")] = 99;
+            g.Records[Counters.Points("duel")] = 99;
             g.GrantedRewards.Clear();
             // 이길 때까지 시드를 바꿔 가며 (약한 상대)
             for (ulong seed = 1; seed < 200; seed++)
@@ -107,11 +109,90 @@ namespace Game.Tests.Campaign
                 var o = svc.Apply(s, m.ToAction(Now));
                 Assert.Equal("win", o.Outcome);
                 Assert.Contains(o.Rewards, r => r.Stat == "might");
-                Assert.Equal(100, s.FindGeneral("general_a").Records[Counters.Wins("duel")]);
+                Assert.Equal(100, s.FindGeneral("general_a").Records[Counters.Points("duel")]);
+                Assert.Equal((0L, 100L), svc.Progress(s.FindGeneral("general_a")).Where(p => p.track.Track == "duel").Select(p => (p.value, p.target)).Single()); // 맹장은 진행에 안 보임
                 return;
             }
             Assert.Fail("약한 상대에게 이긴 판이 없습니다.");
         }
+
+        [Fact(DisplayName = "R-59 이기면 상대마다 정한 점수 (1 · 2 · 4), 지거나 비기면 0 — 이미 쌓인 점수는 줄지 않는다")]
+        public void PointsByOpponent()
+        {
+            var svc = new PracticeService(Kit.D);
+            Assert.Equal(new long[] { 1, 2, 4 }, Kit.D.Practice.Opponents.Select(x => x.Points));
+            foreach (var opp in Kit.D.Practice.Opponents)
+            {
+                var s = StartingKitService.CreateNewGame(Kit.D);
+                var g = s.FindGeneral("general_a");
+                g.Records[Counters.Points("duel")] = 10;
+                bool won = false, other = false;
+                for (ulong seed = 1; seed < 300 && !(won && other); seed++)
+                {
+                    g.StatGrowth["might"] = Game.Foundation.Math.Fix.FromInt(seed % 2 == 0 ? 45 : -50); // 센 장수 · 약한 장수를 번갈아
+                    long before = g.Records[Counters.Points("duel")];
+                    var o = svc.Apply(s, PlayOut(svc, s, "duel", opp.Id, seed).ToAction(Now));
+                    Assert.NotNull(o);
+                    bool win = o.Outcome == "win";
+                    Assert.Equal(win ? opp.Points : 0, o.Points);
+                    Assert.Equal(before + o.Points, g.Records[Counters.Points("duel")]);
+                    if (win) won = true; else other = true;
+                }
+                Assert.True(won && other, opp.Id + ": 이긴 판과 못 이긴 판이 모두 있어야 한다");
+            }
+        }
+
+        [Fact(DisplayName = "R-59 점수제 이전 세이브: 1승 = 1점, 이미 받은 100승 보상은 다시 주지 않고, 두 번째부터는 그대로")]
+        public void OldWinsBecomePoints()
+        {
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            var g = s.FindGeneral("general_a");
+            g.Records[Counters.Wins("duel")] = 250;
+            g.Records[Counters.Wins("debate")] = 7;
+            g.GrantedRewards["duel#0:duelWins"] = 2;
+            g.GrantedRewards["duel#1:duelWinLossDiff"] = 1; // 전적으로 이미 맹장
+            s.FoundSecrets.Add("secret_no_archers"); // 없앤 숨은 보상
+            Assert.True(ContestPoints.Apply(s));
+            Assert.Equal((250L, 7L), (g.Records[Counters.Points("duel")], g.Records[Counters.Points("debate")]));
+            Assert.Equal(new[] { "secret_duel_victor" }, s.FoundSecrets);
+            Assert.Empty(GrowthEngine.Evaluate(Kit.D.GrowthTracks, GrowthFlags(), g.Records, g.GrantedRewards));
+            Assert.False(ContestPoints.Apply(s));
+            g.Records[Counters.Points("duel")] = 300;
+            Assert.Single(GrowthEngine.Evaluate(Kit.D.GrowthTracks, GrowthFlags(), g.Records, g.GrantedRewards), r => r.Stat == "might");
+        }
+
+        [Fact(DisplayName = "R-59 · R-53 맹장은 숨은 보상: 승패 차 50에서 그 장수가 배우고 도감이 열림, 이미 가졌으면 특성서, 장수마다 한 번 (도감은 한 번)")]
+        public void FierceIsHidden()
+        {
+            var flags = GrowthFlags();
+            var s = StartingKitService.CreateNewGame(Kit.D);
+            Assert.Contains(SecretEngine.Codex(Kit.D, s), e => !e.Found && e.Category == "duel" && e.HintKey == "hint.secret_duel_victor");
+            List<FoundSecret> Win(string id, long wins)
+            {
+                var found = new List<FoundSecret>();
+                var g = s.FindGeneral(id);
+                g.Records[Counters.Wins("duel")] = wins;
+                g.Records[Counters.Points("duel")] = 0;
+                var rewards = ContestRecords.Record(Kit.D, flags, s, g, "duel", "win", 1, Now, found);
+                Assert.DoesNotContain(rewards, r => r.Trait != null);
+                return found;
+            }
+            Assert.Empty(Win("general_a", 48)); // 49
+            var f = Assert.Single(Win("general_a", 49)); // 50
+            Assert.Equal(("secret_duel_victor", "general_a", "fierce", false), (f.SecretId, f.GeneralId, f.Trait, f.StoredAsBook));
+            Assert.Contains("fierce", s.FindGeneral("general_a").LearnedTraits);
+            Assert.Contains(SecretEngine.Codex(Kit.D, s), e => e.SecretId == "secret_duel_victor" && e.Find.GeneralId == "general_a" && e.Find.AtUnixSeconds == Now);
+            Assert.Empty(Win("general_a", 60)); // 한 번만
+
+            var other = s.Generals.First(x => x.GeneralId != "general_a");
+            other.LearnedTraits.Add("fierce"); // 이미 가졌으면 특성서로
+            Assert.True(Assert.Single(Win(other.GeneralId, 49)).StoredAsBook);
+            Assert.Equal(1, s.TraitBooks["fierce"]);
+            Assert.Single(s.FoundSecrets, x => x == "secret_duel_victor");
+            Assert.Equal("general_a", s.SecretFinds["secret_duel_victor"].GeneralId); // 처음 찾은 장수
+        }
+
+        private static Game.Data.Rules.RuleFlags GrowthFlags() => TestData.Flags(Kit.D);
 
         [Fact(DisplayName = "R-59 하루 횟수 상한은 데이터 값 (0이면 없음): 상한이 있으면 그날은 막히고 다음 날 다시 된다")]
         public void DailyLimit()

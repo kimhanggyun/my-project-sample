@@ -97,7 +97,9 @@
 | id | 조건 | 보상 |
 |---|---|---|
 | secret_light_losses | 병력 10% 이하만 잃고 이김 (`lossRatioAtMost` 0.1) | 총대장: 특성 불굴 |
-| secret_no_archers | 원거리(`ranged`) 부대 없이 이김 (`noPlayerTroopTag`) | 총대장: 특성 맹장 |
+| secret_duel_victor | 일기토에서 승 − 패가 50 이상 (`growthTracks.json` 규칙의 `secret`, 여기서는 `result` = `growth`) | 그 장수: 특성 맹장 (장수마다 한 번, 도감은 계정에서 처음일 때) |
+
+- 2027-01-01 (사용자 결정): `secret_no_archers` (원거리 부대 없이 승리 → 맹장)를 없애고, 대결 전적의 맹장을 숨은 보상으로 옮김. 이미 얻은 맹장은 그대로. 이미 전적으로 맹장을 얻은 계정은 세이브를 읽을 때 도감이 열린다 (찾은 때는 모름). 조건 종류 `noPlayerTroopTag`는 등록표에만 남아 있다.
 
 - 2026-12-08 (사용자 결정): 새 전투(깃발 전투)에서 판정되는 조건으로 바꿈. 옛 목록 8개 (스텝 지정 · 불 · 일기토 · 비 · 저물녘)는 스텝 · 불 사건 · 일기토 · 날씨가 없어 나올 수 없었다. 조건 종류 `fireHitEnemyCorpsAtLeast` · `duelWonByFall`과 받는 장수 `casterOf` · `duelWinner`는 등록표에만 남아 있다 (새 전투가 그 사건을 내면 다시 쓸 수 있음).
 - 이름은 `secret.<id>`, 힌트는 `hint.<id>`, 특성 이름은 `trait.<id>` (문구 데이터). 힌트 키가 있는지는 데이터 검사가 본다.

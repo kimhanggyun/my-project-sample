@@ -1023,6 +1023,13 @@ namespace Game.Unity.Boot
             return opp != null ? T(opp.NameKey) : generalId ?? "?";
         }
 
+        /// <summary>초상 · 차림에 쓸 장수 id: 연습 상대는 데이터의 얼굴 장수 (practice.json face), 나머지는 그대로.</summary>
+        public string FaceId(string generalId)
+        {
+            var opp = generalId == null || Defs.Generals.ContainsKey(generalId) ? null : Defs.Practice?.Opponent(generalId);
+            return opp?.Face ?? generalId;
+        }
+
         public long Resource(string id) => new Wallet(State.Wallet).Get(id);
 
         /// <summary>
