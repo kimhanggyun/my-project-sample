@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Economy;
 using Game.Flow;
 using Game.Services;
 using Game.Unity.UI;
@@ -8,91 +9,58 @@ using UnityEngine.UI;
 namespace Game.Unity.Screens
 {
     /// <summary>
-    /// 장수 모집 (12 시안, generals.md 5장, R-51 · R-100).
-    /// 열린 배너마다 카드 (2026-12-01 사용자): 움직이는 배너 그림(빛살 · 떠오르는 대표 장수 · 빛 가루) · 이름 · [확률] · 보장 · 천장 막대 · [광고 무료] [1회 · 금괴] [10회 · 금괴].
-    /// 결과는 카드 10장을 한 장씩 뒤집는다 (+ [모두 보기]). 확률은 팝업 (등급 사다리). 결과는 규칙(서버와 같은 시드)이 정하고 화면은 연출만.
+    /// 장수 모집 (12 시안, generals.md 5장, R-51 · R-100 · R-213).
+    /// 열린 모집마다 카드 (2026-12-01 사용자): 움직이는 배너 그림 · 이름 · [확률 보기] · 계열 고르기 (종합 · 무장 · 책사) · 천장 막대 · [무료 1회] [1회] [10회]. 엽전 모집 = 하루 횟수, 천장 없음.
+    /// 결과는 전체 팝업 (<see cref="GachaReveal"/>, 2027-01-01 사용자: 새 페이지 말고 팝업 · 화려하게), 확률도 전체 팝업. 결과는 규칙(서버와 같은 시드)이 정하고 화면은 연출만.
     /// </summary>
     public sealed class GachaScreen : GameScreen
     {
-        private enum Mode { Main, Result }
+        /// <summary>모집마다 고른 계열 (으뜸 모집 id → 모집 id). 앱을 켜 둔 동안 기억.</summary>
+        private static readonly Dictionary<string, string> Line = new Dictionary<string, string>();
 
-        private readonly string _bannerId;
-        private readonly GachaResult _last;
-        private readonly Mode _mode;
-        private readonly bool[] _open;
+        private readonly string _ratesOf;
 
-        public GachaScreen(string bannerId = "standard", GachaResult last = null, bool showRates = false, bool[] open = null, string notice = null)
+        /// <param name="ratesOf">캡처 투어: 그 모집의 확률 팝업을 연 채로.</param>
+        public GachaScreen(string ratesOf = null) { _ratesOf = ratesOf; }
+
+        private string Reason(string r) => r == GachaService.NoFree ? T("ui.gacha.noFree") : r == GachaService.Closed ? T("ui.gacha.closed")
+            : r == GachaService.DailyLimit ? T("ui.gacha.dailyOver") : T("ui.gacha.notEnough");
+
+        /// <summary>그 모집에서 지금 고른 계열의 모집.</summary>
+        private Game.Data.Defs.GachaBannerDef Chosen(Game.Data.Defs.GachaBannerDef main) =>
+            Line.TryGetValue(main.Id, out var id) && Ctx.Defs.Gacha.Banners.TryGetValue(id, out var b) ? b : main;
+
+        private string LineName(Game.Data.Defs.GachaBannerDef b) => b.Group == null ? T("ui.gacha.lineAll") : T(b.NameKey);
+
+        /// <summary>"장수 모집 (무장)" · "엽전 모집".</summary>
+        private string FullName(Game.Data.Defs.GachaBannerDef b)
         {
-            _bannerId = bannerId;
-            _last = last;
-            _mode = last != null && last.Ok ? Mode.Result : Mode.Main;
-            _openRates = showRates; // 확률은 팝업 (2026-12-01 사용자)
-            _open = open ?? (last != null ? new bool[last.Pulls.Count] : null);
-            // 실패 · 안내는 공통 토스트 (2026-11-20: 위 글줄 대신). 까닭 문구는 화면이 붙은 뒤(Build)에 T로
-            _pendingNotice = notice;
-            _pendingReason = last != null && !last.Ok ? last.Reason : null;
+            var main = b.Group == null ? b : Ctx.Defs.Gacha.Banners[b.Group];
+            return Ctx.Gacha.LinesOf(main).Count > 1 ? T(main.NameKey) + " (" + LineName(b) + ")" : T(main.NameKey);
         }
-
-        private string _pendingNotice, _pendingReason;
-
-        private string Reason(string r) => r == GachaService.NoFree ? T("ui.gacha.noFree") : r == GachaService.Closed ? T("ui.gacha.closed") : T("ui.gacha.notEnough");
 
         public override void Build()
         {
-            var g = Ctx.Defs.Gacha;
-            if (!g.Banners.TryGetValue(_bannerId, out var b)) { NoneOpen(); return; }
-            // 기간 배너가 끝났거나 아직이면 열린 첫 배너로 (R-121)
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
-            if (!Ctx.Gacha.IsOpen(b, now)) // 기간이 끝났거나 관리자가 껐으면 (R-121 · R-122)
-            {
-                var open = Ctx.Gacha.OpenBanners(now);
-                if (open.Count == 0) { NoneOpen(); return; } // 열린 배너가 없으면 탭 안에 안내 (예전엔 말없이 장수 탭으로 가 군대 탭과 같아 보였음, 2026-11-29 사용자)
-                Replace(new GachaScreen(open[0].Id, null, false, null, T("ui.gacha.closed")));
-                return;
-            }
-            var (header, body, footer) = Ui.PageLayout(Root, _mode == Mode.Main ? 0 : 170); // 본 화면은 버튼이 카드 안 (아래 고정 줄 없음)
-
-            // 공통 타이틀: 모집 본 화면은 [모집] 탭 안이라 타이틀 없음(틀만), 확률 판 · 결과는 [‹] 제목 (보석은 위 막대 · 결과 버튼에 있어 뺌)
-            if (_mode == Mode.Main) Ui.NoTitle(header);
-            else Ui.TitleBar(header, T("ui.gacha.result"), Back);
-            if (_pendingNotice != null || _pendingReason != null) { Toast.Show(_pendingNotice ?? Reason(_pendingReason), bad: true); _pendingNotice = _pendingReason = null; }
-
-            if (_mode == Mode.Result) BuildResult(body, footer, b);
-            else BuildMain(header, body, footer, b);
-        }
-
-        /// <summary>열린 모집이 하나도 없을 때: 모집 탭 안에 안내만 (다른 탭으로 보내지 않는다).</summary>
-        private void NoneOpen()
-        {
-            var (header, body, _) = Ui.PageLayout(Root, 0);
-            Ui.NoTitle(header);
-            Ui.EmptyNote(body, T("ui.gacha.noneOpen"));
-        }
-
-        private void Back()
-        {
-            if (_mode == Mode.Main) App.ShowMain("gacha");
-            else App.ShowMain("gacha");
-        }
-
-        // ---- 모집: 열린 배너마다 카드 (2026-12-01 사용자: 위 탭 대신 아래로 카드, 카드마다 확률 · 천장 · [광고 무료] [1회] [10회]) ----
-        private void BuildMain(RectTransform header, RectTransform body, RectTransform footer, Game.Data.Defs.GachaBannerDef selected)
-        {
-            long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
+            var open = Ctx.Gacha.OpenBanners(now); // 기간이 끝났거나 관리자가 끈 모집은 빠진다 (R-121 · R-122)
+            var (header, body, footer) = Ui.PageLayout(Root, 0);
+            Ui.NoTitle(header); // [모집] 탭 안이라 타이틀 없음
             footer.gameObject.SetActive(false); // 버튼은 카드 안에
-            foreach (var b in Ctx.Gacha.OpenBanners(now)) BannerCard(body, b, now);
-            if (_openRates) { _openRates = false; RatesPopup(selected); }
+            if (open.Count == 0) Ui.EmptyNote(body, T("ui.gacha.noneOpen")); // 탭 안에 안내 (다른 탭으로 보내지 않는다, 2026-11-29 사용자)
+            foreach (var b in open) BannerCard(body, b, now);
+            if (_ratesOf != null && Ctx.Defs.Gacha.Banners.TryGetValue(_ratesOf, out var rb)) RatesPopup(rb);
         }
 
         private static readonly Color Gold = new Color(0.86f, 0.66f, 0.18f);
 
-        private void BannerCard(RectTransform body, Game.Data.Defs.GachaBannerDef b, long now)
+        private void BannerCard(RectTransform body, Game.Data.Defs.GachaBannerDef main, long now)
         {
-            bool limited = b.Limited;
+            var b = Chosen(main);
+            bool limited = main.Limited, coin = b.Currency == ResourceIds.Gold;
             var card = Ui.Card(body, "Banner_" + b.Id, 14, 12);
-            // 배너 그림 (움직임): 기본 = 먹 · 금빛, 기간 한정 = 남색 · 눈빛
-            Color back = limited ? new Color(0.09f, 0.13f, 0.24f) : new Color(0.13f, 0.11f, 0.09f);
-            Color ray = limited ? new Color(0.70f, 0.85f, 1f, 0.10f) : new Color(1f, 0.82f, 0.40f, 0.10f);
+            // 배너 그림 (움직임): 기본 = 먹 · 금빛, 기간 한정 = 남색 · 눈빛, 엽전 = 짙은 녹색
+            Color back = coin ? new Color(0.07f, 0.16f, 0.12f) : limited ? new Color(0.09f, 0.13f, 0.24f) : new Color(0.13f, 0.11f, 0.09f);
+            Color ray = coin ? new Color(0.62f, 0.90f, 0.66f, 0.09f) : limited ? new Color(0.70f, 0.85f, 1f, 0.10f) : new Color(1f, 0.82f, 0.40f, 0.10f);
             Color spark = limited ? new Color(0.92f, 0.96f, 1f, 0f) : new Color(1f, 0.86f, 0.45f, 0f);
             const float H = 400f;
             var art = Ui.Rect(card, "Art");
@@ -164,7 +132,7 @@ namespace Game.Unity.Screens
                 fx.Sparks.Add((sp, si, 0.08f + (float)rnd.NextDouble() * 0.12f, (float)rnd.NextDouble()));
             }
             // 위 왼쪽: 배너 이름 (+ 남은 날), 위 오른쪽: [확률 ⓘ]
-            var name = Ui.Label(Ui.Place(Ui.Rect(art, "Name"), 24, 16, 640, 60), T(b.NameKey), 40, TextAnchor.MiddleLeft, Ui.OnAccent);
+            var name = Ui.Label(Ui.Place(Ui.Rect(art, "Name"), 24, 16, 640, 60), T(main.NameKey), 40, TextAnchor.MiddleLeft, Ui.OnAccent);
             name.font = Ui.TitleFont;
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Fill(name.rectTransform);
@@ -177,52 +145,64 @@ namespace Game.Unity.Screens
                 dl.fontStyle = FontStyle.Bold;
                 Ui.Fill(dl.rectTransform);
             }
-            var rates = Ui.Button(art, T("ui.gacha.ratesShort"), () => RatesPopup(b), 52, new Color(0, 0, 0, 0.45f), 24);
+            var rates = Ui.Button(art, T("ui.gacha.ratesShort"), () => RatesPopup(b), 56, new Color(0, 0, 0, 0.45f), 24);
             var rrt = (RectTransform)rates.transform;
             rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1f, 1f);
             rrt.anchoredPosition = new Vector2(-18, -18);
-            rrt.sizeDelta = new Vector2(150, 56);
+            rrt.sizeDelta = new Vector2(180, 60);
             rates.GetComponentInChildren<Text>().color = Ui.OnAccent;
-            var list = Ui.Button(art, T("ui.gacha.poolCount", b.Pool.Count), () => RatesPopup(b), 50, new Color(0, 0, 0, 0.45f), 22);
-            var lrt = (RectTransform)list.transform;
-            lrt.anchorMin = lrt.anchorMax = lrt.pivot = new Vector2(1f, 0f); // 오른쪽 아래 (가운데 등급 꼬리표와 겹치던 것)
-            lrt.anchoredPosition = new Vector2(-18, 14);
-            lrt.sizeDelta = new Vector2(280, 50);
-            list.GetComponentInChildren<Text>().color = Ui.OnAccent;
 
-            // 보장 · 천장
-            var pity = Ui.Row(card, "Pity", 64, 12);
-            pity.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            pity.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            if (b.TenGuarantee != null) Ui.Size(Ui.Tag(pity, T("ui.gacha.guarantee", T("grade." + b.TenGuarantee)), GradeLabel.ColorOf(b.TenGuarantee), 22, 48), 48, 220).flexibleWidth = 0;
-            if (b.PityGrade != null)
+            // 계열 고르기 (R-213): 종합 · 무장 · 책사 — 값 · 확률 · 천장 · 무료는 같이 쓴다
+            var lines = Ctx.Gacha.LinesOf(main);
+            if (lines.Count > 1)
             {
-                Ctx.State.GachaPity.TryGetValue(b.Id, out int since);
-                var star = Ui.Label(pity, "★", 40, TextAnchor.MiddleCenter, GradeLabel.ColorOf(b.PityGrade));
-                Ui.Size(star, 64, 50).flexibleWidth = 0;
-                var gauge = Ui.Gauge(pity, GradeLabel.ColorOf(b.PityGrade), 22);
-                Ui.Size(gauge.parent, 22, -1, -1, 1);
-                Ui.SetGauge(gauge, b.PityCount <= 0 ? 0f : Mathf.Clamp01((float)since / b.PityCount));
-                var pc = Ui.Label(pity, since + " / " + b.PityCount, 24, TextAnchor.MiddleRight);
-                Ui.Size(pc, 64, 130).flexibleWidth = 0;
+                var items = new List<(string, string)>();
+                foreach (var l in lines) items.Add((l.Id, LineName(l)));
+                Ui.MinorTabs(card, items, b.Id, id => { Line[main.Id] = id; Ui.Clear(Root); Build(); });
             }
 
-            // 버튼 줄: [광고 무료] [1회 · 금괴 100] [10회 · 금괴 900]
+            // 천장 · 보장 (엽전 모집 = 오늘 남은 횟수)
+            int left10 = GachaService.DrawsLeft(Ctx.Defs, Ctx.State, b, now);
+            if (b.PityGrade != null)
+            {
+                Ctx.State.GachaPity.TryGetValue(b.CountKey, out int since);
+                InfoRow(card, "★ " + T("ui.gacha.pityLeft", T("grade." + b.PityGrade), System.Math.Max(1, b.PityCount - since)), GradeLabel.ColorOf(b.PityGrade),
+                    b.TenGuarantee == null ? "" : T("ui.gacha.tenEvery", T("grade." + b.TenGuarantee)));
+                var gauge = Ui.Gauge(card, GradeLabel.ColorOf(b.PityGrade), 20);
+                Ui.SetGauge(gauge, b.PityCount <= 0 ? 0f : Mathf.Clamp01((float)since / b.PityCount));
+            }
+            if (b.DailyLimit > 0) InfoRow(card, T("ui.gacha.dailyLeft"), Palette.Text, left10 + " / " + b.DailyLimit);
+
+            // 버튼 줄: [무료 1회] [1회 · 값] [10회 · 값]
             var btns = Ui.Row(card, "Draw", 112, 12);
             long have = Ctx.Resource(b.Currency);
             if (b.FreeDaily > 0)
             {
                 int left = GachaService.FreeLeft(Ctx.Defs, Ctx.State, b, now);
-                string bid = b.Id;
-                var free = Ui.Button(btns, "", () => Free(bid, now), 112, left > 0 ? new Color(0.20f, 0.42f, 0.25f) : Palette.ButtonDisabled, 26);
+                var free = Ui.Button(btns, "", () => Free(b, now), 112, left > 0 ? new Color(0.20f, 0.42f, 0.25f) : Palette.ButtonDisabled, 26);
                 Ui.Size(free, 112, -1, -1, 0.8f);
-                TwoLines(free, "▶ " + T("ui.gacha.freeShort"), left > 0 ? T(AdFree(now) ? "ui.gacha.freeNoteNoAd" : "ui.gacha.freeAd") : T("ui.gacha.freeNext", Until(now)), left > 0);
+                TwoLines(free, T("ui.gacha.freeShort"), left > 0 ? T(AdFree(now) ? "ui.gacha.freeNoteNoAd" : "ui.gacha.freeAd") : T("ui.gacha.freeNext", Until(now)), left > 0);
                 free.interactable = left > 0; // 색은 만들 때 (SetEnabled는 보조색으로 칠해 초록이 없어짐)
             }
-            var one = CostButton(btns, T("ui.gacha.oneShort"), b.Currency, b.CostOne, false, have >= b.CostOne, () => Draw(b.Id, 1));
+            var one = CostButton(btns, T("ui.gacha.oneShort"), b.Currency, b.CostOne, false, have >= b.CostOne && left10 >= 1, have >= b.CostOne, () => Draw(b, 1));
             Ui.Size(one, 112, -1, -1, 1);
-            var ten = CostButton(btns, T("ui.gacha.tenShort"), b.Currency, b.CostTen, true, have >= b.CostTen, () => Draw(b.Id, 10));
+            var ten = CostButton(btns, T("ui.gacha.tenShort"), b.Currency, b.CostTen, true, have >= b.CostTen && left10 >= 10, have >= b.CostTen, () => Draw(b, 10));
             Ui.Size(ten, 112, -1, -1, 1.2f);
+        }
+
+        /// <summary>왼쪽 굵은 글 · 오른쪽 흐린 글 한 줄.</summary>
+        private static RectTransform InfoRow(RectTransform card, string left, Color color, string right)
+        {
+            var row = Ui.Row(card, "Info", 44, 12);
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+            var l = Ui.Label(row, left, 27, TextAnchor.MiddleLeft, color);
+            l.fontStyle = FontStyle.Bold; l.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(l, 44, -1, -1, 1);
+            var r = Ui.Label(row, right, 24, TextAnchor.MiddleRight, Palette.TextDim);
+            r.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(r, 44);
+            return row;
         }
 
         /// <summary>두 줄 글자 버튼 (위 굵게 · 아래 작게).</summary>
@@ -235,7 +215,7 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>모집 버튼: 위 "1회" · 아래 [재화 아이콘] 값 (재화는 늘 아이콘, 2026-12-01 사용자).</summary>
-        private Button CostButton(RectTransform row, string label, string currency, long cost, bool primary, bool enough, System.Action go)
+        private Button CostButton(RectTransform row, string label, string currency, long cost, bool primary, bool on, bool enough, System.Action go)
         {
             var b = primary ? Ui.PrimaryButton(row, "", go, 112, 30) : Ui.Button(row, "", go, 112, Palette.Button, 28);
             var t = b.GetComponentInChildren<Text>();
@@ -249,46 +229,57 @@ namespace Game.Unity.Screens
             cost2.sizeDelta = new Vector2(0f, 40f);
             Icons.FitCenter(cost2);
             foreach (var g in cost2.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
-            if (primary) Ui.SetPrimaryEnabled(b, enough); else Ui.SetEnabled(b, enough);
+            if (primary) Ui.SetPrimaryEnabled(b, on); else Ui.SetEnabled(b, on);
             return b;
         }
 
-        private void DrawButtons(RectTransform footer, Game.Data.Defs.GachaBannerDef b, bool againOnly)
-        {
-            long have = Ctx.Resource(b.Currency);
-            var again = CostButton(footer, T("ui.gacha.againShort"), b.Currency, b.CostTen, true, have >= b.CostTen, () => Draw(b.Id, 10));
-            Ui.Size(again, flexibleWidth: 1);
-        }
-
-        private void Draw(string bannerId, int count) => Ctx.DrawGacha(bannerId, count, Loading.Wrap<GachaResult>(r => Drawn(bannerId, r)));
+        private void Draw(Game.Data.Defs.GachaBannerDef b, int count) => Ctx.DrawGacha(b.Id, count, Loading.Wrap<GachaResult>(r => Drawn(b, count, r)));
 
         /// <summary>
         /// 모집 결과가 온 뒤 (온라인이면 서버가 정한 결과를 기다림, 2026-12-06 검토 7-3). 서버에 닿지 않으면 확인 창 (모집은 되지 않았다),
-        /// 서버가 받지 않았으면 되돌림 알림이 이미 떠 있으니 화면만 다시.
+        /// 서버가 받지 않았으면 되돌림 알림이 이미 떠 있다.
         /// </summary>
-        private void Drawn(string bannerId, GachaResult r)
+        private void Drawn(Game.Data.Defs.GachaBannerDef b, int count, GachaResult r)
         {
-            if (r.Ok || (r.Reason != GachaResult.Offline && r.Reason != GachaResult.Rejected)) { Replace(new GachaScreen(bannerId, r)); return; }
+            if (r.Ok) { Home(); Reveal(b, count, r.Pulls, null); return; }
             if (r.Reason == GachaResult.Offline) Toast.Error(Ctx, T("ui.gacha.offline"));
-            Replace(new GachaScreen(bannerId));
+            else if (r.Reason != GachaResult.Rejected) { Home(); Toast.Show(Reason(r.Reason), bad: true); }
         }
 
-        private bool _openRates;
+        /// <summary>모집 탭을 새로 그린다 (재화 · 천장이 바뀐 뒤). 떠 있던 팝업은 닫힌다.</summary>
+        private void Home()
+        {
+            if (HostTab != null) App.ShowMain(HostTab); else App.Show(new GachaScreen());
+        }
+
+        /// <summary>결과 팝업. open = 이미 연 카드 (장수 상세에서 돌아왔을 때), null = 처음부터 연출.</summary>
+        private void Reveal(Game.Data.Defs.GachaBannerDef b, int count, IReadOnlyList<GachaPull> pulls, bool[] open)
+        {
+            long cost = count == 10 ? b.CostTen : b.CostOne;
+            GachaReveal.Show(App, new GachaReveal.Spec
+            {
+                Pulls = pulls, Open = open,
+                AgainText = T("ui.gacha.again", count), Currency = b.Currency, AgainCost = cost,
+                AgainOn = Ctx.Resource(b.Currency) >= cost && GachaService.DrawsLeft(Ctx.Defs, Ctx.State, b, Ctx.Clock.UtcNow.ToUnixTimeSeconds()) >= count,
+                Again = () => Draw(b, count),
+                Close = Home,
+                Detail = (gid, now) => App.Show(new GeneralScreen(gid, () => { Home(); Reveal(b, count, pulls, now); })),
+            });
+        }
 
         /// <summary>
         /// 확률 팝업 (2026-12-01 사용자: 새 페이지 말고 팝업, "도넛보다 니 생각대로 화려하게" → 등급 사다리):
-        /// 전설부터 위로 — 등급 띠 · 큰 % · "약 N회에 1번" · 그 등급 장수 초상과 개별 %. 전설 줄은 금빛 + 반짝임, 영웅은 보랏빛. 줄은 차례로 미끄러져 들어온다.
-        /// 아래 규칙: 10회 보장 · 천장 막대 · 조각.
+        /// 전설부터 아래로 — 등급 띠 · 큰 % · "약 N회에 1번" · 그 등급 장수 초상. 줄을 누르면 그 등급의 모든 장수 (<see cref="GradeList"/>). 줄은 차례로 미끄러져 들어온다.
+        /// 화면 전체(위 자원 바 · 아래 탭까지)를 어둡게 덮는다 (2027-01-01 사용자). 아래 규칙: 10회 보장 · 천장 · 조각.
         /// </summary>
         private void RatesPopup(Game.Data.Defs.GachaBannerDef b)
         {
-            var svc = new GachaService(Ctx.Defs);
-            var all = svc.Rates(b.Id);
-            var dim = Ui.Rect(Root, "RatesDim");
-            dim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var all = Ctx.Gacha.Rates(b.Id);
+            var dim = Ui.Rect(App.CurrentRoot, "RatesDim");
             Ui.Fill(dim);
-            var di = Ui.Background(dim, new Color(0.06f, 0.05f, 0.04f, 0.6f));
-            var db = dim.gameObject.AddComponent<Button>();
+            var shade = GachaReveal.Bleed(Ui.Rect(dim, "Shade"));
+            var di = Ui.Background(shade, new Color(0.06f, 0.05f, 0.04f, 0.68f));
+            var db = shade.gameObject.AddComponent<Button>();
             db.targetGraphic = di; db.transition = Selectable.Transition.None;
             db.onClick.AddListener(() => Object.Destroy(dim.gameObject));
             dim.SetAsLastSibling();
@@ -298,7 +289,7 @@ namespace Game.Unity.Screens
             var bi = Ui.Background(box, Palette.Background); bi.sprite = UiArt.Frame(22f); bi.type = Image.Type.Sliced;
             box.gameObject.AddComponent<Button>().transition = Selectable.Transition.None;
             // 제목 · ✕
-            var title = Ui.Label(Ui.Place(Ui.Rect(box, "Title"), 34, 22, 760, 64), T("ui.gacha.ratesPopup", T(b.NameKey)), 40, TextAnchor.MiddleLeft);
+            var title = Ui.Label(Ui.Place(Ui.Rect(box, "Title"), 34, 22, 760, 64), T("ui.gacha.ratesPopup", FullName(b)), 40, TextAnchor.MiddleLeft);
             title.font = Ui.TitleFont;
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Fill(title.rectTransform);
@@ -320,9 +311,7 @@ namespace Game.Unity.Screens
             {
                 var members = all.FindAll(r => r.Grade == gr.Id);
                 if (members.Count == 0) continue;
-                long raw = 0;
-                foreach (var m in members) raw += m.Rate.Raw;
-                if (gr.Rate.Raw > 0) raw = gr.Rate.Raw; // 등급 확률은 데이터 값 그대로 (장수별 반올림 합이 49.98%로 보이던 것)
+                long raw = members[0].GradeRate.Raw; // 등급 확률은 데이터 값 그대로 (장수별 반올림 합이 49.98%로 보이던 것)
                 Color gc = GradeLabel.ColorOf(gr.Id);
                 bool legend = gr.Id == "legend", hero = gr.Id == "hero";
                 var row = Ui.Rect(list, "Grade_" + gr.Id);
@@ -334,6 +323,9 @@ namespace Game.Unity.Screens
                 var ri = Ui.Background(row, bg); ri.sprite = UiShapes.Rounded(16); ri.type = Image.Type.Sliced;
                 row.gameObject.AddComponent<RectMask2D>();
                 fx.Rows.Add(row.gameObject.AddComponent<CanvasGroup>());
+                var open = row.gameObject.AddComponent<Button>();
+                open.targetGraphic = ri;
+                open.onClick.AddListener(() => { Sfx.Play("click", 0.5f); GradeList(box, gr.Id, members); }); // 그 등급의 모든 장수
                 var band = Ui.Place(Ui.Rect(row, "Band"), 0, 0, 14, RowH);
                 Ui.Background(band, gc).raycastTarget = false;
                 if (legend)
@@ -356,7 +348,7 @@ namespace Game.Unity.Screens
                 var one = Ui.Label(Ui.Place(Ui.Rect(row, "Every"), 160 + pct.preferredWidth + 20, 20, 420, 56), every > 0 ? T("ui.gacha.oneIn", every.ToString("N0")) : "", 26, TextAnchor.MiddleLeft, Palette.TextDim);
                 one.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(one.rectTransform);
                 // 장수 수 · 1명당 확률 (같은 등급 안에서는 모두 같음)
-                var cnt = Ui.Label(Ui.Place(Ui.Rect(row, "Count"), 34, 76, 900, 34), T("ui.gacha.gradeCount", members.Count.ToString("N0"), Percent(members[0].Rate.Raw)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
+                var cnt = Ui.Label(Ui.Place(Ui.Rect(row, "Count"), 34, 76, 900, 34), T("ui.gacha.gradeCount", members.Count.ToString("N0"), Percent(raw, members.Count)), 22, TextAnchor.MiddleLeft, Palette.TextDim);
                 cnt.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(cnt.rectTransform);
                 // 얼굴: 앞 6명 + 외 N명
                 const int Show = 6;
@@ -376,123 +368,69 @@ namespace Game.Unity.Screens
                     var ml = Ui.Label(more, T("ui.gacha.more", (members.Count - Show).ToString("N0")), 22, TextAnchor.MiddleCenter, gc);
                     ml.fontStyle = FontStyle.Bold; Ui.Fill(ml.rectTransform);
                 }
+                foreach (var gph in row.GetComponentsInChildren<Graphic>()) if (gph != ri) gph.raycastTarget = false;
             }
             // 규칙
             var rules = Ui.Card(list, "Rules", 22, 10);
             fx.Rows.Add(rules.gameObject.AddComponent<CanvasGroup>());
-            if (b.TenGuarantee != null)
+            var said = new List<string>();
+            if (b.TenGuarantee != null) said.Add(T("ui.gacha.tenEvery", T("grade." + b.TenGuarantee)));
+            if (b.PityGrade != null) said.Add(T("ui.gacha.pityWithin", b.PityCount, T("grade." + b.PityGrade)));
+            if (said.Count == 0) said.Add(T("ui.gacha.noGuarantee"));
+            if (b.DailyLimit > 0) said.Add(T("ui.gacha.dailyMax", b.DailyLimit));
+            Ui.Size(Ui.Label(rules, string.Join(" · ", said), 25, TextAnchor.MiddleLeft), 42);
+            Ui.Size(Ui.Label(rules, T("ui.gacha.shardRule"), 23, TextAnchor.MiddleLeft, Palette.TextDim), 38);
+        }
+
+        /// <summary>한 등급의 모든 장수 (2027-01-01 사용자: "외 N명"은 누구인지 볼 수 없었음): 확률 창 위에 덮는 목록, ‹ · 뒤로 키로 등급 사다리로.</summary>
+        private void GradeList(RectTransform box, string grade, List<GachaRate> members)
+        {
+            var color = GradeLabel.ColorOf(grade);
+            var page = Ui.Fill(Ui.Rect(box, "RatesList"));
+            var bi = Ui.Background(page, Palette.Background); bi.sprite = UiArt.Frame(22f); bi.type = Image.Type.Sliced;
+            var head = Ui.Place(Ui.Rect(page, "Head"), 30, 24, 900, 72);
+            var back = UiKit.BackButton(head, () => Object.Destroy(page.gameObject), 72);
+            Ui.Place((RectTransform)back.transform, 0, 0, 72, 72);
+            var t = Ui.Label(Ui.Place(Ui.Rect(head, "Title"), 92, 0, 800, 72), Ui.Colored(T("grade." + grade), color) + "  " + T("ui.generals.count", members.Count.ToString("N0")), 38);
+            t.font = Ui.TitleFont; Ui.Fill(t.rectTransform);
+            var area = Ui.Fill(Ui.Rect(page, "Area"));
+            area.offsetMin = new Vector2(10f, 20f); area.offsetMax = new Vector2(-10f, -110f);
+            var list = Ui.ScrollList(area, "Members", 0, 16);
+            Ui.Fill((RectTransform)list.parent.parent);
+            const int Cols = 6;
+            LazyCards.Add(list, (members.Count + Cols - 1) / Cols, 10f, _ => 168f, (r, host) =>
             {
-                var gl = Ui.Row(rules, "Ten", 52, 12);
-                gl.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                gl.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                Ui.Size(Ui.Tag(gl, T("ui.gacha.guarantee", T("grade." + b.TenGuarantee)), GradeLabel.ColorOf(b.TenGuarantee), 22, 46), 52, 220).flexibleWidth = 0;
-                var gt = Ui.Label(gl, T("ui.gacha.tenRule", T("grade." + b.TenGuarantee)), 24, TextAnchor.MiddleLeft, Palette.TextDim);
-                gt.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Size(gt, 52, -1, -1, 1);
-            }
-            if (b.PityGrade != null)
-            {
-                Ctx.State.GachaPity.TryGetValue(b.Id, out int since);
-                Ui.GaugeRow(rules, "★ " + T("grade." + b.PityGrade), b.PityCount <= 0 ? 0f : Mathf.Clamp01((float)since / b.PityCount), Gold, since + " / " + b.PityCount, T("ui.gacha.pityRule", T("grade." + b.PityGrade), b.PityCount), barWidth: 480);
-            }
-            Ui.Size(Ui.Label(rules, T("ui.gacha.shardRule"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 40);
+                for (int i = r * Cols; i < System.Math.Min(members.Count, (r + 1) * Cols); i++)
+                {
+                    string id = members[i].GeneralId;
+                    var cell = Ui.Place(Ui.Rect(host, "G_" + id), (i % Cols) * 160, 0, 152, 168);
+                    new Portrait(Ui.Place(Ui.Rect(cell, "Pic"), 16, 4, 120, 120), 120, true).Show(id, Ctx.GeneralName(id), color);
+                    var nm = Ui.Label(Ui.Place(Ui.Rect(cell, "Name"), 0, 128, 152, 34), Ctx.GeneralName(id), 20, TextAnchor.MiddleCenter);
+                    nm.horizontalOverflow = HorizontalWrapMode.Overflow; Ui.Fill(nm.rectTransform);
+                }
+            });
         }
 
         private bool AdFree(long now) => Ctx.RewardedAd is OffRewardedAdService || Ctx.State.AdFreeForever || Ctx.State.AdFreeUntilUnixSeconds > now;
 
         /// <summary>무료 1회: 광고를 끝까지 보면 (광고가 꺼져 있거나 광고 제거면 바로) 모집 (R-100).</summary>
-        private void Free(string bannerId, long now)
+        private void Free(Game.Data.Defs.GachaBannerDef b, long now)
         {
-            void Go() => Ctx.DrawGachaFree(bannerId, Loading.Wrap<GachaResult>(r => Drawn(bannerId, r)));
+            void Go() => Ctx.DrawGachaFree(b.Id, Loading.Wrap<GachaResult>(r => Drawn(b, 1, r)));
             if (AdFree(now)) { Go(); return; }
-            if (!Ctx.RewardedAd.IsReady) { Replace(new GachaScreen(bannerId, notice: T("ui.gacha.adNotReady"))); return; }
+            if (!Ctx.RewardedAd.IsReady) { Toast.Show(T("ui.gacha.adNotReady"), bad: true); return; }
             Ctx.RewardedAd.Show("gacha.free", o =>
             {
                 if (o == AdOutcome.Completed) Go();
-                else Replace(new GachaScreen(bannerId, notice: T("ui.gacha.adSkipped")));
+                else Toast.Show(T("ui.gacha.adSkipped"), bad: true);
             });
         }
 
-        private static string Until(long now)
+        /// <summary>다음 무료까지 (게임 날 = 한국 자정에 바뀜, economy.json dayStartUtcOffsetHours).</summary>
+        private string Until(long now)
         {
-            long s = PracticeService.SecondsPerDay - now % PracticeService.SecondsPerDay;
+            long s = GameDay.NextAt(Ctx.Defs, now) - now;
             return (s / 3600).ToString("00") + ":" + (s % 3600 / 60).ToString("00");
-        }
-
-        // ---- 결과: 한 장씩 뒤집기 ----
-        private void BuildResult(RectTransform body, RectTransform footer, Game.Data.Defs.GachaBannerDef b)
-        {
-            var pulls = _last.Pulls;
-            bool all = true;
-            foreach (var o in _open) all &= o;
-            for (int row = 0; row * 5 < pulls.Count; row++)
-            {
-                var line = Ui.Row(body, "Cards" + row, 400, 10);
-                for (int i = row * 5; i < System.Math.Min(pulls.Count, row * 5 + 5); i++)
-                {
-                    var p = pulls[i];
-                    int at = i;
-                    var color = GradeLabel.ColorOf(p.Grade);
-                    if (!_open[at])
-                    {
-                        var back = Ui.Button(line, "?", () => Flip(at), 400, new Color(0.18f, 0.17f, 0.16f), 72);
-                        Ui.Size(back, 400, 180, -1, 1);
-                        var outline = back.gameObject.AddComponent<Outline>();
-                        outline.effectColor = color;
-                        outline.effectDistance = new Vector2(6, -6);
-                        continue;
-                    }
-                    var card = Ui.Card(line, "Card" + i, 8, 4);
-                    Ui.Size(card, 400, 180, -1, 1);
-                    card.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-                    var outl = card.gameObject.AddComponent<Outline>();
-                    outl.effectColor = color;
-                    outl.effectDistance = new Vector2(5, -5);
-                    var pic = Ui.Rect(card, "Pic");
-                    Ui.Size(pic, 170, 170);
-                    new Portrait(pic, 170, true).Show(p.GeneralId, Ctx.GeneralName(p.GeneralId), color);
-                    Ui.Label(card, Ctx.GeneralName(p.GeneralId), 24, TextAnchor.MiddleCenter);
-                    Ui.Tag(card, T("grade." + p.Grade), color, 20, 36);
-                    Ui.Label(card, p.Duplicate ? Ui.Colored(T("ui.gacha.shard"), Palette.TextDim) : Ui.Colored(T("ui.gacha.newTag"), Palette.Seal), 22, TextAnchor.MiddleCenter);
-                    string gid = p.GeneralId;
-                    var tap = card.gameObject.AddComponent<Button>();
-                    tap.onClick.AddListener(() => App.Show(new GeneralScreen(gid)));
-                }
-            }
-            if (!all)
-            {
-                Ui.Button(body, T("ui.gacha.revealAll"), () =>
-                {
-                    var open = new bool[_open.Length];
-                    for (int i = 0; i < open.Length; i++) open[i] = true;
-                    Replace(new GachaScreen(_bannerId, _last, false, open));
-                }, 76, fontSize: 26);
-            }
-            else
-            {
-                int shards = 0, fresh = 0;
-                var byGrade = new Dictionary<string, int>();
-                foreach (var p in pulls)
-                {
-                    byGrade.TryGetValue(p.Grade, out var n);
-                    byGrade[p.Grade] = n + 1;
-                    if (p.Duplicate) shards++; else fresh++;
-                }
-                var parts = new List<string>();
-                foreach (var gr in Ctx.Defs.Gacha.Grades)
-                    if (byGrade.TryGetValue(gr.Id, out var n)) parts.Add(Ui.Colored(T("grade." + gr.Id), GradeLabel.ColorOf(gr.Id)) + " " + n);
-                var sum = Ui.Card(body, "Summary", 16, 4);
-                Ui.Label(sum, string.Join("  ", parts), 24);
-                Ui.Label(sum, T("ui.gacha.summary", fresh, shards), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-            }
-            Ui.Size(Ui.Button(footer, T("ui.common.ok"), () => App.ShowMain("gacha"), 150, fontSize: 30), width: 420);
-            DrawButtons(footer, b, true);
-        }
-
-        private void Flip(int at)
-        {
-            var open = (bool[])_open.Clone();
-            open[at] = true;
-            Replace(new GachaScreen(_bannerId, _last, false, open));
         }
 
         private int Rank(string generalId)
@@ -501,7 +439,11 @@ namespace Game.Unity.Screens
             return gr == null ? -1 : gr.Rank;
         }
 
-        /// <summary>원본 정수(1 = 0.0001) → "0.5" 같은 % 글자.</summary>
-        private static string Percent(long raw) => (raw / 100m).ToString("0.##");
+        /// <summary>등급 확률(원본 정수, 1 = 0.0001)을 사람 수로 나눈 % 글자. 아주 작으면 넷째 자리까지 (0.01% ÷ 15명 = 0.0007).</summary>
+        private static string Percent(long raw, int people = 1)
+        {
+            decimal p = raw / 100m / System.Math.Max(1, people);
+            return p.ToString(p >= 0.01m ? "0.##" : "0.####");
+        }
     }
 }

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Game.Online;
 using System.Linq;
 using Game.Campaign;
 using Game.Data.Defs;
@@ -95,6 +97,76 @@ namespace Game.Tests.Campaign
             }
             foreach (var g in Kit.D.Gacha.Grades)
                 Assert.InRange(counts[g.Id] * 10000L / n, g.Rate.Raw - 150, g.Rate.Raw + 150);
+        }
+
+        [Fact(DisplayName = "R-213 계열 모집: 무장 = 무력 ≥ 지략 + 10, 책사 = 그 반대만 나옴, 값 · 확률 같음, 천장 · 무료는 종합과 함께 셈")]
+        public void Lines()
+        {
+            var svc = new GachaService(Kit.D);
+            var std = Kit.D.Gacha.Banners["standard"];
+            Assert.Equal(new[] { "standard", "standard_warrior", "standard_strategist" }, svc.LinesOf(std).Select(b => b.Id));
+            foreach (var (id, line, sign) in new[] { ("standard_warrior", GeneralLine.Warrior, 1), ("standard_strategist", GeneralLine.Strategist, -1) })
+            {
+                var b = Kit.D.Gacha.Banners[id];
+                Assert.Equal((std.Currency, std.CostOne, std.CostTen, std.TenGuarantee, std.PityGrade, std.PityCount, std.FreeDaily), (b.Currency, b.CostOne, b.CostTen, b.TenGuarantee, b.PityGrade, b.PityCount, b.FreeDaily));
+                Assert.All(b.Pool, g => Assert.True(sign * (Kit.D.Generals[g].Stats.Get("might") - Kit.D.Generals[g].Stats.Get("intellect")).FloorToLong() >= 10 || GeneralLine.Of(Kit.D.Generals[g]) == line, g));
+                var s = Rich();
+                s.GachaPity["standard"] = 99; // 종합에서 쌓은 천장
+                var r = svc.Draw(s, id, 10, 7);
+                Assert.True(r.Ok, r.Reason);
+                Assert.Equal("legend", r.Pulls[0].Grade);
+                Assert.All(r.Pulls, p => Assert.Equal(line, GeneralLine.Of(Kit.D.Generals[p.GeneralId])));
+                Assert.False(s.GachaPity.ContainsKey(id));
+                Assert.InRange(s.GachaPity["standard"], 0, 9);
+                long now = 1_800_000_000;
+                Assert.True(svc.DrawFree(s, id, 3, now).Ok);
+                Assert.Equal(0, GachaService.FreeLeft(Kit.D, s, std, now));
+                Assert.Equal(GachaService.NoFree, svc.DrawFree(s, "standard", 3, now).Reason);
+            }
+            // 어느 쪽도 아닌 장수는 종합에만
+            Assert.Contains(std.Pool, g => GeneralLine.Of(Kit.D.Generals[g]) == null);
+            Assert.DoesNotContain(svc.OpenBanners(1_800_000_000), b => b.Group != null);
+            // 종합을 끄면 계열도 닫힘
+            var off = new GachaService(Kit.D) { Toggles = new ContentToggles { Items = { new ContentToggle { Kind = ContentKinds.Banner, Id = "standard", Off = true } } } };
+            Assert.Equal(GachaService.Closed, off.Draw(Rich(), "standard_warrior", 1, 1, 1_800_000_000).Reason);
+        }
+
+        [Fact(DisplayName = "R-213 엽전 모집: 제 확률표 (합 1, 전설 0.01%), 보장 · 천장 없음, 하루 10회까지 · 한국 자정에 다시")]
+        public void Coin()
+        {
+            var svc = new GachaService(Kit.D);
+            var b = Kit.D.Gacha.Banners["coin"];
+            Assert.Equal(Fix.Parse("0.0001"), b.RateOf(Kit.D.Gacha.Grade("legend")));
+            Assert.Equal(Fix.OneValue, Kit.D.Gacha.Grades.Aggregate(Fix.Zero, (a, g) => a + b.RateOf(g)));
+            var legend = svc.Rates("coin").First(r => r.Grade == "legend");
+            Assert.Equal((Fix.Parse("0.0001"), 15), (legend.GradeRate, legend.GradeCount)); // 1명당은 소수 넷째 자리 아래 → 등급 확률 ÷ 수로 보임
+            const long now = 1_800_000_000;
+            long midnight = GameDay.NextAt(Kit.D, now);
+            var s = Rich();
+            s.Wallet["gold"] = 100_000;
+            Assert.True(svc.Draw(s, "coin", 1, 1, now).Ok);
+            Assert.Equal(99_000, s.Wallet["gold"]);
+            Assert.Equal(9, GachaService.DrawsLeft(Kit.D, s, b, now));
+            Assert.Equal(GachaService.DailyLimit, svc.Draw(s, "coin", 10, 1, now).Reason);
+            Assert.Equal(99_000, s.Wallet["gold"]);
+            for (int i = 0; i < 9; i++) Assert.True(svc.Draw(s, "coin", 1, (ulong)i, midnight - 1).Ok);
+            Assert.Equal(GachaService.DailyLimit, svc.Draw(s, "coin", 1, 1, midnight - 1).Reason);
+            Assert.False(s.GachaPity.ContainsKey("coin"));
+            s = SaveJson.Read(SaveJson.Write(s));
+            Assert.Equal(0, GachaService.DrawsLeft(Kit.D, s, b, midnight - 1));
+            Assert.True(svc.Draw(s, "coin", 10, 1, midnight).Ok);
+            Assert.Equal(GachaService.DailyLimit, svc.Draw(s, "coin", 1, 1, now).Reason); // 지난 날로 되돌린 시각은 비우지 않음
+            Assert.Equal(int.MaxValue, GachaService.DrawsLeft(Kit.D, s, Kit.D.Gacha.Banners["standard"], now));
+            // 분포: 흔한 등급이 제 확률 근처
+            var counts = new Dictionary<string, int>();
+            for (int i = 0; i < 20000; i++)
+            {
+                s.GachaDrawUsed.Clear(); s.Wallet["gold"] = 1000;
+                string g = svc.Draw(s, "coin", 1, (ulong)(i + 1) * 2654435761UL, midnight).Pulls[0].Grade;
+                counts[g] = counts.TryGetValue(g, out var n) ? n + 1 : 1;
+            }
+            Assert.InRange(counts["common"], 14700, 15300);
+            Assert.InRange(counts["rare"], 200, 400);
         }
 
         [Fact(DisplayName = "모집 데이터 검사: 확률 합 1, 확률 있는 등급마다 장수, 없는 장수·등급은 거절")]
@@ -323,8 +395,8 @@ namespace Game.Tests.Campaign
             Assert.True(new PlayerActionRunner(Kit.D).Apply(s, new Game.Online.PlayerAction { Kind = Game.Online.ActionKinds.GachaDraw, BannerId = lim.Id, Count = 1, Seed = 2, DoneAtUnixSeconds = end - 1 }));
             Assert.False(new PlayerActionRunner(Kit.D).Apply(s, new Game.Online.PlayerAction { Kind = Game.Online.ActionKinds.GachaDraw, BannerId = lim.Id, Count = 1, Seed = 2, DoneAtUnixSeconds = end + 1 }));
 
-            Assert.Equal(new[] { "standard", "limited_winter" }, svc.OpenBanners(start).ConvertAll(b => b.Id));
-            Assert.Equal(new[] { "standard" }, svc.OpenBanners(end).ConvertAll(b => b.Id));
+            Assert.Equal(new[] { "standard", "coin", "limited_winter" }, svc.OpenBanners(start).ConvertAll(b => b.Id));
+            Assert.Equal(new[] { "standard", "coin" }, svc.OpenBanners(end).ConvertAll(b => b.Id));
             Assert.Equal(1, GachaService.DaysLeft(lim, end - 10));
             Assert.Equal(2, GachaService.DaysLeft(lim, end - 86400 - 1));
             Assert.Equal(-1, GachaService.DaysLeft(std, start));
@@ -341,10 +413,10 @@ namespace Game.Tests.Campaign
             s.Wallet["gem"] = 10_000;
             var toggles = new Game.Online.ContentToggles();
             var svc = new GachaService(Kit.D) { Toggles = toggles };
-            Assert.Equal(2, svc.OpenBanners(now).Count);
+            Assert.Equal(3, svc.OpenBanners(now).Count);
 
             toggles.Items.Add(new Game.Online.ContentToggle { Kind = Game.Online.ContentKinds.Banner, Id = "standard", Off = true });
-            Assert.Equal(new[] { "limited_winter" }, svc.OpenBanners(now).ConvertAll(b => b.Id));
+            Assert.Equal(new[] { "coin", "limited_winter" }, svc.OpenBanners(now).ConvertAll(b => b.Id));
             Assert.Equal(GachaService.Closed, svc.Draw(s, std.Id, 1, 1, now).Reason);
             Assert.Equal(GachaService.Closed, svc.Draw(s, std.Id, 1, 1).Reason); // 시각 없어도 끈 것은 닫힘
 

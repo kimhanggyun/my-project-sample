@@ -21,7 +21,13 @@ namespace Game.Unity.Screens
 
         private readonly string _generalId;
 
-        public GeneralScreen(string generalId) { _generalId = generalId; }
+        /// <summary>돌아갈 곳 (null = 장수 탭). 모집 결과 팝업에서 열었으면 그 팝업으로 (2027-01-01).</summary>
+        private readonly System.Action _back;
+
+        public GeneralScreen(string generalId, System.Action back = null) { _generalId = generalId; _back = back; }
+
+        private void Leave() { if (_back != null) _back(); else App.ShowMain("general"); }
+        public override bool OnBack() { if (_back == null) return base.OnBack(); _back(); return true; }
 
         /// <summary>이만큼(화면 너비 비율) 옆으로 밀면 이전 · 다음 장수.</summary>
         private const float SwipeWidthRatio = 0.12f;
@@ -43,7 +49,7 @@ namespace Game.Unity.Screens
                 if (Mathf.Abs(dx) >= min && Mathf.Abs(dx) > Mathf.Abs(dy) * 1.5f)
                 {
                     int step = dx < 0f ? 1 : -1;
-                    App.Show(new GeneralScreen(gs[(at + step + gs.Count) % gs.Count].GeneralId));
+                    App.Show(new GeneralScreen(gs[(at + step + gs.Count) % gs.Count].GeneralId, _back));
                 }
                 dx = dy = 0f;
             };
@@ -65,7 +71,8 @@ namespace Game.Unity.Screens
                 gs = Game.Flow.GeneralRoster.Sorted(Ctx.Defs, Ctx.State.Generals, GeneralsTabView.Sort);
                 at = gs.FindIndex(x => x.GeneralId == _generalId);
             }
-            Ui.TitleBar(header, T("ui.general.cardTitle"), () => App.ShowMain("general"));
+            if (_back != null) { gs = gs.FindAll(x => x.GeneralId == _generalId); at = gs.Count - 1; } // 결과 팝업에서 연 장수만 (◀ ▶ 없음)
+            Ui.TitleBar(header, T("ui.general.cardTitle"), Leave);
 
             // 장수 카드 = 목록(05)과 같은 카드 그대로 (2026-12-01 사용자) + 오른쪽에 레벨 · 다음 레벨까지 · 레벨마다 성장
             var who = Ui.Rect(header, "Who");
@@ -73,7 +80,7 @@ namespace Game.Unity.Screens
             var cardHolder = Ui.Place(Ui.Rect(who, "CardHolder"), (1080f - 505f) / 2f, 5, 505, 470); // ◀ ▶ 사이 가운데 (레벨은 성장 탭 카드로, 2026-12-01 사용자)
             var d = Cards.InfoOf(Ctx, g);
             string healId = _generalId;
-            d.OnHeal = () => Cards.Heal(Ctx, Root, healId, () => App.Show(new GeneralScreen(healId))); // 바로 치료 (R-189)
+            d.OnHeal = () => Cards.Heal(Ctx, Root, healId, () => App.Show(new GeneralScreen(healId, _back))); // 바로 치료 (R-189)
             Ui.GeneralCard(Ctx, cardHolder, d, null, anchor =>
                 Ui.StatTip(Ctx, Root, anchor,
                     ("leadership", T("stat.leadership"), d.Leadership.ToString()),
@@ -83,14 +90,14 @@ namespace Game.Unity.Screens
             if (gs.Count > 1)
             {
                 // 1.5배 (2026-12-02 사용자 "< > 크기가 너무 작어")
-                Ui.PagerArrow(who, -1, () => App.Show(new GeneralScreen(gs[(at - 1 + gs.Count) % gs.Count].GeneralId)), 102f);
-                Ui.PagerArrow(who, 1, () => App.Show(new GeneralScreen(gs[(at + 1) % gs.Count].GeneralId)), 102f);
+                Ui.PagerArrow(who, -1, () => App.Show(new GeneralScreen(gs[(at - 1 + gs.Count) % gs.Count].GeneralId, _back)), 102f);
+                Ui.PagerArrow(who, 1, () => App.Show(new GeneralScreen(gs[(at + 1) % gs.Count].GeneralId, _back)), 102f);
                 ((RectTransform)who.Find("Prev")).anchoredPosition = new Vector2(34, 0);
                 ((RectTransform)who.Find("Next")).anchoredPosition = new Vector2(-34, 0);
             }
             AddSwipe(cardHolder, gs, at);
             Ui.PageDots(header, at, gs.Count);
-            Ui.MidTabs(header, new[] { ("grow", T("ui.general.tab.grow")), ("skill", T("ui.general.tab.skill")), ("record", T("ui.general.tab.record")) }, _tab, t => { _tab = t; App.Show(new GeneralScreen(_generalId)); });
+            Ui.MidTabs(header, new[] { ("grow", T("ui.general.tab.grow")), ("skill", T("ui.general.tab.skill")), ("record", T("ui.general.tab.record")) }, _tab, t => { _tab = t; App.Show(new GeneralScreen(_generalId, _back)); });
 
             if (_tab == "grow") { LevelCard(body, g, gdef); LimitBreakCard(body, g); }
             else if (_tab == "skill") SkillGrid(body, books, g, gdef);
@@ -462,7 +469,7 @@ namespace Game.Unity.Screens
         /// <summary>결과를 공통 토스트로 알리고 다시 그린다 (2026-11-20: 글줄 대신). bad = 실패(붉은 띠).</summary>
         private void Reopen(string notice, bool bad = false)
         {
-            App.Show(new GeneralScreen(_generalId));
+            App.Show(new GeneralScreen(_generalId, _back));
             Toast.Show(notice, bad);
         }
     }

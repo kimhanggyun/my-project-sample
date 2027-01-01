@@ -1032,7 +1032,13 @@ namespace Game.Unity.UI
                 if (v == "group") { fillImg.sprite = UiShapes.Rounded(Mathf.Max(2, Mathf.RoundToInt(ch / 2f))); fillImg.type = Image.Type.Sliced; }
                 Image art = null, glow = null, icon = null;
                 string artId = (v == "art" || v == "group") ? artOf?.Invoke(item.id) : null;
-                if (artId != null && SegmentArt.Knows(artId))
+                bool beside = v == "group" && artId != null && SegmentArt.Knows(artId); // 그림을 글자 왼쪽에 (2027-01-01 사용자: 글자와 겹쳐 둘 다 안 보였음)
+                if (beside)
+                {
+                    art = Ui.Rect(fill, "Art").gameObject.AddComponent<Image>();
+                    art.preserveAspect = true; art.raycastTarget = false;
+                }
+                else if (artId != null && SegmentArt.Knows(artId))
                 {
                     var pic = Ui.Fill(Ui.Rect(fill, "Art"));
                     pic.offsetMin = new Vector2(6, 2); pic.offsetMax = new Vector2(-6, -2);
@@ -1065,7 +1071,18 @@ namespace Game.Unity.UI
                 if (iconSprite != null) { t.rectTransform.anchorMin = new Vector2(0f, 0.15f); t.rectTransform.anchorMax = new Vector2(1f, 0.45f); t.alignment = TextAnchor.MiddleCenter; }
                 Outline o = null;
                 if (v == "group") t.fontStyle = FontStyle.Bold;
-                if (art != null || v == "art") { t.fontStyle = FontStyle.Bold; o = t.gameObject.AddComponent<Outline>(); o.effectDistance = new Vector2(2f, -2f); }
+                if (beside)
+                {
+                    // 그림 + 글자 한 묶음을 칸 가운데로
+                    float aw = ch * 1.3f, tw = Mathf.Ceil(t.preferredWidth) + 6f, left = -(aw + 6f + tw) / 2f;
+                    var ar = art.rectTransform;
+                    ar.anchorMin = ar.anchorMax = new Vector2(0.5f, 0.5f); ar.pivot = new Vector2(0f, 0.5f);
+                    ar.sizeDelta = new Vector2(aw, ch * 0.72f); ar.anchoredPosition = new Vector2(left, 0f);
+                    var tr = t.rectTransform;
+                    tr.anchorMin = new Vector2(0.5f, 0f); tr.anchorMax = new Vector2(0.5f, 1f); tr.pivot = new Vector2(0f, 0.5f);
+                    tr.sizeDelta = new Vector2(tw, 0f); tr.anchoredPosition = new Vector2(left + aw + 6f, 0f);
+                }
+                else if (art != null || v == "art") { t.fontStyle = FontStyle.Bold; o = t.gameObject.AddComponent<Outline>(); o.effectDistance = new Vector2(2f, -2f); }
                 var under = Ui.Rect(fill, "Under");
                 under.anchorMin = under.anchorMax = new Vector2(0.5f, 0f);
                 under.pivot = new Vector2(0.5f, 0f);
@@ -1082,7 +1099,8 @@ namespace Game.Unity.UI
                     under.gameObject.SetActive(on && v != "button" && v != "group");
                     if (art != null)
                     {
-                        art.sprite = SegmentArt.GetArt(artId, on, onBack);
+                        var ink = on ? onText : offText;
+                        art.sprite = beside ? SegmentArt.Art(artId, ink, Color.Lerp(ink, on ? onBack : back, 0.35f), on ? Palette.AccentLight : Color.Lerp(ink, back, 0.2f)) : SegmentArt.GetArt(artId, on, onBack);
                         art.color = new Color(1, 1, 1, spec.Num("artAlpha", 1f));
                     }
                     var shade = on ? Color.Lerp(Color.black, onBack, 0.45f) : Color.Lerp(Color.black, back, 0.6f);

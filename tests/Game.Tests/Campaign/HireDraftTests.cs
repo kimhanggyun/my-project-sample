@@ -16,7 +16,7 @@ namespace Game.Tests.Campaign
         {
             HireListResponse r = null;
             fake.GetListings(null, x => r = x);
-            return r.Listings;
+            return r.Listings.FindAll(l => !Wanderers.IsWanderer(l.Id)); // 떠돌이 용병 (R-212)은 WandererTests
         }
 
         /// <summary>가짜 서버 세이브의 기본 편성을 "닉네임 장수가 기병 1000을 이끄는 군단" 하나로 (편성 저장 행동).</summary>
@@ -56,33 +56,166 @@ namespace Game.Tests.Campaign
             Assert.False(gone); // 남의 것
         }
 
-        [Fact(DisplayName = "고용 고르기 (R-179): 세트를 고른 군단에 넣으면 그 군단의 장수 · 병종이 통째로 용병 장수 + 그 부대 (등록 인원 그대로), 비용은 세트 한 번")]
-        public void DraftBuild()
+        /// <summary>유저가 등록한 용병: 닉네임 장수(레벨 level) + 기병 1000.</summary>
+        internal static HireListing PlayerListing(string owner, int level = 15)
         {
-            var fake = new LocalOnlineService(Kit.D, Kit.Source, Kit.Clock());
-            var market = Market(fake);
-            var set = market.First(l => l.GeneralId == "enemy_general_04");
-            var state = Kit.Veteran();
-            var draft = new HireDraft(Kit.D);
-            draft.Picks.Add(new HirePick { Listing = set, CorpsIndex = 2 });
-            var (comps, hired) = draft.Build(state, "field", "local", out var error);
-            Assert.Null(error);
-            Assert.Equal("enemy_general_04", comps[2].GeneralId);
-            var pick = Assert.Single(comps[2].Picks);
-            Assert.Equal((HireRules.UnitIdOf(set.Id), 3000L, true), (pick.UnitId, pick.Troops, pick.Hired));
-            Assert.Single(hired.Generals);
-            Assert.Equal(("cavalry", 3000L), (Assert.Single(hired.Units).TroopType, hired.Units[0].Troops));
-            Assert.Equal(set.Price, hired.Costs[set.PayWith]);
-            Assert.Single(hired.Uses);
-            Assert.Equal("general_c", state.Compositions[2].GeneralId); // 세이브 편성은 그대로
-
-            // 예전 부대만 등록은 고용 해석에서 거절
-            var old = new HireListing { Id = "old", Version = 1, Kind = HireKinds.Unit, OwnerAccountId = "x", PayWith = "gold", Troops = 10 };
-            var bad = new HireDraft(Kit.D);
-            bad.Picks.Add(new HirePick { Listing = old, CorpsIndex = 0, Count = 10 });
-            Assert.Null(bad.Build(state, "field", "local", out var e2).compositions);
-            Assert.Equal("hire.unitOnly", e2);
+            var s = Kit.Veteran();
+            var me = s.FindGeneral(AvatarGeneral.GeneralId);
+            me.Level = level;
+            s.Compositions.Insert(0, new CorpsComposition { GeneralId = AvatarGeneral.GeneralId, Formation = "square", Picks = { new TroopPick { UnitId = "cavalry", Troops = 1000 } } });
+            var r = new HireRules(Kit.D).Register(s, new HireListingRequest { Kind = HireKinds.General, GeneralId = AvatarGeneral.GeneralId, Price = 100, PayWith = "gold" }, 0);
+            Assert.True(r.Ok, r.Reason);
+            r.Listing.Id = "h-" + owner; r.Listing.Version = 1; r.Listing.OwnerAccountId = owner;
+            return r.Listing;
         }
 
+        [Fact(DisplayName = "용병 자리 (R-211): 내 부대는 그대로 두고 첫 빈 칸에 용병 군단 하나를 더함 — 장수는 그 용병 (내 닉네임 장수가 아님), 등록자를 알아봄 (배신 R-99)")]
+        public void TakesEmptySpot()
+        {
+            var state = Kit.Veteran();
+            var set = PlayerListing("seller");
+            var draft = new HireDraft(Kit.D);
+            draft.Take(set);
+            // 내 닉네임 장수도 같이 나가는 판
+            var board = state.Compositions.Select(FormationEditor.Copy).ToList();
+            board.Add(new CorpsComposition { GeneralId = AvatarGeneral.GeneralId, Formation = "square", BoardRow = 2, BoardCol = 2, Commander = true, Picks = { new TroopPick { UnitId = "cavalry", Troops = 500 } } });
+            var (comps, hired) = draft.Build(state, "field", "me", out var error, board);
+            Assert.Null(error);
+            Assert.Equal(board.Count + 1, comps.Count);
+            var merc = comps.Single(c => c.Picks[0].Hired);
+            Assert.Equal(AvatarGeneral.HiredId, merc.GeneralId);
+            Assert.Equal((HireRules.UnitIdOf(set.Id), 1000L), (merc.Picks[0].UnitId, merc.Picks[0].Troops));
+            Assert.Equal(15, hired.Generals.Single(g => g.GeneralId == merc.GeneralId).Level);
+            Assert.Equal("seller", hired.GeneralOwners[merc.GeneralId]);
+            Assert.Equal(comps.Count, comps.Select(c => (c.BoardRow, c.BoardCol)).Distinct().Count()); // 모두 다른 칸
+            Assert.Single(comps, c => c.Commander);
+            Assert.False(merc.Commander);
+            Assert.Equal(100, hired.Costs["gold"]);
+        }
+
+        [Fact(DisplayName = "용병 자리 (R-211): 칸을 고르면 그 칸, 내 부대가 있으면 이번 공격은 그 부대 대신 (판 · 세이브 편성은 그대로), 총대장이었으면 내 첫 부대가 총대장")]
+        public void ReplacesMyUnit()
+        {
+            var state = Kit.Veteran();
+            var board = state.Compositions.Select(FormationEditor.Copy).ToList();
+            for (int i = 0; i < 3; i++) { board[i].BoardRow = 0; board[i].BoardCol = i; }
+            board[0].Commander = true;
+            var draft = new HireDraft(Kit.D);
+            draft.Take(PlayerListing("seller"));
+            Assert.Equal((1, 0), draft.SpotOn(board)); // 안 골랐으면 첫 빈 칸
+            draft.MoveTo(0, 0);
+            var (comps, hired) = draft.Build(state, "field", "me", out var error, board);
+            Assert.Null(error);
+            Assert.NotNull(hired);
+            Assert.Equal(new[] { "general_b", "general_c", AvatarGeneral.HiredId }, comps.Select(c => c.GeneralId));
+            Assert.Equal((0, 0), (comps[2].BoardRow.Value, comps[2].BoardCol.Value));
+            Assert.Equal("general_b", comps.Single(c => c.Commander).GeneralId);
+            Assert.Equal("general_a", board[0].GeneralId);
+            Assert.Equal("general_a", state.Compositions[0].GeneralId);
+            draft.MoveTo(3, 0); // 판 밖은 무시
+            Assert.Equal((0, 0), draft.SpotOn(board));
+
+            // 판이 다 차면 총대장이 아닌 맨 뒤 부대 대신
+            var full = new List<CorpsComposition>();
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) full.Add(new CorpsComposition { GeneralId = "g" + r + c, BoardRow = r, BoardCol = c, Commander = r == 2 && c == 2 });
+            draft.Take(PlayerListing("seller"));
+            Assert.Equal((2, 0), draft.SpotOn(full));
+            // 못 나가는 내 부대가 화면의 판에 있으면 그 칸은 비켜 선다 (보이는 자리 그대로)
+            var seen = new List<CorpsComposition> { new CorpsComposition { GeneralId = "out", BoardRow = 0, BoardCol = 1 } };
+            Assert.Equal((1, 0), draft.Build(state, "field", "me", out _, new List<CorpsComposition>(), seen).compositions.Select(c => (c.BoardRow.Value, c.BoardCol.Value)).Single());
+        }
+
+        [Fact(DisplayName = "용병 하나 (R-211): 다른 용병을 고르면 바뀜, 데려갈 수 없으면 까닭과 함께 내 편성은 그대로 (말없이 다른 편성이 나가지 않음)")]
+        public void OneMercenary()
+        {
+            var state = Kit.Veteran();
+            var draft = new HireDraft(Kit.D);
+            var a = PlayerListing("a"); var b = PlayerListing("b");
+            draft.Take(a);
+            draft.MoveTo(2, 2);
+            draft.Take(b);
+            Assert.False(draft.Has(a.Id));
+            Assert.True(draft.Has(b.Id));
+            Assert.False(draft.Pick.Chosen); // 새 용병은 다시 빈 칸부터
+            var two = new[] { new HireUse { ListingId = a.Id, Version = 1 }, new HireUse { ListingId = b.Id, Version = 1 } };
+            Assert.Null(new HireRules(Kit.D).Resolve(two, id => id == a.Id ? a : b, "me", state, out var e2));
+            Assert.Equal("hire.oneHired", e2);
+
+            var (comps, hired) = draft.Build(state, "field", "b", out var error); // 내 등록
+            Assert.Equal("hire.mine", error);
+            Assert.Null(hired);
+            Assert.Equal(state.Compositions.Select(c => c.GeneralId), comps.Select(c => c.GeneralId));
+            // 예전 부대만 등록
+            draft.Take(new HireListing { Id = "old", Version = 1, Kind = HireKinds.Unit, OwnerAccountId = "x", PayWith = "gold", Troops = 10 });
+            Assert.Equal(3, draft.Build(state, "field", "me", out var e3).compositions.Count);
+            Assert.Equal("hire.unitOnly", e3);
+            draft.Clear();
+            Assert.True(draft.IsEmpty);
+        }
+    }
+
+    /// <summary>떠돌이 용병 (R-212).</summary>
+    public class WandererTests
+    {
+        private const long Now = 1_800_000_000;
+
+        [Fact(DisplayName = "R-212 떠돌이 용병: 계정마다 하루 3~5명, 같은 날은 같은 용병 · 한국 자정에 바뀜, 레벨은 내 닉네임 장수 ± 폭, 인원은 통솔 한도 안, 값은 엽전 추천 가격")]
+        public void Today()
+        {
+            var w = Kit.D.Wanderers;
+            var state = Kit.Veteran();
+            state.FindGeneral(AvatarGeneral.GeneralId).Level = 10;
+            var rules = new HireRules(Kit.D);
+            var counts = new HashSet<int>();
+            for (int i = 0; i < 60; i++)
+            {
+                long at = Now + i * 86400L;
+                var list = Wanderers.Today(Kit.D, state, "acct" + i % 3, at);
+                counts.Add(list.Count);
+                Assert.Equal(list.Select(l => l.Id), Wanderers.Today(Kit.D, state, "acct" + i % 3, at).Select(l => l.Id));
+                Assert.Equal(list.Count, list.Select(l => l.NameKey).Distinct().Count());
+                foreach (var l in list)
+                {
+                    Assert.True(l.IsSet);
+                    Assert.InRange(l.Level, 10 - w.LevelSpread, 10 + w.LevelSpread);
+                    Assert.Contains(l.TroopType, w.TroopTypes);
+                    Assert.Equal("gold", l.PayWith);
+                    Assert.Equal(Wanderers.Account, l.OwnerAccountId);
+                    Assert.True(Kit.D.Strings.ContainsKey(l.NameKey), l.NameKey);
+                    Assert.True(Kit.D.Generals.ContainsKey(l.Face), l.Face);
+                    var g = OnlineJson.Read<GeneralState>(l.SnapshotJson);
+                    var u = OnlineJson.Read<UnitState>(l.UnitSnapshotJson);
+                    Assert.Equal(rules.RecommendedSetPrice(g, u, l.Troops, "gold"), l.Price);
+                    Assert.InRange(l.Troops, 1, Game.Campaign.Troops.TroopCapCalculator.Cap(Kit.D.Balance, CorpsValidator.EffectiveStat(Kit.D, g, "leadership")));
+                }
+            }
+            Assert.Equal(new[] { 3, 4, 5 }, counts.OrderBy(x => x));
+            long midnight = GameDay.NextAt(Kit.D, Now);
+            string First(long at) => Wanderers.Today(Kit.D, state, "me", at)[0].Id;
+            Assert.Equal(First(Now), First(midnight - 1));
+            Assert.NotEqual(First(Now), First(midnight));
+        }
+
+        [Fact(DisplayName = "R-212 서버는 id로 같은 용병을 다시 만듦: 어제 것까지, 지난 것 · 없는 차례 · 너무 높은 레벨 · 다른 표기의 id는 없음, 내 레벨이 올라도 같은 용병")]
+        public void Find()
+        {
+            var state = Kit.Veteran();
+            var me = state.FindGeneral(AvatarGeneral.GeneralId);
+            me.Level = 10;
+            var l = Wanderers.Today(Kit.D, state, "me", Now)[0];
+            HireListing F(string id, long at = Now, string who = "me") => Wanderers.Find(Kit.D, state, who, id, at);
+            Assert.Equal(OnlineJson.Write(l), OnlineJson.Write(F(l.Id)));
+            Assert.NotNull(F(l.Id, Now + 86400));
+            Assert.Null(F(l.Id, Now + 2 * 86400));
+            me.Level = 14;
+            Assert.Equal(OnlineJson.Write(l), OnlineJson.Write(F(l.Id)));
+            long day = GameDay.Of(Kit.D, Now);
+            Assert.Null(F("wander." + day + ".9.10"));
+            Assert.Null(F("wander." + day + ".0." + (14 + Kit.D.Wanderers.LevelSpread + 1)));
+            Assert.Null(F("wander." + day + ".00.10"));
+            Assert.Null(F("wander." + day + ".0"));
+            Assert.Null(F("wander.x.0.1"));
+            Assert.Null(F("h-1"));
+        }
     }
 }

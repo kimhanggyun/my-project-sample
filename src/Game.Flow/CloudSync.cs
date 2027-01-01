@@ -461,6 +461,7 @@ namespace Game.Flow
             var (used, cooldowns) = HireBook.Status(_defs.Balance, _hireLog, Now);
             var r = new HireListResponse { DailyUsed = used, DailyMax = _defs.Balance.HireDailyMax, CooldownUntil = cooldowns };
             foreach (var l in _market) if ((kind == null || l.Kind == kind) && l.IsSet) r.Listings.Add(OnlineJson.Read<HireListing>(OnlineJson.Write(l))); // 세트만 (R-179)
+            if (kind == null || kind == HireKinds.General) { LoadSave(_ => { }); r.Listings.AddRange(Wanderers.Today(_defs, StateNow(), AccountId, Now)); } // 떠돌이 용병 (R-212)
             done?.Invoke(r);
         }
 

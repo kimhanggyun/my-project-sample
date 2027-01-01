@@ -51,6 +51,8 @@ namespace Game.Data.Defs
         public GachaRules Gacha { get; private set; } = GachaRules.None;
         /// <summary>연습 대결 (Rules/practice.json, 없으면 없음, R-59).</summary>
         public PracticeRules Practice { get; private set; } = PracticeRules.None;
+        /// <summary>떠돌이 용병 (Rules/wanderers.json, 없으면 없음, R-212).</summary>
+        public WandererRules Wanderers { get; private set; } = WandererRules.None;
         /// <summary>처음 안내 (Rules/guides.json, R-62). 파일이 없으면 안내 없음.</summary>
         public GuideRules Guides { get; private set; } = GuideRules.None;
         /// <summary>특성 정의 (Rules/traits.json, R-67). 파일이 없으면 특성 효과 없음.</summary>
@@ -275,6 +277,7 @@ namespace Game.Data.Defs
             set.Generals = generals;
             if (source.Exists(RulesDir + GachaRules.File)) set.Gacha = GachaRules.From(Read(RulesDir + GachaRules.File), set.Generals);
             if (source.Exists(RulesDir + PracticeRules.File)) set.Practice = PracticeRules.From(Read(RulesDir + PracticeRules.File), set.Temperaments);
+            if (source.Exists(RulesDir + WandererRules.File)) set.Wanderers = WandererRules.From(Read(RulesDir + WandererRules.File), set.TroopTypes);
             if (source.Exists(RulesDir + GuideRules.File)) set.Guides = GuideRules.From(Read(RulesDir + GuideRules.File));
             if (source.Exists(RulesDir + AptitudeRules.File)) set.Aptitudes = AptitudeRules.From(Read(RulesDir + AptitudeRules.File));
             if (source.Exists(RulesDir + TraitRules.File)) set.Traits = TraitRules.From(Read(RulesDir + TraitRules.File));
