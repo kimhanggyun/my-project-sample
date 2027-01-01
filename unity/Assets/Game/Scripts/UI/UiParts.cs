@@ -1416,8 +1416,6 @@ namespace Game.Unity.UI
             public Func<int, long, (string resource, long cost)> Cost;
             public string Primary;
             public Action<int, long> OnOk;
-            /// <summary>창 아래 작은 보조 단추 (해산 등). 누르면 창을 닫고 부름.</summary>
-            public (string label, Action act)? Link;
 
             // ---- 여러 줄 [−] +N [+] (보충: 징병 · 모병 두 줄, 2026-12-06 사용자 "2줄로 하고 +,- 버튼") ----
             /// <summary>있으면 슬라이더 · 고르기 대신 줄마다 [−] +N [+]. 값은 줄 차례대로 long[].</summary>
@@ -1622,16 +1620,6 @@ namespace Game.Unity.UI
                     else s.OnOk?.Invoke(mode, Math.Max(0, amount));
                 }, 92, 32), 92, 0).flexibleWidth = 1;
                 h += 104f;
-                if (s.Link.HasValue)
-                {
-                    var lk = s.Link.Value;
-                    // 작은 보조 단추 (2026-12-06: Unity 글은 <u>를 못 그려 글자 그대로 보였음)
-                    var lr = Row(box, "Link", 60, 0);
-                    lr.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-                    lr.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                    Size(SecondaryButton(lr, lk.label, () => { Close(); lk.act?.Invoke(); }, 60, 24), 60, 300).flexibleWidth = 0;
-                    h += 72f;
-                }
                 box.sizeDelta = new Vector2(900, h + 68f);
                 Refresh();
             }

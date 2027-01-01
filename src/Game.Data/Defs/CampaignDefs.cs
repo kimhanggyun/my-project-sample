@@ -190,7 +190,10 @@ namespace Game.Data.Defs
         public bool Once { get; internal set; }
         /// <summary>특정 스텝에서만 (없으면 어느 스텝이든).</summary>
         public string Step { get; internal set; }
-        /// <summary>"victory" 또는 "any".</summary>
+        /// <summary>전투가 아니라 성장 보상(growthTracks.json secret)이 여는 숨은 보상.</summary>
+        public const string GrowthResult = "growth";
+        public bool ByGrowth => Result == GrowthResult;
+        /// <summary>"victory" · "any" · "growth".</summary>
         public string Result { get; internal set; }
         public IReadOnlyList<SkillPart> Conditions { get; internal set; }
         /// <summary>받는 장수: commander / duelWinner / casterOf.</summary>
@@ -250,6 +253,8 @@ namespace Game.Data.Defs
         public string RewardStat { get; internal set; }
         public Fix RewardAdd { get; internal set; }
         public string RewardTrait { get; internal set; }
+        /// <summary>도감의 숨은 보상 id: 있으면 진행을 화면에 보이지 않고, 처음 받을 때 도감이 열린다 (R-59).</summary>
+        public string Secret { get; internal set; }
     }
 
     public sealed class GrowthTrackDef
@@ -274,6 +279,7 @@ namespace Game.Data.Defs
                         Every = r.Value<long?>("every") ?? 0,
                         AtLeast = r.Value<long?>("atLeast"),
                         Once = r.Value<bool?>("once") ?? false,
+                        Secret = r.Value<string>("secret"),
                         RewardStat = reward.Value<string>("stat"),
                         RewardAdd = JsonUtil.FixOr(reward, "add", Fix.Zero, c),
                         RewardTrait = reward.Value<string>("trait"),

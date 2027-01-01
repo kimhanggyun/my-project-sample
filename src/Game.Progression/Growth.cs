@@ -9,6 +9,8 @@ namespace Game.Progression
     public static class Counters
     {
         public static string Wins(string track) => track + "Wins";
+        /// <summary>이긴 상대의 점수 합 (R-59).</summary>
+        public static string Points(string track) => track + "Points";
         public static string Losses(string track) => track + "Losses";
         public static string Retreats(string track) => track + "Retreats";
         public static string Draws(string track) => track + "Draws";
@@ -24,6 +26,8 @@ namespace Game.Progression
         public string Stat { get; internal set; }
         public Fix Add { get; internal set; }
         public string Trait { get; internal set; }
+        /// <summary>도감에 여는 숨은 보상 id (없으면 null).</summary>
+        public string Secret { get; internal set; }
     }
 
     /// <summary>
@@ -33,13 +37,13 @@ namespace Game.Progression
     /// </summary>
     public static class GrowthEngine
     {
-        /// <summary>대결 결과 하나를 카운터에 더한다. outcome: "win" / "loss" / "retreat" / "draw".</summary>
-        public static void RecordContest(IDictionary<string, long> counters, string track, string outcome)
+        /// <summary>대결 결과 하나를 카운터에 더한다. outcome: "win" / "loss" / "retreat" / "draw". points = 이기면 더할 점수.</summary>
+        public static void RecordContest(IDictionary<string, long> counters, string track, string outcome, long points = 1)
         {
             void Inc(string k, long d = 1) { counters.TryGetValue(k, out var v); counters[k] = v + d; }
             switch (outcome)
             {
-                case "win": Inc(Counters.Wins(track)); Inc(Counters.Streak(track)); break;
+                case "win": Inc(Counters.Wins(track)); Inc(Counters.Streak(track)); Inc(Counters.Points(track), points); break;
                 case "loss": Inc(Counters.Losses(track)); counters[Counters.Streak(track)] = 0; break;
                 case "retreat": Inc(Counters.Retreats(track)); counters[Counters.Streak(track)] = 0; break;
                 default: Inc(Counters.Draws(track)); break;
@@ -68,7 +72,7 @@ namespace Game.Progression
                     else if (r.AtLeast.HasValue && value >= r.AtLeast.Value) due = 1;
                     if (r.Once && due > 1) due = 1;
                     for (long n = already; n < due; n++)
-                        rewards.Add(new GrowthReward { Track = t.Track, RuleKey = key, Stat = r.RewardStat, Add = r.RewardAdd, Trait = r.RewardTrait });
+                        rewards.Add(new GrowthReward { Track = t.Track, RuleKey = key, Stat = r.RewardStat, Add = r.RewardAdd, Trait = r.RewardTrait, Secret = r.Secret });
                     if (due > already) granted[key] = due;
                 }
             }

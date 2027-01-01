@@ -13,10 +13,13 @@ namespace Game.Flow
     /// <summary>대결 전적·성장 보상 반영 (전투 대결·연습 대결 공통, general-growth.md 2.2·2.3).</summary>
     public static class ContestRecords
     {
-        /// <summary>outcome: win / loss / retreat / draw. 새로 받은 성장 보상을 돌려준다 (능력치·특성은 이미 반영).</summary>
-        public static List<GrowthReward> Record(DefinitionSet defs, RuleFlags flags, GeneralState g, string contestId, string outcome)
+        /// <summary>
+        /// outcome: win / loss / retreat / draw, points = 이기면 받을 점수. 새로 받은 성장 보상을 돌려준다 (능력치·특성은 이미 반영).
+        /// 숨은 보상으로 이어진 것(맹장)은 여기에 없고 secrets에 담긴다: 처음이면 도감이 열리고, 이미 가진 특성이면 특성서로 보관.
+        /// </summary>
+        public static List<GrowthReward> Record(DefinitionSet defs, RuleFlags flags, CampaignState state, GeneralState g, string contestId, string outcome, long points, long nowUnixSeconds, List<FoundSecret> secrets)
         {
-            GrowthEngine.RecordContest(g.Records, contestId, outcome);
+            GrowthEngine.RecordContest(g.Records, contestId, outcome, points);
             var rewards = GrowthEngine.Evaluate(defs.GrowthTracks, flags, g.Records, g.GrantedRewards);
             foreach (var r in rewards)
             {
@@ -25,8 +28,10 @@ namespace Game.Flow
                     g.StatGrowth.TryGetValue(r.Stat, out var v);
                     g.StatGrowth[r.Stat] = v + r.Add;
                 }
+                if (r.Secret != null) { secrets.Add(SecretEngine.GrantByGrowth(state, g, r, nowUnixSeconds)); continue; }
                 if (r.Trait != null && !g.LearnedTraits.Contains(r.Trait)) g.LearnedTraits.Add(r.Trait);
             }
+            rewards.RemoveAll(r => r.Secret != null);
             return rewards;
         }
 
@@ -83,14 +88,16 @@ namespace Game.Flow
         public ContestResult Result { get; internal set; }
         /// <summary>win / loss / retreat / draw.</summary>
         public string Outcome { get; internal set; }
-        public long Exp { get; internal set; }
-        public LevelUpResult Level { get; internal set; }
+        /// <summary>받은 점수 (이겼을 때만).</summary>
+        public long Points { get; internal set; }
+        /// <summary>이 판으로 연 숨은 보상.</summary>
+        public List<FoundSecret> Secrets { get; } = new List<FoundSecret>();
         public List<GrowthReward> Rewards { get; internal set; } = new List<GrowthReward>();
     }
 
     /// <summary>
     /// 연습 대결 (general-growth.md 2.4, R-59): 장수 키우기에서 AI 상대와 일기토·논쟁.
-    /// 결과는 전투 대결과 같은 전적·성장 보상, 결과별 경험치. 하루 횟수 상한은 데이터(0 = 없음, 서버 연동 후 서버 값).
+    /// 이기면 상대마다 정한 점수 → 성장 보상 (경험치는 없음). 하루 횟수 상한은 데이터(0 = 없음, 서버 연동 후 서버 값).
     /// </summary>
     public sealed class PracticeService
     {
@@ -145,7 +152,7 @@ namespace Game.Flow
 
         /// <summary>
         /// 행동을 세이브에 반영: 같은 시드·선택으로 다시 돌려 (선택이 그 라운드에 고를 수 없거나 모자라거나 남으면 실패),
-        /// 전적·성장 보상·경험치·오늘 횟수. 실패하면 null이고 세이브는 그대로.
+        /// 전적·점수·성장 보상·오늘 횟수. 실패하면 null이고 세이브는 그대로.
         /// </summary>
         public PracticeOutcome Apply(CampaignState state, PlayerAction a)
         {
@@ -160,20 +167,9 @@ namespace Game.Flow
             var g = state.FindGeneral(a.GeneralId);
             var result = match.Session.Result;
             var o = new PracticeOutcome { Result = result, Outcome = ContestRecords.OutcomeOf(result, "A") };
-            o.Rewards = ContestRecords.Record(_defs, _flags, g, a.ContestId, o.Outcome);
-            o.Exp = _defs.Practice.Exp.TryGetValue(o.Outcome, out var e) ? e : 0;
-            if (o.Exp > 0)
-            {
-                var r = LevelEngine.AddExp(_defs.Levels, _defs.Generals[g.GeneralId].GrowthRates, g.Level, g.Exp, o.Exp, LimitBreakService.MaxLevelOf(_defs, g));
-                g.Level = r.Level;
-                g.Exp = r.Exp;
-                foreach (var kv in r.StatGains)
-                {
-                    g.StatGrowth.TryGetValue(kv.Key, out var v);
-                    g.StatGrowth[kv.Key] = v + kv.Value;
-                }
-                o.Level = r;
-            }
+            long points = _defs.Practice.Opponent(a.OpponentId).Points;
+            if (o.Outcome == "win") o.Points = points;
+            o.Rewards = ContestRecords.Record(_defs, _flags, state, g, a.ContestId, o.Outcome, points, now, o.Secrets);
             long day = DayOf(_defs, now);
             if (day > state.PracticeDay) { state.PracticeDay = day; state.PracticeCount = 0; } // 날이 앞으로 갈 때만 (2026-12-06 검토 7-2)
             state.PracticeCount++;
@@ -187,7 +183,7 @@ namespace Game.Flow
             return (V(Counters.Wins(contestId)), V(Counters.Losses(contestId)), V(Counters.Retreats(contestId)), V(Counters.Draws(contestId)), V(Counters.Streak(contestId)));
         }
 
-        /// <summary>다음 성장 보상까지 (트랙 → 규칙마다: 카운터 값 / 목표, 보상 설명용 정의).</summary>
+        /// <summary>다음 성장 보상까지 (트랙 → 규칙마다: 카운터 값 / 목표, 보상 설명용 정의). 숨은 보상으로 이어진 것은 빼고, "몇마다"는 지난 보상 뒤로 센 값.</summary>
         public List<(GrowthTrackDef track, GrowthRuleDef rule, long value, long target)> Progress(GeneralState g)
         {
             var list = new List<(GrowthTrackDef, GrowthRuleDef, long, long)>();
@@ -196,9 +192,10 @@ namespace Game.Flow
                 if (t.Flag != null && !_flags.IsEnabled(t.Flag)) continue;
                 foreach (var r in t.Rules)
                 {
+                    if (r.Secret != null) continue;
                     g.Records.TryGetValue(r.Counter, out var value);
                     long target;
-                    if (r.Every > 0) target = (value / r.Every + 1) * r.Every;
+                    if (r.Every > 0) { value %= r.Every; target = r.Every; }
                     else if (r.AtLeast.HasValue) { if (value >= r.AtLeast.Value && r.Once) continue; target = r.AtLeast.Value; }
                     else continue;
                     list.Add((t, r, value, target));

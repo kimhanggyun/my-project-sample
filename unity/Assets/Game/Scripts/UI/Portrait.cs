@@ -69,8 +69,8 @@ namespace Game.Unity.UI
             Ui.Fill(_letter.rectTransform);
         }
 
-        /// <summary>장수 id·이름·진영 색. 같은 장수면 그림을 다시 찾지 않는다.</summary>
-        public void Show(string generalId, string name, Color team)
+        /// <summary>장수 id·이름·진영 색. 같은 장수면 그림을 다시 찾지 않는다. frame = 등급 테두리 대신 이 색 테 (연습 상대의 난이도 색).</summary>
+        public void Show(string generalId, string name, Color team, Color? frame = null)
         {
             if (UiStyle.Paper)
             {
@@ -85,7 +85,8 @@ namespace Game.Unity.UI
             bool later = sprite == null && !string.IsNullOrEmpty(generalId) && RenderLater != null;
             if (sprite == null) sprite = Resources.Load<Sprite>(Folder + DefaultId); // 그림이 없는 장수 = 기본 그림 (2026-12-03 사용자: 글자 대신)
             SetPicture(sprite, name);
-            Dress(string.IsNullOrEmpty(generalId) ? null : GradeOf?.Invoke(generalId));
+            Dress(frame != null || string.IsNullOrEmpty(generalId) ? null : GradeOf?.Invoke(generalId));
+            if (frame != null) { _ring.gameObject.SetActive(false); Ring("Frame", 0f, Mathf.Max(3f, _size * 0.05f), frame.Value); }
             // 아직 안 찍은 3D 초상: 기본 그림을 먼저 두고, 찍히면 바꾼다 (그사이 다른 장수로 바뀌었거나 화면이 닫혔으면 그대로)
             if (later)
             {

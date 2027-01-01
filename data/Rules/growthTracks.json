@@ -1,12 +1,12 @@
 {
-  "_comment": "성장 항목과 보상 규칙 (general-growth.md 2.2, 2.3). 보상 수치는 예시이며 테스트하며 정한다. 스위치 duelGrowth",
+  "_comment": "성장 항목과 보상 규칙 (general-growth.md 2.2, 2.3). 보상 수치는 예시이며 테스트하며 정한다. duelPoints · debatePoints = 이긴 상대의 점수 합 (practice.json points). secret이 있으면 화면에 진행을 보이지 않고, 처음 받을 때 도감의 그 숨은 보상이 열린다 (secrets.json result growth). 스위치 duelGrowth",
   "tracks": [
     {
       "track": "duel",
       "flag": "duelGrowth",
       "rules": [
         {
-          "counter": "duelWins",
+          "counter": "duelPoints",
           "every": 100,
           "reward": {
             "stat": "might",
@@ -17,6 +17,7 @@
           "counter": "duelWinLossDiff",
           "atLeast": 50,
           "once": true,
+          "secret": "secret_duel_victor",
           "reward": {
             "trait": "fierce"
           }
@@ -28,7 +29,7 @@
       "flag": "duelGrowth",
       "rules": [
         {
-          "counter": "debateWins",
+          "counter": "debatePoints",
           "every": 100,
           "reward": {
             "stat": "intellect",

@@ -127,13 +127,13 @@ namespace Game.Tests.Campaign
             Assert.Equal(("horseArcher", "horseArcher", 400L, 30L), (u.UnitId, u.TroopType, u.Troops, u.Wounded));
         }
 
-        [Fact(DisplayName = "R-207 승급 갈래마다 화면에 보일 이름 · 역할 문구가 있다")]
+        [Fact(DisplayName = "R-207 승급 갈래마다 화면에 보일 이름 · ⓘ 설명 문구가 있다")]
         public void BranchWords()
         {
             var words = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(TestData.DataRoot, "Themes", TestData.Theme, "strings.ko.json")));
             foreach (var p in Kit.D.TroopGrowth.Promotions)
             {
-                Assert.False(string.IsNullOrEmpty((string)words["troop.role." + p.To]), p.To);
+                Assert.False(string.IsNullOrEmpty((string)words["troop.desc." + p.To]), p.To);
                 Assert.False(string.IsNullOrEmpty((string)words[Kit.D.TroopTypes[p.To].NameKey]), p.To);
             }
         }

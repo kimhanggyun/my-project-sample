@@ -143,7 +143,7 @@ namespace Game.Unity.Screens
             var pic = Ui.Rect(panel, "Portrait");
             pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(right ? 1f : 0f, 0.5f);
             pic.sizeDelta = new Vector2(120f, 120f); pic.anchoredPosition = new Vector2(right ? -18f : 18f, 0f);
-            new Portrait(pic, 120, true).Show(generalId, Ctx.GeneralName(generalId), team);
+            new Portrait(pic, 120, true).Show(Ctx.FaceId(generalId), Ctx.GeneralName(generalId), team);
             var col = Ui.Rect(panel, "Info");
             col.anchorMin = Vector2.zero; col.anchorMax = Vector2.one;
             col.offsetMin = new Vector2(right ? 16f : 150f, 14f); col.offsetMax = new Vector2(right ? -150f : -16f, -14f);
@@ -431,7 +431,7 @@ namespace Game.Unity.Screens
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotLeft, _debate || left == null || left.StartsWith("B") ? null : left); // 방패만 남김 (활은 등에서 꺼냄)
                 look.Set(Game.Unity.Battle3D.LookPartLibrary.SlotBack, _debate ? null : weapons.Of(Game.Unity.Battle3D.LookPartLibrary.SlotBack));
                 // 투구 · 갑옷 (· 등이 비면 망토) = 그 장수의 초상과 같은 것 (색은 편 색)
-                Game.Unity.Battle3D.GeneralLooks.DressShape(Ctx, generalId, look, !_debate);
+                Game.Unity.Battle3D.GeneralLooks.DressShape(Ctx, Ctx.FaceId(generalId), look, !_debate);
                 if (_debate) look.Mounted = false; // 논쟁은 서서
                 look.WithTeamColors(ally ? "ally" : "enemy");
                 var sprite = TroopPictureRenderer.ForLookLarge(look, 512);

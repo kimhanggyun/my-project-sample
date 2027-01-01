@@ -114,7 +114,7 @@ CrowdBridge.ToResult → BattleResult (이긴 팀·끝난 까닭·틱·군단별
 | 지형 | 맵 (`Maps/*.json`)을 전장에 깐다. 이동 비용·못 가는 지형·높이는 `terrainRules.json`, 병종 전투 보정은 `terrainCombat.json`. 못 가는 땅 돌아가기, 나무·바위 (`obstacles`), 높이 (사거리·명중·내려치기) | `CrowdTerrain.cs`, `CrowdBattle.cs` |
 | 공성 | 맵에 성문이 있으면: 성문 (체력, 부서지면 열림), 성벽, 사다리, 충차, 돌. 공성 명령 (`SiegeTasks`)은 성문이 하나라도 부서지기 전까지 | `CrowdSiege.cs`, `CrowdBattle.cs` |
 | 승패 | `EndReason`: `flag`, `wiped`, `routed`, `general`·`generalFled` (`commanderDefeats`일 때), `time` (깃발전이면 수비 승, 아니면 남은 병사 많은 쪽) | `CrowdBattle.cs` |
-| 대결 | 일기토·논쟁 엔진 (`Contests/ContestEngine.cs`: `ContestSession`, `AiContestChooser`, `RecordedChooser`). 행동·결과표는 `contests.json`. 전투 중 대결 발생 판정은 옛 전투와 함께 지움 (2026-12-08) — 지금 대결은 연습 대결만 (`PracticeService`·`PracticeMatch`, `practice.json`). 전적 → 성장 보상은 `ContestRecords` → `GrowthEngine` | `ContestEngine.cs`, Flow `Practice.cs` |
+| 대결 | 일기토·논쟁 엔진 (`Contests/ContestEngine.cs`: `ContestSession`, `AiContestChooser`, `RecordedChooser`). 행동·결과표는 `contests.json`. 전투 중 대결 발생 판정은 옛 전투와 함께 지움 (2026-12-08) — 지금 대결은 연습 대결만 (`PracticeService`·`PracticeMatch`, `practice.json`). 전적 · 점수 → 성장 보상은 `ContestRecords` → `GrowthEngine` (숨은 보상으로 이어진 규칙은 `SecretEngine.GrantByGrowth`), 점수제 이전 세이브는 `ContestPoints` | `ContestEngine.cs`, Flow `Practice.cs` |
 
 ### 5.3 결정성·데이터
 
@@ -156,10 +156,10 @@ CrowdSorties.SubmissionOf (BattleSubmission: 스텝·시드·편성·위임·수
 | `CaptivityService` | 아군 포로(수용소·구출 기한·자동 석방), 적 포로(등용 성공률 = 기본 + 성향 + 세뇌, 실패 시 재시도 대기 또는 해방, 등용 불가 장수, 해방 보상) | capture, rescueDeadline, recruitment, recruitRetry, releaseReward |
 | `InjuryService` | 경상(능력치 × 배율, 출전 가능)·중상(출전 불가), 회복 시각, 돈으로 즉시 치료 | generalInjury |
 | `CasualtyService` | 손실 → 부상병·사망, 부상병 자연 회복 (R-61), 치료 → 병력 복귀 (비용은 Economy `HealCostCalculator`) | woundedRecovery |
-| `GrowthEngine` | 기록 카운터(승·패·퇴각·무승부·연승·승패 차), "몇마다"·"몇 이상(한 번만)" 보상, 받은 횟수 기록 | duelGrowth |
+| `GrowthEngine` | 기록 카운터(승·패·퇴각·무승부·연승·승패 차·점수), "몇마다"·"몇 이상(한 번만)" 보상, 받은 횟수 기록 | duelGrowth |
 | `UnitMorale` | 승리 +, 패배 −, 최대까지 (R-210) | moraleGain |
 | `LevelEngine` | 경험치 → 레벨업, 능력치 = 장수 성장률 × 오른 레벨 (무작위 없음), 최대 레벨. 전투 경험치 = 스텝 경험치 × 전투 배율 (아주 더디게, 승리 시 출전 장수) | battleLevelUp |
-| `SecretEngine` (Flow) | 숨은 보상: 조건 4종 (`lossRatioAtMost`, `noPlayerTroopTag`, `duelWonByFall`, `fireHitEnemyCorpsAtLeast`) + 받는 장수(대장·일기토 승자·그 스킬을 쓴 장수) → 스킬·특성·치장. 요구 능력치가 모자라거나 이미 가졌으면 스킬북·특성서로 보관, 한 번만, 도감(못 찾은 것은 ???와 힌트) | — |
+| `SecretEngine` (Flow) | 숨은 보상: 조건 4종 (`lossRatioAtMost`, `noPlayerTroopTag`, `duelWonByFall`, `fireHitEnemyCorpsAtLeast`) + 받는 장수(대장·일기토 승자·그 스킬을 쓴 장수) → 스킬·특성·치장. 요구 능력치가 모자라거나 이미 가졌으면 스킬북·특성서로 보관, 한 번만, 도감(못 찾은 것은 ???와 힌트). `result` `growth`는 전투가 아니라 성장 보상이 염 | — |
 
 - **위임 출진** (`SortieRequest.Delegate`, `DelegateGenerals`): 그 군단은 시작부터 AI가 지휘한다 (`CorpsSetup.Delegated`). 전투 중에는 `delegate` 명령으로 켜고 끈다.
 - 시간은 `ITimeProvider`, 무작위(등용·대결 판정)는 시드 난수에서만. 수치는 `campaign.json`, `growthTracks.json`, `levels.json`.

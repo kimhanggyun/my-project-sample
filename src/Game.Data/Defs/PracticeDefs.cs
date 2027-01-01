@@ -12,10 +12,14 @@ namespace Game.Data.Defs
         public string NameKey { get; internal set; }
         public Fix Stat { get; internal set; }
         public string Temperament { get; internal set; }
+        /// <summary>이기면 받는 점수 (1 이상).</summary>
+        public long Points { get; internal set; }
+        /// <summary>얼굴로 쓸 장수 id (없으면 기본 그림).</summary>
+        public string Face { get; internal set; }
     }
 
     /// <summary>
-    /// 연습 대결 (Rules/practice.json, R-59). 읽을 때 검사: 상대 id가 겹치지 않음, 성향이 있음, 경험치는 0 이상.
+    /// 연습 대결 (Rules/practice.json, R-59). 읽을 때 검사: 상대 id가 겹치지 않음, 성향이 있음, 점수는 1 이상.
     /// 파일이 없으면 연습 대결 없음.
     /// </summary>
     public sealed class PracticeRules
@@ -25,8 +29,6 @@ namespace Game.Data.Defs
 
         /// <summary>하루(서버 시각 기준) 연습 횟수 상한. 0이면 제한 없음.</summary>
         public int DailyLimit { get; private set; }
-        /// <summary>결과(win/draw/loss/retreat) → 경험치.</summary>
-        public IReadOnlyDictionary<string, long> Exp { get; private set; } = new Dictionary<string, long>();
         public IReadOnlyList<PracticeOpponentDef> Opponents { get; private set; } = new List<PracticeOpponentDef>();
         public bool Enabled => Opponents.Count > 0;
 
@@ -40,15 +42,6 @@ namespace Game.Data.Defs
         {
             var r = new PracticeRules { DailyLimit = (int)(o.Value<long?>("dailyLimit") ?? 0) };
             if (r.DailyLimit < 0) throw new DataException(File + ": dailyLimit는 0 이상.");
-            var exp = new Dictionary<string, long>();
-            if (o["exp"] is JObject e)
-                foreach (var p in e.Properties())
-                {
-                    long v = p.Value.Value<long>();
-                    if (v < 0) throw new DataException($"{File}: exp.{p.Name}는 0 이상.");
-                    exp[p.Name] = v;
-                }
-            r.Exp = exp;
             var list = new List<PracticeOpponentDef>();
             foreach (JObject x in (JArray)o["opponents"] ?? new JArray())
             {
@@ -58,8 +51,11 @@ namespace Game.Data.Defs
                     NameKey = JsonUtil.RequireString(x, "nameKey", File),
                     Stat = JsonUtil.RequireFix(x, "stat", File),
                     Temperament = JsonUtil.RequireString(x, "temperament", File),
+                    Points = JsonUtil.RequireLong(x, "points", File),
+                    Face = x.Value<string>("face"),
                 };
                 if (list.Exists(p => p.Id == d.Id)) throw new DataException($"{File}: 상대 '{d.Id}'가 겹칩니다.");
+                if (d.Points < 1) throw new DataException($"{File}: 상대 '{d.Id}'의 points는 1 이상.");
                 if (!temperaments.ContainsKey(d.Temperament)) throw new DataException($"{File}: 상대 '{d.Id}'의 성향 '{d.Temperament}'이 없습니다.");
                 list.Add(d);
             }

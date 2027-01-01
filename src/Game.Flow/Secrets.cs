@@ -110,6 +110,7 @@ namespace Game.Flow
             var found = new List<FoundSecret>();
             foreach (var s in c.Defs.Secrets)
             {
+                if (s.ByGrowth) continue; // 성장 보상이 여는 것 (GrantByGrowth)
                 if (s.Once && c.State.FoundSecrets.Contains(s.Id)) continue;
                 if (s.Step != null && s.Step != c.Step.Id) continue;
                 if (s.Result == "victory" && !c.Won) continue;
@@ -125,6 +126,23 @@ namespace Game.Flow
                 c.State.SecretFinds[s.Id] = new SecretFind { StepId = c.Step?.Id, GeneralId = g.GeneralId, AtUnixSeconds = c.NowUnixSeconds };
             }
             return found;
+        }
+
+        /// <summary>
+        /// 성장 보상이 여는 숨은 보상 (R-59 맹장): 그 장수가 특성을 배우고 (이미 가졌으면 특성서로 보관), 계정에서 처음이면 도감에 적는다.
+        /// 장수마다 한 번씩 받는다 (받은 횟수는 성장 보상이 센다).
+        /// </summary>
+        internal static FoundSecret GrantByGrowth(CampaignState state, GeneralState g, Game.Progression.GrowthReward r, long nowUnixSeconds)
+        {
+            var f = new FoundSecret { SecretId = r.Secret, GeneralId = g.GeneralId, Trait = r.Trait };
+            if (!g.LearnedTraits.Contains(r.Trait)) g.LearnedTraits.Add(r.Trait);
+            else { Add(state.TraitBooks, r.Trait); f.StoredAsBook = true; }
+            if (!state.FoundSecrets.Contains(r.Secret))
+            {
+                state.FoundSecrets.Add(r.Secret);
+                state.SecretFinds[r.Secret] = new SecretFind { GeneralId = g.GeneralId, AtUnixSeconds = nowUnixSeconds };
+            }
+            return f;
         }
 
         private static FoundSecret Grant(SecretContext c, SecretDef s, GeneralState g)
@@ -171,6 +189,7 @@ namespace Game.Flow
             var errors = new List<string>();
             foreach (var s in d.Secrets)
             {
+                if (s.ByGrowth) continue; // 받는 장수 = 그 대결을 한 장수
                 if (!_reg.HasRecipient(s.To)) errors.Add($"숨은 보상 '{s.Id}': 등록되지 않은 받는 장수 '{s.To}'.");
                 foreach (var p in s.Conditions)
                     if (!_reg.HasCondition(p.Type)) errors.Add($"숨은 보상 '{s.Id}': 등록되지 않은 조건 '{p.Type}'.");

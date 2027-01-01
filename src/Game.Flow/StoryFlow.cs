@@ -540,7 +540,7 @@ namespace Game.Flow
                 {
                     var g = state.FindGeneral(fighter.Id);
                     if (g == null) continue;
-                    foreach (var r in ContestRecords.Record(_defs, _campaignFlags, g, c.ContestId, ContestRecords.OutcomeOf(c, side)))
+                    foreach (var r in ContestRecords.Record(_defs, _campaignFlags, state, g, c.ContestId, ContestRecords.OutcomeOf(c, side), 1, Time.UtcNow.ToUnixTimeSeconds(), report.Secrets))
                         report.GrowthRewards.Add((g.GeneralId, r));
                 }
             }
