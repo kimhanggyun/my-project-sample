@@ -237,6 +237,8 @@ namespace Game.Tests.Campaign
             var draft = new HireDraft(Kit.D);
             draft.Take(merc);
             draft.MoveTo(2, 1);
+            string chosen = draft.FormationOf(state) == "circle" ? "echelon" : "circle"; // 처음 진형이 아닌 것
+            Assert.True(draft.SetFormation(state, chosen));
             var (comps, hired) = draft.Build(state, "field", "me", out var error);
             Assert.Null(error);
             var flow = new StoryFlow(Kit.D, Kit.Source, clock);
@@ -244,6 +246,7 @@ namespace Game.Tests.Campaign
             Assert.True(plan.Ok, string.Join("\n", plan.Errors));
             Assert.Equal(4, plan.Setup.Corps.Count(c => c.Team == StoryFlow.PlayerTeam));
             Assert.Single(plan.Setup.Corps, c => c.General.Id == AvatarGeneral.HiredId);
+            Assert.Equal(chosen, plan.Compositions.Single(c => c.GeneralId == AvatarGeneral.HiredId).Formation);
             Assert.True(flow.Confirm(state, plan));
             Assert.Equal(1_000_000 - merc.Price, state.Wallet["gold"]);
             var device = PlayOnDevice(plan, "crowd_plain");

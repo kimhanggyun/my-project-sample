@@ -162,8 +162,7 @@ namespace Game.Flow
                 long cost;
                 if (l.Kind == HireKinds.General)
                 {
-                    var g = Read<GeneralState>(l.SnapshotJson);
-                    if (g != null && g.GeneralId == AvatarGeneral.GeneralId) g.GeneralId = AvatarGeneral.HiredId; // 남의 닉네임 장수는 내 닉네임 장수와 다른 틀로 (R-98)
+                    var g = GeneralOf(l);
                     if (g == null || !_defs.Generals.ContainsKey(g.GeneralId ?? "")) { error = Why.Of("hire.generalUnreadable"); return null; }
                     if (hirer?.FindGeneral(g.GeneralId) != null) { error = Why.Of("hire.ownedGeneral", g.GeneralId); return null; }
                     forces.Generals.Add(g);
@@ -171,7 +170,7 @@ namespace Game.Flow
                     // 세트의 부대 (R-179): 등록 인원 그대로, 가격은 세트 한 번
                     if (l.IsSet)
                     {
-                        var u = RetiredTroops.Current(Read<UnitState>(l.UnitSnapshotJson));
+                        var u = UnitOf(l);
                         if (u == null || !_defs.TroopTypes.ContainsKey(u.TroopType ?? "") || l.Troops <= 0) { error = Why.Of("hire.unitUnreadable"); return null; }
                         u.UnitId = UnitIdOf(l.Id);
                         u.Troops = l.Troops;
@@ -190,6 +189,17 @@ namespace Game.Flow
             }
             return forces;
         }
+
+        /// <summary>등록한 장수 사본 (못 읽으면 null). 남의 닉네임 장수는 내 닉네임 장수와 다른 틀로 (R-98).</summary>
+        public static GeneralState GeneralOf(HireListing l)
+        {
+            var g = Read<GeneralState>(l?.SnapshotJson);
+            if (g != null && g.GeneralId == AvatarGeneral.GeneralId) g.GeneralId = AvatarGeneral.HiredId;
+            return g;
+        }
+
+        /// <summary>등록한 부대 사본 (병종 · 훈련 · 사기, 못 읽으면 null). 없앤 병종은 지금 병종으로.</summary>
+        public static UnitState UnitOf(HireListing l) => RetiredTroops.Current(Read<UnitState>(l?.UnitSnapshotJson));
 
         private static GeneralState Copy(GeneralState g) => Read<GeneralState>(OnlineJson.Write(g));
         private static UnitState Copy(UnitState u) => Read<UnitState>(OnlineJson.Write(u));

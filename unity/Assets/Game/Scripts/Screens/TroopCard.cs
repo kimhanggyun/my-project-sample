@@ -13,9 +13,10 @@ namespace Game.Unity.Screens
     {
         public string FaceId, Name, Grade;
         public int Level;
-        /// <summary>통솔 · 무력 · 지력 (null = 없음, 대신 <see cref="Line"/>).</summary>
+        /// <summary>통솔 · 무력 · 지력 (null = 없음).</summary>
         public long[] Stats;
-        public string Line;
+        /// <summary>테두리 색 (null = 등급색).</summary>
+        public Color? Edge;
         /// <summary>적성 그림을 보일 장수 (null = 없음).</summary>
         public string AptitudeId;
         public string TroopType, Formation;
@@ -77,7 +78,7 @@ namespace Game.Unity.Screens
         /// <param name="cell">판 칸 크기 (작게): Lv · 한도 숫자 없음, 총대장 관은 왼쪽 위.</param>
         public static void Draw(GameContext ctx, RectTransform root, RectTransform card, TroopCardSpec s, bool cell)
         {
-            var gradeColor = s.Grade != null ? GradeLabel.ColorOf(s.Grade) : Palette.TextDim;
+            var gradeColor = s.Edge ?? (s.Grade != null ? GradeLabel.ColorOf(s.Grade) : Palette.TextDim);
             bool full = s.Out == null;
             // 못 나가는 부대 = 회색 카드 (2027-01-02 사용자: 나갈 수 있는 부대처럼 보였음), 까닭 · − 는 또렷하게
             var frame = Ui.Background(card, s.Warn ? Palette.Bad : !full ? OutEdge : s.Commander ? BoardFx.Gold : gradeColor);
@@ -148,7 +149,6 @@ namespace Game.Unity.Screens
                     string[] ids = { "leadership", "might", "intellect" };
                     for (int i = 0; i < 3; i++) Icons.Value(ctx, line, ids[i], s.Stats[i].ToString(), sh - 2f, cell ? 21 : 25);
                 }
-                else if (s.Line != null) Ui.Fill(Ui.Label(line, s.Line, cell ? 21 : 24, TextAnchor.MiddleLeft, Palette.TextDim).rectTransform);
                 float dy = sy + sh + 6f;
                 Ui.Background(Line(body, "Divider", pad, pad, dy, 2f), new Color(Palette.Line.r, Palette.Line.g, Palette.Line.b, 0.25f));
 

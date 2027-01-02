@@ -182,17 +182,21 @@ namespace Game.Unity.Screens
                 }
             var errors = ed.Errors();
             int chief = ActingChief(ctx, ed, onFlags);
+            System.Action redrawSel = null;
             for (int i = 0; i < ed.Draft.Count; i++)
             {
                 var c = ed.Draft[i];
                 int cr = Mathf.Clamp(c.BoardRow ?? 0, 0, 2), cc = Mathf.Clamp(c.BoardCol ?? 0, 0, 2);
                 var cell = cells[cr, cc];
                 bool warn = errors.Exists(e => Game.Foundation.Why.Mentions(e, c.GeneralId));
-                CorpsCell(app, root, cell, i, warn, i == chief, targets, onFlags);
+                int at = i;
+                void Draw() { Ui.Clear(cell); CorpsCell(app, root, cell, at, warn, at == chief, targets, onFlags); }
+                Draw();
+                if (i == _sel) redrawSel = Draw;
             }
 
             // ---- 고른 군단: 군단 칸을 누르면 아래에서 올라오는 판 (판을 가리지 않게, 2026-11-28 캡처) ----
-            if (_openSheet && _sel >= 0 && _sel < ed.Draft.Count) SelectedSheet(app, root, _sel, _sel == chief, onFlags);
+            if (_openSheet && _sel >= 0 && _sel < ed.Draft.Count) SelectedSheet(app, root, _sel, _sel == chief, onFlags, redrawSel);
             else if (_openPicker && _spot.HasValue) SpotPicker(app, root);
             _openPicker = false;
             _openSheet = false;
@@ -238,19 +242,21 @@ namespace Game.Unity.Screens
                         if (!ed.Draft.Exists(c => c.BoardRow == sp.Item1 && c.BoardCol == sp.Item2)) { ed.SetBoard(i, sp.Item1, sp.Item2); break; }
         }
 
-        /// <summary>출진판의 용병 칸 (R-211): 내 군단 칸과 같은 카드 + "용병" 꼬리표. 꾹 눌러 끌면 그 칸으로 (내 부대가 있으면 서로 자리 바꿈), − = 판에서만 뺌 (해고는 용병 상자에서).</summary>
+        /// <summary>출진판의 용병 칸 (R-211): 내 군단 칸과 같은 카드 + "용병" 꼬리표. 누르면 진형 고르는 판, 꾹 눌러 끌면 그 칸으로 (내 부대가 있으면 서로 자리 바꿈), − = 판에서만 뺌 (해고는 용병 상자에서).</summary>
         private static void MercCell(GameApp app, RectTransform root, RectTransform cell, (int row, int col) seat, DropTargets<(int row, int col)> targets)
         {
             var ctx = app.Context;
             var ed = Ed(ctx);
             var hires = Hires;
             var l = hires.Pick.Listing;
-            var card = Ui.Fill(Ui.Rect(cell, "Mercenary"));
+            var d = Cards.InfoOf(ctx, HireText.General(ctx, l));
+            var card = Ui.Fill(Ui.Rect(cell, "Card"));
             TroopCard.Draw(ctx, root, card, new TroopCardSpec
             {
                 FaceId = HireText.Face(l), Name = HireText.Name(ctx, l), Tag = ctx.T("ui.merc.tag"), TagColor = MercGold,
-                Line = "Lv." + l.Level + " · " + ctx.T("ui.merc.training", HireText.TrainingPct(l.TrainingRaw)),
-                TroopType = l.TroopType, Now = l.Troops, Full = l.Troops,
+                Edge = MercGold, Stats = new long[] { d.Leadership, d.Might, d.Intellect }, AptitudeId = d.Id,
+                TroopType = RetiredTroops.Of(l.TroopType), Now = l.Troops, Full = l.Troops, Formation = hires.FormationOf(ctx.State),
+                OnTap = () => MercSheet(app, root, () => { Ui.Clear(cell); MercCell(app, root, cell, seat, targets); }),
                 OnRemove = () => { hires.Lift(); _spot = null; Show(app); },
             }, true);
             Drag(app, root, card, "merc", targets, to =>
@@ -259,6 +265,23 @@ namespace Game.Unity.Screens
                 if (other >= 0) ed.SetBoard(other, seat.row, seat.col);
                 hires.MoveTo(to.row, to.col);
             });
+        }
+
+        /// <summary>용병 칸을 누르면 뜨는 출진 편성 판 (2027-01-02 사용자): 내 부대와 같은 판에서 진형만 고른다 — 인원은 등록한 그대로, ⇄ · 총대장 관 없음.</summary>
+        private static void MercSheet(GameApp app, RectTransform root, System.Action redrawCell)
+        {
+            var ctx = app.Context;
+            var hires = Hires;
+            var l = hires.Pick.Listing;
+            var merc = HireText.CardOf(ctx, l);
+            merc.Formation = hires.FormationOf(ctx.State);
+            merc.OnFormation = id =>
+            {
+                if (!hires.SetFormation(ctx.State, id)) return false;
+                redrawCell(); // 판은 연 채로 칸의 진형 그림만
+                return true;
+            };
+            CorpsSheet.Open(ctx, root, new CorpsSheetSpec { Title = ctx.T("ui.sortie.board"), General = HireText.General(ctx, l), Merc = merc });
         }
 
         /// <summary>판 칸 카드를 꾹 눌러 끌기: 놓인 칸으로 (있던 것과는 자리를 바꿈), 판 밖이면 그대로 돌아옴 (2027-01-02 사용자 — 빼기는 −).</summary>
@@ -417,12 +440,7 @@ namespace Game.Unity.Screens
             GeneralPicker.Open(ctx, root, ctx.T("ui.army.pickTitle"), items, hires == null || MercSeat(ed) != null ? null : (list, close) =>
             {
                 var l = hires.Pick.Listing;
-                var card = Ui.Card(list, "Mercenary", 20, 10);
-                HireText.SetCard(ctx, card, HireText.Face(l), HireText.Name(ctx, l), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), ctx.T("ui.merc.tag"));
-                Ui.SetRing(card, Mathf.RoundToInt(UiStyle.CornerRadius), 4, MercGold);
-                var b = card.gameObject.AddComponent<Button>();
-                b.targetGraphic = card.GetComponent<Image>();
-                b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); close(); hires.MoveTo(spot.row, spot.col); _spot = null; Show(app); });
+                HireText.Card(ctx, root, list, l, () => { close(); hires.MoveTo(spot.row, spot.col); _spot = null; Show(app); });
             });
         }
 
@@ -511,7 +529,7 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 고른 군단 판 (아래에서 올라옴, R-174 — 2026-12-06 공용 부대 판 <see cref="CorpsSheet"/>): [부대] 탭과 같은 장수 부대 카드 (병종 · 인원 · 진형을 그 자리에서) + 이름 옆 ⇄ 장수 바꾸기 · 오른쪽 위 총대장 관. 빼기는 판 칸의 −.
         /// </summary>
-        private static void SelectedSheet(GameApp app, RectTransform root, int index, bool commander, HashSet<string> onFlags)
+        private static void SelectedSheet(GameApp app, RectTransform root, int index, bool commander, HashSet<string> onFlags, System.Action redrawCell)
         {
             var ctx = app.Context;
             var ed = Ed(ctx);
@@ -520,6 +538,7 @@ namespace Game.Unity.Screens
             CorpsSheet.Open(ctx, root, new CorpsSheetSpec
             {
                 Title = ctx.T(_host != null ? "ui.sortie.board" : "ui.army.sheetTitle"),
+                OnFormation = () => { ed.RefreshFromUnits(); redrawCell?.Invoke(); }, // 판은 연 채로: 사본에도 바로 넣어야 판을 닫고 공격해도 새 진형으로 나간다 (2027-01-02 고침)
                 OnChanged = Reopen, // 카드에서 부대 · 진형 바꿈 · 바로 치료 (R-189) → 판 다시 열기
                 GeneralId = c.GeneralId,
                 Commander = commander,
@@ -876,14 +895,27 @@ namespace Game.Unity.Screens
         private static readonly Color TreeColor = new Color(0.47f, 0.43f, 0.37f); // 병력 탭 뿌리 선과 같은 색
 
         /// <summary>용병 등록 카드로 그리기: Listed = 등록해 둔 것 (없으면 등록 전).</summary>
-        internal sealed class MercCard { public HireListing Listed; }
+        internal sealed class MercCard
+        {
+            public HireListing Listed;
+            /// <summary>고용하는(남의) 용병: 등록 사본으로 그리고 인원은 고정. 등급 자리 = 꼬리표 (용병 · 떠돌이).</summary>
+            public bool Hired;
+            public string Tag;
+            public Color TagColor;
+            /// <summary>진형 줄 (출진 편성 판): 지금 진형 · 고름 (되면 true).</summary>
+            public string Formation;
+            public System.Func<string, bool> OnFormation;
+            /// <summary>맨 아래 줄 (용병 고용 탭: 값 · 이력 · [고용]).</summary>
+            public System.Action<RectTransform> Foot;
+        }
         /// <summary>부대 판(CorpsSheet)에서 카드 위에 더하는 것: 오른쪽 위 총대장 관 (회색 → 누르면 금색) · 이름 옆 ⇄ 장수 바꾸기.</summary>
-        internal sealed class CardHead { public bool Commander; public System.Action OnCommander, OnSwap; }
-        private const float PriceH = 68f;
+        internal sealed class CardHead { public bool Commander; public System.Action OnCommander, OnSwap, OnFormation; }
+        internal const float PriceH = 68f;
 
         /// <summary>그 장수 카드의 높이 (목록이 카드를 만들기 전에 자리를 잡는다). pick = 고르기 모드 (진형 줄 없음).</summary>
         internal static float HeightOf(GameContext ctx, GeneralState g, HashSet<string> onFlags, bool pick, MercCard merc = null) =>
-            merc?.Listed != null ? FormTop + PriceH + 18f : TroopOf(ctx, g, onFlags, out _, out _) == null ? TroopTop + EmptyH + 20f : pick || merc != null ? TroopTop + TroopH + 18f : FormTop + FormH + 18f;
+            merc != null && merc.Hired && merc.Foot == null ? merc.OnFormation != null ? FormTop + FormH + 18f : TroopTop + TroopH + 18f
+            : merc?.Listed != null ? FormTop + PriceH + 18f : TroopOf(ctx, g, onFlags, out _, out _) == null ? TroopTop + EmptyH + 20f : pick || merc != null ? TroopTop + TroopH + 18f : FormTop + FormH + 18f;
 
         /// <summary>
         /// 장수 부대 카드 (공용, 2026-12-31 사용자가 고른 시안 A): 등급 색 테두리 하나 안에 장수 줄(초상 · 등급 · 이름 · Lv · 능력치 | 병종 적성),
@@ -893,12 +925,14 @@ namespace Game.Unity.Screens
         /// </summary>
         /// <param name="pick">고르기 모드 (공용 장수 고르기 판): 진형 줄을 빼고 카드 전체가 한 단추.</param>
         /// <param name="tag">꼬리표 (배치 · 맞바꿈 · 등록 중 등, 초록 띠).</param>
-        /// <param name="merc">용병 등록 카드 (2027-01-01 사용자 "부대 탭 카드처럼, 진형만 빼면"): 진형 줄 없음, 등록한 뒤에는 등록한 값으로 고정 + 값 · 이력 줄.</param>
+        /// <param name="merc">용병 등록 카드 (2027-01-01 사용자 "부대 탭 카드처럼, 진형만 빼면"): 진형 줄 없음, 등록한 뒤에는 등록한 값으로 고정 + 값 · 이력 줄. 고용하는 용병(Hired)도 같은 카드 (2027-01-02 사용자).</param>
         internal static RectTransform UnitCard(GameContext ctx, RectTransform root, RectTransform list, GeneralState g, string busy, System.Action redraw, System.Action pick = null, string tag = null, MercCard merc = null, CardHead head = null)
         {
             var listed = merc?.Listed;
+            var hired = merc != null && merc.Hired ? listed : null;
             string gid = g.GeneralId;
             var d = Cards.InfoOf(ctx, g);
+            if (hired != null) { d.Name = HireText.Name(ctx, hired); d.GradeName = merc.Tag; }
             var unit = GeneralUnits.Of(ctx.State, gid);
             // 깃발 파견 중이면 진형 (R-191) · 인원 (R-195: 병사가 집을 떠난 깃발이면 슬라이더 = 깃발 인원, 늘리면 집 예비에서 · 줄이면 집으로) 만 바꿀 수 있음. 병종은 그대로
             var onFlags = GeneralFilter.OnFlags(ctx);
@@ -908,7 +942,7 @@ namespace Game.Unity.Screens
             if (onFlag && fNow > 0) busy = ctx.T("ui.unit.onFlagCount", fNow.ToString("N0")); // "깃발에 n명"
             void Blocked() => Toast.Show(ctx.T(onFlag ? "ui.unit.busyTroops" : "ui.unit.busy", busy), bad: true);
 
-            var gradeColor = GradeLabel.ColorOf(d.Grade);
+            var gradeColor = hired != null ? FormationTabView.MercGold : GradeLabel.ColorOf(d.Grade);
             var card = Ui.Rect(list, "Unit_" + gid);
             Ui.Size(card, HeightOf(ctx, g, onFlags, pick != null, merc));
             var frame = Ui.Background(card, gradeColor);
@@ -951,7 +985,7 @@ namespace Game.Unity.Screens
                 Ui.Background(Ui.Place(Ui.Rect(card, "TreeH"), lineX, mid - 2.5f, Gutter - 10f - lineX, 5f), TreeColor).raycastTarget = false;
             }
             var pic = Ui.Place(Ui.Rect(card, "PortraitBox"), 24f, HeadTop, Face, Face);
-            new Portrait(pic, Face, true).Show(gid, d.Name, Palette.Ally);
+            new Portrait(pic, Face, true).Show(hired != null ? HireText.Face(hired) : gid, d.Name, Palette.Ally);
 
             // 오른쪽: 위 = 못 바꾸는 까닭(파견 · 포로) · 꼬리표 · 부상(누르면 바로 치료 창, R-189), 아래 = 병종 적성 (R-209)
             var (healCost, healLeft) = Cards.HealInfo(ctx, g);
@@ -990,7 +1024,7 @@ namespace Game.Unity.Screens
             var nh = nameRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             nh.spacing = 10; nh.childAlignment = TextAnchor.MiddleLeft;
             nh.childControlWidth = nh.childControlHeight = true; nh.childForceExpandWidth = nh.childForceExpandHeight = false;
-            if (d.GradeName != null) Pill(nameRow, d.GradeName, gradeColor, 36f, 20);
+            if (d.GradeName != null) Pill(nameRow, d.GradeName, hired != null ? merc.TagColor : gradeColor, 36f, 20);
             var nm = Ui.Label(nameRow, d.Name, 30, TextAnchor.MiddleLeft);
             nm.fontStyle = FontStyle.Bold;
             nm.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -1025,7 +1059,7 @@ namespace Game.Unity.Screens
             }
             else
             {
-                if (pick == null && merc == null) Branch(FormTop + FormH / 2f);
+                if (pick == null && (merc == null || merc.OnFormation != null)) Branch(FormTop + FormH / 2f);
                 Branch(TroopTop + TroopH / 2f);
                 var row = Span(card, "TroopRow", Gutter, 24f, TroopTop, TroopH);
                 var rowHit = Ui.Background(row, new Color(0f, 0f, 0f, 0f)); // 줄 어디를 눌러도 병종 판 (슬라이더는 따로)
@@ -1055,28 +1089,38 @@ namespace Game.Unity.Screens
                 var count = Ui.Label(Span(row, "Count", InfoX + 200f, 0f, 0f, 46f), "", 28, TextAnchor.MiddleRight);
                 count.horizontalOverflow = HorizontalWrapMode.Overflow; count.raycastTarget = false;
                 Ui.Fill(count.rectTransform);
-                void Count(long v) => count.text = "<b>" + v.ToString("N0") + "</b>" + Ui.Colored(" / " + cap.ToString("N0"), Palette.TextDim);
+                void Count(long v) => count.text = "<b>" + v.ToString("N0") + "</b>" + (hired != null ? "" : Ui.Colored(" / " + cap.ToString("N0"), Palette.TextDim));
                 Count(cur);
-                // 인원 = 슬라이더 (2026-12-01 사용자) — 끝까지 밀면 충원, 줄이면 예비로 돌려보냄, 손을 떼면 저장
-                long most = listed != null ? cap : System.Math.Max(1, System.Math.Min(cap, onFlag ? fNow + reserve : left));
-                if (onFlag) most = System.Math.Max(most, fNow);
-                var barBox = Span(row, "SliderBox", InfoX - 10f, -10f, 44f, 62f);
-                var (srow, sl) = Ui.AmountSlider(barBox, null, cur, 1, most, 100, Count, v =>
+                if (hired != null)
                 {
-                    if (onFlag && flagMove) { MoveFlagTroops(ctx, myFlag, gid, uid, fNow, v, redraw); return; }
-                    if (busy != null) { Blocked(); redraw(); return; }
-                    long before = unit.Troops; // 행동이 부대를 바로 고치므로 먼저 읽어 둠
-                    if (v == before) return;
-                    if (!ctx.Do(PlayerActionRunner.AssignUnit(gid, uid, v, unit.Formation))) { Toast.Show(ctx.T("ui.unit.failed"), bad: true); }
-                    else if (v > before) Toast.Show(ctx.T("ui.unit.refilled", (v - before).ToString("N0")));
-                    redraw();
-                }, 62, showValue: false);
-                Ui.Fill(srow);
-                bool movable = listed == null && (busy == null || (onFlag && flagMove));
-                sl.interactable = movable;
-                if (!movable) srow.gameObject.AddComponent<CanvasGroup>().alpha = 0.45f; // 못 끄는 슬라이더는 흐리게 (예전 사본 깃발 포함)
-                string qualityText = listed != null ? ctx.T("ui.merc.training", HireText.TrainingPct(listed.TrainingRaw)) : null;
-                if (qualityText == null) { var t = Cards.InfoOf(ctx, troopUnit); qualityText = ctx.T("ui.unit.quality", t.TrainingPct, t.Morale); }
+                    // 인원이 정해진 용병: 손잡이 없는 꽉 찬 막대
+                    var fixedBar = Ui.Background(Span(row, "Bar", InfoX, 0f, 66f, 18f), FlagViews.MineGreen);
+                    fixedBar.sprite = UiShapes.Rounded(9); fixedBar.type = Image.Type.Sliced; fixedBar.raycastTarget = false;
+                }
+                else
+                {
+                    // 인원 = 슬라이더 (2026-12-01 사용자) — 끝까지 밀면 충원, 줄이면 예비로 돌려보냄, 손을 떼면 저장
+                    long most = listed != null ? cap : System.Math.Max(1, System.Math.Min(cap, onFlag ? fNow + reserve : left));
+                    if (onFlag) most = System.Math.Max(most, fNow);
+                    var barBox = Span(row, "SliderBox", InfoX - 10f, -10f, 44f, 62f);
+                    var (srow, sl) = Ui.AmountSlider(barBox, null, cur, 1, most, 100, Count, v =>
+                    {
+                        if (onFlag && flagMove) { MoveFlagTroops(ctx, myFlag, gid, uid, fNow, v, redraw); return; }
+                        if (busy != null) { Blocked(); redraw(); return; }
+                        long before = unit.Troops; // 행동이 부대를 바로 고치므로 먼저 읽어 둠
+                        if (v == before) return;
+                        if (!ctx.Do(PlayerActionRunner.AssignUnit(gid, uid, v, unit.Formation))) { Toast.Show(ctx.T("ui.unit.failed"), bad: true); }
+                        else if (v > before) Toast.Show(ctx.T("ui.unit.refilled", (v - before).ToString("N0")));
+                        redraw();
+                    }, 62, showValue: false);
+                    Ui.Fill(srow);
+                    bool movable = listed == null && (busy == null || (onFlag && flagMove));
+                    sl.interactable = movable;
+                    if (!movable) srow.gameObject.AddComponent<CanvasGroup>().alpha = 0.45f; // 못 끄는 슬라이더는 흐리게 (예전 사본 깃발 포함)
+                }
+                var body = listed != null ? HireRules.UnitOf(listed) : troopUnit; // 등록 사본의 훈련 · 사기
+                string qualityText = body == null ? ctx.T("ui.merc.training", HireText.TrainingPct(listed.TrainingRaw)) : null;
+                if (qualityText == null) { var t = Cards.InfoOf(ctx, body); qualityText = ctx.T("ui.unit.quality", t.TrainingPct, t.Morale); }
                 var quality = Ui.Label(Span(row, "Quality", InfoX, 0f, 108f, 36f), qualityText, 23, TextAnchor.MiddleLeft, Palette.TextDim);
                 quality.raycastTarget = false;
                 Ui.Fill(quality.rectTransform);
@@ -1091,9 +1135,10 @@ namespace Game.Unity.Screens
                 var ob = ov.gameObject.AddComponent<Button>();
                 ob.targetGraphic = oi;
                 ob.onClick.AddListener(() => { Sfx.Play("click", 0.5f); pick(); });
+                merc?.Foot?.Invoke(Span(card, "Foot", Gutter, 24f, FormTop, PriceH)); // 덮개 위에: 아래 줄의 단추는 따로 눌림
                 return card;
             }
-            if (listed != null)
+            if (listed != null && hired == null)
             {
                 // 진형 자리에 값 · 이력
                 var foot = Span(card, "Price", Gutter, 24f, FormTop, PriceH);
@@ -1106,10 +1151,11 @@ namespace Game.Unity.Screens
                 Ui.Fill(past.rectTransform); past.rectTransform.offsetMax = new Vector2(-20f, 0f);
                 return card;
             }
-            if (troopUnit == null || merc != null) return card; // 진형은 부대를 편성한 다음에 · 용병 등록에는 진형 없음
+            if (hired != null ? merc.OnFormation == null : troopUnit == null || merc != null) return card; // 진형은 부대를 편성한 다음에 · 용병 등록에는 진형 없음
 
             // 3) 진형 줄: 아이콘 버튼 (테스트 탭과 같은 꼴), 늘 가로 스크롤 · 고른 것 초록 · 어울림 ★ · 안 배운 것 흐리게, 고르면 그 자리에서 색만 (스크롤 그대로)
-            string now = unit?.Formation;
+            string now = hired != null ? merc.Formation : unit?.Formation;
+            string suitFor = hired != null ? RetiredTroops.Of(hired.TroopType) : troopUnit.TroopType;
             var strip = Ui.HScrollRow(Span(card, "FormBox", Gutter, 16f, FormTop, FormH), "Forms", FormH, 8, 2);
             Ui.Fill((RectTransform)strip.parent.parent);
             var chips = new List<(string id, Button b)>();
@@ -1120,7 +1166,7 @@ namespace Game.Unity.Screens
                 var fb = Ui.Button(strip, "", null, 96, id == now ? Palette.ButtonActive : Palette.Button, 24);
                 Ui.Size(fb, 96, 116).flexibleWidth = 0;
                 FormationIcon.Add(fb.transform, Crowd(ctx, id), new Color(0.85f, 0.18f, 0.16f), 56f, 5f);
-                if (learned && GeneralUnits.Suits(ctx.Defs, troopUnit?.TroopType, id))
+                if (learned && GeneralUnits.Suits(ctx.Defs, suitFor, id))
                 {
                     var star = Ui.Label(fb.transform, "★", 22, TextAnchor.MiddleCenter, new Color(0.8f, 0.6f, 0.15f));
                     star.raycastTarget = false;
@@ -1144,6 +1190,7 @@ namespace Game.Unity.Screens
                         foreach (var (cid, cb) in chips) Ui.Recolor(cb, cid == id ? Palette.ButtonActive : Palette.Button);
                         Toast.Show(ctx.T(onFlag ? "ui.unit.formSetFlag" : "ui.unit.formSet", fname));
                     }
+                    if (hired != null) { if (merc.OnFormation(id)) Done(); return; }
                     if (onFlag)
                     {
                         // 깃발 수비 사본 먼저 (서버), 되면 집 부대 기록도 같은 진형으로
@@ -1152,6 +1199,7 @@ namespace Game.Unity.Screens
                     }
                     if (!ctx.Do(PlayerActionRunner.SetUnitFormation(gid, id))) { Toast.Show(ctx.T("ui.unit.failed"), bad: true); return; }
                     Done();
+                    head?.OnFormation?.Invoke();
                 });
             }
             Ui.MoreHint((RectTransform)strip.parent.parent, FormH, Palette.Card);
