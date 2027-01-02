@@ -15,6 +15,8 @@ namespace Game.Flow
         /// <summary>출진판 칸 (줄 0 = 앞, 칸 0 = 왼쪽). 없으면 아직 판에 세우지 않음 = 나가지 않음.</summary>
         public int? Row { get; set; }
         public int? Col { get; set; }
+        /// <summary>고른 진형 (R-211, 2027-01-02 사용자). 없으면 그 병종에 어울리는 진형 (<see cref="HireDraft.FormationOf"/>).</summary>
+        public string Formation { get; set; }
     }
 
     /// <summary>
@@ -55,6 +57,22 @@ namespace Game.Flow
             Pick.Row = Pick.Col = null;
         }
 
+        /// <summary>용병 부대의 진형: 고른 것, 없으면 그 병종에 어울리는 내가 쓸 수 있는 진형 (등록에는 진형이 없다). 쓸 수 있는 진형이 없으면 null.</summary>
+        public string FormationOf(CampaignState state)
+        {
+            if (IsEmpty) return null;
+            if (FormationAccess.Knows(_defs, state, Pick.Formation)) return Pick.Formation;
+            return GeneralUnits.BestFormation(_defs, state, RetiredTroops.Of(Pick.Listing.TroopType), null);
+        }
+
+        /// <summary>용병 부대의 진형을 고름. 내가 쓸 수 없는 진형이면 false.</summary>
+        public bool SetFormation(CampaignState state, string formation)
+        {
+            if (IsEmpty || !FormationAccess.Knows(_defs, state, formation)) return false;
+            Pick.Formation = formation;
+            return true;
+        }
+
         /// <summary>
         /// 용병이 선 칸. 세우지 않았으면 null. 그 칸에 내 부대가 들어왔으면 (군단 · 자동으로 판을 새로 채움) 첫 빈 칸, 판이 max 부대로 다 찼으면 null — 내 부대를 밀어내지 않는다.
         /// </summary>
@@ -92,8 +110,8 @@ namespace Game.Flow
             if (!l.IsSet) { error = Why.Of("hire.unitOnly"); return (comps, null); } // 예전 부대만 · 장수만 등록 (R-179)
             var hired = new HireRules(_defs).Resolve(new[] { new HireUse { ListingId = l.Id, Version = l.Version } }, id => id == l.Id ? l : null, hirerAccountId, state, out error);
             if (hired == null) return (comps, null);
-            var known = FormationAccess.Known(_defs, state);
-            if (known.Count == 0) { error = Why.Of("hire.noCorps"); return (comps, null); }
+            string formation = FormationOf(state);
+            if (formation == null) { error = Why.Of("hire.noCorps"); return (comps, null); }
 
             // 자리 없는 내 부대는 기본 자리부터 (군단 판과 같게) — 용병과 같은 칸에 서지 않게
             foreach (var c in comps)
@@ -106,7 +124,7 @@ namespace Game.Flow
             // 장수 id는 해석한 것으로: 남의 닉네임 장수는 avatar_hired — 등록의 id(avatar)를 쓰면 내 닉네임 장수가 용병 부대를 이끌었다 (2027-01-01 고침)
             comps.Add(new CorpsComposition
             {
-                GeneralId = hired.Generals[0].GeneralId, Formation = known[0], BoardRow = spot.row, BoardCol = spot.col,
+                GeneralId = hired.Generals[0].GeneralId, Formation = formation, BoardRow = spot.row, BoardCol = spot.col,
                 Picks = { new TroopPick { UnitId = unit.UnitId, Troops = unit.Troops, Hired = true } },
             });
             comps[comps.Count - 1].Role = Army.RoleOf(comps[comps.Count - 1]);

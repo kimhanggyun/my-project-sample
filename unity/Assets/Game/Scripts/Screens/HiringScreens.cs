@@ -214,22 +214,24 @@ namespace Game.Unity.Screens
             return (ctx.T(ctx.NextHires.IsEmpty ? "ui.merc.hire" : "ui.merc.swap"), true);
         }
 
-        /// <summary>용병 카드: 초상 · 이름 · Lv | 병종 · 인원 · 훈련, 아래 줄 = 값 · 이력 · [고용]. 누르면 자세히.</summary>
+        /// <summary>용병 카드 = 부대 탭과 같은 카드 (<see cref="HireText.Card"/>), 아래 줄 = 값 · 이력 · [고용]. 누르면 자세히.</summary>
         private static void ListingCard(GameApp app, RectTransform root, RectTransform body, HireListing l, (string text, bool on) state)
         {
             var ctx = app.Context;
             bool wanderer = Wanderers.IsWanderer(l.Id);
-            var card = Ui.Card(body, l.Id, 20, 10);
-            card.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => OpenDetail(app, root, l, state, () => { ctx.NextHires.Take(l); app.ShowMain("hiring"); }));
-            HireText.SetCard(ctx, card, HireText.Face(l), HireText.Name(ctx, l), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), wanderer ? ctx.T("ui.merc.wanderer") : null);
-            var row = Ui.Row(card, "Deal", 76, 16);
-            var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
-            Ui.Size(Icons.Value(ctx, row, l.PayWith, l.Price.ToString("N0"), 44, 32), 76, -1).flexibleWidth = 0;
-            Ui.Size(Ui.Label(row, wanderer ? "" : HireText.Short(ctx, l), 23, TextAnchor.MiddleLeft, Palette.TextDim), 76, -1, -1, 1);
-            var b = Ui.PrimaryButton(row, state.text, () => { ctx.NextHires.Take(l); app.ShowMain("hiring"); }, 72, 26);
-            Ui.Size(b, 72, 240).flexibleWidth = 0;
-            Ui.SetPrimaryEnabled(b, state.on);
+            void Hire() { ctx.NextHires.Take(l); app.ShowMain("hiring"); }
+            HireText.Card(ctx, root, body, l, () => OpenDetail(app, root, l, state, Hire), foot =>
+            {
+                const float H = UnitsTabView.PriceH;
+                var row = Ui.Fill(Ui.Row(foot, "Deal", H, 16));
+                var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+                h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+                Ui.Size(Icons.Value(ctx, row, l.PayWith, l.Price.ToString("N0"), 44, 32), H, -1).flexibleWidth = 0;
+                Ui.Size(Ui.Label(row, wanderer ? "" : HireText.Short(ctx, l), 23, TextAnchor.MiddleLeft, Palette.TextDim), H, -1, -1, 1);
+                var b = Ui.PrimaryButton(row, state.text, Hire, H, 26);
+                Ui.Size(b, H, 240).flexibleWidth = 0;
+                Ui.SetPrimaryEnabled(b, state.on);
+            });
         }
 
         /// <summary>
@@ -342,63 +344,29 @@ namespace Game.Unity.Screens
                 ? ctx.T("ui.hire.generalLine", ctx.GeneralName(l.GeneralId), l.Level) + (l.IsSet ? "  +  " + UnitPart(ctx, l) : "")
                 : ctx.T("ui.hire.unitLine", FormationTabView.TroopName(ctx, l.TroopType), l.Troops.ToString("N0"), Game.Foundation.Math.Fix.FromRaw(l.TrainingRaw).ToDisplayDouble().ToString("0.##"));
 
-        /// <summary>훈련도 % (Fix 원시값 → 0~100).</summary>
-        public static int TrainingPct(long trainingRaw) => (int)System.Math.Round(Game.Foundation.Math.Fix.FromRaw(trainingRaw).ToDisplayDouble() * 100);
+        /// <summary>훈련도 % (Fix 원시값 → 0~100, 부대 카드와 같이 내림).</summary>
+        public static int TrainingPct(long trainingRaw) => (int)(Game.Foundation.Math.Fix.FromRaw(trainingRaw) * 100).FloorToLong();
 
-        /// <summary>
-        /// 세트 카드 (용병 = 장수 + 부대, [부대] 탭 카드와 같은 꼴): 왼쪽 장수 초상 · 이름 · Lv, 오른쪽 병종 그림 · 병종 · 인원 · 훈련도 막대.
-        /// 자리는 앵커로 고정 (좌우 넘침 없게).
-        /// </summary>
-        public static void SetCard(GameContext ctx, RectTransform parent, string portraitId, string name, int level, string troopType, long troops, int trainingPct, string tag = null)
+        /// <summary>용병 장수 (등록 사본). 읽지 못하면 레벨만 아는 용병 장수.</summary>
+        internal static GeneralState General(GameContext ctx, HireListing l)
         {
-            var top = Ui.Rect(parent, "Set");
-            Ui.Size(top, 210);
-            const float GW = 230f;
-            var g = Ui.Rect(top, "General");
-            g.anchorMin = new Vector2(0f, 0f); g.anchorMax = new Vector2(0f, 1f); g.pivot = new Vector2(0f, 0.5f);
-            g.sizeDelta = new Vector2(GW, 0f); g.anchoredPosition = Vector2.zero;
-            var pic = Ui.Rect(g, "Portrait");
-            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 1f);
-            pic.sizeDelta = new Vector2(130, 130); pic.anchoredPosition = new Vector2(0f, -4f);
-            new Portrait(pic, 130, true).Show(portraitId, name, Palette.Ally);
-            if (tag != null)
-            {
-                // 초상 위 왼쪽 꼬리표 (떠돌이)
-                var tg = Ui.Place(Ui.Rect(g, "Tag"), 0, 0, 96, 36);
-                var ti = Ui.Background(tg, new Color(0.45f, 0.36f, 0.24f));
-                ti.sprite = UiShapes.Rounded(10); ti.type = UnityEngine.UI.Image.Type.Sliced; ti.raycastTarget = false;
-                var tl = Ui.Label(tg, tag, 21, TextAnchor.MiddleCenter, Ui.OnAccent);
-                tl.fontStyle = FontStyle.Bold; tl.raycastTarget = false;
-                Ui.Fill(tl.rectTransform);
-            }
-            var nm = Ui.Label(g, name, 26, TextAnchor.MiddleCenter);
-            nm.fontStyle = FontStyle.Bold; nm.horizontalOverflow = HorizontalWrapMode.Overflow; nm.raycastTarget = false;
-            nm.rectTransform.anchorMin = new Vector2(0f, 0f); nm.rectTransform.anchorMax = new Vector2(1f, 0f); nm.rectTransform.pivot = new Vector2(0.5f, 0f);
-            nm.rectTransform.sizeDelta = new Vector2(0f, 36f); nm.rectTransform.anchoredPosition = new Vector2(0f, 30f);
-            var lv = Ui.Label(g, "Lv." + level, 20, TextAnchor.MiddleCenter, Palette.TextDim);
-            lv.raycastTarget = false;
-            lv.rectTransform.anchorMin = new Vector2(0f, 0f); lv.rectTransform.anchorMax = new Vector2(1f, 0f); lv.rectTransform.pivot = new Vector2(0.5f, 0f);
-            lv.rectTransform.sizeDelta = new Vector2(0f, 28f); lv.rectTransform.anchoredPosition = Vector2.zero;
+            var g = HireRules.GeneralOf(l);
+            return g != null && ctx.Defs.Generals.ContainsKey(g.GeneralId ?? "") ? g : new GeneralState { GeneralId = AvatarGeneral.HiredId, Level = l.Level };
+        }
 
-            var slot = Ui.Rect(top, "Slot");
-            slot.anchorMin = Vector2.zero; slot.anchorMax = Vector2.one;
-            slot.offsetMin = new Vector2(GW + 12f, 0f); slot.offsetMax = Vector2.zero;
-            var sb = Ui.Background(slot, Palette.PictureBack);
-            sb.sprite = UiShapes.Rounded(14); sb.type = UnityEngine.UI.Image.Type.Sliced;
-            UiKit.PictureWell(sb);
-            var tp = Ui.TroopPicture(ctx, slot, troopType, 130);
-            tp.anchorMin = tp.anchorMax = new Vector2(0f, 0.5f); tp.pivot = new Vector2(0f, 0.5f);
-            tp.sizeDelta = new Vector2(130, 150); tp.anchoredPosition = new Vector2(10f, 0f);
-            var col = Ui.Rect(slot, "Info");
-            col.anchorMin = Vector2.zero; col.anchorMax = Vector2.one;
-            col.offsetMin = new Vector2(152f, 12f); col.offsetMax = new Vector2(-14f, -12f);
-            var cv = Ui.Column(col, 6, 0);
-            cv.childAlignment = TextAnchor.MiddleLeft;
-            var tn = Ui.Label(col, FormationTabView.TroopName(ctx, troopType), 28, TextAnchor.MiddleLeft);
-            tn.fontStyle = FontStyle.Bold;
-            Ui.Size(tn, 40);
-            Ui.Size(Ui.Label(col, ctx.T("ui.merc.troops", troops.ToString("N0")), 30, TextAnchor.MiddleLeft), 44);
-            Ui.GaugeRow(col, ctx.T("ui.card.training"), trainingPct / 100f, Palette.Good, trainingPct + "%", null, 0f, 160f);
+        /// <summary>용병 카드 내용: 등급 자리에 "용병" 꼬리표 (market = 고용 목록: 떠돌이는 "떠돌이").</summary>
+        internal static UnitsTabView.MercCard CardOf(GameContext ctx, HireListing l, bool market = false)
+        {
+            bool wanderer = market && Wanderers.IsWanderer(l.Id);
+            return new UnitsTabView.MercCard { Listed = l, Hired = true, Tag = ctx.T(wanderer ? "ui.merc.wanderer" : "ui.merc.tag"), TagColor = wanderer ? new Color(0.45f, 0.36f, 0.24f) : FormationTabView.MercGold };
+        }
+
+        /// <summary>용병 카드 (2027-01-02 사용자 "우리 부대 편성이랑 비슷하게"): 부대 탭과 같은 카드, 인원 고정. foot = 맨 아래 줄 (고용 목록).</summary>
+        internal static RectTransform Card(GameContext ctx, RectTransform root, RectTransform list, HireListing l, System.Action onTap, System.Action<RectTransform> foot = null)
+        {
+            var merc = CardOf(ctx, l, foot != null);
+            merc.Foot = foot;
+            return UnitsTabView.UnitCard(ctx, root, list, General(ctx, l), null, null, onTap, merc: merc);
         }
 
         /// <summary>세트의 부대 (R-179): 병종 인원 · 훈련도.</summary>

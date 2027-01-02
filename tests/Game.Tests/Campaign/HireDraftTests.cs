@@ -124,6 +124,38 @@ namespace Game.Tests.Campaign
             Assert.False(draft.IsEmpty);
         }
 
+        [Fact(DisplayName = "용병 진형 (R-211): 처음은 그 병종에 어울리는 진형, 내가 쓸 수 있는 진형이면 바꿔서 나가고 인원은 그대로, 새 용병은 다시 처음부터")]
+        public void PicksFormation()
+        {
+            var state = Kit.Veteran();
+            var draft = new HireDraft(Kit.D);
+            Assert.Null(draft.FormationOf(state));
+            Assert.False(draft.SetFormation(state, "circle"));
+            var set = PlayerListing("seller"); // 기병 1000
+            draft.Take(set);
+            draft.MoveTo(2, 2);
+            string first = draft.FormationOf(state);
+            Assert.True(GeneralUnits.Suits(Kit.D, "cavalry", first), first);
+            CorpsComposition Merc() => draft.Build(state, "field", "me", out _).compositions.Single(c => c.Picks[0].Hired);
+            Assert.Equal(first, Merc().Formation);
+
+            Assert.True(draft.SetFormation(state, "circle"));
+            Assert.Equal(("circle", 1000L), (Merc().Formation, Merc().Picks[0].Troops));
+            Assert.False(draft.SetFormation(state, "nope"));
+            Assert.False(draft.SetFormation(state, null));
+            Assert.Equal("circle", draft.FormationOf(state)); // 안 되는 것을 골라도 그대로
+            draft.Lift(); draft.MoveTo(1, 1);
+            Assert.Equal("circle", Merc().Formation); // 내렸다 다시 세워도 남음
+            draft.Take(PlayerListing("other"));
+            Assert.Equal(first, draft.FormationOf(state));
+
+            // 카드에 보일 장수 · 부대 사본: 닉네임 장수는 용병 장수로, 훈련 · 사기는 등록한 값
+            Assert.Equal((AvatarGeneral.HiredId, 15), (HireRules.GeneralOf(set).GeneralId, HireRules.GeneralOf(set).Level));
+            Assert.Equal((state.FindUnit("cavalry").Training, state.FindUnit("cavalry").Morale), (HireRules.UnitOf(set).Training, HireRules.UnitOf(set).Morale));
+            Assert.Null(HireRules.GeneralOf(null));
+            Assert.Null(HireRules.UnitOf(new HireListing { UnitSnapshotJson = "{" }));
+        }
+
         [Fact(DisplayName = "용병 자리 (R-211): 내 부대를 밀어내지 않음 — 세운 칸에 내 부대가 들어오면 첫 빈 칸, 군단 수 한도까지 찼으면 서지 못함")]
         public void NeverReplacesMyUnit()
         {

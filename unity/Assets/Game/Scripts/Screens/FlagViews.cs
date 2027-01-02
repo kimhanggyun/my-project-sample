@@ -554,6 +554,9 @@ namespace Game.Unity.Screens
         /// <summary>판 제목 (수비진형 · 출진 편성 · 군단 편성).</summary>
         public string Title;
         public string GeneralId;
+        /// <summary>용병 (등록 사본으로 그림): 관 · ⇄ 없음, 진형만 고름.</summary>
+        public GeneralState General;
+        public UnitsTabView.MercCard Merc;
         public bool Commander;
         /// <summary>카드 오른쪽 위 회색 관을 누름 (총대장으로).</summary>
         public System.Action OnCommander;
@@ -565,6 +568,8 @@ namespace Game.Unity.Screens
         public float ExtraHeight;
         /// <summary>카드에서 부대를 바꾸거나 바로 치료한 뒤 (R-189): 판을 닫고 부름 — 화면 다시 그리기 · 판 다시 열기. null이면 닫기만.</summary>
         public System.Action OnChanged;
+        /// <summary>집 부대의 진형을 바꾼 뒤 (판은 연 채로): 판 칸만 다시 그리기.</summary>
+        public System.Action OnFormation;
     }
 
     /// <summary>
@@ -575,9 +580,9 @@ namespace Game.Unity.Screens
     {
         public static void Open(GameContext ctx, RectTransform root, CorpsSheetSpec s)
         {
-            var g = ctx.State.FindGeneral(s.GeneralId);
+            var g = s.General ?? ctx.State.FindGeneral(s.GeneralId);
             if (g == null) return;
-            float cardH = UnitsTabView.HeightOf(ctx, g, GeneralFilter.OnFlags(ctx), false);
+            float cardH = UnitsTabView.HeightOf(ctx, g, GeneralFilter.OnFlags(ctx), false, s.Merc);
             var (sheet, close) = Ui.BottomSheet(root, null, 56f + 68f + 14f + cardH + (s.Extra != null ? 14f + s.ExtraHeight : 0f) + 24f);
             Ui.Column(sheet, 14, 0);
             var top = Ui.Row(sheet, "Title", 68, 12);
@@ -586,9 +591,10 @@ namespace Game.Unity.Screens
             title.fontStyle = FontStyle.Bold;
             Ui.Size(title, 68, -1, -1, 1);
             Ui.Size(Ui.SecondaryButton(top, "✕", close, 64, 30), 64, 72).flexibleWidth = 0;
+            if (s.Merc != null) { UnitsTabView.UnitCard(ctx, root, sheet, g, null, null, merc: s.Merc); return; }
             UnitsTabView.UnitCard(ctx, root, sheet, g, UnitsTabView.BusyOf(ctx, g), () => { close(); s.OnChanged?.Invoke(); }, head: new UnitsTabView.CardHead
             {
-                Commander = s.Commander, OnCommander = s.OnCommander,
+                Commander = s.Commander, OnCommander = s.OnCommander, OnFormation = s.OnFormation,
                 OnSwap = s.ChangeItems == null ? null : (System.Action)(() =>
                 {
                     var items = s.ChangeItems();
