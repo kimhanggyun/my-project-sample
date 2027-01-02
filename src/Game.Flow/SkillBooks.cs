@@ -49,6 +49,19 @@ namespace Game.Flow
         ConditionNotMet,
     }
 
+    /// <summary>스킬 목록의 상태 (장수 카드 스킬 탭, 보이는 차례).</summary>
+    public enum SkillState
+    {
+        Innate,
+        Known,
+        /// <summary>지금 배울 수 있음 (책도 있음).</summary>
+        CanLearn,
+        /// <summary>능력치 · 조건은 됨, 책만 없음.</summary>
+        NeedBook,
+        /// <summary>능력치나 습득 조건이 모자람 (책이 있어도).</summary>
+        Lacking,
+    }
+
     /// <summary>습득 조건 하나의 진행 (화면 표시용).</summary>
     public sealed class LearnProgress
     {
@@ -113,6 +126,24 @@ namespace Game.Flow
             if (!MeetsStats(g, skill)) return LearnCheck.StatTooLow;
             if (!state.SkillLearnUnlocks.Contains(skill.Id) && !ConditionsMet(g, skill)) return LearnCheck.ConditionNotMet; // 금괴 해금은 조건 없이 (R-112)
             return LearnCheck.Ok;
+        }
+
+        /// <summary>목록에 보일 상태: 책보다 능력치 · 조건을 먼저 본다 (책을 사도 못 배우는 스킬을 살 수 있는 것처럼 보이지 않게). 금괴로 해금했으면 조건은 된 것.</summary>
+        public SkillState StateOf(CampaignState state, GeneralState g, SkillDef skill)
+        {
+            if (_defs.Generals.TryGetValue(g.GeneralId, out var d) && Contains(d.InnateSkills, skill.Id)) return SkillState.Innate;
+            if (Knows(g, skill.Id)) return SkillState.Known;
+            if (!MeetsStats(g, skill) || !(state.SkillLearnUnlocks.Contains(skill.Id) || ConditionsMet(g, skill))) return SkillState.Lacking;
+            return Owned(state, skill.Id) > 0 ? SkillState.CanLearn : SkillState.NeedBook;
+        }
+
+        /// <summary>모든 스킬을 보일 차례로: 고유 → 익힘 → 배울 수 있음 → 책 필요 → 부족. 같은 상태면 싼 책부터 (안 파는 것은 뒤), 그다음 데이터 차례.</summary>
+        public List<(SkillDef skill, SkillState state)> Listed(CampaignState state, GeneralState g)
+        {
+            var rows = new List<(SkillDef skill, SkillState state, long price, int at)>();
+            foreach (var s in _defs.Skills.Values) rows.Add((s, StateOf(state, g, s), Price(s.Id) ?? long.MaxValue, rows.Count));
+            rows.Sort((a, b) => a.state != b.state ? a.state.CompareTo(b.state) : a.price != b.price ? a.price.CompareTo(b.price) : a.at.CompareTo(b.at));
+            return rows.ConvertAll(x => (x.skill, x.state));
         }
 
         /// <summary>스킬북을 써서 배운다. 성공하면 책 한 권이 사라진다.</summary>

@@ -776,6 +776,7 @@ namespace Game.Flow
             flag.Defense = d;
             flag.GeneralIds = all;
             flag.GeneralId = all[0];
+            FlagRecords.Station(flag, add, now);
             LeaveHome(state, flag, add);
             return new PlantResponse { Ok = true, Reason = PlantReasons.Ok, Flag = flag };
         }
@@ -852,6 +853,7 @@ namespace Game.Flow
                 OwnerRank = state?.LordLevel ?? 0,
                 PlantedUnixSeconds = look ? now : 0, // 마스터는 그 자리에 없을 수 있다 (R-180 · R-199)
             };
+            FlagRecords.Station(flag, gids, now);
             CopyLosses(owners, accountId, flag);
             owners[check.FlagKey] = flag;
             LeaveHome(state, flag, gids);
@@ -863,7 +865,7 @@ namespace Game.Flow
         /// 모두 회수하면 깃발을 거둔다 — 쌓인 수입을 우편으로 보내고 장부에서 지운다. 회수한 군단의 남은 병사는 집으로 (R-195, state가 바뀜).
         /// </summary>
         public static RecallResponse Recall(TerritoryDefs territory, DefinitionSet defs, CampaignState state, string accountId, Dictionary<string, TerritoryOwner> owners,
-            RecallRequest req, long now, Action<string, Mail> sendMail)
+            RecallRequest req, long now, Action<string, Mail> sendMail, List<FlagDeed> deeds = null)
         {
             if (req?.FlagKey == null || !FlagDefs.IsFlagKey(req.FlagKey) || !owners.TryGetValue(req.FlagKey, out var flag)) return new RecallResponse { Ok = false, Reason = RecallReasons.NoFlag };
             if (flag.OwnerAccountId != accountId) return new RecallResponse { Ok = false, Reason = RecallReasons.NotMine };
@@ -875,6 +877,7 @@ namespace Game.Flow
             var left = on.FindAll(id => !take.Contains(id));
             foreach (var dc in flag.Defense?.Corps ?? new List<DefenseCorps>())
                 if (take.Contains(ReadGeneral(dc)?.GeneralId ?? "")) ComeHome(defs, state, dc);
+            FlagRecords.Left(deeds, flag, take, now); // 지킨 시간 (R-217)
             if (left.Count == 0)
                 return new RecallResponse { Ok = true, Reason = RecallReasons.Ok, Flag = null, Mail = TerritoryLedger.Release(territory, owners, req.FlagKey, now, sendMail) };
             var d = flag.Defense;
@@ -983,9 +986,10 @@ namespace Game.Flow
         /// </summary>
         public static void AfterSiege(TerritoryDefs territory, DefinitionSet defs, Dictionary<string, TerritoryOwner> owners, string flagKey, bool attackerWon,
             string attackerId, CampaignState attackerState, string attackerGeneralId, long at, Action<string, Mail> sendMail, Action<string, string> takeAlert = null, bool remove = false,
-            Dictionary<string, long> defenseLeft = null, TerritoryDefense garrison = null)
+            Dictionary<string, long> defenseLeft = null, TerritoryDefense garrison = null, List<FlagDeed> deeds = null)
         {
             if (territory?.Flags == null || !owners.TryGetValue(flagKey ?? "", out var old)) return;
+            FlagRecords.Defended(deeds, old, !attackerWon, at); // 수비 전적 · 잃음 · 지킨 시간 (R-217)
             EndSiege(old, takeAlert); // 준비 기록 · 수비자 알림 정리 (R-113)
             long until = at + territory.Flags.ProtectSeconds;
             if (!attackerWon) { old.ProtectedUntilUnixSeconds = until; ApplyLosses(old, defenseLeft); return; } // 수비 손실 반영 (R-193)
@@ -1007,6 +1011,8 @@ namespace Game.Flow
             CopyLosses(owners, attackerId, flag);
             flag.GeneralId = attackerGeneralId;
             flag.GeneralIds = attackerGeneralId == null ? null : new List<string> { attackerGeneralId };
+            if (attackerGeneralId != null) FlagRecords.Station(flag, flag.GeneralIds, at);
+            FlagRecords.Took(deeds, attackerId, attackerGeneralId);
             flag.RadiusM = RadiusOf(defs, attackerState);
             flag.ProtectedUntilUnixSeconds = until;
             // 수비 = 공격 장수 군단 (R-195: 서버가 세이브 저장 전에 CaptureGarrison으로 만들고 병사를 집에서 뺌). 없으면 예전처럼 사본

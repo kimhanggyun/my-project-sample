@@ -373,7 +373,9 @@ namespace Game.Flow
             if (v.Valid && flagKey != null)
             {
                 var after = SaveJson.Read(json);
-                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction), v.DefenseLeft, garrison);
+                var deeds = new List<FlagDeed>();
+                TerritoryFlags.AfterSiege(TerritoryData, _defs, _owners, flagKey, v.Winner == StoryFlow.PlayerTeam, AccountId, after, TerritoryFlags.AttackerGeneral(s, after), at, SendMail, TakeAlert, FlagActions.IsRemove(s.FlagAction), v.DefenseLeft, garrison, deeds);
+                FlagRecords.Apply(_flagRecords, deeds, AccountId);
             }
             else if (v.Valid && TerritoryBattles.Captures(s, v)) TerritoryLedger.Capture(TerritoryData, _owners, TerritoryBattles.RegionOf(s.StepId), AccountId, at, SendMail);
             if (v.Valid)
@@ -494,6 +496,9 @@ namespace Game.Flow
         private Game.Territory.TerritoryDefs TerritoryData => _territory ?? (_territory = TerritoryBattles.TryLoad(_source));
 
         public void GetTerritory(Action<TerritoryResponse> done) => done?.Invoke(TerritoryLedger.View(TerritoryData, _owners, AccountId, Now, a => AllianceBook.Of(_alliances, a)));
+        private readonly FlagRecordBook _flagRecords = new FlagRecordBook();
+        /// <summary>수비 · 깃발 기록 (R-217): 참고 서버와 같은 함수.</summary>
+        public void GetFlagRecords(Action<FlagRecordResponse> done) => done?.Invoke(FlagRecords.View(_flagRecords, _owners, AccountId, Now));
         public void GetTerritoryAround(string at, long radiusM, Action<TerritoryResponse> done) => GetTerritory(done); // 가짜 서버는 깃발이 적어 전체
 
         /// <summary>닉네임 (가짜: 나 하나, 시장의 npc는 "상인").</summary>
@@ -630,7 +635,9 @@ namespace Game.Flow
             LoadSave(_ => { });
             if (req != null && req.BaseRevision != 0 && req.BaseRevision != _save.Revision) { done?.Invoke(new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave, Save = Copy(_save) }); return; }
             var state = StateNow();
-            var r = TerritoryFlags.Recall(TerritoryData, _defs, state, AccountId, _owners, req, Now, (who, m) => SendMail(who, m));
+            var deeds = new List<FlagDeed>();
+            var r = TerritoryFlags.Recall(TerritoryData, _defs, state, AccountId, _owners, req, Now, (who, m) => SendMail(who, m), deeds);
+            FlagRecords.Apply(_flagRecords, deeds, AccountId);
             if (r.Ok) r.Save = KeepIfChanged(state); // 남은 병사가 집으로 (R-195)
             done?.Invoke(r);
         }

@@ -213,6 +213,9 @@ namespace Game.Online
         public void GetTerritory(Action<TerritoryResponse> done) =>
             _transport.Send("GET", OnlineRoutes.Territory(_game), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<TerritoryResponse>(body) : null));
 
+        public void GetFlagRecords(Action<FlagRecordResponse> done) =>
+            _transport.Send("GET", OnlineRoutes.FlagRecords(_game), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<FlagRecordResponse>(body) : null));
+
         public void GetTerritoryAround(string at, long radiusM, Action<TerritoryResponse> done) =>
             _transport.Send("GET", OnlineRoutes.TerritoryAround(_game, at, radiusM), null, Token, (status, body) => done?.Invoke(status == 200 ? Parse<TerritoryResponse>(body) : null));
 

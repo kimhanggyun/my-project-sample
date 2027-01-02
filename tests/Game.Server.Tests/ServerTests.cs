@@ -406,6 +406,10 @@ namespace Game.Server.Tests
             Assert.Equal(0, Game.Campaign.Roster.GeneralUnits.Of(after, gid).Troops);
             Assert.True(plant.Flag.Defense.Corps[0].FromHome);
             Assert.Equal(plant.Save.Revision, (await Read<CloudSave>(await me.GetAsync(Save))).Revision);
+            // 깃발 기록 (R-217): 나가 있는 동안은 파견 시각, 회수하면 기록이 생긴다
+            var records = await Read<FlagRecordResponse>(await me.GetAsync(OnlineRoutes.FlagRecords(game)));
+            Assert.Equal(plant.Flag.SinceUnixSeconds, records.OnFlagSince[gid]);
+            Assert.Empty(records.Generals);
             // 회수: 병사가 돌아옴
             var rec = await Read<RecallResponse>(await me.PostAsync(OnlineRoutes.TerritoryRecall(game), Body(new RecallRequest { FlagKey = plant.Flag.RegionId, BaseRevision = plant.Save.Revision })));
             Assert.True(rec.Ok, rec.Reason);
@@ -413,6 +417,9 @@ namespace Game.Server.Tests
             Assert.Equal(plant.Save.Revision + 1, rec.Save.Revision);
             Assert.Equal(home0, back.FindUnit(gu.UnitId).Troops);
             Assert.Equal(gu.Troops, Game.Campaign.Roster.GeneralUnits.Of(back, gid).Troops);
+            records = await Read<FlagRecordResponse>(await me.GetAsync(OnlineRoutes.FlagRecords(game)));
+            Assert.Empty(records.OnFlagSince);
+            Assert.Equal(0, records.Generals[gid].Lost);
         }
 
         [Fact(DisplayName = "R-42 깃발 꽂기 · 회수도 서버 시각까지 부상 회복을 먼저: 부상 기간이 끝난 장수(세이브에는 아직 부상)를 보내면 되고 저장한 세이브에서는 회복돼 있다 · 낡은 판 회수는 지금 세이브를 돌려줌 · 아직 부상 중이면 generalBusy")]

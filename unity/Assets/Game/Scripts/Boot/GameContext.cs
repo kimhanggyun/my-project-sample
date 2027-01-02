@@ -767,6 +767,9 @@ namespace Game.Unity.Boot
 
         public void LoadMail(Action<List<Mail>> done) => Online.GetMail(r => done?.Invoke(r?.Mail));
 
+        /// <summary>내 장수들의 수비 · 깃발 기록 (R-217). 닿지 않으면 null.</summary>
+        public void LoadFlagRecords(Action<FlagRecordResponse> done) => Online.GetFlagRecords(done);
+
         /// <summary>영토 주인 목록 (닿지 않으면 null, R-46).</summary>
         public void LoadTerritory(Action<TerritoryResponse> done) => Online.GetTerritory(done);
         /// <summary>지도 보기: 보는 가운데("위도,경도") · 반경(m) 주변 + 내 깃발 + 연합원 깃발만 (db.md 8.1, 읽기 줄이기).</summary>

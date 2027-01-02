@@ -53,6 +53,7 @@
 | `DELETE /v1/games/{game}/hire/listings/{id}` | 내 등록 해제 (남의 것·없는 것은 404) | 204 |
 | `GET /v1/games/{game}/mail` | 내 우편 (고용 보상). 받기는 행동 `mail.claim`, 받을 것 없는 우편(연합장이 됨) 지우기는 `mail.read` | `MailListResponse` |
 | `POST /v1/games/{game}/attendance` | 출석 (하루 한 번, 서버 시각, R-112). 받으면 보상 우편(`attendance`). 기록은 저장소 `WithAttendance` (세이브 밖) | `AttendanceResponse` (`ok` / `already` / `off`) |
+| `GET /v1/games/{game}/territory/records` | 내 장수들의 수비 · 깃발 기록 + 지금 파견 중인 장수의 파견 시각 (R-217). 기록은 저장소 `WithFlagRecords` (세이브 밖 — 메모리 `FlagRecords`, Firestore `players` 문서 `flagRec`). 깃발 장부가 바뀐 뒤 계정마다 더한다 | `FlagRecordResponse` |
 | `POST /v1/games/{game}/coupon` | 쿠폰 쓰기 (R-197, 본문 `CouponRequest` Code). 되면 보상 우편(`coupon`). 쿠폰 목록 · 계정이 쓴 코드는 저장소 `WithCoupons` (세이브 밖 — 메모리 `Coupons` · `CouponUses`, Firestore `games/{게임}/config/coupons` · 플레이어 문서 `cpn`). 거절도 200 | `CouponResponse` (`ok` / `unknown` / `used` / `expired` / `soldOut`) |
 | `GET` · `POST /v1/games/{game}/push/settings` | 푸시 알림 설정 (R-119): attacked · allyHelp · incomeFull 켬 · 끔 (처음 모두 켬) | `PushSettings` |
 | `POST /v1/games/{game}/push/token` | 기기 푸시 토큰(FCM) 등록 · 지우기 (`PushTokenRequest`: Token · Platform · Remove). 계정당 5개, 무효 토큰은 보낼 때 지움. 빈 토큰은 422 | 200 / 422 |

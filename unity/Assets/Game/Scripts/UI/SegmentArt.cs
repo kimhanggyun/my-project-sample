@@ -10,7 +10,7 @@ namespace Game.Unity.UI
     /// 색 셋: k(몸) · m(중간 · 얼굴 · 먼 산) · x(깃 · 창날 · 강조). 진짜 그림이 생기면 Resources/Ui/&lt;id&gt; 를 먼저 쓴다.
     /// 세그먼트 탭(2026-11-26 시안 B)은 <see cref="Get"/> (general · troop · formation).
     /// </summary>
-    public static class SegmentArt
+    public static partial class SegmentArt
     {
         private const float Scale = 4f; // 그림 좌표 1 = 4px (높이 44 → 176px)
 
@@ -131,6 +131,7 @@ namespace Game.Unity.UI
 
         private static Scene SceneOf(string id)
         {
+            if (id.StartsWith(SkillPrefix, System.StringComparison.Ordinal)) return SkillScene(id.Substring(SkillPrefix.Length));
             var s = new Scene { H = 44 };
             switch (id)
             {

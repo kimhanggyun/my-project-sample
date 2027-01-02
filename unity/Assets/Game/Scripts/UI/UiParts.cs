@@ -926,6 +926,19 @@ namespace Game.Unity.UI
             return row;
         }
 
+        /// <summary>둥근 막대 하나 (이름 · 값 없이, 가로는 남는 만큼).</summary>
+        public static RectTransform RoundBar(Transform parent, float ratio, Color color, float height = 18f)
+        {
+            var bar = Rect(parent, "Bar");
+            Size(bar, height, -1, -1, 1);
+            var back = Background(bar, Palette.Track);
+            back.sprite = UiShapes.Rounded(9);
+            back.type = Image.Type.Sliced;
+            back.raycastTarget = false;
+            Fillbar(bar, Mathf.Clamp01(ratio), color);
+            return bar;
+        }
+
         private static void Fillbar(RectTransform bar, float ratio, Color color)
         {
             if (ratio <= 0f) return;
@@ -1411,13 +1424,15 @@ namespace Game.Unity.UI
         }
 
         /// <summary>판 제목 줄: 굵은 제목 + 바로 옆 ⓘ (설명은 누를 때만). 오른쪽에 더 붙일 수 있게 줄을 돌려준다.</summary>
-        public static RectTransform InfoTitle(Transform parent, RectTransform overlayRoot, string title, string tip, int fontSize = 30, float height = 56)
+        /// <param name="font">제목 글꼴 (null = 본문 글꼴). 글자 길이를 이 글꼴로 재므로 만든 뒤에 바꾸지 않는다 (ⓘ가 제목에 붙었던 것, 2027-01-02).</param>
+        public static RectTransform InfoTitle(Transform parent, RectTransform overlayRoot, string title, string tip, int fontSize = 30, float height = 56, Font font = null)
         {
             var row = Row(parent, "InfoTitle", height, 12);
             var h = row.GetComponent<HorizontalLayoutGroup>();
             h.childForceExpandWidth = false; h.childForceExpandHeight = false; h.childAlignment = TextAnchor.MiddleLeft;
             var t = Label(row, title, fontSize, TextAnchor.MiddleLeft);
             t.fontStyle = FontStyle.Bold; t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (font != null) t.font = font;
             Size(t, height, t.preferredWidth + 4f).flexibleWidth = 0;
             if (tip != null) SmallInfo(row, a => TextTip(overlayRoot, a, tip), 42);
             Size(Rect(row, "Gap"), height, 0).flexibleWidth = 1;

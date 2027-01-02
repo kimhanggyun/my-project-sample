@@ -267,6 +267,11 @@ namespace Game.Tests.Battle
             Assert.True(b.UseSkill(a.Id, CrowdBattle.FireAttack, forest));
             int first = b.Burning.Count;
             Assert.True(first > 0);
+            // 불에 당한 부대는 한 전투에 한 번만 적힌다 · 놓은 편 (R-217)
+            var burnt = b.Commander(CrowdBattle.Enemy);
+            for (int t = 0; t < 30; t++) { Teleport(burnt, forest); b.Step(); }
+            var fire = Assert.Single(b.Notes, n => n.kind == Game.Battle.Model.Events.EventKinds.FireHit && n.army == burnt.Id);
+            Assert.Equal(CrowdBattle.Ally.ToString(), fire.data);
             int most = first;
             for (int t = 0; t < 100; t++) { b.Step(); most = System.Math.Max(most, b.Burning.Count); }
             _out.WriteLine($"fire: first {first}, most {most}");
@@ -364,6 +369,7 @@ namespace Game.Tests.Battle
             for (int t = 0; t < 10 && hider.Hidden; t++) { Teleport(walker, spot + new Vec(Fix.FromInt(5), Fix.Zero)); b.Step(); }
             Assert.False(hider.Hidden);
             Assert.True(b.AmbushHits > 0);
+            Assert.Equal(b.AmbushHits, b.Notes.Count(n => n.kind == Game.Battle.Model.Events.EventKinds.Ambushed)); // 장수 기록 (R-217)
             Assert.True(m0 - walker.Morale >= b.Rules.AmbushMorale - Fix.FromInt(2), $"{m0} -> {walker.Morale}");
         }
 

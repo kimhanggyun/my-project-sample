@@ -713,6 +713,18 @@ namespace Game.Server
             Query(G(gameCode, "players").WhereGreaterThan("susAt", sinceUnixSeconds).OrderByDescending("susAt").Limit(max))
                 .Select(d => (d.Id.Replace("%2F", "/").Replace("%25", "%"), FromJ<Game.Flow.SuspicionRecord>(d, "sus"))).Where(x => x.Item2 != null).ToList();
 
+        public FlagRecordBook FlagRecordsOf(string gameCode, string accountId) =>
+            FromJ<FlagRecordBook>(Read(Player(gameCode, accountId)), "flagRec") ?? new FlagRecordBook();
+
+        public void WithFlagRecords(string gameCode, string accountId, Action<FlagRecordBook> use) => Atomic(() =>
+        {
+            var r = Player(gameCode, accountId);
+            var b = FromJ<FlagRecordBook>(Read(r), "flagRec") ?? new FlagRecordBook();
+            use(b);
+            Put(r, new Dictionary<string, object> { ["flagRec"] = J(b) }, merge: true);
+            return 0;
+        });
+
         public T WithAttendance<T>(string gameCode, string accountId, Func<Game.Flow.AttendanceRecord, T> use) => Atomic(() =>
         {
             var r = Player(gameCode, accountId);
@@ -835,6 +847,13 @@ namespace Game.Server
                 {
                     if (!players.TryGetValue((g.Key, kv.Key), out var d)) players[(g.Key, kv.Key)] = d = new Dictionary<string, object>();
                     d["cpn"] = J(kv.Value);
+                }
+            foreach (var g in s.FlagRecords ?? new Dictionary<string, Dictionary<string, FlagRecordBook>>())
+                foreach (var kv in g.Value)
+                {
+                    if (kv.Value == null) continue;
+                    if (!players.TryGetValue((g.Key, kv.Key), out var d)) players[(g.Key, kv.Key)] = d = new Dictionary<string, object>();
+                    d["flagRec"] = J(kv.Value);
                 }
             foreach (var g in s.Suspicions ?? new Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>>())
                 foreach (var kv in g.Value)
