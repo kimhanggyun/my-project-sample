@@ -551,7 +551,7 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>카드 머리: 그림 아이콘 + 굵은 제목 (+ 오른쪽 꼬리표).</summary>
-        private RectTransform Head(RectTransform card, string icon, string title, Color ink, string mark = null)
+        private RectTransform Head(RectTransform card, string icon, string title, Color ink, string mark = null, string info = null)
         {
             var head = Ui.Row(card, "Head", 48, 12);
             var hh = head.GetComponent<HorizontalLayoutGroup>();
@@ -564,7 +564,14 @@ namespace Game.Unity.Screens
             img.raycastTarget = false;
             var t = Ui.Label(head, title, 28, TextAnchor.MiddleLeft, ink);
             t.fontStyle = FontStyle.Bold;
-            Ui.Size(t, 48, -1, -1, 1);
+            if (info == null) Ui.Size(t, 48, -1, -1, 1);
+            else
+            {
+                t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Ui.Size(t, 48, t.preferredWidth + 4f).flexibleWidth = 0;
+                Ui.SmallInfo(head, a => Ui.TextTip(Root, a, info), 42);
+                Ui.Size(Ui.Rect(head, "Gap"), 48, 0).flexibleWidth = 1;
+            }
             if (mark != null) Ui.Tag(head, mark, Palette.TextDim, 20, 44).GetComponent<LayoutElement>().flexibleWidth = 0;
             return head;
         }
@@ -575,7 +582,7 @@ namespace Game.Unity.Screens
         private void CouponCard(RectTransform body)
         {
             var card = Ui.Card(body, "Coupon", 20, 10);
-            Head(card, "ico.ticket", T("ui.coupon.title"), Palette.Text);
+            Head(card, "ico.ticket", T("ui.coupon.title"), Palette.Text, info: T("ui.coupon.hint"));
             var row = Ui.Row(card, "Row", 84, 10);
             row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
             var input = Ui.TextInput(row, T("ui.coupon.placeholder"), Game.Flow.Coupons.MaxLength, 84, 28);
@@ -599,20 +606,19 @@ namespace Game.Unity.Screens
             }, 84, 26);
             Ui.Size(take, 84, 180).flexibleWidth = 0;
             Ui.SetPrimaryEnabled(take, Ctx.OnlineEnabled);
-            Ui.Label(card, T(Ctx.OnlineEnabled ? "ui.coupon.hint" : "ui.coupon.offline"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
+            if (!Ctx.OnlineEnabled) Ui.Label(card, T("ui.coupon.offline"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
         }
 
         /// <summary>결제 (자리만, 2026-12-13 사용자 "일단 영역 확보"): 구매 내역은 준비 중. 구매 복원은 설정에 있다.</summary>
         private void PayCard(RectTransform body)
         {
             var card = Ui.Card(body, "Pay", 20, 8);
-            Head(card, "ico.card", T("ui.profile.pay"), Palette.Text);
+            Head(card, "ico.card", T("ui.profile.pay"), Palette.Text, info: T("ui.profile.payNote"));
             var row = Ui.Row(card, "History", 60, 10);
             var rh = row.GetComponent<HorizontalLayoutGroup>();
             rh.childForceExpandWidth = false; rh.childForceExpandHeight = false; rh.childAlignment = TextAnchor.MiddleLeft;
             Ui.Size(Ui.Label(row, T("ui.profile.payHistory"), 25, TextAnchor.MiddleLeft, Palette.TextDim), 60, -1, -1, 1);
             Ui.Tag(row, T("ui.settings.soon"), Palette.TextDim, 20, 44).GetComponent<LayoutElement>().flexibleWidth = 0;
-            Ui.Label(card, T("ui.profile.payNote"), 20, TextAnchor.MiddleLeft, Palette.TextDim);
         }
 
         /// <summary>마스터 카드 (검정): 관 아이콘 · "마스터 계정입니다" · [마스터 도구 열기] → 마스터 탭.</summary>
@@ -621,8 +627,7 @@ namespace Game.Unity.Screens
             slot.gameObject.SetActive(true);
             var card = Ui.Card(slot, "Master", 22, 12);
             card.GetComponent<Image>().color = Palette.ButtonActive;
-            Head(card, "ico.crown", T("ui.profile.master"), Ui.OnAccent);
-            Ui.Label(card, T("ui.profile.masterNote"), 21, TextAnchor.MiddleLeft, new Color(Ui.OnAccent.r, Ui.OnAccent.g, Ui.OnAccent.b, 0.62f));
+            Head(card, "ico.crown", T("ui.profile.master"), Ui.OnAccent, info: T("ui.profile.masterNote"));
             Ui.SecondaryButton(card, T("ui.profile.masterOpen"), () => App.ShowMain("master"), 84, 26);
         }
 

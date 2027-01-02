@@ -69,7 +69,7 @@ namespace Game.Tests.Campaign
             return r.Listing;
         }
 
-        [Fact(DisplayName = "용병 자리 (R-211): 내 부대는 그대로 두고 첫 빈 칸에 용병 군단 하나를 더함 — 장수는 그 용병 (내 닉네임 장수가 아님), 등록자를 알아봄 (배신 R-99)")]
+        [Fact(DisplayName = "용병 자리 (R-211): 내 부대는 그대로 두고 세운 빈 칸에 용병 군단 하나를 더함 — 장수는 그 용병 (내 닉네임 장수가 아님), 등록자를 알아봄 (배신 R-99)")]
         public void TakesEmptySpot()
         {
             var state = Kit.Veteran();
@@ -79,12 +79,14 @@ namespace Game.Tests.Campaign
             // 내 닉네임 장수도 같이 나가는 판
             var board = state.Compositions.Select(FormationEditor.Copy).ToList();
             board.Add(new CorpsComposition { GeneralId = AvatarGeneral.GeneralId, Formation = "square", BoardRow = 2, BoardCol = 2, Commander = true, Picks = { new TroopPick { UnitId = "cavalry", Troops = 500 } } });
+            draft.MoveTo(1, 1);
             var (comps, hired) = draft.Build(state, "field", "me", out var error, board);
             Assert.Null(error);
             Assert.Equal(board.Count + 1, comps.Count);
             var merc = comps.Single(c => c.Picks[0].Hired);
             Assert.Equal(AvatarGeneral.HiredId, merc.GeneralId);
             Assert.Equal((HireRules.UnitIdOf(set.Id), 1000L), (merc.Picks[0].UnitId, merc.Picks[0].Troops));
+            Assert.Equal((1, 1), (merc.BoardRow.Value, merc.BoardCol.Value));
             Assert.Equal(15, hired.Generals.Single(g => g.GeneralId == merc.GeneralId).Level);
             Assert.Equal("seller", hired.GeneralOwners[merc.GeneralId]);
             Assert.Equal(comps.Count, comps.Select(c => (c.BoardRow, c.BoardCol)).Distinct().Count()); // 모두 다른 칸
@@ -93,8 +95,37 @@ namespace Game.Tests.Campaign
             Assert.Equal(100, hired.Costs["gold"]);
         }
 
-        [Fact(DisplayName = "용병 자리 (R-211): 칸을 고르면 그 칸, 내 부대가 있으면 이번 공격은 그 부대 대신 (판 · 세이브 편성은 그대로), 총대장이었으면 내 첫 부대가 총대장")]
-        public void ReplacesMyUnit()
+        [Fact(DisplayName = "용병 자리 (R-211): 고용만 하면 판에 서지 않고 나가지도 값을 내지도 않음, 세우면 그 칸, 내리면 다시 안 나감")]
+        public void WaitsUntilPlaced()
+        {
+            var state = Kit.Veteran();
+            var board = state.Compositions.Select(FormationEditor.Copy).ToList();
+            for (int i = 0; i < 3; i++) { board[i].BoardRow = 0; board[i].BoardCol = i; }
+            var draft = new HireDraft(Kit.D);
+            draft.Take(PlayerListing("seller"));
+            Assert.Null(draft.SeatOn(board, 9));
+            var (comps, hired) = draft.Build(state, "field", "me", out var error, board);
+            Assert.Null(error);
+            Assert.Null(hired); // 값 없음
+            Assert.Equal(board.Select(c => c.GeneralId), comps.Select(c => c.GeneralId));
+            Assert.False(draft.IsEmpty); // 고용은 남음
+
+            draft.MoveTo(2, 2);
+            Assert.Equal((2, 2), draft.SeatOn(board, 9));
+            (comps, hired) = draft.Build(state, "field", "me", out _, board);
+            Assert.Equal(100, hired.Costs["gold"]);
+            Assert.Equal((2, 2), (comps[3].BoardRow.Value, comps[3].BoardCol.Value));
+            draft.MoveTo(3, 0); // 판 밖은 무시
+            Assert.Equal((2, 2), draft.SeatOn(board, 9));
+
+            draft.Lift();
+            Assert.Null(draft.SeatOn(board, 9));
+            Assert.Null(draft.Build(state, "field", "me", out _, board).hired);
+            Assert.False(draft.IsEmpty);
+        }
+
+        [Fact(DisplayName = "용병 자리 (R-211): 내 부대를 밀어내지 않음 — 세운 칸에 내 부대가 들어오면 첫 빈 칸, 군단 수 한도까지 찼으면 서지 못함")]
+        public void NeverReplacesMyUnit()
         {
             var state = Kit.Veteran();
             var board = state.Compositions.Select(FormationEditor.Copy).ToList();
@@ -102,27 +133,21 @@ namespace Game.Tests.Campaign
             board[0].Commander = true;
             var draft = new HireDraft(Kit.D);
             draft.Take(PlayerListing("seller"));
-            Assert.Equal((1, 0), draft.SpotOn(board)); // 안 골랐으면 첫 빈 칸
             draft.MoveTo(0, 0);
+            Assert.Equal((1, 0), draft.SeatOn(board, 9));
             var (comps, hired) = draft.Build(state, "field", "me", out var error, board);
             Assert.Null(error);
             Assert.NotNull(hired);
-            Assert.Equal(new[] { "general_b", "general_c", AvatarGeneral.HiredId }, comps.Select(c => c.GeneralId));
-            Assert.Equal((0, 0), (comps[2].BoardRow.Value, comps[2].BoardCol.Value));
-            Assert.Equal("general_b", comps.Single(c => c.Commander).GeneralId);
-            Assert.Equal("general_a", board[0].GeneralId);
-            Assert.Equal("general_a", state.Compositions[0].GeneralId);
-            draft.MoveTo(3, 0); // 판 밖은 무시
-            Assert.Equal((0, 0), draft.SpotOn(board));
+            Assert.Equal(new[] { "general_a", "general_b", "general_c", AvatarGeneral.HiredId }, comps.Select(c => c.GeneralId));
+            Assert.Equal("general_a", comps.Single(c => c.Commander).GeneralId);
+            Assert.Null(draft.SeatOn(board, 3)); // 한도 3에 내 부대 셋
 
-            // 판이 다 차면 총대장이 아닌 맨 뒤 부대 대신
             var full = new List<CorpsComposition>();
-            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) full.Add(new CorpsComposition { GeneralId = "g" + r + c, BoardRow = r, BoardCol = c, Commander = r == 2 && c == 2 });
-            draft.Take(PlayerListing("seller"));
-            Assert.Equal((2, 0), draft.SpotOn(full));
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) full.Add(new CorpsComposition { GeneralId = "g" + r + c, BoardRow = r, BoardCol = c });
+            Assert.Null(draft.SeatOn(full, 9));
             // 못 나가는 내 부대가 화면의 판에 있으면 그 칸은 비켜 선다 (보이는 자리 그대로)
-            var seen = new List<CorpsComposition> { new CorpsComposition { GeneralId = "out", BoardRow = 0, BoardCol = 1 } };
-            Assert.Equal((1, 0), draft.Build(state, "field", "me", out _, new List<CorpsComposition>(), seen).compositions.Select(c => (c.BoardRow.Value, c.BoardCol.Value)).Single());
+            var seen = new List<CorpsComposition> { new CorpsComposition { GeneralId = "out", BoardRow = 0, BoardCol = 0 } };
+            Assert.Equal((0, 1), draft.Build(state, "field", "me", out _, new List<CorpsComposition>(), seen).compositions.Select(c => (c.BoardRow.Value, c.BoardCol.Value)).Single());
         }
 
         [Fact(DisplayName = "용병 하나 (R-211): 다른 용병을 고르면 바뀜, 데려갈 수 없으면 까닭과 함께 내 편성은 그대로 (말없이 다른 편성이 나가지 않음)")]
@@ -136,7 +161,7 @@ namespace Game.Tests.Campaign
             draft.Take(b);
             Assert.False(draft.Has(a.Id));
             Assert.True(draft.Has(b.Id));
-            Assert.False(draft.Pick.Chosen); // 새 용병은 다시 빈 칸부터
+            Assert.Null(draft.Pick.Row); // 새 용병은 다시 세워야 함
             var two = new[] { new HireUse { ListingId = a.Id, Version = 1 }, new HireUse { ListingId = b.Id, Version = 1 } };
             Assert.Null(new HireRules(Kit.D).Resolve(two, id => id == a.Id ? a : b, "me", state, out var e2));
             Assert.Equal("hire.oneHired", e2);

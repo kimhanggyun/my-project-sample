@@ -236,6 +236,7 @@ namespace Game.Tests.Campaign
             var merc = Wanderers.Today(Kit.D, state, "me", now)[0];
             var draft = new HireDraft(Kit.D);
             draft.Take(merc);
+            draft.MoveTo(2, 1);
             var (comps, hired) = draft.Build(state, "field", "me", out var error);
             Assert.Null(error);
             var flow = new StoryFlow(Kit.D, Kit.Source, clock);

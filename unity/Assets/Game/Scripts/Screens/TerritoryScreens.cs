@@ -688,7 +688,7 @@ namespace Game.Unity.Screens
                         paint();
                         Refresh();
                     }, null, why, away ? Palette.Seal : Palette.TextDim, 156, 170);
-                    if (why != null && card.targetGraphic is Image cb) cb.color = Color.Lerp(Ui.GroupBack, Palette.Text, 0.08f); // 못 가는 장수: 상자 바탕보다 어둡게
+                    if (why != null && card.targetGraphic is Image cb) cb.color = Ui.GroupDim; // 못 가는 장수: 상자 바탕보다 어둡게
                     paint = FlagArmyCards.PickMark(card, () => _plantPick.Contains(gid), why == null);
                 }
                 if (gids.Count == 0) Ui.Size(Ui.Label(row, ctx.T("ui.filter.none"), 24, TextAnchor.MiddleLeft, Palette.TextDim), 170, 600);
@@ -2012,12 +2012,12 @@ namespace Game.Unity.Screens
 
         public override void Build()
         {
-            var (_, body, _, _) = Ui.TitledPage(Root, T("ui.siege.title"), null, infoGap: false);
+            var (_, body, _, right) = Ui.TitledPage(Root, T("ui.siege.title"), null, infoGap: false);
+            Ui.SmallInfo(right, a => Ui.TextTip(Root, a, T("ui.siege.prepNote")), 46);
             Ui.Column(body, 24, 40);
             Ui.Label(body, T("ui.siege.prep"), 34, TextAnchor.MiddleCenter);
             _count = Ui.Label(body, "", 120, TextAnchor.MiddleCenter, Palette.Seal);
             Ui.Size(_count, 200);
-            Ui.Label(body, T("ui.siege.prepNote"), 24, TextAnchor.MiddleCenter, Palette.TextDim);
             Ui.Button(body, T("ui.siege.cancel"), Cancel, 96, fontSize: 30);
             Tick(0f);
         }
@@ -2052,7 +2052,7 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 공격 준비 (R-186, 2027-01-02 사용자 시안): 제목 "n의 깃발" · 맵 · 반경 / 상자 셋 (생산 /시간 · 창고 ⓘ · 승리 조건 ⓘ) / 출진 편성 한 묶음 ([용병 ›] [자동 편성] · 군단 알약 · 장수 줄 · 판) / [관찰] [위임] [공격 개시 (n부대 · 병력)].
+    /// 공격 준비 (R-186, 2027-01-02 사용자 시안): 제목 "n의 깃발" · 맵 · 반경 / 상자 셋 (생산 /시간 · 창고 ⓘ · 승리 조건 ⓘ) / 장수 상자 / 용병 상자 / 출진 편성 상자 (빠른 편성 [n군단] [자동] · 3×3 판) / [관찰] [위임] [공격 개시 (n부대 · 병력)].
     /// 출진 편성 = 군대 › 군단 판 그대로 (라디오 · 등급 · 정렬 · 장수 줄 · 3×3 판 ▲ 진군 방향) — 고른 군단 편성의 사본만 고친다 (저장 · 되돌리기 · 전용 지형 없음).
     /// 군단 알약을 누르면 그 군단 편성을 다시 불러옴 (군단 편성은 안 바뀜). 파견 중 · 부상 · 포로 · 병력 없음은 흐리게 + 띠, 출진 때 빠진다. 판은 전투 시작 · 군단 다시 누름까지 남는다.
     /// </summary>
@@ -2097,39 +2097,26 @@ namespace Game.Unity.Screens
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
             // 1) 상자 셋: 생산 /시간 · 창고 ⓘ · 승리 조건 ⓘ (깃발 판과 같은 상자). 깃발이 아니면 승패 조건 줄
             if (flagBattle && fo != null) FlagViews.PrizeBoxes(Ctx, Root, body, fo);
-            else FlagViews.RulesRow(Ctx, body, true);
+            else FlagViews.RulesRow(Ctx, Root, body, true);
 
-            // 2) 출진 편성 한 묶음: 머리 줄 (n / max ⓘ · [용병 ›] [자동 편성]) · 군단 알약 · 장수 줄 · 판
+            // 2) 장수 상자 (라디오 · 등급 · 정렬 · 장수 줄) — 깃발 꽂기 판과 같은 묶음 (2027-01-02 사용자 시안)
+            var hires = Ctx.HiresFor(StepId);
             int max = Game.Campaign.Roster.Army.Rank(Ctx.Defs, Ctx.State).Corps;
-            int ready = 0;
-            var merc = Ctx.HiresFor(StepId);
-            bool mercComes = !merc.IsEmpty && _hireError == null;
-            (int row, int col)? mercAt = mercComes ? merc.SpotOn(_board) : ((int row, int col)?)null;
-            foreach (var c in _board) if (Why(c) == null && mercAt != (c.BoardRow ?? 0, c.BoardCol ?? 1)) ready++; // 용병이 대신 서는 부대는 빼고
-            if (mercComes) ready++;
-            var box = Ui.Card(body, "SortieGroup", 12, 12);
-            var head = Ui.InfoTitle(box, Root, T("ui.sortie.boardCount", System.Math.Min(ready, max), max), T("ui.army.help"), 30, 60);
-            if (Ctx.HiringAvailable) Ui.Size(Ui.SecondaryButton(head, T("ui.sortie.mercenary"), OpenMercenaries, 54, 24), 54, 140).flexibleWidth = 0;
-            Ui.Size(Ui.SecondaryButton(head, T("ui.formation.autoAll"), () => { FormationTabView.AutoSortie(_ed); Redraw(); }, 54, 24), 54, 170).flexibleWidth = 0;
-            // 군단 알약: 누르면 그 군단 편성을 출진판에. 군대 편성과 같은 가로 스크롤 알약 (2026-12-01 사용자: 늘어나는 알약은 스크롤 — 전에는 칸을 좁혀 끼워 넣었음)
-            var armyKeys = new List<string>();
-            foreach (var k in Ctx.State.ArmyKeys()) if (Ctx.State.CompositionsFor(k).Count > 0) armyKeys.Add(k);
-            if (armyKeys.Count > 0)
-            {
-                var pills = Ui.HScrollRow(box, "Armies", 84, 10, 4);
-                foreach (var k in armyKeys)
-                {
-                    string key = k;
-                    FormationTabView.ArmyPill(pills, T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)), (k ?? "") == (_boardArmy ?? ""), () => { LoadArmy(key); Redraw(); });
-                }
-                ScrollMemory.Keep(pills, "sortie.armies");
-                Ui.MoreHint((RectTransform)pills.parent.parent, 84, Palette.Card);
-            }
-            if (!Ctx.HiresFor(StepId).IsEmpty) MercRow(box);
-            FormationTabView.SortieBoard(App, Root, box, _ed, Redraw, Ctx.HiresFor(StepId));
-            if (_leftOut > 0) Ui.Label(body, Ui.Colored(T("ui.army.leftOut", _leftOut), Palette.TextDim), 22, TextAnchor.MiddleRight);
+            bool seated = _hireError == null && hires.SeatOn(_board, max) != null;
+            var units = Ui.GroupBox(body, "UnitGroup", 12, 12);
 
-            // 3) 아래: 관찰 · 위임 (그림 + 글, 작게) · [공격 개시 (n부대 · 병력)]. 관찰 = 위임처럼 맡기고 전장 전체 보기로 시작 (2026-12-03 사용자)
+            // 3) 용병 상자: 고용 전 = [용병 고용 ›], 고용 뒤 = 그 용병 + [해고]
+            if (!hires.IsEmpty || Ctx.HiringAvailable) MercBox(body, hires, seated);
+
+            // 4) 출진 편성 상자: n / max ⓘ · 빠른 편성 [n군단 …] [자동] · 3×3 판
+            int ready = seated ? 1 : 0;
+            foreach (var c in _board) if (Why(c) == null) ready++;
+            var box = Ui.GroupBox(body, "SortieGroup", 12, 12);
+            Ui.InfoTitle(box, Root, T("ui.sortie.boardCount", System.Math.Min(ready, max), max), T("ui.army.help"), 30, 52);
+            QuickRow(box, hires, max);
+            FormationTabView.SortieBoard(App, Root, units, box, _ed, Redraw, _hireError == null ? hires : null);
+
+            // 5) 아래: 관찰 · 위임 (그림 + 글, 작게) · [공격 개시 (n부대 · 병력)]. 관찰 = 위임처럼 맡기고 전장 전체 보기로 시작 (2026-12-03 사용자)
             var observe = FootButton(footer, "ico.search", T("ui.sortie.observe"), () => Sortie(step, true, true));
             var delegated = FootButton(footer, "ico.group", T("ui.sortie.delegate"), () => Sortie(step, true));
             string attack = plan.Setup == null ? T("ui.sortie.attack") : T("ui.sortie.attackSum", plan.Compositions?.Count ?? 0, Ui.Compact(SortiePrep.PlayerTroops(plan), 1000));
@@ -2144,31 +2131,85 @@ namespace Game.Unity.Screens
             else if (!plan.Ok) Ui.Label(body, Ui.Colored(plan.Errors.Count > 0 ? WhyText.Of(Ctx, plan.Errors[0]) : T("ui.sortie.cannotStart"), Palette.Bad), Ui.FontSmall, TextAnchor.MiddleCenter);
         }
 
-        /// <summary>데려갈 용병 한 줄 (R-211): 초상 · 이름 · 부대 · 값 · [빼기]. 내 부대 대신이면 그 안내, 데려갈 수 없으면 까닭.</summary>
-        private void MercRow(RectTransform body)
+        private const string Auto = "auto";
+        /// <summary>마지막으로 누른 빠른 편성 (군단 키 · Auto)과 그때의 판. 판을 손으로 고치면 초록이 꺼진다.</summary>
+        private static string _quick, _quickBoard;
+
+        /// <summary>판에 선 장수와 칸 (빠른 편성 그대로인지 견줌).</summary>
+        private static string BoardKey()
         {
-            var hires = Ctx.HiresFor(StepId);
+            var at = new List<string>();
+            foreach (var c in _board) at.Add(c.BoardRow + "," + c.BoardCol + ":" + c.GeneralId);
+            at.Sort(System.StringComparer.Ordinal);
+            return string.Join("|", at);
+        }
+
+        /// <summary>빠른 편성 (2027-01-02 사용자): 누르면 아래 판이 그 군단 편성 · 자동 편성으로 채워진다. 군단이 늘면 가로 스크롤.</summary>
+        private void QuickRow(RectTransform box, HireDraft hires, int max)
+        {
+            if (_quickBoard == null) _quickBoard = BoardKey();
+            bool same = _quickBoard == BoardKey();
+            var row = Ui.Row(box, "Quick", 84, 14);
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
+            var name = Ui.Label(row, T("ui.sortie.quick"), 26, TextAnchor.MiddleLeft);
+            name.fontStyle = FontStyle.Bold; name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(name, 84, name.preferredWidth + 6f).flexibleWidth = 0;
+            var pills = Ui.HScrollRow(row, "Armies", 84, 10, 4);
+            Ui.Size((RectTransform)pills.parent.parent, 84, 0, -1, 1);
+            void Fill(string id, System.Action fill)
+            {
+                bool had = hires.SeatOn(_board, max) != null;
+                fill();
+                FormationTabView.SeatAll(_ed);
+                _quick = id; _quickBoard = null;
+                if (had && hires.SeatOn(_board, max) == null) { hires.Lift(); Toast.Show(T("ui.merc.offBoard"), bad: true); } // 새 편성이 판을 다 채움
+                Redraw();
+            }
+            foreach (var k in Ctx.State.ArmyKeys())
+            {
+                if (Ctx.State.CompositionsFor(k).Count == 0) continue;
+                string key = k;
+                FormationTabView.ArmyPill(pills, T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)), same && _quick == (k ?? ""), () => Fill(key ?? "", () => LoadArmy(key)));
+            }
+            FormationTabView.ArmyPill(pills, T("ui.sortie.quickAuto"), same && _quick == Auto, () => Fill(Auto, () => FormationTabView.AutoSortie(_ed)));
+            ScrollMemory.Keep(pills, "sortie.armies");
+            Ui.MoreHint((RectTransform)pills.parent.parent, 84, Ui.GroupBack);
+        }
+
+        /// <summary>
+        /// 용병 상자 (R-211, 2027-01-02 사용자): 고용 전 = 용병 ⓘ · [용병 고용 ›]. 고용 뒤 = 초상 · 이름 · 부대 · 판에 섰는지 · 값 · [해고] (해고하고 다시 고용).
+        /// 저절로 판에 서지 않는다 — 판의 + 를 누르면 고르기 판 맨 위에. 데려갈 수 없으면 까닭.
+        /// </summary>
+        private void MercBox(RectTransform body, HireDraft hires, bool seated)
+        {
+            var box = Ui.GroupBox(body, "Mercenary", 12, 6);
+            if (hires.IsEmpty)
+            {
+                var head = Ui.InfoTitle(box, Root, T("ui.merc.tag"), T("ui.merc.sheetTip"), 30, 64);
+                var icon = Ui.Rect(head, "Icon");
+                Ui.Size(icon, 44, 44).flexibleWidth = 0;
+                Icons.Centered(icon, "ico.recruit", 44f, Palette.Text);
+                icon.SetAsFirstSibling();
+                Ui.Size(Ui.SecondaryButton(head, T("ui.sortie.mercenary"), OpenMercenaries, 60, 26), 60, 220).flexibleWidth = 0;
+                return;
+            }
             var l = hires.Pick.Listing;
-            var card = Ui.Card(body, "Mercenary", 16, 6);
-            var row = Ui.Row(card, "Row", 84, 14);
+            var row = Ui.Row(box, "Row", 84, 14);
             var h = row.GetComponent<HorizontalLayoutGroup>();
             h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft;
             new Portrait(row, 76).Show(HireText.Face(l), HireText.Name(Ctx, l), Palette.Ally);
             var col = Ui.Rect(row, "Info");
             Ui.Size(col, 84, -1, -1, 1);
             Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
-            var n = Ui.Label(col, Ui.Colored(T("ui.merc.tag"), new Color(0.72f, 0.53f, 0.16f)) + "  " + HireText.Name(Ctx, l) + "  Lv." + l.Level, 27, TextAnchor.MiddleLeft);
+            var n = Ui.Label(col, Ui.Colored(T("ui.merc.tag"), FormationTabView.MercGold) + "  " + HireText.Name(Ctx, l) + "  Lv." + l.Level, 27, TextAnchor.MiddleLeft);
             n.fontStyle = FontStyle.Bold;
             Ui.Size(n, 42);
-            Ui.Size(Ui.Label(col, FormationTabView.TroopName(Ctx, l.TroopType) + " " + T("ui.merc.troops", l.Troops.ToString("N0")) + " · " + T("ui.merc.thisOnly"), 23, TextAnchor.MiddleLeft, Palette.TextDim), 36);
+            Ui.Size(Ui.Label(col, FormationTabView.TroopName(Ctx, l.TroopType) + " " + l.Troops.ToString("N0") + " · " + (seated ? Ui.Colored(T("ui.army.placed"), Palette.Good) : Ui.Colored(T("ui.merc.notPlaced"), Palette.Bad)), 23, TextAnchor.MiddleLeft, Palette.TextDim), 36);
             var price = Icons.Value(Ctx, row, l.PayWith, l.Price.ToString("N0"), 40, 27, Ctx.Resource(l.PayWith) < l.Price ? Palette.Bad : Palette.Text);
             Ui.Size(price, 84, -1).flexibleWidth = 0;
-            Ui.Size(Ui.SecondaryButton(row, T("ui.merc.swap"), OpenMercenaries, 64, 25), 64, 130).flexibleWidth = 0;
-            Ui.Size(Ui.DangerOutlineButton(row, T("ui.merc.drop"), () => { Ctx.ClearNextHires(); Redraw(); }, 64, 25), 64, 120).flexibleWidth = 0;
-            if (_hireError != null) { Ui.Label(card, Ui.Colored(T("ui.merc.cantCome", WhyText.Of(Ctx, _hireError)), Palette.Bad), 23); return; }
-            var spot = hires.SpotOn(_board);
-            var mine = _board.Find(c => c.BoardRow == spot.row && c.BoardCol == spot.col);
-            if (mine != null) Ui.Label(card, Ui.Colored(T("ui.merc.instead", Ctx.GeneralName(mine.GeneralId)), Palette.Good), 23);
+            Ui.Size(Ui.DangerOutlineButton(row, T("ui.merc.drop"), () => { Ctx.ClearNextHires(); Redraw(); }, 64, 25), 64, 130).flexibleWidth = 0;
+            if (_hireError != null) Ui.Label(box, Ui.Colored(T("ui.merc.cantCome", WhyText.Of(Ctx, _hireError)), Palette.Bad), 23);
         }
 
         private void Redraw() => App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
@@ -2191,7 +2232,8 @@ namespace Game.Unity.Screens
         /// <summary>그 군단 편성을 출진 편성 사본으로 (군단 판 편집기, 저장하지 않음 — R-186). 칸 없는 부대는 군단 판이 기본 자리부터 채운다.</summary>
         private void LoadArmy(string key)
         {
-            _boardArmy = key ?? "";
+            _boardArmy = _quick = key ?? "";
+            _quickBoard = null;
             _ed = new Game.Campaign.Roster.FormationEditor(Ctx.Defs, Ctx.State, key);
             _edState = Ctx.State;
             if (_ed.Draft.Count > 0 && !_ed.Draft.Exists(x => x.Commander)) _ed.Draft[0].Commander = true;
@@ -2232,8 +2274,6 @@ namespace Game.Unity.Screens
         /// <summary>용병을 데려갈 수 없는 까닭 (용병 줄에 보인다).</summary>
         private string _hireError;
         private List<Game.Campaign.Roster.CorpsComposition> _comps;
-        /// <summary>출진판에서 빠지는 부대 수 (파견 중 · 부상 · 포로 · 병력 없음).</summary>
-        private int _leftOut;
 
         /// <summary>
         /// 보낼 편성: 출진판에서 못 나가는 부대(파견 중 R-175 · 부상 · 포로 · 병력 없음)를 뺀 것, 앞줄부터 (계급 군단 수까지 — ForSortie).
@@ -2242,10 +2282,9 @@ namespace Game.Unity.Screens
         private List<Game.Campaign.Roster.CorpsComposition> BoardComps()
         {
             var list = new List<Game.Campaign.Roster.CorpsComposition>();
-            _leftOut = 0;
             var sorted = new List<Game.Campaign.Roster.CorpsComposition>(_board ?? new List<Game.Campaign.Roster.CorpsComposition>());
             sorted.Sort((a, b) => ((a.BoardRow ?? 0) * 3 + (a.BoardCol ?? 1)).CompareTo((b.BoardRow ?? 0) * 3 + (b.BoardCol ?? 1)));
-            foreach (var c in sorted) { if (Why(c) != null) _leftOut++; else list.Add(Copy(c)); }
+            foreach (var c in sorted) if (Why(c) == null) list.Add(Copy(c));
             // 총대장 하나 (빠진 부대가 총대장이었으면 첫 부대) — 총대장을 앞에 (계급 군단 수로 잘려도 남게)
             int cmd = list.FindIndex(x => x.Commander);
             if (cmd < 0 && list.Count > 0) { list[0].Commander = true; cmd = 0; }

@@ -48,7 +48,7 @@ namespace Game.Unity.Screens
             var next = ctx.NextHires;
             if (!next.IsEmpty)
             {
-                // 다음 공격에 데려갈 용병 + [빼기]
+                // 다음 공격에 데려갈 용병 + [해고]
                 var q = Ui.Row(header, "Queued", 64, 12);
                 var qh = q.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
                 qh.childForceExpandWidth = false; qh.childAlignment = TextAnchor.MiddleLeft;
@@ -142,10 +142,7 @@ namespace Game.Unity.Screens
             Ui.Label(list, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
             void Hire(HireListing l)
             {
-                var next = ctx.NextHires;
-                var old = next.IsEmpty ? null : next.Pick;
-                next.Take(l);
-                if (old != null && old.Chosen) next.MoveTo(old.Row.Value, old.Col.Value);
+                ctx.NextHires.Take(l);
                 onHired();
             }
             Fetch(ctx, () => list != null, (gres, sets) =>

@@ -24,7 +24,7 @@ namespace Game.Unity.Screens
         /// <summary>못 나가는 까닭: 있으면 초상 · 이름 · 까닭만.</summary>
         public string Out;
         public Color OutColor;
-        public bool Commander, Warn, Selected;
+        public bool Commander, Warn;
         /// <summary>오른쪽 위 꼬리표 (자세 · 용병). − 단추와 함께면 이름 아래.</summary>
         public string Tag, Tag2;
         public Color TagColor;
@@ -189,11 +189,6 @@ namespace Game.Unity.Screens
                 }
             }
             foreach (var gr in card.GetComponentsInChildren<Graphic>()) if (gr != frame) gr.raycastTarget = false;
-            if (s.Selected)
-            {
-                var ring = Ui.Fill(Ui.Rect(card, "SelRing")).gameObject.AddComponent<Image>();
-                ring.sprite = UiKit.Ring(16, 6); ring.type = Image.Type.Sliced; ring.fillCenter = false; ring.raycastTarget = false; ring.color = Palette.Good;
-            }
             // 누르는 것들 (카드 누름과 따로)
             if (full && s.TroopType != null)
             {
