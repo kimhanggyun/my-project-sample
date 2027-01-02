@@ -132,7 +132,7 @@ namespace Game.Unity.Screens
             var ctx = Ctx;
             var fd = ctx.Territory?.Flags;
             string map = Game.Flow.CrowdSorties.MapOf(fd, _flag);
-            var (header, body, footer, titleRight) = Ui.TitledPage(Root, T("ui.defBoard.title"), Leave, 120, false);
+            var (header, body, footer, _) = Ui.TitledPage(Root, T("ui.defBoard.title"), Leave, 120, false);
             InfoByTitle(header);
             var ids = Game.Flow.TerritoryFlags.GeneralsOf(_flag);
             _board.Places.RemoveAll(p => !ids.Contains(p.GeneralId));
@@ -142,7 +142,7 @@ namespace Game.Unity.Screens
             foreach (var p in _board.Places) if (p.AmbushPoint > _board.AmbushPoints.Count) { p.AmbushPoint = 0; p.Ambush = false; }
             _saved = _saved ?? OnlineJson.Write(_board); // 처음 자리(기본 자리 채움)까지가 "그대로"
 
-            // 함정 줄 (2027-01-02 사용자 시안): 그림 칸이 옆으로 밀리는 줄 — 종류가 늘어도 높이 그대로. 고르면 초록 + 아래에 그 함정 설명 한 줄, 지도를 눌러 놓기, 다시 누르면 풀림
+            // 함정 줄 (2027-01-02 사용자 시안): 그림 칸이 옆으로 밀리는 줄 — 종류가 늘어도 높이 그대로. 고르면 초록 (설명은 제목 옆 ⓘ에만), 지도를 눌러 놓기, 다시 누르면 풀림
             var field = FlagField.Of(ctx, map, FlagField.DefenderSpecs(ctx, _board.Places));
             _noCover = !HasCover(field);
             if (_noCover && _tool == Point) _tool = null;
@@ -150,7 +150,6 @@ namespace Game.Unity.Screens
             foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point }) ToolTile(tools, k);
             ScrollMemory.Keep(tools, "defBoard.tools");
             Ui.MoreHint((RectTransform)tools.parent.parent, ToolH, Palette.Background);
-            Ui.Size(Ui.Label(body, T(_tool == null ? "ui.defBoard.toolHow" : "ui.defBoard.toolDesc." + _tool), 24, TextAnchor.MiddleLeft, _tool == null ? Palette.TextDim : Palette.Text), 40);
 
             // 큰 전장 맵 (위 = 깃발 쪽)
             float w = Mathf.Min(GameApp.ReferenceWidth - 72f, 760f); // 2026-12-06 사용자 "맵이 너무 커": 폭 760 (높이 약 1,270), 가운데
@@ -167,12 +166,12 @@ namespace Game.Unity.Screens
             var cl = Ui.Label(counts, T("ui.defBoard.counts", _board.Traps.Count, maxTraps, _board.AmbushPoints.Count, maxPoints), 20, TextAnchor.MiddleCenter, Color.white);
             cl.fontStyle = FontStyle.Bold; cl.horizontalOverflow = HorizontalWrapMode.Overflow; cl.raycastTarget = false;
             counts.anchorMin = counts.anchorMax = counts.pivot = new Vector2(0f, 1f);
-            counts.sizeDelta = new Vector2(cl.preferredWidth + 28f, 38f); counts.anchoredPosition = new Vector2(10f, -10f);
-            var cb = Ui.Background(counts, new Color(0.08f, 0.08f, 0.10f, 0.8f)); cb.sprite = UiShapes.Rounded(19); cb.type = Image.Type.Sliced; cb.raycastTarget = false;
+            counts.sizeDelta = new Vector2(cl.preferredWidth + 28f, MapChipH); counts.anchoredPosition = new Vector2(10f, -10f);
+            var cb = Ui.Background(counts, MapChip); cb.sprite = UiShapes.Rounded(Mathf.RoundToInt(MapChipH / 2f)); cb.type = Image.Type.Sliced; cb.raycastTarget = false;
             cl.transform.SetAsLastSibling(); Ui.Fill(cl.rectTransform);
             if (_tool != null && _hint) PlaceHint();
             _hint = false;
-            MapButton(fd, titleRight, map);
+            MapButton(fd, map);
 
             // 파견 부대 (누르면 부대 판)
             Ui.InfoTitle(body, Root, T("ui.terr.unitsOut", ids.Count, FlagViews.MaxUnits), null, 26, 44);
@@ -215,7 +214,7 @@ namespace Game.Unity.Screens
             return false;
         }
 
-        /// <summary>제목 바로 옆 ⓘ: 자세 · 자리 옮기기 · 총대장.</summary>
+        /// <summary>제목 바로 옆 ⓘ: 자세 · 자리 옮기기 · 총대장 · 함정 놓는 법과 하는 일.</summary>
         private void InfoByTitle(RectTransform header)
         {
             var bar = header.Find("TitleBar");
@@ -365,20 +364,28 @@ namespace Game.Unity.Screens
         /// <summary>맵 한가운데 [맵 바꾸기] (2026-12-06 사용자 "맵 가운데로", 칸 · 함정이 적은 곳) (R-187): 바꾼 지 mapChangeHours 안이면 남은 시간 (누르면 알림).</summary>
         private RectTransform _mapBtn;
 
-        /// <summary>[⇄ 평원] (맵 이름 = 누르면 맵 바꾸기): 타이틀 줄 오른쪽 (타이틀과 같은 줄), 인장 빨강 바탕 · 흰 굵은 글 (2026-12-06 사용자 "색상은 좀 특별하게"). 기다리는 동안은 흐리게.</summary>
-        private void MapButton(FlagDefs fd, RectTransform parent, string map)
+        /// <summary>지도 위 칩 (왼쪽 위 함정 · 매복 수, 오른쪽 위 맵 바꾸기)의 높이 · 바탕.</summary>
+        private const float MapChipH = 46f;
+        private static readonly Color MapChip = new Color(0.08f, 0.08f, 0.10f, 0.8f);
+
+        /// <summary>[⇄ 평원] 맵 바꾸기: 지도의 오른쪽 위, 함정 수 칩과 같은 모양 (2027-01-02 사용자 — 제목 줄의 붉은 버튼은 뺌). 기다리는 중이면 흐린 글자 + 남은 시간.</summary>
+        private void MapButton(FlagDefs fd, string map)
         {
             long now = Ctx.Clock.UtcNow.ToUnixTimeSeconds();
             long ready = _flag.MapChangedAtUnixSeconds > 0 ? _flag.MapChangedAtUnixSeconds + (fd?.MapChangeSeconds ?? 86400) : 0;
             long left = ready - now;
-            string label = left > 0 ? T("ui.defBoard.mapWait", Wait(left)) : "⇄ " + FlagMaps.Name(Ctx, map);
-            var b = Ui.Button(parent, label, () => { if (left > 0) Toast.Show(T("ui.defBoard.mapWaitToast", Wait(left)), bad: true); else PickMap(fd); }, 64, left > 0 ? Palette.ButtonDisabled : Palette.Seal, 24);
+            string label = left > 0 ? T("ui.defBoard.mapWait", FlagMaps.Name(Ctx, map), Wait(left)) : "⇄ " + FlagMaps.Name(Ctx, map);
+            var b = Ui.Button(_field.Box, label, () => { if (left > 0) Toast.Show(T("ui.defBoard.mapWaitToast", Wait(left)), bad: true); else PickMap(fd); }, MapChipH, MapChip, 20);
             var bt = b.GetComponentInChildren<Text>();
-            bt.color = left > 0 ? Palette.TextDim : Color.white;
+            bt.color = new Color(1f, 1f, 1f, left > 0 ? 0.6f : 1f);
             bt.fontStyle = FontStyle.Bold;
             var rt = (RectTransform)b.transform;
             _mapBtn = rt;
-            Ui.Size(b, 64, bt.preferredWidth + 44f).flexibleWidth = 0;
+            var bi = (Image)b.targetGraphic; bi.sprite = UiShapes.Rounded(Mathf.RoundToInt(MapChipH / 2f)); bi.type = Image.Type.Sliced;
+            var ble = b.GetComponent<LayoutElement>(); if (ble == null) ble = b.gameObject.AddComponent<LayoutElement>();
+            ble.ignoreLayout = true;
+            rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.one;
+            rt.sizeDelta = new Vector2(bt.preferredWidth + 36f, MapChipH); rt.anchoredPosition = new Vector2(-10f, -10f);
         }
 
         private string Wait(long secs) => secs >= 3600 ? T("ui.defBoard.hours", (secs + 3599) / 3600) : T("ui.defBoard.minutes", System.Math.Max(1, (secs + 59) / 60));

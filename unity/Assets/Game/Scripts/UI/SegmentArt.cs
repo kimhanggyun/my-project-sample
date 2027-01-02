@@ -497,6 +497,20 @@ namespace Game.Unity.UI
                         Add(s, Ink.K, "M11.5 1.2 L20.5 4.6 L13.2 10.2Z");
                         return s;
                     }
+                case "ico.clock": // 시간당 생산: 시계 (2027-01-02)
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    AddRing(s, Ink.K, 12, 12, 10, 10, 2.2f);
+                    AddRect(s, Ink.K, 10.9f, 6, 2.2f, 7.2f);
+                    AddRect(s, Ink.K, 13.1f, 11, 4.2f, 2.2f);
+                    return s;
+                case "ico.store": // 창고: 지붕 · 기둥 · 쌓인 상자 (2027-01-02)
+                    s.W = 24; s.H = 24; s.Scale = 6;
+                    Add(s, Ink.K, "M12 2 L22.5 8.2 L22.5 10.8 L1.5 10.8 L1.5 8.2Z");
+                    AddRect(s, Ink.K, 3, 12, 2.4f, 9.5f);
+                    AddRect(s, Ink.K, 18.6f, 12, 2.4f, 9.5f);
+                    AddRect(s, Ink.K, 7.2f, 13, 9.6f, 3.6f);
+                    AddRect(s, Ink.K, 7.2f, 17.9f, 9.6f, 3.6f);
+                    return s;
                 case "ico.mail": // 문의: 봉투
                     s.W = 24; s.H = 24; s.Scale = 6;
                     AddRect(s, Ink.K, 2.5f, 5.5f, 19, 13.5f);
