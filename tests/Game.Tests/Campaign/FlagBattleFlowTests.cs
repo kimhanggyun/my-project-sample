@@ -286,7 +286,7 @@ namespace Game.Tests.Campaign
             }
         }
 
-        [Fact(DisplayName = "R-163 이긴 뒤: 뺏기 = 내 깃발 (맵 그대로), 없애기 = 깃발이 사라지고 쌓인 수입은 이전 주인에게")]
+        [Fact(DisplayName = "R-163 이긴 뒤: 뺏기 = 내 깃발 (맵 그대로), 없애기 = 깃발이 사라짐, 창고는 둘 다 이긴 사람 것 (R-216)")]
         public void TakeOrRemove()
         {
             var me = Kit.Veteran();
@@ -303,7 +303,8 @@ namespace Game.Tests.Campaign
             var mails = new List<(string who, Mail m)>();
             TerritoryFlags.AfterSiege(Defs, Kit.D, owners, rival2.RegionId, true, "me", me, "general_a", Now, (w, m) => mails.Add((w, m)), null, remove: true);
             Assert.False(owners.ContainsKey(rival2.RegionId));
-            Assert.Contains(mails, x => x.who == "rival" && x.m.Resource == "supply");
+            Assert.Contains(mails, x => x.who == "me" && x.m.Kind == MailKinds.TerritoryLoot && x.m.Resource == "supply");
+            Assert.Equal(MailKinds.FlagLost, Assert.Single(mails, x => x.who == "rival").m.Kind);
         }
 
         [Fact(DisplayName = "R-168 하루 잃는 상한: 주인이 그날 dailyLossCap개를 잃으면 남은 깃발은 다음 날(UTC)까지 못 침 · 새로 꽂은 깃발도 같음")]

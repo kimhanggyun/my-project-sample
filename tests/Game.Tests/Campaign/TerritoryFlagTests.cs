@@ -280,7 +280,7 @@ namespace Game.Tests.Campaign
             Assert.Equal(SiegeReasons.BadTarget, TerritoryFlags.StartSiege(defs, Kit.D, me, "me", owners, req, Now + 300, null).Reason); // 보호 중
         }
 
-        [Fact(DisplayName = "R-97 공성전 뒤: 이기면 이전 주인에게 쌓인 수입 우편 + 그 자리에 내 깃발(공격 장수 · 내 계급 반지름), 지든 이기든 보호 시간")]
+        [Fact(DisplayName = "R-97 · R-216 공성전 뒤: 이기면 징수하지 않은 창고는 이긴 사람에게 우편, 진 주인에게는 잃은 양 알림 + 그 자리에 내 깃발(공격 장수 · 내 계급 반지름), 지든 이기든 보호 시간")]
         public void AfterSiege()
         {
             var me = Kit.Veteran();
@@ -299,7 +299,35 @@ namespace Game.Tests.Campaign
             Assert.Equal(10000, f.RadiusM);
             Assert.Equal(Now + Flags.ProtectSeconds, f.ProtectedUntilUnixSeconds);
             Assert.Single(f.Defense.Corps);
-            Assert.Contains(mails, x => x.who == "rival" && x.m.Resource == "supply" && x.m.Amount == 3000);
+            // R-216: 두 시간 쌓인 창고 (군량 3,000 · 돈 16)는 빼앗은 사람 것, 진 주인은 받을 것 없는 알림 한 통
+            Assert.Equal(new[] { ("gold", 16L), ("supply", 3000L) }, mails.Where(x => x.who == "me").Select(x => (x.m.Resource, x.m.Amount)).OrderBy(x => x.Resource));
+            Assert.All(mails.Where(x => x.who == "me"), x => Assert.Equal((MailKinds.TerritoryLoot, rival.RegionId), (x.m.Kind, x.m.RegionId)));
+            var lost = Assert.Single(mails, x => x.who == "rival").m;
+            Assert.Equal((MailKinds.FlagLost, 0L, "gold:16,supply:3000"), (lost.Kind, lost.Amount, lost.Note));
+            Assert.Equal(3000, MailKinds.ReadAmounts(lost.Note)["supply"]);
+            Assert.Equal(Now, f.CollectedUnixSeconds); // 새 창고는 0부터
+        }
+
+        [Fact(DisplayName = "R-216 스스로 거두면 창고는 그대로 주인 것, 창고가 비었으면 이긴 사람에게 우편 없음 · 진 주인 알림에 잃은 양 없음")]
+        public void LootEdges()
+        {
+            var mine = Other("rival", "37.568,126.978", 3000);
+            mine.CollectedUnixSeconds = Now - 7200;
+            var owners = new Dictionary<string, TerritoryOwner> { [mine.RegionId] = mine };
+            var mails = new List<(string who, Mail m)>();
+            TerritoryLedger.Release(Defs, owners, mine.RegionId, Now, (w, m) => mails.Add((w, m)));
+            Assert.All(mails, x => Assert.Equal(("rival", MailKinds.TerritoryIncome), (x.who, x.m.Kind)));
+            Assert.Contains(mails, x => x.m.Resource == "supply" && x.m.Amount == 3000);
+
+            mails.Clear();
+            var empty = Other("rival", "37.568,126.978", 3000);
+            empty.CollectedUnixSeconds = Now;
+            owners[empty.RegionId] = empty;
+            TerritoryFlags.AfterSiege(Defs, Kit.D, owners, empty.RegionId, true, "me", Kit.Veteran(), "general_a", Now, (w, m) => mails.Add((w, m)));
+            var only = Assert.Single(mails);
+            Assert.Equal(("rival", MailKinds.FlagLost, (string)null), (only.who, only.m.Kind, only.m.Note));
+            Assert.True(MailKinds.ReadOnly(MailKinds.FlagLost));
+            Assert.Empty(MailKinds.ReadAmounts(null));
         }
 
         [Fact(DisplayName = "R-97 깃발 수입: 깃발마다 시간당 (군량 1,500 · 돈 8), 받으면 우편, 최대 24시간")]

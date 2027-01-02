@@ -984,9 +984,34 @@ namespace Game.Online
         public const string Coupon = "coupon";
         /// <summary>연합장이 됨 (R-214): 앞 연합장이 넘겼거나 나감. Note = 연합 이름, Amount 0. [확인] = mail.read로 지운다.</summary>
         public const string AllianceLeader = "allianceLeader";
+        /// <summary>깃발을 빼앗아 얻은 창고 (R-216): 자원 · 양 · RegionId. 전투 결과 화면이 곧바로 받는다.</summary>
+        public const string TerritoryLoot = "territoryLoot";
+        /// <summary>내 깃발을 빼앗김 (R-216): RegionId, Note = 잃은 창고 (<see cref="WriteAmounts"/>), Amount 0. [확인] = mail.read로 지운다.</summary>
+        public const string FlagLost = "flagLost";
 
         /// <summary>받을 것 없이 읽고 지우는 우편 (mail.read).</summary>
-        public static bool ReadOnly(string kind) => kind == AllianceLeader;
+        public static bool ReadOnly(string kind) => kind == AllianceLeader || kind == FlagLost;
+
+        /// <summary>자원 · 양을 한 줄로 ("gold:16,supply:3000", 없으면 null) — 받을 것 없는 우편의 Note에 적는다.</summary>
+        public static string WriteAmounts(IReadOnlyDictionary<string, long> amounts)
+        {
+            if (amounts == null || amounts.Count == 0) return null;
+            var parts = new List<string>();
+            foreach (var kv in amounts) parts.Add(kv.Key + ":" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return string.Join(",", parts);
+        }
+
+        /// <summary><see cref="WriteAmounts"/>를 되읽는다 (모르는 조각은 건너뜀).</summary>
+        public static SortedDictionary<string, long> ReadAmounts(string note)
+        {
+            var sum = new SortedDictionary<string, long>(StringComparer.Ordinal);
+            foreach (var part in (note ?? "").Split(','))
+            {
+                int at = part.IndexOf(':');
+                if (at > 0 && long.TryParse(part.Substring(at + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long v) && v > 0) sum[part.Substring(0, at)] = v;
+            }
+            return sum;
+        }
     }
 
     /// <summary>출석 결과 (R-112). 받았으면 Mail이 우편함에 들어가 있다.</summary>

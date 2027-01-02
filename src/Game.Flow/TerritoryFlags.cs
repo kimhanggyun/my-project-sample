@@ -979,7 +979,7 @@ namespace Game.Flow
 
         /// <summary>
         /// 공성전이 끝난 뒤 (R-97): 어느 쪽이 이기든 그 자리는 보호 시간 동안 다시 공격받지 않는다.
-        /// 공격자가 이기면 이전 주인에게 쌓인 수입을 우편으로 보내고, 그 자리에 공격자의 깃발 (장수 = 공격 군단 첫 장수, 수비 = 그 장수 군단 스냅샷, 반지름 = 공격자 계급).
+        /// 공격자가 이기면 징수하지 않은 창고는 공격자에게 우편으로 가고 (R-216), 그 자리에 공격자의 깃발 (장수 = 공격 군단 첫 장수, 수비 = 그 장수 군단 스냅샷, 반지름 = 공격자 계급).
         /// </summary>
         public static void AfterSiege(TerritoryDefs territory, DefinitionSet defs, Dictionary<string, TerritoryOwner> owners, string flagKey, bool attackerWon,
             string attackerId, CampaignState attackerState, string attackerGeneralId, long at, Action<string, Mail> sendMail, Action<string, string> takeAlert = null, bool remove = false,
@@ -993,8 +993,9 @@ namespace Game.Flow
             string mapId = old.MapId;
             if (remove)
             {
-                // 깃발 없애기 (R-163): 쌓인 수입은 이전 주인에게, 깃발은 장부에서 사라짐
-                TerritoryLedger.Release(territory, owners, flagKey, at, sendMail);
+                // 깃발 없애기 (R-163): 깃발은 장부에서 사라지고, 창고는 뺏기와 같이 이긴 사람 것 (R-216)
+                TerritoryLedger.Loot(territory, old, attackerId, at, sendMail);
+                owners.Remove(flagKey);
                 NoteLoss(defs, owners, loser, at);
                 return;
             }
