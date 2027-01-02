@@ -49,7 +49,7 @@ namespace Game.Unity.Screens
             foreach (var m in shown)
             {
                 string id = m;
-                var b = Ui.Button(row, Name(ctx, id), () => { Sfx.Play("click", 0.5f); onPick(id); }, 160, selected == id ? Palette.ButtonActive : Palette.Button, 20);
+                var b = Ui.Button(row, Name(ctx, id), () => { Sfx.Play("click", 0.5f); onPick(id); }, 160, selected == id ? Palette.ButtonActive : Palette.Card, 20);
                 Ui.Size(b, 160, 140);
                 var label = b.GetComponentInChildren<Text>();
                 label.alignment = TextAnchor.LowerCenter;

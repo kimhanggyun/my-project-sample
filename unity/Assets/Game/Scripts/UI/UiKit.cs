@@ -844,10 +844,18 @@ namespace Game.Unity.UI
             anim.OnPress = spec.Str("when", "always") == "press";
             if (v == "run")
             {
-                var road = Ui.Rect(b.transform, "KitRoad");
+                // 길 점선은 둥근 모서리 안쪽에서만 보이게 (RectMask2D는 네모라 모서리 밖으로 나왔다, 2027-01-02)
+                float cr = Mathf.Min(radius, height / 2f), up = Mathf.Max(0f, cr - 10f);
+                float inset = cr - Mathf.Sqrt(Mathf.Max(0f, cr * cr - up * up)) + 8f;
+                var lane = Ui.Rect(b.transform, "KitLane");
+                lane.anchorMin = new Vector2(0f, 0f); lane.anchorMax = new Vector2(1f, 0f);
+                lane.pivot = new Vector2(0f, 0f);
+                lane.offsetMin = new Vector2(inset, 10f); lane.offsetMax = new Vector2(-inset, 14f);
+                lane.gameObject.AddComponent<RectMask2D>();
+                var road = Ui.Rect(lane, "KitRoad");
                 road.anchorMin = new Vector2(0f, 0f); road.anchorMax = new Vector2(1f, 0f);
                 road.pivot = new Vector2(0f, 0f);
-                road.offsetMin = new Vector2(0f, 10f); road.offsetMax = new Vector2(56f, 14f);
+                road.offsetMin = new Vector2(0f, 0f); road.offsetMax = new Vector2(56f, 4f);
                 var ri = road.gameObject.AddComponent<Image>();
                 ri.sprite = Dash; ri.type = Image.Type.Tiled; ri.color = new Color(fx.r, fx.g, fx.b, 0.45f); ri.raycastTarget = false;
                 anim.Road = road;

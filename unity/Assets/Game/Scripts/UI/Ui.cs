@@ -354,6 +354,31 @@ namespace Game.Unity.UI
             return rt;
         }
 
+        /// <summary>판 안의 묶음 상자 바탕: 판 바탕보다 한 톤 어둡게 (안의 카드가 떠 보이게).</summary>
+        public static Color GroupBack => Color.Lerp(Palette.Background, Palette.Text, 0.07f);
+
+        /// <summary>묶음 상자 (2027-01-02 사용자 "영역화 · 묶음 느낌"): 한 톤 어두운 바탕 + 가는 테두리. Card는 판과 색이 같아 묶음이 보이지 않는 곳에.</summary>
+        public static RectTransform GroupBox(Transform parent, string name, int padding = 16, int spacing = 12)
+        {
+            var rt = Rect(parent, name);
+            var bg = Background(rt, GroupBack);
+            bg.sprite = UiShapes.Rounded(20); bg.type = Image.Type.Sliced;
+            Column(rt, spacing, padding);
+            SetRing(rt, 20, 2, Palette.Track);
+            return rt;
+        }
+
+        /// <summary>둥근 테두리 한 겹 (레이아웃에 끼지 않음).</summary>
+        public static Image SetRing(RectTransform rt, int radius, int width, Color color)
+        {
+            var ring = Fill(Rect(rt, "Ring"));
+            ring.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var img = ring.gameObject.AddComponent<Image>();
+            img.sprite = UiKit.Ring(radius, width); img.type = Image.Type.Sliced; img.fillCenter = false;
+            img.color = color; img.raycastTarget = false;
+            return img;
+        }
+
         /// <summary>목록 카드 왼쪽 강조 띠 (스타일 cardStrip일 때만, 자주 테마). 레이아웃에 끼지 않음.</summary>
         public static RectTransform Strip(RectTransform card)
         {

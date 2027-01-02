@@ -586,9 +586,9 @@ namespace Game.Unity.Screens
                 // 깃발전 전장 (R-168, 2026-11-28 사용자): 꽂을 때 분류 [야전 · 성새전 · 수상전]에서 고름
                 var fdm = ctx.Territory?.Flags;
                 if (_plantMap == null || fdm == null || !fdm.IsMap(_plantMap)) _plantMap = fdm?.DefaultMap ?? "crowd_plain";
-                FlagMaps.Picker(ctx, Ui.Card(content, "MapGroup", 16, 12), _plantMap, id => { _plantMap = id; Redraw(); });
+                FlagMaps.Picker(ctx, Ui.GroupBox(content, "MapGroup"), _plantMap, id => { _plantMap = id; Redraw(); });
             }
-            var group = Ui.Card(content, "UnitGroup", 16, 12);
+            var group = Ui.GroupBox(content, "UnitGroup"); // 전장 · 부대를 각각 한 상자로 (2027-01-02 사용자 시안)
             Ui.MidTabs(group, new[] { ("general", ctx.T("ui.terr.segGeneral")), ("army", ctx.T("ui.terr.segArmy")) }, _plantSeg, id => { _plantSeg = id; Redraw(); });
             // 고르는 자리 (2026-12-07 사용자 시안): [장수] = 라디오 + 가로 한 줄 장수 카드 (출진 편성과 같은 줄), [군단] = 군단 알약 (가로 스크롤) + 그 군단 카드 하나.
             // 두 탭의 높이가 같아 탭을 바꿔도 판이 움직이지 않고, 군단이 20개가 되어도 판 높이는 그대로
@@ -654,7 +654,7 @@ namespace Game.Unity.Screens
                     FormationTabView.ArmyPill(pills, ctx.T("ui.army.no", Game.Campaign.CampaignState.ArmyNumber(k)) + (kt != null ? " · " + ctx.T("situation." + kt) : ""), key == _plantArmy, () => PickArmy(key));
                 }
                 ScrollMemory.Keep(pills, "plant.armies");
-                Ui.MoreHint((RectTransform)pills.parent.parent, 84, Palette.Card);
+                Ui.MoreHint((RectTransform)pills.parent.parent, 84, Ui.GroupBack);
                 if (shown.Count == 0) Ui.Hint(area, ctx.T("ui.terr.armyNone"), 60);
                 else
                     FlagArmyCards.Draw(ctx, area, new[] { _plantArmy }, Why, key => _plantPick.Count > 0 && FlagArmyCards.IsWhole(ctx, key, Why, _plantPick), (key, recolor) => PickArmy(key));
@@ -688,11 +688,12 @@ namespace Game.Unity.Screens
                         paint();
                         Refresh();
                     }, null, why, away ? Palette.Seal : Palette.TextDim, 156, 170);
+                    if (why != null && card.targetGraphic is Image cb) cb.color = Color.Lerp(Ui.GroupBack, Palette.Text, 0.08f); // 못 가는 장수: 상자 바탕보다 어둡게
                     paint = FlagArmyCards.PickMark(card, () => _plantPick.Contains(gid), why == null);
                 }
                 if (gids.Count == 0) Ui.Size(Ui.Label(row, ctx.T("ui.filter.none"), 24, TextAnchor.MiddleLeft, Palette.TextDim), 170, 600);
                 ScrollMemory.Keep(row, "plant.generals" + _plantFilter);
-                Ui.MoreHint((RectTransform)row.parent.parent, 176, Palette.Card);
+                Ui.MoreHint((RectTransform)row.parent.parent, 176, Ui.GroupBack);
             }
             Refresh();
         }
@@ -1898,6 +1899,7 @@ namespace Game.Unity.Screens
         {
             var bg = card.targetGraphic as Image;
             Color off = bg != null ? bg.color : Palette.Card;
+            var ring = canPick ? PickRing((RectTransform)card.transform) : null; // 고름 = 초록 테두리 + ✓ (2027-01-02 사용자 시안)
             Image dot = null; Text mark = null;
             if (canPick)
             {
@@ -1913,12 +1915,18 @@ namespace Game.Unity.Screens
             void Paint()
             {
                 bool on = canPick && isOn();
-                if (bg != null) bg.color = on ? Palette.CellOn : off;
+                if (bg != null) bg.color = on ? PickBack : off;
+                if (ring != null) ring.enabled = on;
                 if (dot != null) { dot.color = on ? Palette.Good : new Color(Palette.TextDim.r, Palette.TextDim.g, Palette.TextDim.b, 0.35f); mark.text = on ? "✓" : ""; }
             }
             Paint();
             return Paint;
         }
+
+        /// <summary>고른 카드 바탕 (옅은 초록).</summary>
+        private static Color PickBack => Color.Lerp(Palette.Card, Palette.Good, 0.14f);
+
+        private static Image PickRing(RectTransform card, int radius = 0) => Ui.SetRing(card, radius > 0 ? radius : Mathf.RoundToInt(UiStyle.CornerRadius), 4, Palette.Good);
 
         /// <summary>
         /// 군단 카드 세로 목록: [n군단 · 전용 지형 · 보낼 수 있음 n/m] / 장수 얼굴 줄 (못 가는 장수 흐리게 + 까닭). 빈 군단은 빼고.
@@ -1926,8 +1934,8 @@ namespace Game.Unity.Screens
         /// </summary>
         public static void Draw(GameContext ctx, RectTransform parent, IList<string> keys, System.Func<string, string> why, System.Func<string, bool> isSelected, System.Action<string, System.Action> onPick)
         {
-            var cards = new List<(string key, Image bg)>();
-            void Recolor() { foreach (var (k, b) in cards) b.color = isSelected(k) ? Palette.CellOn : Palette.Card; }
+            var cards = new List<(string key, Image bg, Image ring)>();
+            void Recolor() { foreach (var (k, b, r) in cards) { bool on = isSelected(k); b.color = on ? PickBack : Palette.Card; r.enabled = on; } }
             foreach (var key0 in keys)
             {
                 string key = key0;
@@ -1939,8 +1947,8 @@ namespace Game.Unity.Screens
                 Ui.Size(card, 196);
                 var bg = Ui.Background(card, Palette.Card);
                 bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced;
-                cards.Add((key, bg));
                 var v = Ui.Column(card, 6, 14);
+                cards.Add((key, bg, PickRing(card, 14)));
                 v.childAlignment = TextAnchor.UpperLeft;
                 var head = Ui.Row(card, "Head", 40, 10);
                 head.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
@@ -2044,7 +2052,7 @@ namespace Game.Unity.Screens
     }
 
     /// <summary>
-    /// 공격 준비 (R-186, 2027-01-02 사용자 시안): 제목 "n의 깃발" · 맵 · 반경 / 상자 셋 (빼앗으면 바로 · 차지하면 /시간 · 승리 조건 ⓘ) / 출진 편성 한 묶음 ([용병 ›] [자동 편성] · 군단 알약 · 장수 줄 · 판) / [관찰] [위임] [공격 개시 (n부대 · 병력)].
+    /// 공격 준비 (R-186, 2027-01-02 사용자 시안): 제목 "n의 깃발" · 맵 · 반경 / 상자 셋 (생산 /시간 · 창고 ⓘ · 승리 조건 ⓘ) / 출진 편성 한 묶음 ([용병 ›] [자동 편성] · 군단 알약 · 장수 줄 · 판) / [관찰] [위임] [공격 개시 (n부대 · 병력)].
     /// 출진 편성 = 군대 › 군단 판 그대로 (라디오 · 등급 · 정렬 · 장수 줄 · 3×3 판 ▲ 진군 방향) — 고른 군단 편성의 사본만 고친다 (저장 · 되돌리기 · 전용 지형 없음).
     /// 군단 알약을 누르면 그 군단 편성을 다시 불러옴 (군단 편성은 안 바뀜). 파견 중 · 부상 · 포로 · 병력 없음은 흐리게 + 띠, 출진 때 빠진다. 판은 전투 시작 · 군단 다시 누름까지 남는다.
     /// </summary>
@@ -2087,7 +2095,7 @@ namespace Game.Unity.Screens
             FormationTabView.SeatAll(_ed); // 용병이 설 칸을 판과 같게 (R-211)
 
             var plan = Ctx.Flow.Prepare(Ctx.State, Request(false));
-            // 1) 작은 상자 셋: 빼앗으면 바로 · 차지하면 /시간 · 승리 조건 ⓘ. 깃발이 아니면 승패 조건 줄
+            // 1) 상자 셋: 생산 /시간 · 창고 ⓘ · 승리 조건 ⓘ (깃발 판과 같은 상자). 깃발이 아니면 승패 조건 줄
             if (flagBattle && fo != null) FlagViews.PrizeBoxes(Ctx, Root, body, fo);
             else FlagViews.RulesRow(Ctx, body, true);
 
