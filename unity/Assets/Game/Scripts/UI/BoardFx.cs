@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace Game.Unity.UI
 {
-    /// <summary>판 위 움직이는 꾸밈 (2027-01-02 사용자 시안): 총대장 칸의 금테 · 도는 빛, 지도 아래 안개 속 적군.</summary>
+    /// <summary>판 위 움직이는 꾸밈 (2027-01-02 사용자 시안): 총대장 칸의 은은하게 밝아지는 금테, 지도 아래 안개 속 적군.</summary>
     public static class BoardFx
     {
         public static readonly Color Gold = new Color(0.86f, 0.66f, 0.18f);
@@ -21,7 +21,7 @@ namespace Game.Unity.UI
             return dot;
         }
 
-        /// <summary>굵은 금테.</summary>
+        /// <summary>굵은 금테: 전체가 천천히 밝아졌다 어두워진다 (2027-01-02 사용자 — 도는 빛 대신).</summary>
         public static Image GoldRing(RectTransform at, int radius, int width)
         {
             var ring = Ui.Fill(Ui.Rect(at, "GoldRing"));
@@ -29,18 +29,8 @@ namespace Game.Unity.UI
             var img = ring.gameObject.AddComponent<Image>();
             img.sprite = UiKit.Ring(radius, width); img.type = Image.Type.Sliced; img.fillCenter = false; img.raycastTarget = false;
             img.color = Gold;
+            ring.gameObject.AddComponent<GoldPulse>().To = new Color(1f, 0.91f, 0.58f);
             return img;
-        }
-
-        /// <summary>테두리를 따라 천천히 도는 부드러운 빛.</summary>
-        public static void GlowRound(RectTransform at)
-        {
-            var g = Ui.Rect(at, "GlowRound");
-            g.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            g.sizeDelta = new Vector2(84f, 42f);
-            var img = Ui.Background(g, new Color(1f, 0.95f, 0.65f, 0.95f));
-            img.sprite = SegmentArt.Glow; img.raycastTarget = false;
-            g.gameObject.AddComponent<GlowRound>().Around = at;
         }
 
         /// <summary>지도 아래 안개 속 적군: 늘 같은 모양의 붉은 그림자 (적 정보가 아님) + 좌우로 흐르는 안개 + "?". 누름을 막지 않는다.</summary>
@@ -90,23 +80,16 @@ namespace Game.Unity.UI
         private void Move() => ((RectTransform)transform).anchoredPosition = Center + new Vector2(Mathf.Sin((Time.unscaledTime / Period + Phase) * Mathf.PI * 2f) * Sway, 0f);
     }
 
-    /// <summary>사각 테두리를 따라 한 바퀴 (Period초).</summary>
-    public sealed class GlowRound : MonoBehaviour
+    /// <summary>색이 천천히 밝아졌다 돌아옴 (Period초).</summary>
+    [RequireComponent(typeof(Graphic))]
+    public sealed class GoldPulse : MonoBehaviour
     {
-        public RectTransform Around;
-        public float Period = 4.5f;
+        public Color To = Color.white;
+        public float Period = 2.4f;
+        private Graphic _g;
+        private Color _from;
 
-        private void Update()
-        {
-            if (Around == null) return;
-            float w = Around.rect.width, h = Around.rect.height, all = 2f * (w + h);
-            if (all <= 0f) return;
-            float d = Time.unscaledTime / Period % 1f * all;
-            Vector2 p = d < w ? new Vector2(d - w / 2f, h / 2f)
-                : d < w + h ? new Vector2(w / 2f, h / 2f - (d - w))
-                : d < 2f * w + h ? new Vector2(w / 2f - (d - w - h), -h / 2f)
-                : new Vector2(-w / 2f, -h / 2f + (d - 2f * w - h));
-            ((RectTransform)transform).anchoredPosition = p;
-        }
+        private void Awake() { _g = GetComponent<Graphic>(); _from = BoardFx.Gold; }
+        private void Update() => _g.color = Color.Lerp(_from, To, 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime / Period * Mathf.PI * 2f));
     }
 }

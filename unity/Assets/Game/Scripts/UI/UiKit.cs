@@ -684,6 +684,17 @@ namespace Game.Unity.UI
             layer.offsetMax = new Vector2(0f, bleedUp);
         }
 
+        /// <summary>버튼 모양(알약 · 둥근 네모 …) 그대로 테두리를 바꿔 두른다.</summary>
+        public static void Outline(Button b, string role, int width, Color color)
+        {
+            var spec = Spec(role);
+            var le = b.GetComponent<LayoutElement>();
+            float h = le != null && le.preferredHeight > 0 ? le.preferredHeight : 100f;
+            int radius = spec.Variant == "pill" ? Mathf.RoundToInt(h / 2f) : spec.Variant == "square" ? 2 : Mathf.Max(2, Mathf.RoundToInt(spec.Num("radius", Mathf.Max(UiStyle.CornerRadius, 12))));
+            Remove(b.transform, "KitRing");
+            Layer(b.transform, "KitRing", Ring(radius, width), color, Image.Type.Sliced);
+        }
+
         /// <summary>
         /// 버튼 모양 입히기 (역할 button.* · 예전 Styled 역할): 색 · 글자색 · 높이 · 글자 크기, 변형 square · round · pill · icon · iconText · framed · scene, 테두리.
         /// 값이 없으면 그대로.
@@ -810,9 +821,9 @@ namespace Game.Unity.UI
         }
 
         /// <summary>출진 버튼 (button.sortie): 주요 버튼 + plain · run (말이 달리고 길 무늬가 흐름) · clash (검과 검이 맞부딪쳐 불꽃).</summary>
-        public static Button SortieButton(Transform parent, string text, Action onClick, float height)
+        public static Button SortieButton(Transform parent, string text, Action onClick, float height, int fontSize)
         {
-            var b = Ui.PrimaryButton(parent, text, onClick, height);
+            var b = Ui.PrimaryButton(parent, text, onClick, height, fontSize);
             var spec = Spec("button.sortie");
             if (spec.IsEmpty) return b;
             var img = (Image)b.targetGraphic;
@@ -1139,11 +1150,20 @@ namespace Game.Unity.UI
         public RectTransform Runner, Road, SwordL, SwordR, Spin, Flag;
         public Image Spark;
         private float _pressed = -99f;
+        private Button _button;
+        private void Awake() { _button = GetComponent<Button>(); }
 
         public void OnPointerDown(PointerEventData e) { _pressed = Time.unscaledTime; }
 
         private void Update()
         {
+            if (_button != null && !_button.interactable && Runner != null)
+            {
+                // 누를 수 없는 버튼: 말이 왼쪽에 멈춰 섬
+                Runner.gameObject.SetActive(true);
+                Runner.anchoredPosition = new Vector2(Runner.sizeDelta.x * 0.9f, 0f);
+                return;
+            }
             bool active = !OnPress || Time.unscaledTime - _pressed < 1.6f / Mathf.Max(0.1f, Speed);
             float t = Time.unscaledTime * Speed;
             float w = ((RectTransform)transform).rect.width;

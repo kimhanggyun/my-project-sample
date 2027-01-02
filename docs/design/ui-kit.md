@@ -65,7 +65,7 @@
 |---|---|---|
 | `button.primary` · `button.secondary` · `button.small` · `button.icon` · `button.back` · `button.sortie` | `square` (각진) · `round` (둥근) · `pill` (끝이 반원) · `icon` (아이콘만) · `iconText` (아이콘 + 글자) · `framed` (장식 테두리: 화살 꼬임 · 매듭 · 먹선) · `scene` (뒤에 흐린 그림, 세그먼트처럼) | 둥글기 · 테두리 두께 · 테두리 그림 id · 아이콘 id · 색 (바탕 · 테두리 · 글자) · 높이 · 글자 크기 · 눌림 효과 (어둡게 · 눌려 들어감) |
 | `button.back` (뒤로가기) | `chevron` (‹, 지금) · `bow` (활을 뒤로가기 모양으로) · `text` | 크기 · 색 |
-| `button.sortie` (출진) | `plain` · `run` (말 달림 + 길 무늬, 시안) · `clash` (검 부딪침) | 애니 켜기 · 언제 (늘 · 누를 때) · 속도 |
+| `button.sortie` (출진 — 병력을 내보내는 버튼: 공격 개시 · 깃발 꽂기 · 파견, 누를 수 없으면 말이 멈추고 흐림) | `plain` · `run` (말 달림 + 길 무늬, 시안) · `clash` (검 부딪침) | 애니 켜기 · 언제 (늘 · 누를 때) · 속도 |
 
 ### 4.3 탭 (`tabs.*`)
 

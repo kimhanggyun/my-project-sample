@@ -613,7 +613,7 @@ namespace Game.Unity.Screens
                 Ui.SetPrimaryEnabled(go, _plantPick.Count > 0 && together && !over);
                 Ui.FitSheet(content);
             }
-            go = Ui.PrimaryButton(content, "", () =>
+            go = Ui.SortieButton(content, "", () => // 병력을 내보내는 버튼 = 말 달리는 버튼 (2027-01-02 사용자)
             {
                 var req = reinforce ? new PlantRequest { FlagKey = reinforceKey, GeneralIds = new List<string>(_plantPick) }
                     : new PlantRequest { Location = here.ToString(), Target = target.ToString(), GeneralIds = new List<string>(_plantPick), MapId = _plantMap, KeepRange = !ctx.MasterIgnoreRange,
@@ -750,14 +750,9 @@ namespace Game.Unity.Screens
                 var foot = Ui.Row(parent, "Foot", 84, 14);
                 var fh = foot.GetComponent<HorizontalLayoutGroup>();
                 fh.childControlWidth = true; fh.childForceExpandWidth = true;
-                var back = Ui.SecondaryButton(foot, ctx.T("ui.terr.withdrawAll"), () =>
+                var back = Ui.DangerOutlineButton(foot, ctx.T("ui.terr.withdrawAll"), () =>
                     Ui.ConfirmDanger(root, ctx.T("ui.terr.withdrawAll"), ctx.T("ui.terr.recallConfirm"), ctx.T("ui.terr.withdrawAll"), () => Recall(app, root, flagKey, null), (ctx.T("ui.common.cancel"), () => { })), 84, 27);
                 Ui.Size(back, 84, 0).flexibleWidth = 1;
-                var bt = back.GetComponentInChildren<Text>(); bt.color = Palette.Danger; bt.fontStyle = FontStyle.Bold;
-                var edge = Ui.Fill(Ui.Rect(back.transform, "Edge"));
-                edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                var ei = edge.gameObject.AddComponent<Image>();
-                ei.sprite = UiKit.Ring(Mathf.Max(8, Mathf.RoundToInt(UiStyle.CornerRadius)), 4); ei.type = Image.Type.Sliced; ei.fillCenter = false; ei.raycastTarget = false; ei.color = Palette.Danger;
                 if (attacked) { back.interactable = false; Ui.Fade(back, false); }
                 long room = 0;
                 foreach (long a in TerritoryFlags.RefillFull(TerritoryFlags.RefillRows(ctx.Defs, ctx.State, flag))) room += a;
@@ -2099,10 +2094,14 @@ namespace Game.Unity.Screens
             // 2) 출진 편성 한 묶음: 머리 줄 (n / max ⓘ · [용병 ›] [자동 편성]) · 군단 알약 · 장수 줄 · 판
             int max = Game.Campaign.Roster.Army.Rank(Ctx.Defs, Ctx.State).Corps;
             int ready = 0;
-            foreach (var c in _board) if (Why(c) == null) ready++;
+            var merc = Ctx.HiresFor(StepId);
+            bool mercComes = !merc.IsEmpty && _hireError == null;
+            (int row, int col)? mercAt = mercComes ? merc.SpotOn(_board) : ((int row, int col)?)null;
+            foreach (var c in _board) if (Why(c) == null && mercAt != (c.BoardRow ?? 0, c.BoardCol ?? 1)) ready++; // 용병이 대신 서는 부대는 빼고
+            if (mercComes) ready++;
             var box = Ui.Card(body, "SortieGroup", 12, 12);
             var head = Ui.InfoTitle(box, Root, T("ui.sortie.boardCount", System.Math.Min(ready, max), max), T("ui.army.help"), 30, 60);
-            if (Ctx.HiringAvailable) Ui.Size(Ui.SecondaryButton(head, T("ui.sortie.mercenary"), () => App.ShowMain("hiring"), 54, 24), 54, 140).flexibleWidth = 0;
+            if (Ctx.HiringAvailable) Ui.Size(Ui.SecondaryButton(head, T("ui.sortie.mercenary"), OpenMercenaries, 54, 24), 54, 140).flexibleWidth = 0;
             Ui.Size(Ui.SecondaryButton(head, T("ui.formation.autoAll"), () => { FormationTabView.AutoSortie(_ed); Redraw(); }, 54, 24), 54, 170).flexibleWidth = 0;
             // 군단 알약: 누르면 그 군단 편성을 출진판에. 군대 편성과 같은 가로 스크롤 알약 (2026-12-01 사용자: 늘어나는 알약은 스크롤 — 전에는 칸을 좁혀 끼워 넣었음)
             var armyKeys = new List<string>();
@@ -2126,7 +2125,7 @@ namespace Game.Unity.Screens
             var observe = FootButton(footer, "ico.search", T("ui.sortie.observe"), () => Sortie(step, true, true));
             var delegated = FootButton(footer, "ico.group", T("ui.sortie.delegate"), () => Sortie(step, true));
             string attack = plan.Setup == null ? T("ui.sortie.attack") : T("ui.sortie.attackSum", plan.Compositions?.Count ?? 0, Ui.Compact(SortiePrep.PlayerTroops(plan), 1000));
-            var direct = Ui.PrimaryButton(footer, attack, () => Sortie(step, false), 100, 31);
+            var direct = Ui.SortieButton(footer, attack, () => Sortie(step, false), 100, 31);
             Ui.Size(direct, flexibleWidth: 1);
             // 못 누르면 흐리게 (까닭은 누를 때 토스트, 2026-12-06: 큰 빨간 오류 판은 뺌)
             bool ok = plan.Ok && Ctx.OnlineEnabled;
@@ -2153,10 +2152,11 @@ namespace Game.Unity.Screens
             var n = Ui.Label(col, Ui.Colored(T("ui.merc.tag"), new Color(0.72f, 0.53f, 0.16f)) + "  " + HireText.Name(Ctx, l) + "  Lv." + l.Level, 27, TextAnchor.MiddleLeft);
             n.fontStyle = FontStyle.Bold;
             Ui.Size(n, 42);
-            Ui.Size(Ui.Label(col, FormationTabView.TroopName(Ctx, l.TroopType) + " " + T("ui.merc.troops", l.Troops.ToString("N0")), 23, TextAnchor.MiddleLeft, Palette.TextDim), 36);
+            Ui.Size(Ui.Label(col, FormationTabView.TroopName(Ctx, l.TroopType) + " " + T("ui.merc.troops", l.Troops.ToString("N0")) + " · " + T("ui.merc.thisOnly"), 23, TextAnchor.MiddleLeft, Palette.TextDim), 36);
             var price = Icons.Value(Ctx, row, l.PayWith, l.Price.ToString("N0"), 40, 27, Ctx.Resource(l.PayWith) < l.Price ? Palette.Bad : Palette.Text);
             Ui.Size(price, 84, -1).flexibleWidth = 0;
-            Ui.Size(Ui.SecondaryButton(row, T("ui.merc.drop"), () => { Ctx.ClearNextHires(); Redraw(); }, 64, 25), 64, 130).flexibleWidth = 0;
+            Ui.Size(Ui.SecondaryButton(row, T("ui.merc.swap"), OpenMercenaries, 64, 25), 64, 130).flexibleWidth = 0;
+            Ui.Size(Ui.DangerOutlineButton(row, T("ui.merc.drop"), () => { Ctx.ClearNextHires(); Redraw(); }, 64, 25), 64, 120).flexibleWidth = 0;
             if (_hireError != null) { Ui.Label(card, Ui.Colored(T("ui.merc.cantCome", WhyText.Of(Ctx, _hireError)), Palette.Bad), 23); return; }
             var spot = hires.SpotOn(_board);
             var mine = _board.Find(c => c.BoardRow == spot.row && c.BoardCol == spot.col);
@@ -2164,6 +2164,9 @@ namespace Game.Unity.Screens
         }
 
         private void Redraw() => App.Show(new TerritorySortieScreen(_regionId, _location, _defense));
+
+        /// <summary>용병 고르기 판을 이 화면 위에 (2027-01-02 사용자: 용병 탭으로 넘어가지 않게).</summary>
+        private void OpenMercenaries() => HiringTabView.OpenSheet(App, Root, Redraw);
 
         /// <summary>아래 작은 단추 (그림 위 · 글 아래).</summary>
         private static Button FootButton(RectTransform footer, string icon, string text, System.Action act)

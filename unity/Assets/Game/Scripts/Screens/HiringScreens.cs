@@ -58,58 +58,154 @@ namespace Game.Unity.Screens
                 Ui.Size(Ui.SecondaryButton(q, ctx.T("ui.merc.drop"), () => { ctx.ClearNextHires(); app.ShowMain("hiring"); }, 56, 24), 56, 130).flexibleWidth = 0;
             }
             var loading = Ui.Label(body, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
+            Fetch(ctx, () => body != null, (gres, sets) =>
+            {
+                Object.Destroy(loading.gameObject);
+                if (gres == null) { Ui.Label(body, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
+                Filters(ctx, root, body, gres, sets, () => app.ShowMain("hiring"));
+                long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
+                var shown = Visible(sets);
+                foreach (var l in shown) ListingCard(app, root, body, l, State(ctx, gres, l, now));
+                if (shown.Count == 0) Ui.EmptyNote(body, ctx.T("ui.hire.empty"));
+            });
+        }
+
+        /// <summary>고용할 수 있는 용병 목록을 받는다 (내 등록 빼고, 등록자 닉네임까지). 못 받으면 gres = null. alive가 false면 (화면이 닫힘) 아무것도 안 함.</summary>
+        private static void Fetch(GameContext ctx, System.Func<bool> alive, System.Action<HireListResponse, List<HireListing>> done)
+        {
             ctx.LoadListings(HireKinds.General, gres =>
             {
-                if (body == null) return;
-                if (gres == null) { Object.Destroy(loading.gameObject); Ui.Label(body, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
+                if (!alive()) return;
+                if (gres == null) { done(null, null); return; }
                 // 용병 = 닉네임 장수 + 그 부대 한 세트 (R-179, 2026-12-02 사용자) — 내 등록은 빼고
                 var sets = gres.Listings.FindAll(l => l.IsSet && l.OwnerAccountId != ctx.AccountId);
                 foreach (var l in sets) l.TroopType = Game.Campaign.Roster.RetiredTroops.Of(l.TroopType); // 예전 첨병 등록 = 보병 (R-204)
                 var owners = new List<string>();
                 foreach (var l in sets) if (!Wanderers.IsWanderer(l.Id) && !owners.Contains(l.OwnerAccountId)) owners.Add(l.OwnerAccountId);
                 // 등록자 닉네임까지 받은 뒤 한 번만 그린다 (id → 닉네임으로 바뀌며 깜빡이지 않게)
-                ctx.LoadNames(owners, () =>
-                {
-                    if (body == null) return;
-                    Object.Destroy(loading.gameObject);
-                    // 한 줄: [정렬 ▾] [병종 ▾] … 고용 0 / 10 (등록이 없으면 거르기는 숨김, 2027-01-01 시안)
-                    var troopTypes = new List<string>();
-                    foreach (var l in sets) if (!troopTypes.Contains(l.TroopType)) troopTypes.Add(l.TroopType);
-                    if (_troop != null && !troopTypes.Contains(_troop)) _troop = null;
-                    var filters = Ui.Row(body, "Filters", 72, 12);
-                    filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                    filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
-                    if (sets.Count > 0)
-                    {
-                        var sortOpts = new List<(string, string)> { ("win", ctx.T("ui.merc.sort.win")), ("level", ctx.T("ui.merc.sort.level")), ("price", ctx.T("ui.merc.sort.price")) };
-                        Ui.PickButton(filters, root, ctx.T("ui.merc.sort." + _sort), sortOpts, _sort, id => { _sort = id; app.ShowMain("hiring"); }, 220);
-                        var troopOpts = new List<(string, string)> { ("", ctx.T("ui.merc.troopAll")) };
-                        foreach (var tt in troopTypes) troopOpts.Add((tt, FormationTabView.TroopName(ctx, tt)));
-                        Ui.PickButton(filters, root, _troop == null ? ctx.T("ui.merc.troopAll") : FormationTabView.TroopName(ctx, _troop), troopOpts, _troop ?? "",
-                            id => { _troop = id == "" ? null : id; app.ShowMain("hiring"); }, 240);
-                    }
-                    bool full = gres.DailyUsed >= gres.DailyMax;
-                    Ui.Size(Ui.Label(filters, ctx.T("ui.hire.daily", gres.DailyUsed, gres.DailyMax), 25, TextAnchor.MiddleRight, full ? Palette.Bad : Palette.TextDim), 72, -1, -1, 1);
-                    long Win(HireListing l) => l.Stats == null || l.Stats.Hires == 0 ? -1 : l.Stats.Wins * 1000 / l.Stats.Hires;
-                    // 유저 용병 먼저, 떠돌이 용병은 늘 그 아래 (R-212)
-                    sets.Sort((a, b) =>
-                    {
-                        int w = Wanderers.IsWanderer(a.Id).CompareTo(Wanderers.IsWanderer(b.Id));
-                        if (w != 0) return w;
-                        int by = _sort == "level" ? b.Level.CompareTo(a.Level) : _sort == "price" ? a.Price.CompareTo(b.Price) : Win(b).CompareTo(Win(a));
-                        return by != 0 ? by : string.CompareOrdinal(a.Id, b.Id);
-                    });
-                    long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
-                    int shown = 0;
-                    foreach (var l in sets)
-                    {
-                        if (_troop != null && l.TroopType != _troop) continue;
-                        shown++;
-                        ListingCard(app, root, body, l, State(ctx, gres, l, now));
-                    }
-                    if (shown == 0) Ui.EmptyNote(body, ctx.T("ui.hire.empty"));
-                });
+                ctx.LoadNames(owners, () => { if (alive()) done(gres, sets); });
             });
+        }
+
+        /// <summary>한 줄: [정렬 ▾] [병종 ▾] … 고용 0 / 10 (등록이 없으면 거르기는 숨김, 2027-01-01 시안).</summary>
+        private static void Filters(GameContext ctx, RectTransform root, RectTransform parent, HireListResponse gres, List<HireListing> sets, System.Action redraw)
+        {
+            var troopTypes = new List<string>();
+            foreach (var l in sets) if (!troopTypes.Contains(l.TroopType)) troopTypes.Add(l.TroopType);
+            if (_troop != null && !troopTypes.Contains(_troop)) _troop = null;
+            var filters = Ui.Row(parent, "Filters", 72, 12);
+            filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            filters.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childForceExpandWidth = false;
+            if (sets.Count > 0)
+            {
+                var sortOpts = new List<(string, string)> { ("win", ctx.T("ui.merc.sort.win")), ("level", ctx.T("ui.merc.sort.level")), ("price", ctx.T("ui.merc.sort.price")) };
+                Ui.PickButton(filters, root, ctx.T("ui.merc.sort." + _sort), sortOpts, _sort, id => { _sort = id; redraw(); }, 220);
+                var troopOpts = new List<(string, string)> { ("", ctx.T("ui.merc.troopAll")) };
+                foreach (var tt in troopTypes) troopOpts.Add((tt, FormationTabView.TroopName(ctx, tt)));
+                Ui.PickButton(filters, root, _troop == null ? ctx.T("ui.merc.troopAll") : FormationTabView.TroopName(ctx, _troop), troopOpts, _troop ?? "",
+                    id => { _troop = id == "" ? null : id; redraw(); }, 240);
+            }
+            bool full = gres.DailyUsed >= gres.DailyMax;
+            Ui.Size(Ui.Label(filters, ctx.T("ui.hire.daily", gres.DailyUsed, gres.DailyMax), 25, TextAnchor.MiddleRight, full ? Palette.Bad : Palette.TextDim), 72, -1, -1, 1);
+        }
+
+        /// <summary>고른 병종 · 정렬대로. 유저 용병 먼저, 떠돌이 용병은 늘 그 아래 (R-212).</summary>
+        private static List<HireListing> Visible(List<HireListing> sets)
+        {
+            long Win(HireListing l) => l.Stats == null || l.Stats.Hires == 0 ? -1 : l.Stats.Wins * 1000 / l.Stats.Hires;
+            var list = sets.FindAll(l => _troop == null || l.TroopType == _troop);
+            list.Sort((a, b) =>
+            {
+                int w = Wanderers.IsWanderer(a.Id).CompareTo(Wanderers.IsWanderer(b.Id));
+                if (w != 0) return w;
+                int by = _sort == "level" ? b.Level.CompareTo(a.Level) : _sort == "price" ? a.Price.CompareTo(b.Price) : Win(b).CompareTo(Win(a));
+                return by != 0 ? by : string.CompareOrdinal(a.Id, b.Id);
+            });
+            return list;
+        }
+
+        /// <summary>
+        /// 공격 준비 위에 올라오는 용병 고르기 판 (2027-01-02 사용자 시안: 용병 탭으로 넘어가면 이 화면으로 돌아오기 번거로움): 제목 ⓘ ✕ · 거르기 줄 · 작은 용병 카드.
+        /// [고용] = 담고 onHired (판은 그 화면을 다시 그리며 닫힘). 이미 칸을 골라 둔 용병을 바꾸면 새 용병이 그 칸에.
+        /// </summary>
+        internal static void OpenSheet(GameApp app, RectTransform root, System.Action onHired)
+        {
+            var ctx = app.Context;
+            var (sheet, close) = Ui.BottomSheet(root, null, Mathf.Round(root.rect.height * 0.76f));
+            Ui.Column(sheet, 12, 0);
+            var top = Ui.InfoTitle(sheet, root, ctx.T("ui.merc.sheetTitle"), ctx.T("ui.merc.sheetTip"), 32, 64);
+            Ui.Size(Ui.SecondaryButton(top, "✕", close, 64, 30), 64, 72).flexibleWidth = 0;
+            var head = Ui.Rect(sheet, "Head");
+            Ui.Column(head, 0, 0);
+            var list = Ui.ScrollList(sheet, "Mercenaries", 12, 0);
+            Ui.Size(list.parent.parent, 200, flexibleHeight: 1);
+            Ui.Label(list, ctx.T("ui.hire.loading"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.TextDim);
+            void Hire(HireListing l)
+            {
+                var next = ctx.NextHires;
+                var old = next.IsEmpty ? null : next.Pick;
+                next.Take(l);
+                if (old != null && old.Chosen) next.MoveTo(old.Row.Value, old.Col.Value);
+                onHired();
+            }
+            Fetch(ctx, () => list != null, (gres, sets) =>
+            {
+                void Draw()
+                {
+                    if (list == null) return;
+                    Clear(head); Clear(list);
+                    if (gres == null) { Ui.Label(list, ctx.T("ui.hire.failed"), Ui.FontSmall, TextAnchor.MiddleCenter, Palette.Bad); return; }
+                    Filters(ctx, root, head, gres, sets, Draw);
+                    long now = ctx.Clock.UtcNow.ToUnixTimeSeconds();
+                    var shown = Visible(sets);
+                    foreach (var l in shown) SheetCard(app, root, list, l, State(ctx, gres, l, now), () => Hire(l));
+                    if (shown.Count == 0) Ui.EmptyNote(list, ctx.T("ui.hire.empty"));
+                }
+                Draw();
+            });
+        }
+
+        private static void Clear(RectTransform rt)
+        {
+            for (int i = rt.childCount - 1; i >= 0; i--)
+            {
+                var c = rt.GetChild(i).gameObject;
+                c.SetActive(false); // Destroy는 프레임 끝이라 그동안 자리를 차지하지 않게
+                Object.Destroy(c);
+            }
+        }
+
+        /// <summary>판의 작은 용병 카드: 초상 | 이름 Lv (떠돌이) · 병종 인원 훈련 · 이력 / 값 · [고용]. 누르면 자세히.</summary>
+        private static void SheetCard(GameApp app, RectTransform root, RectTransform list, HireListing l, (string text, bool on) state, System.Action hire)
+        {
+            var ctx = app.Context;
+            bool wanderer = Wanderers.IsWanderer(l.Id);
+            var card = Ui.Card(list, l.Id, 18, 8);
+            card.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => OpenDetail(app, root, l, state, hire));
+            var row = Ui.Row(card, "Who", 112, 16);
+            var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childForceExpandHeight = false; h.childAlignment = TextAnchor.MiddleLeft;
+            new Portrait(row, 104).Show(HireText.Face(l), HireText.Name(ctx, l), Palette.Ally);
+            var col = Ui.Rect(row, "Info");
+            Ui.Size(col, 112, -1, -1, 1);
+            Ui.Column(col, 0, 0).childAlignment = TextAnchor.MiddleLeft;
+            var line = Ui.Row(col, "Name", 42, 10);
+            var lh = line.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            lh.childForceExpandWidth = false; lh.childForceExpandHeight = false; lh.childAlignment = TextAnchor.MiddleLeft;
+            var n = Ui.Label(line, HireText.Name(ctx, l) + Ui.Colored("  Lv." + l.Level, Palette.TextDim), 29, TextAnchor.MiddleLeft);
+            n.fontStyle = FontStyle.Bold; n.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(n, 42, n.preferredWidth + 4f).flexibleWidth = 0;
+            if (wanderer) FlagViews.Chip(line, ctx.T("ui.merc.wanderer"), new Color(0.45f, 0.36f, 0.24f), 34, 20);
+            Ui.Size(Ui.Label(col, FormationTabView.TroopName(ctx, l.TroopType) + " " + ctx.T("ui.merc.troops", l.Troops.ToString("N0")) + " · " + ctx.T("ui.merc.training", HireText.TrainingPct(l.TrainingRaw)), 25, TextAnchor.MiddleLeft), 36);
+            if (!wanderer) Ui.Size(Ui.Label(col, HireText.Short(ctx, l), 22, TextAnchor.MiddleLeft, Palette.TextDim), 32);
+            var deal = Ui.Row(card, "Deal", 72, 16);
+            var dh = deal.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            dh.childForceExpandWidth = false; dh.childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(Icons.Value(ctx, deal, l.PayWith, l.Price.ToString("N0"), 44, 32, ctx.Resource(l.PayWith) < l.Price ? Palette.Bad : Palette.Text), 72, -1).flexibleWidth = 0;
+            Ui.Size(Ui.Rect(deal, "Gap"), 72, -1, -1, 1);
+            var b = Ui.PrimaryButton(deal, state.text, () => hire(), 72, 27);
+            Ui.Size(b, 72, 240).flexibleWidth = 0;
+            Ui.SetPrimaryEnabled(b, state.on);
         }
 
         /// <summary>[고용] 단추: 글 · 누를 수 있는지. 담음 · 쉬는 중(N분 뒤) · 오늘 다 씀 · 다른 용병이 담겨 있으면 [바꾸기].</summary>
@@ -127,7 +223,7 @@ namespace Game.Unity.Screens
             var ctx = app.Context;
             bool wanderer = Wanderers.IsWanderer(l.Id);
             var card = Ui.Card(body, l.Id, 20, 10);
-            card.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => OpenDetail(app, root, l, state));
+            card.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => OpenDetail(app, root, l, state, () => { ctx.NextHires.Take(l); app.ShowMain("hiring"); }));
             HireText.SetCard(ctx, card, HireText.Face(l), HireText.Name(ctx, l), l.Level, l.TroopType, l.Troops, HireText.TrainingPct(l.TrainingRaw), wanderer ? ctx.T("ui.merc.wanderer") : null);
             var row = Ui.Row(card, "Deal", 76, 16);
             var h = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
@@ -170,7 +266,7 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 자세히 아래 판 (09 시안 4): 닉네임 장수(레벨) + 그 부대(세트, R-179) · 이력 막대(범례) · 최근 전투 3 · 가격(재화 아이콘) · [닫기] [고용 ›].
         /// </summary>
-        private static void OpenDetail(GameApp app, RectTransform root, HireListing l, (string text, bool on) state)
+        private static void OpenDetail(GameApp app, RectTransform root, HireListing l, (string text, bool on) state, System.Action hireIt)
         {
             var ctx = app.Context;
             bool wanderer = Wanderers.IsWanderer(l.Id);
@@ -186,7 +282,7 @@ namespace Game.Unity.Screens
             HireText.PriceRow(ctx, content, l);
             var row = Ui.Row(content, "Buttons", 84, 12);
             Ui.SecondaryButton(row, ctx.T("ui.common.close"), close, 84, 26);
-            var hire = Ui.PrimaryButton(row, state.text, () => { close(); ctx.NextHires.Take(l); app.ShowMain("hiring"); }, 84, 26);
+            var hire = Ui.PrimaryButton(row, state.text, () => { close(); hireIt(); }, 84, 26);
             Ui.SetPrimaryEnabled(hire, state.on);
         }
 
