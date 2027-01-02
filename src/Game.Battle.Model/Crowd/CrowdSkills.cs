@@ -150,6 +150,7 @@ namespace Game.Battle.Model.Crowd
                 o.Hidden = false;
                 o.SpottedTick = Tick;
                 found++;
+                Note(Events.EventKinds.HiddenFound, a.Id, o.Key);
             }
             foreach (var t in Traps)
             {
@@ -220,7 +221,7 @@ namespace Game.Battle.Model.Crowd
                         a.Tended = a.FallenCount;
                         break;
                     case "ignite": // 화계 (R-164): 그 둘레 숲 · 풀 칸에 불 (옛 전투의 바람 · 날씨 조건은 보지 않음)
-                        Ignite(point.Value);
+                        Ignite(point.Value, a.Team);
                         break;
                     case "rockfall": // 낙석 (R-164): telegraphSec 뒤 떨어짐
                         ev.LandTick = Tick + Ticks(def.TelegraphSec);
@@ -243,6 +244,7 @@ namespace Game.Battle.Model.Crowd
                 }
             }
             SkillEvents.Add(ev);
+            Note(Events.EventKinds.SkillUsed, army, skill);
             return true;
         }
 

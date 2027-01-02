@@ -365,10 +365,21 @@ namespace Game.Battle.Model.Crowd
                             LoseMorale(o, r.AmbushMorale);
                             o.ConfusedUntil = Tick + System.Math.Max(1, (int)(Rules.ConfuseSeconds / Rules.TickSeconds).RoundToLong());
                             AmbushHits++;
+                            Note(Events.EventKinds.Ambushed, o.Id, a.Key);
                         }
                 }
             }
         }
+
+        private readonly HashSet<int> _fireNoted = new HashSet<int>();
+        private readonly List<(int tick, string kind, int army, string data)> _notes = new List<(int, string, int, string)>();
+        /// <summary>
+        /// 장수 기록에 남길 일 (R-217): 스킬 사용 · 숨은 적 발견 · 기습당함 · 불에 당함. 끝난 뒤 결과의 Events가 된다.
+        /// 전투에는 영향이 없고 상태 지문에도 들지 않는다.
+        /// </summary>
+        public IReadOnlyList<(int tick, string kind, int army, string data)> Notes => _notes;
+
+        private void Note(string kind, int army, string data) => _notes.Add((Tick, kind, army, data));
 
         /// <summary>기습으로 흔들린 적 부대 수 (시험 · 화면).</summary>
         public int AmbushHits { get; private set; }
@@ -439,6 +450,8 @@ namespace Game.Battle.Model.Crowd
         private readonly HashSet<int> _burnt = new HashSet<int>();
         /// <summary>타는 칸 → 불이 처음 붙은 곳 (fireSpreadRange 안에서만 번짐).</summary>
         private readonly Dictionary<int, Vec> _fireFrom = new Dictionary<int, Vec>();
+        /// <summary>타는 칸 → 불을 놓은 편 (전투 기록 fireHit).</summary>
+        private readonly Dictionary<int, int> _fireTeam = new Dictionary<int, int>();
         /// <summary>다 탄 칸 (화면).</summary>
         public IReadOnlyCollection<int> BurntCells => _burnt;
         private readonly List<(int army, Vec point, int landTick)> _pendingRocks = new List<(int, Vec, int)>();
@@ -459,7 +472,7 @@ namespace Game.Battle.Model.Crowd
             return Terrain.LevelAt(a.Centroid()) - Terrain.LevelAt(p) >= Rules.RockHeightMin;
         }
 
-        private void Ignite(Vec p)
+        private void Ignite(Vec p, int team)
         {
             Terrain.CellOf(p, out int c0, out int r0);
             int rad = System.Math.Max(0, (int)(Rules.FireStartRadius / Terrain.CellSize).RoundToLong());
@@ -470,7 +483,7 @@ namespace Game.Battle.Model.Crowd
                     int c = c0 + dc, r = r0 + dr;
                     if (c < 0 || r < 0 || c >= Terrain.Map.Width || r >= Terrain.Map.Height || dc * dc + dr * dr > rad * rad) continue;
                     int cell = r * Terrain.Map.Width + c;
-                    if (Flammable(c, r) && !_burnt.Contains(cell) && !Burning.ContainsKey(cell)) { Burning[cell] = Tick + burnTicks; _fireFrom[cell] = p; }
+                    if (Flammable(c, r) && !_burnt.Contains(cell) && !Burning.ContainsKey(cell)) { Burning[cell] = Tick + burnTicks; _fireFrom[cell] = p; _fireTeam[cell] = team; }
                 }
         }
 
@@ -506,6 +519,7 @@ namespace Game.Battle.Model.Crowd
                 cells.Sort();
                 var add = new List<int>();
                 var addFrom = new List<Vec>();
+                var addTeam = new List<int>();
                 Fix range2 = r.FireSpreadRange * r.FireSpreadRange;
                 foreach (int cell in cells)
                 {
@@ -518,15 +532,15 @@ namespace Game.Battle.Model.Crowd
                         int n = nr * w + nc;
                         if (Burning.ContainsKey(n) || _burnt.Contains(n) || add.Contains(n) || !Flammable(nc, nr)) continue;
                         if (Vec.DistanceSquared(Terrain.CellCenter(nc, nr), from) > range2) continue;
-                        if (_rng.Chance(r.FireSpreadChance)) { add.Add(n); addFrom.Add(from); }
+                        if (_rng.Chance(r.FireSpreadChance)) { add.Add(n); addFrom.Add(from); addTeam.Add(_fireTeam[cell]); }
                     }
                 }
-                for (int k = 0; k < add.Count; k++) { Burning[add[k]] = Tick + burnTicks; _fireFrom[add[k]] = addFrom[k]; }
+                for (int k = 0; k < add.Count; k++) { Burning[add[k]] = Tick + burnTicks; _fireFrom[add[k]] = addFrom[k]; _fireTeam[add[k]] = addTeam[k]; }
             }
             // 꺼짐
             var done = new List<int>();
             foreach (var kv in Burning) if (kv.Value <= Tick) done.Add(kv.Key);
-            foreach (int cell in done) { Burning.Remove(cell); _fireFrom.Remove(cell); _burnt.Add(cell); }
+            foreach (int cell in done) { Burning.Remove(cell); _fireFrom.Remove(cell); _fireTeam.Remove(cell); _burnt.Add(cell); }
             // 타는 칸 병사: 초마다 피해, 부대 사기 · 혼란
             int sec = System.Math.Max(1, (int)(Fix.OneValue / r.TickSeconds).RoundToLong());
             if (Tick % sec != 0) return;
@@ -534,9 +548,11 @@ namespace Game.Battle.Model.Crowd
             foreach (var s in Soldiers)
             {
                 if (!s.Alive) continue;
-                if (!Burning.ContainsKey(Terrain.CellIndex(s.Pos))) continue;
+                int at = Terrain.CellIndex(s.Pos);
+                if (!Burning.ContainsKey(at)) continue;
                 _damage[s.Id] += r.FireDamage;
-                hurt.Add(s.Army);
+                // 불에 당함: 부대마다 한 전투에 한 번만 적는다 (R-217)
+                if (hurt.Add(s.Army) && _fireNoted.Add(s.Army)) Note(Events.EventKinds.FireHit, s.Army, _fireTeam[at].ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             foreach (int ai in hurt)
             {

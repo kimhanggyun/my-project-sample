@@ -125,6 +125,12 @@ namespace Game.Server
         /// <summary>계정의 출석 기록을 잠근 채 읽거나 고친다 (고친 뒤 저장, 없으면 새 기록). 우편을 보내도 된다.</summary>
         T WithAttendance<T>(string gameCode, string accountId, Func<Game.Flow.AttendanceRecord, T> use);
 
+        // ---- 수비 · 깃발 기록 (게임별, R-217) ----
+        /// <summary>계정의 장수마다 깃발 기록 (없으면 빈 것). 읽기만.</summary>
+        FlagRecordBook FlagRecordsOf(string gameCode, string accountId);
+        /// <summary>깃발 기록을 잠근 채 고친다 (고친 뒤 저장, 없으면 새 기록).</summary>
+        void WithFlagRecords(string gameCode, string accountId, Action<FlagRecordBook> use);
+
         // ---- 쿠폰 (게임별, R-197) ----
         /// <summary>게임의 쿠폰 목록 + 그 계정이 쓴 코드 (accountId가 null이면 빈 기록 — 관리자가 목록만 고칠 때)를 한 번에 읽고 고친다.</summary>
         T WithCoupons<T>(string gameCode, string accountId, Func<Game.Flow.CouponBook, Game.Flow.CouponUse, T> use);
@@ -236,6 +242,7 @@ namespace Game.Server
             /// <summary>게임 코드 → (계정 → 쓴 쿠폰 코드, R-197).</summary>
             public Dictionary<string, Dictionary<string, Game.Flow.CouponUse>> CouponUses { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.CouponUse>>();
             /// <summary>게임 코드 → (계정 → 의심 기록, R-199).</summary>
+            public Dictionary<string, Dictionary<string, FlagRecordBook>> FlagRecords { get; set; } = new Dictionary<string, Dictionary<string, FlagRecordBook>>();
             public Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>> Suspicions { get; set; } = new Dictionary<string, Dictionary<string, Game.Flow.SuspicionRecord>>();
             /// <summary>게임 코드 → 고용된 전투 녹화 (오래된 것 먼저, R-120).</summary>
             public Dictionary<string, List<HireReplayEntry>> HireReplays { get; set; } = new Dictionary<string, List<HireReplayEntry>>();
@@ -436,6 +443,7 @@ namespace Game.Server
                 foreach (var g in Data.Mail.Values) Drop(g, (k, v) => gone.Contains(k));
                 foreach (var g in Data.HireLogs.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Attendance != null) foreach (var g in Data.Attendance.Values) Drop(g, (k, v) => gone.Contains(k));
+                if (Data.FlagRecords != null) foreach (var g in Data.FlagRecords.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.CouponUses != null) foreach (var g in Data.CouponUses.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Suspicions != null) foreach (var g in Data.Suspicions.Values) Drop(g, (k, v) => gone.Contains(k));
                 if (Data.Push != null) foreach (var g in Data.Push.Values) Drop(g, (k, v) => gone.Contains(k));
@@ -846,6 +854,25 @@ namespace Game.Server
                 var r = use(book, mine);
                 Persist();
                 return r;
+            }
+        }
+
+        public FlagRecordBook FlagRecordsOf(string gameCode, string accountId)
+        {
+            lock (Fresh())
+                return Data.FlagRecords != null && Data.FlagRecords.TryGetValue(gameCode, out var g) && g.TryGetValue(accountId, out var b) && b != null
+                    ? OnlineJson.Read<FlagRecordBook>(OnlineJson.Write(b)) : new FlagRecordBook();
+        }
+
+        public void WithFlagRecords(string gameCode, string accountId, Action<FlagRecordBook> use)
+        {
+            lock (Fresh())
+            {
+                if (Data.FlagRecords == null) Data.FlagRecords = new Dictionary<string, Dictionary<string, FlagRecordBook>>(); // 예전 저장 파일
+                if (!Data.FlagRecords.TryGetValue(gameCode, out var g)) Data.FlagRecords[gameCode] = g = new Dictionary<string, FlagRecordBook>();
+                if (!g.TryGetValue(accountId, out var b) || b == null) g[accountId] = b = new FlagRecordBook();
+                use(b);
+                Persist();
             }
         }
 

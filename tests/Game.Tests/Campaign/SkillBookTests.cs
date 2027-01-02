@@ -81,5 +81,33 @@ namespace Game.Tests.Campaign
             Assert.Equal(LearnCheck.Ok, books.Learn(state, g.GeneralId, "ambush"));
         }
 
+        [Fact(DisplayName = "R-31 스킬 목록 상태: 책이 있어도 조건 · 능력치가 모자라면 부족, 채우면 책 유무로 배울 수 있음 · 책 필요, 배우면 익힘 · 차례는 상태 → 값")]
+        public void ListedStates()
+        {
+            var (state, g, books) = Fresh();
+            SkillState Of(string id) => books.StateOf(state, g, Kit.D.Skills[id]);
+            state.Wallet[ResourceIds.Gold] = 1000;
+            books.Buy(state, "ambush");
+            Assert.Equal(SkillState.Lacking, Of("ambush"));
+            state.SkillLearnUnlocks.Add("ambush"); // 금괴 해금 = 조건은 된 것
+            Assert.Equal(SkillState.CanLearn, Of("ambush"));
+            state.SkillLearnUnlocks.Clear();
+            g.Records[BattleRecords.Counter(EventKinds.Ambushed)] = 1;
+            Assert.Equal(SkillState.CanLearn, Of("ambush"));
+            state.SkillBooks.Clear();
+            Assert.Equal(SkillState.NeedBook, Of("ambush"));
+            g.LearnedSkills.Add("ambush");
+            Assert.Equal(SkillState.Known, Of("ambush"));
+
+            var list = books.Listed(state, g);
+            Assert.Equal(Kit.D.Skills.Count, list.Count);
+            for (int i = 1; i < list.Count; i++)
+            {
+                Assert.True(list[i - 1].state <= list[i].state);
+                if (list[i - 1].state == list[i].state)
+                    Assert.True((books.Price(list[i - 1].skill.Id) ?? long.MaxValue) <= (books.Price(list[i].skill.Id) ?? long.MaxValue));
+            }
+        }
+
     }
 }

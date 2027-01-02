@@ -100,348 +100,382 @@ namespace Game.Unity.Screens
             Ui.MidTabs(header, new[] { ("grow", T("ui.general.tab.grow")), ("skill", T("ui.general.tab.skill")), ("record", T("ui.general.tab.record")) }, _tab, t => { _tab = t; App.Show(new GeneralScreen(_generalId, _back)); });
 
             if (_tab == "grow") { LevelCard(body, g, gdef); LimitBreakCard(body, g); }
-            else if (_tab == "skill") SkillGrid(body, books, g, gdef);
+            else if (_tab == "skill") SkillGrid(body, books, g);
             else RecordTab(body, g);
         }
 
-        /// <summary>오른쪽 칸: "Lv.2" (/ 최대 Lv.50) · 경험 막대 · "다음 레벨까지 95" · 레벨마다 성장 세 줄 (연습 대결 버튼은 뺌, 2026-12-01 사용자).</summary>
-        /// <summary>
-        /// 레벨 카드 (2026-12-01 사용자: 한계 돌파처럼 카드로, "Lv.2 통솔 60.0 → Lv.3 통솔 60.6"): 제목 "레벨" · 경험 막대 (다음 레벨까지),
-        /// 표 = 능력치마다 [아이콘 · 이름] 지금 → 다음 레벨 (+성장). 최대 레벨이면 다음 칸 대신 안내.
-        /// </summary>
-        private void LevelCard(RectTransform body, GeneralState g, Game.Data.Defs.GeneralDef gdef)
+        private static HorizontalLayoutGroup Loose(RectTransform row, TextAnchor align = TextAnchor.MiddleLeft)
         {
-            var card = Ui.Card(body, "Level", 24, 10);
-            var head = Ui.Row(card, "Head", 56, 12);
-            head.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var title = Ui.Label(head, T("ui.general.levelTitle"), 40);
-            title.font = Ui.TitleFont;
-            title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(title, 56, title.preferredWidth + 6f).flexibleWidth = 0;
-            long need = Ctx.Defs.Levels.ExpToNext(g.Level);
-            bool max = need <= 0 || g.Level >= LimitBreakService.MaxLevelOf(Ctx.Defs, g);
-            if (max) Ui.SmallInfo(head, a => Ui.TextTip(Root, a, T("ui.general.maxLevelNote")), 44);
-            Ui.Size(Ui.Rect(head, "Gap"), 56, 0).flexibleWidth = 1;
-            var cap = Ui.Label(head, T("ui.general.cap", LimitBreakService.MaxLevelOf(Ctx.Defs, g)), 24, TextAnchor.MiddleRight, Palette.TextDim);
-            cap.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(cap, 56, cap.preferredWidth + 4).flexibleWidth = 0;
-            Ui.GaugeRow(card, T("ui.general.exp"), max ? 1f : Mathf.Clamp01((float)g.Exp / need), new Color(0.247f, 0.435f, 0.69f),
-                max ? T("ui.general.maxLevel") : g.Exp.ToString("N0") + " / " + need.ToString("N0") + "  " + Ui.Colored(T("ui.general.toNext", (need - g.Exp).ToString("N0")), Palette.TextDim), barWidth: 420);
-            // 표 머리: Lv.2 → Lv.3
-            var th = TableRow(card, 50);
-            Cell(th, "", 230, TextAnchor.MiddleLeft, Palette.TextDim, 24);
-            Cell(th, "Lv." + g.Level, 170, TextAnchor.MiddleRight, Palette.TextDim, 26).fontStyle = FontStyle.Bold;
-            Cell(th, "", 80, TextAnchor.MiddleCenter, Palette.TextDim, 24);
-            Cell(th, max ? "" : "Lv." + (g.Level + 1), 170, TextAnchor.MiddleRight, Palette.Good, 26).fontStyle = FontStyle.Bold;
-            Ctx.Defs.Generals.TryGetValue(_generalId, out var def);
-            foreach (var id in MainStats)
-            {
-                double now = def != null ? def.Stats.Get(id).ToDisplayDouble() : 0;
-                if (g.StatGrowth.TryGetValue(id, out var add)) now += add.ToDisplayDouble();
-                double rate = gdef != null && gdef.GrowthRates.TryGetValue(id, out var gr) ? gr.ToDisplayDouble() : 0;
-                var row = TableRow(card, 56);
-                var nameBox = Ui.Rect(row, "Name");
-                Ui.Size(nameBox, 56, 230).flexibleWidth = 0;
-                var nb = nameBox.gameObject.AddComponent<HorizontalLayoutGroup>();
-                nb.spacing = 10; nb.childAlignment = TextAnchor.MiddleLeft; nb.childControlWidth = nb.childControlHeight = true; nb.childForceExpandWidth = nb.childForceExpandHeight = false;
-                Icons.Make(Ctx, nameBox, id, 40);
-                var sn = Ui.Label(nameBox, T("stat." + id), 26, TextAnchor.MiddleLeft, Palette.TextDim);
-                sn.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(sn, 56, sn.preferredWidth + 4).flexibleWidth = 0;
-                Cell(row, now.ToString("0.0"), 170, TextAnchor.MiddleRight, Palette.Text, 30);
-                Cell(row, max ? "" : "→", 80, TextAnchor.MiddleCenter, Palette.TextDim, 30);
-                if (max) Cell(row, "", 170, TextAnchor.MiddleRight, Palette.Text, 30);
-                else Cell(row, (now + rate).ToString("0.0"), 170, TextAnchor.MiddleRight, Palette.Good, 30).fontStyle = FontStyle.Bold;
-                Cell(row, max ? "" : "(+" + rate.ToString("0.0") + ")", 150, TextAnchor.MiddleLeft, Palette.Good, 24);
-            }
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = h.childForceExpandHeight = false;
+            h.childAlignment = align;
+            return h;
         }
 
-        private static RectTransform TableRow(RectTransform card, float h)
+        /// <summary>글자 길이만큼만 차지하는 한 줄 글자 (가로 묶음 안).</summary>
+        private static Text Fit(RectTransform row, string text, int size, Color color, float height, bool bold = false)
         {
-            var row = Ui.Row(card, "Row", h, 0);
-            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            return row;
-        }
-
-        private static Text Cell(RectTransform row, string text, float w, TextAnchor align, Color color, int size)
-        {
-            var t = Ui.Label(row, text, size, align, color);
+            var t = Ui.Label(row, text, size, TextAnchor.MiddleLeft, color);
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(t, 50, w).flexibleWidth = 0;
+            if (bold) t.fontStyle = FontStyle.Bold;
+            Ui.Size(t, height, t.preferredWidth + 4f).flexibleWidth = 0;
             return t;
         }
 
+        // ---------------- 성장 ----------------
+
+        private const float LevelColumn = 290f, LevelHead = 56f, StatLine = 58f;
+        private static readonly Color ExpColor = new Color(0.247f, 0.435f, 0.69f);
+
         /// <summary>
-        /// 한계 돌파 (2026-12-01 사용자 "한계돌파스러움"): 큰 별 (돌파한 만큼 금빛) · "최대 Lv.50 → Lv.60" · 조각 막대 (가진 / 필요) · 붉은 인장 [돌파] 버튼.
+        /// 레벨 (2027-01-02 사용자): "Lv.2 ▬게이지▬ Lv.3" 한 줄, 그 아래 레벨마다 그 레벨의 능력치 상자 (아이콘 + 값만), 가운데 = 경험치 · 화살표.
+        /// 최대 레벨이면 지금 상자만, 게이지는 가득.
         /// </summary>
+        private void LevelCard(RectTransform body, GeneralState g, Game.Data.Defs.GeneralDef gdef)
+        {
+            var card = Ui.Card(body, "Level", 24, 0);
+            long need = Ctx.Defs.Levels.ExpToNext(g.Level);
+            bool max = need <= 0 || g.Level >= LimitBreakService.MaxLevelOf(Ctx.Defs, g);
+            float boxH = StatLine * MainStats.Length + 24f, h = LevelHead + 10f + boxH;
+            var row = Ui.Row(card, "Levels", h, 20);
+            Loose(row, TextAnchor.UpperLeft);
+            LevelColumnOf(row, g, gdef, 0, h, boxH);
+
+            var mid = Ui.Rect(row, "Middle");
+            Ui.Size(mid, h, -1, -1, 1);
+            Ui.Column(mid, 0, 0).childAlignment = TextAnchor.UpperCenter;
+            var bar = Ui.Row(mid, "Exp", LevelHead, 0);
+            Loose(bar);
+            Ui.RoundBar(bar, max ? 1f : Mathf.Clamp01((float)g.Exp / need), ExpColor, 20f);
+            Ui.Size(Ui.Label(mid, max ? T("ui.general.maxLevel") : g.Exp.ToString("N0") + " / " + need.ToString("N0"), 26, TextAnchor.MiddleCenter, Palette.TextDim), 40);
+            if (max) return;
+            Ui.Size(Ui.Label(mid, "→", 56, TextAnchor.MiddleCenter, Palette.TextDim), boxH - 60f);
+            LevelColumnOf(row, g, gdef, 1, h, boxH);
+        }
+
+        /// <summary>레벨 하나: "Lv.N" + 그 레벨의 능력치 상자. add = 1이면 다음 레벨 (초록).</summary>
+        private void LevelColumnOf(RectTransform row, GeneralState g, Game.Data.Defs.GeneralDef gdef, int add, float h, float boxH)
+        {
+            bool next = add > 0;
+            var col = Ui.Rect(row, next ? "Next" : "Now");
+            Ui.Size(col, h, LevelColumn).flexibleWidth = 0;
+            Ui.Column(col, 10, 0);
+            var lv = Ui.Label(col, "Lv." + (g.Level + add), 38, TextAnchor.MiddleCenter, next ? Palette.Good : Palette.Text);
+            lv.font = Ui.TitleFont; lv.fontStyle = FontStyle.Bold;
+            Ui.Size(lv, LevelHead);
+            var box = Ui.Rect(col, "Stats");
+            Ui.Size(box, boxH);
+            var bg = Ui.Background(box, Ui.GroupBack); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
+            Ui.Column(box, 0, 12);
+            Ui.SetRing(box, 16, next ? 4 : 2, next ? Palette.Good : Palette.Track);
+            foreach (var id in MainStats)
+            {
+                double v = gdef != null ? gdef.Stats.Get(id).ToDisplayDouble() : 0;
+                if (g.StatGrowth.TryGetValue(id, out var grown)) v += grown.ToDisplayDouble();
+                if (next && gdef != null && gdef.GrowthRates.TryGetValue(id, out var rate)) v += rate.ToDisplayDouble();
+                var line = Ui.Row(box, "Stat_" + id, StatLine, 14);
+                Loose(line, TextAnchor.MiddleCenter);
+                Icons.Make(Ctx, line, id, 44);
+                Fit(line, v.ToString("0.0"), 34, next ? Palette.Good : Palette.Text, StatLine, true);
+            }
+        }
+
+        /// <summary>한계 돌파 (2027-01-02 사용자 "심플하게"): 제목 ⓘ + 오른쪽 작은 별 · "최대 레벨 50 → 55" · 조각 막대 + 오른쪽 [돌파].</summary>
         private void LimitBreakCard(RectTransform body, GeneralState g)
         {
             if (Ctx.Defs.Gacha.MaxLimitBreak <= 0) return;
             var lb = new LimitBreakService(Ctx.Defs);
             int stage = g.LimitBreak, maxStage = Ctx.Defs.Gacha.MaxLimitBreak;
-            var card = Ui.Card(body, "LimitBreak", 24, 12);
-            Ui.InfoTitle(card, Root, T("ui.limitBreak.title"), T("ui.limitBreak.howShards"), 40, 56).GetComponentInChildren<Text>().font = Ui.TitleFont;
-            var stars = Ui.Row(card, "Stars", 96, 6);
-            stars.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-            stars.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
             var gold = new Color(0.86f, 0.66f, 0.18f);
-            for (int i = 0; i < maxStage; i++)
-            {
-                var st = Ui.Label(stars, i < stage ? "★" : "☆", 80, TextAnchor.MiddleCenter, i < stage ? gold : Palette.Track);
-                Ui.Size(st, 96, 96).flexibleWidth = 0;
-            }
+            var card = Ui.Card(body, "LimitBreak", 24, 8);
+            var head = Ui.InfoTitle(card, Root, T("ui.limitBreak.title"), T("ui.limitBreak.howShards"), 38, 56, Ui.TitleFont);
+            for (int i = 0; i < maxStage; i++) Ui.Size(Ui.Label(head, i < stage ? "★" : "☆", 36, TextAnchor.MiddleCenter, i < stage ? gold : Palette.TextDim), 56, 38).flexibleWidth = 0;
             int capNow = LimitBreakService.MaxLevelOf(Ctx.Defs, g);
             var cost = lb.NextCost(g);
+            Ui.Size(Ui.Label(card, cost.HasValue ? T("ui.limitBreak.capLine", capNow, capNow + Ctx.Defs.Gacha.LevelCapPerStage) : T("ui.limitBreak.capMax", capNow), 30), 44);
+            if (!cost.HasValue) return;
             long have = LimitBreakService.Shards(Ctx.State, _generalId);
-            var capLine = Ui.Label(card, cost.HasValue ? T("ui.limitBreak.capLine", capNow, capNow + Ctx.Defs.Gacha.LevelCapPerStage) : T("ui.limitBreak.capMax", capNow), 30, TextAnchor.MiddleCenter);
-            Ui.Size(capLine, 48);
-            if (cost.HasValue)
-            {
-                // 조각 막대와 같은 줄 오른쪽에 [돌파] (2026-12-01 사용자)
-                var shardRow = Ui.Row(card, "Shards", 80, 16);
-                shardRow.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-                shardRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-                var gaugeBox = Ui.Rect(shardRow, "Gauge");
-                Ui.Size(gaugeBox, 80, -1, -1, 1);
-                Ui.Column(gaugeBox, 0, 0).childAlignment = TextAnchor.MiddleLeft;
-                Ui.GaugeRow(gaugeBox, T("ui.limitBreak.shards"), Mathf.Clamp01((float)have / System.Math.Max(1, cost.Value)), gold,
-                    have.ToString("N0") + " / " + cost.Value.ToString("N0"), barWidth: 420);
-                var b = Ui.Button(shardRow, T("ui.limitBreak.go"), LimitBreak, 76, Palette.Seal, 30);
-                b.GetComponentInChildren<Text>().color = Ui.OnAccent;
-                Ui.Size(b, 76, 200).flexibleWidth = 0;
-                Ui.SetEnabled(b, lb.Check(Ctx.State, _generalId) == LimitBreakService.Ok);
-            }
+            var row = Ui.Row(card, "Shards", 80, 16);
+            Loose(row);
+            Fit(row, T("ui.limitBreak.shards") + "  " + have.ToString("N0") + " / " + cost.Value.ToString("N0"), 28, Palette.Text, 76);
+            Ui.RoundBar(row, Mathf.Clamp01((float)have / System.Math.Max(1, cost.Value)), gold, 20f);
+            var b = Ui.Button(row, T("ui.limitBreak.go"), LimitBreak, 76, Palette.Seal, 30);
+            b.GetComponentInChildren<Text>().color = Ui.OnAccent;
+            Ui.Size(b, 76, 200).flexibleWidth = 0;
+            Ui.SetEnabled(b, lb.Check(Ctx.State, _generalId) == LimitBreakService.Ok);
         }
 
-        /// <summary>
-        /// 스킬 = 격자 (2026-12-01 사용자 "빙고처럼"): 모든 스킬을 5칸씩, 칸 = 이름 + 한 줄 상태.
-        /// 고유 = 금빛 · 익힘 = 짙은 초록 · 배울 수 있음 = 초록 테두리 · 그 밖 = 흐리게(책 × N / 조건). 누르면 아래에서 판 (요구 · 진행 · [구매] [배우기] [해금]).
-        /// </summary>
-        private void SkillGrid(RectTransform body, SkillBookService books, GeneralState g, Game.Data.Defs.GeneralDef gdef)
-        {
-            int known = 0;
-            foreach (var s in Ctx.Defs.Skills.Values) if (books.Knows(g, s.Id)) known++;
-            var head = Ui.Row(body, "SkillHead", 50, 12);
-            head.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            var hl = Ui.Label(head, T("ui.general.skillCount", known, Ctx.Defs.Skills.Count), 28);
-            hl.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(hl, 50, -1, -1, 1);
-            // 범례
-            var legend = Ui.Row(body, "Legend", 40, 16);
-            legend.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            legend.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            foreach (var (key, color) in new[] { ("innate", InnateColor), ("known", KnownColor), ("canLearn", Palette.Good), ("locked", Palette.Track) })
-            {
-                var chip = Ui.Rect(legend, "Chip");
-                Ui.Size(chip, 28, 28).flexibleWidth = 0;
-                var ci = Ui.Background(chip, color); ci.sprite = UiShapes.Rounded(6); ci.type = Image.Type.Sliced;
-                var cl = Ui.Label(legend, T("ui.general.skill." + key), 22, TextAnchor.MiddleLeft, Palette.TextDim);
-                cl.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(cl, 40, cl.preferredWidth + 6).flexibleWidth = 0;
-            }
-
-            var grid = Ui.Rect(body, "SkillGrid");
-            var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(196, 104);
-            gl.spacing = new Vector2(12, 12);
-            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            gl.constraintCount = 5;
-            gl.childAlignment = TextAnchor.UpperCenter;
-            int rows = (Ctx.Defs.Skills.Count + 4) / 5;
-            Ui.Size(grid, rows * 116);
-            foreach (var s in Ctx.Defs.Skills.Values)
-            {
-                string sid = s.Id;
-                bool innate = gdef?.InnateSkills != null && System.Linq.Enumerable.Contains(gdef.InnateSkills, sid);
-                bool knows = books.Knows(g, sid);
-                var check = knows ? LearnCheck.Ok : books.Check(Ctx.State, _generalId, sid);
-                bool can = !knows && check == LearnCheck.Ok;
-                var cell = Ui.Rect(grid, "Skill_" + sid);
-                Color back = innate ? InnateColor : knows ? KnownColor : Palette.Card;
-                var bi = Ui.Background(cell, back); bi.sprite = UiShapes.Rounded(12); bi.type = Image.Type.Sliced;
-                if (can || (!knows && !innate))
-                {
-                    var ring = Ui.Fill(Ui.Rect(cell, "Ring"));
-                    var ri = ring.gameObject.AddComponent<Image>();
-                    ri.sprite = UiKit.Ring(12, can ? 4 : 2); ri.type = Image.Type.Sliced; ri.fillCenter = false; ri.raycastTarget = false;
-                    ri.color = can ? Palette.Good : Palette.Track;
-                }
-                bool onColor = innate || knows;
-                var name = Ui.Label(cell, T(s.NameKey), 26, TextAnchor.MiddleCenter, onColor ? Ui.OnAccent : can ? Palette.Text : Palette.TextDim);
-                name.fontStyle = FontStyle.Bold;
-                name.resizeTextForBestFit = true; name.resizeTextMinSize = 16; name.resizeTextMaxSize = Mathf.RoundToInt(26 * UiStyle.FontScale);
-                Ui.Fill(name.rectTransform);
-                name.rectTransform.offsetMin = new Vector2(8, 34); name.rectTransform.offsetMax = new Vector2(-8, -8);
-                var btn = cell.gameObject.AddComponent<Button>();
-                btn.targetGraphic = bi;
-                btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); SkillSheet(books, g, sid, innate); });
-                // 아랫줄 (2026-12-01 사용자 "아직" 대신 필요한 것): 책 없음 = [엽전] 책 값, 책은 있는데 조건 미달 = [금괴] 해금 값, 둘 다면 "습득 가능".
-                // 값 꼬리표만 누르면 상점으로 (칸의 나머지는 판)
-                string sub = innate ? T("ui.general.skill.innate") : knows ? T("ui.general.skill.known") : can ? T("ui.general.skill.canLearn") : null;
-                if (sub != null)
-                {
-                    var sl = Ui.Label(cell, sub, 19, TextAnchor.MiddleCenter, onColor ? Ui.OnAccent : Palette.Good);
-                    Ui.Fill(sl.rectTransform);
-                    sl.rectTransform.offsetMin = new Vector2(6, 6); sl.rectTransform.offsetMax = new Vector2(-6, -66);
-                    continue;
-                }
-                var price = books.Price(sid);
-                var unlock = check == LearnCheck.ConditionNotMet ? new DailyEconomy(Ctx.Defs).UnlockPrice(sid) : null;
-                if (books.Owned(Ctx.State, sid) <= 0 && price.HasValue)
-                    PriceChip(cell, ResourceIds.Gold, price.Value, () => { ShopTabView.Tab = ShopTabView.Gold; ShopTabView.FocusSkill = sid; App.ShowMain("shop"); });
-                else if (unlock != null)
-                    PriceChip(cell, ResourceIds.Gem, unlock.Value, () => { ShopTabView.Tab = ShopTabView.Cash; App.ShowMain("shop"); });
-                else
-                {
-                    var sl = Ui.Label(cell, books.Owned(Ctx.State, sid) > 0 ? T("ui.general.skill.notMet") : T("ui.general.notSold"), 19, TextAnchor.MiddleCenter, Palette.TextDim);
-                    Ui.Fill(sl.rectTransform);
-                    sl.rectTransform.offsetMin = new Vector2(6, 6); sl.rectTransform.offsetMax = new Vector2(-6, -66);
-                }
-            }
-        }
-
-        /// <summary>스킬 칸 아래 값 꼬리표 (재화 아이콘 + 값): 이것만 누르면 상점으로.</summary>
-        private void PriceChip(RectTransform cell, string resource, long amount, System.Action go)
-        {
-            var chip = Ui.Rect(cell, "Price");
-            chip.anchorMin = new Vector2(0.5f, 0f); chip.anchorMax = new Vector2(0.5f, 0f); chip.pivot = new Vector2(0.5f, 0f);
-            chip.anchoredPosition = new Vector2(0f, 6f);
-            var bg = Ui.Background(chip, new Color(0.16f, 0.13f, 0.10f, 0.08f));
-            bg.sprite = UiShapes.Rounded(10); bg.type = Image.Type.Sliced;
-            var h = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.padding = new RectOffset(10, 12, 2, 2); h.spacing = 4; h.childAlignment = TextAnchor.MiddleCenter;
-            h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
-            var fit = chip.gameObject.AddComponent<ContentSizeFitter>();
-            fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize; fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            Icons.Make(Ctx, chip, resource, 26);
-            var t = Ui.Label(chip, amount.ToString("N0"), 20, TextAnchor.MiddleLeft, Ctx.Resource(resource) >= amount ? Palette.Text : Palette.Bad);
-            t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(t, 30, t.preferredWidth + 2);
-            var b = chip.gameObject.AddComponent<Button>();
-            b.targetGraphic = bg;
-            b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); go(); });
-        }
+        // ---------------- 스킬 ----------------
 
         private static readonly Color InnateColor = new Color(0.72f, 0.55f, 0.18f);
         private static readonly Color KnownColor = new Color(0.20f, 0.42f, 0.25f);
+        private const int SkillColumns = 5;
+        private const float SkillCellW = 188f, SkillCellH = 172f, SkillGap = 10f, SkillCircle = 116f;
 
-        /// <summary>스킬 칸을 누르면: 이름 · 상태 · 요구 능력치 · 얻기 조건 진행 · 가진 책 / [구매] [배우기] [금괴 해금].</summary>
-        private void SkillSheet(SkillBookService books, GeneralState g, string sid, bool innate)
+        /// <summary>
+        /// 스킬 (2027-01-02 사용자): 모든 스킬을 한 판에, 칸 = 둥근 아이콘 + 이름만. 금빛 = 고유 · 초록 = 익힘 · 초록 테두리 + 붉은 점 = 지금 배울 수 있음 ·
+        /// 흰색 = 책 필요 · 회색 = 능력치나 조건 부족. 값 · 조건은 누르면 판에서. 스킬이 늘면 줄이 늘고 화면이 스크롤된다.
+        /// </summary>
+        private void SkillGrid(RectTransform body, SkillBookService books, GeneralState g)
         {
-            var s = Ctx.Defs.Skills[sid];
-            bool knows = books.Knows(g, sid);
-            var check = knows ? LearnCheck.Ok : books.Check(Ctx.State, _generalId, sid);
-            var (card, close) = Ui.BottomSheet(Root, T(s.NameKey), 560);
-            Ui.Column(card, 12, 0);
-            string state = innate ? T("ui.general.skill.innate") : knows ? T("ui.general.skill.known") : check == LearnCheck.Ok ? T("ui.general.skill.canLearn") : T("ui.learn." + check);
-            Ui.Size(Ui.Label(card, state, 28, TextAnchor.MiddleLeft, knows || check == LearnCheck.Ok ? Palette.Good : Palette.Bad), 44);
-            if (s.Requires != null && s.Requires.Count > 0)
+            var list = books.Listed(Ctx.State, g);
+            int known = list.FindAll(x => x.state <= SkillState.Known).Count;
+            var card = Ui.Card(body, "Skills", 24, 14);
+            Ui.InfoTitle(card, Root, T("ui.general.skillCount", known, list.Count), T("ui.general.skill.legend"), 34, 56, Ui.TitleFont);
+            var grid = Ui.Rect(card, "SkillGrid");
+            var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
+            gl.cellSize = new Vector2(SkillCellW, SkillCellH);
+            gl.spacing = new Vector2(SkillGap, SkillGap);
+            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gl.constraintCount = SkillColumns;
+            gl.childAlignment = TextAnchor.UpperCenter;
+            int rows = (list.Count + SkillColumns - 1) / SkillColumns;
+            Ui.Size(grid, rows * (SkillCellH + SkillGap));
+            foreach (var (s, state) in list)
             {
-                // 요구 = 능력치 아이콘 + 값 (2026-12-02 사용자 "아이콘 사용하라니깐") — 이 장수가 채웠으면 초록, 모자라면 빨강
-                var reqRow = Ui.Row(card, "Requires", 44, 10);
-                var rh = reqRow.GetComponent<HorizontalLayoutGroup>();
-                rh.childForceExpandWidth = false; rh.childAlignment = TextAnchor.MiddleLeft;
-                var rl = Ui.Label(reqRow, T("ui.general.skill.requiresLabel"), 24, TextAnchor.MiddleLeft, Palette.TextDim);
-                rl.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Ui.Size(rl, 44, rl.preferredWidth + 4).flexibleWidth = 0;
-                for (int i = 0; i < s.Requires.Count; i++)
-                {
-                    var r = s.Requires[i];
-                    if (i > 0)
-                    {
-                        var sep = Ui.Label(reqRow, s.RequiresAny ? "/" : "·", 24, TextAnchor.MiddleCenter, Palette.TextDim);
-                        Ui.Size(sep, 44, 16).flexibleWidth = 0;
-                    }
-                    bool met = CorpsValidator.EffectiveStat(Ctx.Defs, g, r.Stat) >= r.Min;
-                    Icons.Value(Ctx, reqRow, r.Stat, r.Min.FloorToLong().ToString(), 36, 26, met ? Palette.Good : Palette.Bad);
-                }
+                var skill = s;
+                var cell = Ui.Rect(grid, "Skill_" + s.Id);
+                var hit = Ui.Background(cell, new Color(0f, 0f, 0f, 0f)); // 칸 전체가 눌리게 (보이지 않음)
+                var circle = Medallion(cell, s.Id, state, SkillCircle);
+                circle.anchorMin = circle.anchorMax = circle.pivot = new Vector2(0.5f, 1f);
+                circle.anchoredPosition = new Vector2(0f, -4f);
+                var name = Ui.Label(cell, T(s.NameKey), 26, TextAnchor.MiddleCenter, state == SkillState.Lacking ? Palette.TextDim : Palette.Text);
+                name.fontStyle = FontStyle.Bold;
+                name.resizeTextForBestFit = true; name.resizeTextMinSize = 16; name.resizeTextMaxSize = Mathf.RoundToInt(26 * UiStyle.FontScale);
+                Ui.Fill(name.rectTransform);
+                name.rectTransform.offsetMin = Vector2.zero; name.rectTransform.offsetMax = new Vector2(0f, -(SkillCircle + 8f));
+                var btn = cell.gameObject.AddComponent<Button>();
+                btn.targetGraphic = hit;
+                btn.onClick.AddListener(() => { Sfx.Play("click", 0.5f); SkillSheet(books, g, skill); });
             }
-            var prog = new List<string>();
-            foreach (var p in books.Progress(g, s))
-                prog.Add(Ui.Colored(T("ui.general.progress", T("counter." + p.Counter), p.Have, p.Need), p.Met ? Palette.Good : Palette.TextDim));
-            if (prog.Count > 0) Ui.Size(Ui.Label(card, string.Join("\n", prog), 24, TextAnchor.UpperLeft), 36 * prog.Count + 4);
-            if (knows) { Ui.PrimaryButton(card, T("ui.common.close"), close, 80, 28); return; }
-            Ui.Size(Ui.Label(card, T("ui.general.skill.ownedBooks", books.Owned(Ctx.State, sid)), 24, TextAnchor.MiddleLeft, Palette.TextDim), 40);
-            var row = Ui.Row(card, "Buttons", 80, 10);
+        }
+
+        /// <summary>둥근 스킬 아이콘 (상태 색).</summary>
+        private static RectTransform Medallion(Transform parent, string skillId, SkillState state, float size)
+        {
+            bool filled = state <= SkillState.Known, can = state == SkillState.CanLearn, lacking = state == SkillState.Lacking;
+            var edge = can ? Palette.Good : state == SkillState.Innate ? InnateColor : state == SkillState.Known ? KnownColor : Palette.Track;
+            var rt = Ui.Rect(parent, "Medallion");
+            rt.sizeDelta = new Vector2(size, size);
+            var ring = Ui.Background(rt, edge);
+            ring.sprite = UiShapes.Circle; ring.raycastTarget = false;
+            var face = Ui.Fill(Ui.Rect(rt, "Face"));
+            float line = can ? 7f : 3f;
+            face.offsetMin = new Vector2(line, line); face.offsetMax = new Vector2(-line, -line);
+            var fi = Ui.Background(face, filled ? edge : lacking ? Ui.GroupDim : Palette.Background);
+            fi.sprite = UiShapes.Circle; fi.raycastTarget = false;
+            var pic = Ui.Rect(rt, "Pic");
+            pic.anchorMin = pic.anchorMax = pic.pivot = new Vector2(0.5f, 0.5f);
+            pic.sizeDelta = new Vector2(size * 0.58f, size * 0.58f);
+            pic.anchoredPosition = Vector2.zero;
+            var img = Ui.Background(pic, filled ? Ui.OnAccent : lacking ? Color.Lerp(Ui.GroupDim, Palette.TextDim, 0.6f) : Palette.Text);
+            img.sprite = SegmentArt.SkillIcon(skillId); img.preserveAspect = true; img.raycastTarget = false;
+            if (can)
+            {
+                var dot = Ui.Rect(rt, "Dot");
+                dot.anchorMin = dot.anchorMax = dot.pivot = Vector2.one;
+                dot.sizeDelta = new Vector2(28f, 28f);
+                dot.anchoredPosition = new Vector2(-2f, -2f);
+                var di = Ui.Background(dot, Palette.Seal);
+                di.sprite = UiShapes.Circle; di.raycastTarget = false;
+            }
+            return rt;
+        }
+
+        /// <summary>스킬을 누르면: 아이콘 · 이름 · 상태 / 요구 능력치와 습득 조건을 막대로 (지금 / 필요) / 가진 책 · [값 구매] [배우기] [금괴 해금].</summary>
+        private void SkillSheet(SkillBookService books, GeneralState g, Game.Data.Defs.SkillDef s)
+        {
+            var state = books.StateOf(Ctx.State, g, s);
+            string sid = s.Id;
+            var (sheet, close) = Ui.BottomSheet(Root, null, 560);
+            Ui.Column(sheet, 14, 0);
+            var head = Ui.Row(sheet, "Head", 104, 20);
+            Loose(head);
+            Ui.Size(Medallion(head, sid, state, 100f), 100, 100).flexibleWidth = 0;
+            var name = Ui.Label(head, T(s.NameKey), 40);
+            name.font = Ui.TitleFont; name.fontStyle = FontStyle.Bold;
+            Ui.Size(name, 100, -1, -1, 1);
+            if (state <= SkillState.Known)
+            {
+                Fit(head, T(state == SkillState.Innate ? "ui.general.skill.innate" : "ui.general.skill.known"), 30, state == SkillState.Innate ? InnateColor : Palette.Good, 100, true);
+                Ui.PrimaryButton(sheet, T("ui.common.close"), close, 80, 28);
+                Ui.FitSheet(sheet);
+                return;
+            }
+            for (int i = 0; i < s.Requires.Count; i++)
+            {
+                var r = s.Requires[i];
+                var have = CorpsValidator.EffectiveStat(Ctx.Defs, g, r.Stat);
+                Need(sheet, r.Stat, T("stat." + r.Stat), have.FloorToLong(), r.Min.FloorToLong(), have >= r.Min, i > 0 && s.RequiresAny);
+            }
+            bool open = Ctx.State.SkillLearnUnlocks.Contains(sid);
+            var progress = books.Progress(g, s);
+            if (!open)
+                for (int i = 0; i < progress.Count; i++) Need(sheet, null, T("counter." + progress[i].Counter), progress[i].Have, progress[i].Need, progress[i].Met, i > 0 && s.LearnAny);
+            Ui.Size(Ui.Label(sheet, T("ui.general.skill.ownedBooks", books.Owned(Ctx.State, sid)), 26, TextAnchor.MiddleLeft, Palette.TextDim), 44);
+            var row = Ui.Row(sheet, "Buttons", 84, 10);
             var price = books.Price(sid);
-            var buy = price.HasValue ? Ui.CostButton(Ctx, row, T("ui.general.buyBook"), ResourceIds.Gold, price.Value, () => { close(); Buy(books, sid); }, 80, null, 24)
-                : Ui.Button(row, T("ui.general.notSold"), () => { }, 80, fontSize: 24);
+            var buy = price.HasValue ? Ui.CostButton(Ctx, row, T("ui.general.buyBook"), ResourceIds.Gold, price.Value, () => { close(); Buy(books, sid); }, 84, null, 26)
+                : Ui.Button(row, T("ui.general.notSold"), () => { }, 84, fontSize: 26);
             Ui.SetEnabled(buy, price.HasValue && Ctx.Resource(ResourceIds.Gold) >= price.Value);
-            var learn = Ui.Button(row, T("ui.general.learn"), () => { close(); Learn(books, sid); }, 80, check == LearnCheck.Ok ? Palette.Seal : (Color?)null, 24);
-            Ui.SetEnabled(learn, check == LearnCheck.Ok);
-            var unlock = check == LearnCheck.ConditionNotMet ? new DailyEconomy(Ctx.Defs).UnlockPrice(sid) : null;
+            var unlock = open || books.ConditionsMet(g, s) ? null : new DailyEconomy(Ctx.Defs).UnlockPrice(sid);
             if (unlock != null)
             {
                 long gem = unlock.Value;
-                var ub = Ui.CostButton(Ctx, row, T("ui.general.unlockShort"), ResourceIds.Gem, gem, () => { close(); bool ok = Ctx.Do(PlayerActionRunner.UnlockSkillLearn(sid)); Reopen(ok ? T("ui.general.unlocked") : T("ui.cos.notEnough.gem"), !ok); }, 80, null, 22);
+                var ub = Ui.CostButton(Ctx, row, T("ui.general.unlockShort"), ResourceIds.Gem, gem, () => { close(); bool ok = Ctx.Do(PlayerActionRunner.UnlockSkillLearn(sid)); Reopen(ok ? T("ui.general.unlocked") : T("ui.general.cannotBuy"), !ok); }, 84, null, 26);
                 Ui.SetEnabled(ub, Ctx.Resource(ResourceIds.Gem) >= gem);
             }
+            var learn = Ui.Button(row, T("ui.general.learn"), () => { close(); Learn(books, sid); }, 84, state == SkillState.CanLearn ? Palette.Seal : (Color?)null, 26);
+            Ui.SetEnabled(learn, state == SkillState.CanLearn);
+            Ui.FitSheet(sheet);
         }
 
+        /// <summary>필요한 것 한 줄: 아이콘 · 이름 · 막대 · "50 / 70" (채웠으면 초록, 모자라면 붉게). or = 앞줄과 둘 중 하나만 되면 됨.</summary>
+        private void Need(RectTransform parent, string icon, string label, long have, long need, bool met, bool or)
+        {
+            var row = Ui.Row(parent, "Need", 52, 14);
+            Loose(row);
+            if (or) Fit(row, T("ui.general.skill.or"), 24, Palette.TextDim, 52);
+            if (icon != null) Icons.Make(Ctx, row, icon, 40);
+            Fit(row, label, 26, Palette.TextDim, 52);
+            var color = met ? Palette.Good : Palette.Bad;
+            Ui.RoundBar(row, need <= 0 ? 1f : (float)have / need, color);
+            Fit(row, have.ToString("N0") + " / " + need.ToString("N0"), 28, color, 52, true);
+        }
+
+        // ---------------- 기록 ----------------
+
         /// <summary>
-        /// 기록 (2026-12-01 사용자 "알아보기 쉽지 않고 답답"): 대결마다 타일 = 큰 "4승 1패" · 승률 막대 · 퇴각 · 무 · 연승,
-        /// 그 아래 전투 기록 (장수 기록 카운터: 숨은 적을 찾아냄 3 …) 두 칸 격자. 내 장수면 용병 안내.
+        /// 기록 (2027-01-02 사용자): 일기토 · 논쟁 → 공격 · 수비 → 깃발 → 전투 중. 수비 · 깃발은 서버가 쌓으므로 (R-217) 받은 뒤 다시 그리고,
+        /// 아직 모르거나 서버에 닿지 않으면 그 숫자만 "-".
         /// </summary>
         private void RecordTab(RectTransform body, GeneralState g)
         {
-            Ui.Size(Ui.Label(body, T("ui.general.record.contests"), 28, TextAnchor.MiddleLeft, Palette.TextDim), 44);
-            var tiles = Ui.Row(body, "Contests", 230, 16);
-            foreach (var c in new[] { "duel", "debate" })
+            RectTransform page = null;
+            void Draw(Game.Online.FlagRecordResponse flags)
             {
-                var (w, l, r, dr, streak) = PracticeService.RecordOf(g, c);
-                long total = w + l + r + dr;
-                var tile = Ui.Card(tiles, "Contest_" + c, 20, 6);
-                Ui.Size(Ui.Label(tile, T("ui.contest." + c), 28, TextAnchor.MiddleLeft, Palette.TextDim), 40);
-                var big = Ui.Label(tile, Ui.Colored(T("ui.general.record.wins", w), Palette.Good) + "  " + Ui.Colored(T("ui.general.record.losses", l), Palette.Bad), 44);
-                big.fontStyle = FontStyle.Bold;
-                Ui.Size(big, 60);
-                Ui.GaugeRow(tile, T("ui.general.record.rate"), total > 0 ? (float)w / total : 0f, Palette.Good, total > 0 ? (w * 100 / total) + "%" : "—", barWidth: 220);
-                Ui.Size(Ui.Label(tile, T("ui.general.record.more", r, dr, streak), 22, TextAnchor.MiddleLeft, Palette.TextDim), 36);
+                if (page != null) { page.gameObject.SetActive(false); Object.Destroy(page.gameObject); }
+                page = Ui.Rect(body, "Records");
+                Ui.Column(page, 14, 0);
+                Records(page, g, flags);
             }
-            Ui.Size(Ui.Label(body, T("ui.general.record.battle"), 28, TextAnchor.MiddleLeft, Palette.TextDim), 44);
-            var keys = new List<string>();
-            foreach (var kv in g.Records) if (kv.Key.StartsWith("battle.", System.StringComparison.Ordinal) && kv.Value > 0 && Ctx.Defs.Strings.ContainsKey("counter." + kv.Key)) keys.Add(kv.Key); // 이름이 있는 기록만 (안쪽 알림 · 대기 등은 뺌)
-            keys.Sort(System.StringComparer.Ordinal);
-            if (keys.Count == 0) Ui.Size(Ui.Label(body, T("ui.general.record.none"), 24, TextAnchor.MiddleLeft, Palette.TextDim), 40);
-            else
+            string account = Ctx.AccountId;
+            Draw(_flagsOf == account ? _flags : null);
+            Ctx.LoadFlagRecords(r =>
             {
-                var grid = Ui.Rect(body, "BattleRecords");
-                var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
-                gl.cellSize = new Vector2(505, 64);
-                gl.spacing = new Vector2(20, 10);
-                gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                gl.constraintCount = 2;
-                Ui.Size(grid, ((keys.Count + 1) / 2) * 74);
-                foreach (var k in keys)
-                {
-                    var cell = Ui.Rect(grid, k);
-                    var cb = Ui.Background(cell, Palette.Card); cb.sprite = UiShapes.Rounded(10); cb.type = Image.Type.Sliced;
-                    var kl = Ui.Label(cell, T("counter." + k), 24, TextAnchor.MiddleLeft);
-                    Ui.Fill(kl.rectTransform); kl.rectTransform.offsetMin = new Vector2(18, 0); kl.rectTransform.offsetMax = new Vector2(-110, 0);
-                    var kv = Ui.Label(cell, g.Records[k].ToString("N0"), 30, TextAnchor.MiddleRight);
-                    kv.fontStyle = FontStyle.Bold;
-                    Ui.Fill(kv.rectTransform); kv.rectTransform.offsetMax = new Vector2(-18, 0);
-                }
+                if (r == null || account != Ctx.AccountId) return;
+                _flags = r; _flagsOf = account;
+                if (page != null) Draw(r);
+            });
+        }
+
+        /// <summary>마지막으로 받은 깃발 기록 (장수를 넘길 때 숫자가 깜박이지 않게, 탭을 열 때마다 새로 받는다).</summary>
+        private static Game.Online.FlagRecordResponse _flags;
+        private static string _flagsOf;
+
+        private void Records(RectTransform page, GeneralState g, Game.Online.FlagRecordResponse flags)
+        {
+            var contests = Ui.Row(page, "Contests", VersusHeight, 14);
+            foreach (var (id, icon) in new[] { ("duel", SegmentArt.SkillPrefix + "challenge"), ("debate", SegmentArt.SkillPrefix + "rumor") })
+            {
+                var (w, l, r, dr, streak) = PracticeService.RecordOf(g, id);
+                Versus(contests, icon, T("ui.contest." + id), w, l, w + l + r + dr, T("ui.general.record.more", r, dr, streak));
             }
-            if (_generalId == AvatarGeneral.GeneralId)
+
+            Game.Online.FlagRecord mine = null;
+            if (flags != null && !flags.Generals.TryGetValue(_generalId, out mine)) mine = new Game.Online.FlagRecord();
+            var (aw, al) = FlagRecords.AttackOf(g);
+            var battles = Ui.Row(page, "Battles", VersusHeight, 14);
+            Versus(battles, "ico.sword", T("ui.general.record.attack"), aw, al, aw + al, null);
+            Versus(battles, "ico.hold", T("ui.general.record.defense"), mine?.DefenseWins, mine?.DefenseLosses, (mine?.DefenseWins + mine?.DefenseLosses) ?? 0, null);
+
+            // 깃발: 지금 나가 있으면 그 시간도 지킨 시간에 넣어 보인다
+            long now = 0;
+            bool away = flags != null && flags.OnFlagSince.TryGetValue(_generalId, out var since) && (now = System.Math.Max(0, flags.NowUnixSeconds - since)) >= 0;
+            var flag = Ui.Card(page, "Flag", 22, 12);
+            var head = BoxTitle(flag, "ico.flag", T("ui.general.record.flag"));
+            if (away)
             {
-                var merc = Ui.Card(body, "Merc", 18, 6);
-                Ui.Button(merc, T("ui.general.toMerc"), () => App.ShowMain("hiring"), 72, fontSize: 24);
+                var tag = Ui.Tag(head, T("ui.general.record.away", Span(now)), Palette.Good, 24, 44);
+                Ui.Size(tag, 44).flexibleWidth = 0;
+            }
+            var fr = Ui.Row(flag, "Numbers", 92, 8);
+            Number(fr, null, mine?.Taken.ToString("N0"), T("ui.general.record.taken"));
+            Number(fr, null, mine?.Lost.ToString("N0"), T("ui.general.record.lost"));
+            Number(fr, null, mine == null ? null : Span(mine.HeldSeconds + now), T("ui.general.record.held"));
+            Number(fr, null, mine == null ? null : Span(System.Math.Max(mine.LongestSeconds, now)), T("ui.general.record.longest"));
+
+            var fight = Ui.Card(page, "Fight", 22, 12);
+            BoxTitle(fight, "ico.battle", T("ui.general.record.fight"));
+            var gr = Ui.Row(fight, "Numbers", 148, 8);
+            foreach (var (kind, icon) in new[] { ("skillUsed", "ico.skill"), ("hiddenFound", SegmentArt.SkillPrefix + "reveal"), ("ambushed", SegmentArt.SkillPrefix + "ambush"), ("fireHit", SegmentArt.SkillPrefix + "fireAttack") })
+            {
+                g.Records.TryGetValue(BattleRecords.Counter(kind), out var n);
+                Number(gr, icon, n.ToString("N0"), T("ui.general.record." + kind));
             }
         }
 
-        private static Color GradeColor(string grade) => grade switch
+        private const float VersusHeight = 214f;
+
+        /// <summary>한 줄의 칸들을 글자 길이와 상관없이 같은 너비로.</summary>
+        private static void Equal(RectTransform cell)
         {
-            "legend" => new Color(0.78f, 0.59f, 0.18f),
-            "myth" => new Color(0.72f, 0.18f, 0.16f),
-            "hero" => new Color(0.47f, 0.31f, 0.63f),
-            "rare" => new Color(0.25f, 0.44f, 0.69f),
-            "advanced" => new Color(0.24f, 0.48f, 0.25f),
-            _ => new Color(0.55f, 0.52f, 0.47f),
-        };
+            var le = Ui.Size(cell);
+            le.minWidth = 0f; le.preferredWidth = 0f; le.flexibleWidth = 1f;
+        }
+
+        /// <summary>상자 머리: 그림 + 제목 + 오른쪽 끝까지 빈 자리.</summary>
+        private static RectTransform BoxTitle(RectTransform card, string icon, string title)
+        {
+            var head = Ui.Row(card, "Title", 48, 12);
+            Loose(head);
+            var pic = Ui.Rect(head, "Icon");
+            Ui.Size(pic, 40, 40).flexibleWidth = 0;
+            var img = Ui.Background(pic, Palette.Text);
+            img.sprite = SegmentArt.Icon(icon); img.preserveAspect = true; img.raycastTarget = false;
+            var t = Fit(head, title, 30, Palette.Text, 48, true);
+            Ui.Size(Ui.Rect(head, "Gap"), 48, 0).flexibleWidth = 1;
+            return head;
+        }
+
+        /// <summary>전적 상자: 제목 (오른쪽 = ⓘ 또는 "12전") · "9승 3패" · 승률 막대. 모르면 (null) "-".</summary>
+        private void Versus(RectTransform row, string icon, string title, long? wins, long? losses, long total, string tip)
+        {
+            var box = Ui.Card(row, "Versus", 22, 10);
+            Equal(box);
+            var head = BoxTitle(box, icon, title);
+            if (tip != null) Ui.SmallInfo(head, a => Ui.TextTip(Root, a, tip), 42);
+            else if (wins.HasValue) Fit(head, T("ui.general.record.total", total.ToString("N0")), 26, Palette.TextDim, 48);
+            var big = Ui.Label(box, wins.HasValue ? Ui.Colored(T("ui.general.record.wins", wins), Palette.Good) + "  " + Ui.Colored(T("ui.general.record.losses", losses), Palette.Bad) : "-", 40);
+            big.fontStyle = FontStyle.Bold;
+            Ui.Size(big, 56);
+            var line = Ui.Row(box, "Rate", 36, 12);
+            Loose(line);
+            Ui.RoundBar(line, total > 0 ? (float)(wins ?? 0) / total : 0f, Palette.Good);
+            Fit(line, total > 0 ? (wins ?? 0) * 100 / total + "%" : "-", 26, Palette.Text, 36, true);
+        }
+
+        /// <summary>숫자 한 칸: (그림) · 큰 숫자 · 짧은 이름.</summary>
+        private static void Number(RectTransform row, string icon, string value, string label)
+        {
+            var cell = Ui.Rect(row, "Number");
+            Equal(cell);
+            Ui.Column(cell, 4, 0);
+            if (icon != null)
+            {
+                var holder = Ui.Rect(cell, "Icon");
+                Ui.Size(holder, 52);
+                Icons.Centered(holder, icon, 48, Palette.Text);
+            }
+            var n = Ui.Label(cell, value ?? "-", 36, TextAnchor.MiddleCenter);
+            n.fontStyle = FontStyle.Bold; n.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(n, 50);
+            Ui.Size(Ui.Label(cell, label, 24, TextAnchor.MiddleCenter, Palette.TextDim), 34);
+        }
+
+        /// <summary>시간 길이: 1시간 안 = 분, 사흘 안 = 시간, 그 뒤 = 일.</summary>
+        private string Span(long seconds) =>
+            seconds < 3600 ? T("ui.general.record.minutes", seconds / 60) : seconds < 3 * 86400 ? T("ui.general.record.hours", seconds / 3600) : T("ui.general.record.days", seconds / 86400);
 
         private void Buy(SkillBookService books, string skillId)
         {

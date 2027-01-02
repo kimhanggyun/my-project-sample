@@ -69,6 +69,8 @@ namespace Game.Online
         public static string PushToken(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/push/token";
         /// <summary>출석 (POST, R-112).</summary>
         public static string Attendance(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/attendance";
+        /// <summary>내 장수들의 수비 · 깃발 기록 (GET, R-217).</summary>
+        public static string FlagRecords(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/territory/records";
         /// <summary>쿠폰 쓰기 (POST, 본문 <see cref="CouponRequest"/>, R-197).</summary>
         public static string Coupon(string game) => "/v1/games/" + Uri.EscapeDataString(game) + "/coupon";
         /// <summary>영토 주인 목록 (차지는 영토 전투 제출로, R-46).</summary>
@@ -436,6 +438,36 @@ namespace Game.Online
         public int LossCount { get; set; }
         /// <summary>주인이 그 자리에 와서 꽂은 시각 (이동 속도 검사 R-199). 0 = 모름 · 뺏은 깃발 · 마스터가 범위 밖에 꽂음. 기기에는 보내지 않는다.</summary>
         public long PlantedUnixSeconds { get; set; }
+        /// <summary>장수 id → 이 깃발에 파견된 시각 (지킨 시간 R-217). 없으면 SinceUnixSeconds부터. 지도 보기에는 싣지 않는다.</summary>
+        public Dictionary<string, long> GeneralSince { get; set; }
+    }
+
+    /// <summary>장수 한 명의 수비 · 깃발 기록 (R-217).</summary>
+    public sealed class FlagRecord
+    {
+        public long DefenseWins { get; set; }
+        public long DefenseLosses { get; set; }
+        /// <summary>빼앗아 남은 깃발 · 잃은 깃발 수.</summary>
+        public long Taken { get; set; }
+        public long Lost { get; set; }
+        /// <summary>끝난 파견의 지킨 시간 합 · 가장 긴 것 (초).</summary>
+        public long HeldSeconds { get; set; }
+        public long LongestSeconds { get; set; }
+    }
+
+    /// <summary>계정의 장수마다 깃발 기록 (서버가 쌓음, R-217).</summary>
+    public sealed class FlagRecordBook
+    {
+        public Dictionary<string, FlagRecord> Generals { get; set; } = new Dictionary<string, FlagRecord>();
+    }
+
+    /// <summary>깃발 기록 보기 (R-217).</summary>
+    public sealed class FlagRecordResponse
+    {
+        public Dictionary<string, FlagRecord> Generals { get; set; } = new Dictionary<string, FlagRecord>();
+        /// <summary>지금 내 깃발에 나가 있는 장수 → 파견된 시각.</summary>
+        public Dictionary<string, long> OnFlagSince { get; set; } = new Dictionary<string, long>();
+        public long NowUnixSeconds { get; set; }
     }
 
     /// <summary>연합 하나 (territory.md 6장, R-49). 한 계정은 한 연합에만.</summary>
@@ -1349,6 +1381,8 @@ namespace Game.Online
 
         /// <summary>영토 주인 목록 (닿지 않으면 null).</summary>
         void GetTerritory(Action<TerritoryResponse> done);
+        /// <summary>내 장수들의 수비 · 깃발 기록 (R-217). 닿지 않으면 null.</summary>
+        void GetFlagRecords(Action<FlagRecordResponse> done);
         /// <summary>
         /// 지도 보기 (db.md 8.1 약한 곳 2): 보는 가운데("위도,경도") · 반경(m) 안 깃발 + 내 깃발 + 연합원 깃발만. 서버가 반경이 너무 크면 전체.
         /// 가짜 · 오프라인은 <see cref="GetTerritory"/>와 같다.
@@ -1404,6 +1438,7 @@ namespace Game.Online
         public void SetPushSettings(PushSettings settings, Action<PushSettings> done) => done?.Invoke(null);
         public void RegisterPushToken(PushTokenRequest request, Action<bool?> done) => done?.Invoke(null);
         public void GetTerritory(Action<TerritoryResponse> done) => done?.Invoke(null);
+        public void GetFlagRecords(Action<FlagRecordResponse> done) => done?.Invoke(null);
         public void GetTerritoryAround(string at, long radiusM, Action<TerritoryResponse> done) => done?.Invoke(null);
         public void GetProfile(Action<ProfileResponse> done) => done?.Invoke(null);
         public void SetNickname(string nickname, Action<NicknameResponse> done) => done?.Invoke(null);

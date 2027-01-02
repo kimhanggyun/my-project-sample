@@ -150,6 +150,9 @@ namespace Game.Server.Tests
             Assert.Equal(new[] { b }, s.Suspicions(g, 1000, 10).ConvertAll(x => x.accountId));
             Assert.Equal(new[] { b }, s.Suspicions(g, 0, 1).ConvertAll(x => x.accountId));
             s.WithSuspicion(g, a, r => { Game.Flow.Suspicions.Clear(r); return 0; });
+            Assert.Empty(s.FlagRecordsOf(g, a).Generals); // 수비 · 깃발 기록 (R-217)
+            for (int i = 0; i < 2; i++) s.WithFlagRecords(g, a, k => { if (!k.Generals.TryGetValue("x", out var v)) k.Generals["x"] = v = new FlagRecord(); v.Taken++; });
+            Assert.Equal(2, s.FlagRecordsOf(g, a).Generals["x"].Taken);
             Assert.Equal(new[] { b }, s.Suspicions(g, 0, 10).ConvertAll(x => x.accountId));
             Assert.Equal(7, s.WithAttendance(g, a, r => r.LastDay));
         }

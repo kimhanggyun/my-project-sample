@@ -38,6 +38,8 @@ namespace Game.Server
         AttendanceResponse CheckIn(string accountId);
         /// <summary>출석 상태 보기 (R-185, 받지 않음).</summary>
         AttendanceResponse AttendanceStatus(string accountId);
+        /// <summary>내 장수들의 수비 · 깃발 기록 (R-217).</summary>
+        FlagRecordResponse FlagRecordsOf(string accountId);
         /// <summary>쿠폰 쓰기 (R-197): 되면 보상 우편.</summary>
         CouponResponse RedeemCoupon(string accountId, string code);
         /// <summary>관리자: 쿠폰 목록 · 만들기(같은 코드면 고침, 답 = ok · badCode · badReward) · 지우기.</summary>
@@ -240,9 +242,11 @@ namespace Game.Server
             if (flagKey != null)
             {
                 var after = FromJson(json);
+                var deeds = new List<FlagDeed>(); // 수비 · 깃발 기록 (R-217): 장부가 바뀐 뒤 계정마다 더한다
                 // 하루 잃는 상한 (R-168): 잃은 주인 · 공격자의 다른 깃발도 같이
                 string loser = _store.WithTerritory(Code, TerritoryScope.Keys(flagKey), owners => owners.TryGetValue(flagKey, out var lf) ? lf.OwnerAccountId : null);
-                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction), verdict.DefenseLeft, garrison); return 0; });
+                _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(loser)).Or(TerritoryScope.Owner(accountId)), owners => { deeds.Clear(); TerritoryFlags.AfterSiege(_territory, _defs, owners, flagKey, verdict.Winner == StoryFlow.PlayerTeam, accountId, after, TerritoryFlags.AttackerGeneral(s, after), at, (who, m) => _store.AddMail(Code, who, m), TakeAlert, FlagActions.IsRemove(s.FlagAction), verdict.DefenseLeft, garrison, deeds); return 0; });
+                KeepDeeds(deeds);
             }
             else if (TerritoryBattles.Captures(s, verdict))
                 _store.WithTerritory(Code, TerritoryScope.Keys(TerritoryBattles.RegionOf(s.StepId)), owners => { TerritoryLedger.Capture(_territory, owners, TerritoryBattles.RegionOf(s.StepId), accountId, at, (who, m) => _store.AddMail(Code, who, m)); return 0; });
@@ -685,19 +689,35 @@ namespace Game.Server
         public RecallResponse RecallFlag(string accountId, RecallRequest req)
         {
             LoadOrCreate(accountId);
-            return _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners =>
+            var deeds = new List<FlagDeed>();
+            var res = _store.WithTerritory(Code, TerritoryScope.Keys(req?.FlagKey), owners =>
             {
+                deeds.Clear(); // 겹쳐 다시 돌 때 두 번 세지 않게
                 var cur = _store.GetSave(Code, accountId);
                 if (req != null && req.BaseRevision != 0 && req.BaseRevision != cur.Revision) return new RecallResponse { Ok = false, Reason = RecallReasons.StaleSave, Save = cur };
                 var state = FromJson(cur.Json);
                 string j0 = ToJson(state);
                 _actions.CatchUp(state, Now); // 시간 경과를 먼저 (R-42)
-                var r = TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m));
+                var r = TerritoryFlags.Recall(_territory, _defs, state, accountId, owners, req, Now, (who, m) => _store.AddMail(Code, who, m), deeds);
                 if (!r.Ok) return r;
                 string j1 = ToJson(state);
                 if (j1 != j0) { var (ok, current) = _store.PutSave(Code, accountId, cur.Revision, j1, Now); if (ok) r.Save = current; }
                 return r;
             });
+            if (res.Ok) KeepDeeds(deeds);
+            return res;
+        }
+
+        /// <summary>깃발에서 일어난 일을 그 계정들의 기록에 더한다 (R-217).</summary>
+        private void KeepDeeds(List<FlagDeed> deeds)
+        {
+            foreach (var who in FlagRecords.Accounts(deeds)) _store.WithFlagRecords(Code, who, book => FlagRecords.Apply(book, deeds, who));
+        }
+
+        public FlagRecordResponse FlagRecordsOf(string accountId)
+        {
+            var book = _store.FlagRecordsOf(Code, accountId);
+            return _store.WithTerritory(Code, TerritoryScope.Owner(accountId), owners => FlagRecords.View(book, owners, accountId, Now));
         }
 
         public PlantResponse SetFlagBoard(string accountId, FlagBoardRequest req)

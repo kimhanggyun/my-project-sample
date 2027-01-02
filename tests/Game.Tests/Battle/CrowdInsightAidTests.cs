@@ -70,6 +70,7 @@ namespace Game.Tests.Battle
                 Assert.Equal(uses - 1, me.SkillUses[CrowdBattle.Insight]); // 못 찾아도 횟수는 씀
                 Assert.Equal(!found, hider.Hidden);
                 Assert.Equal(found ? 1 : 0, b.SkillEvents.Last().Count);
+                Assert.Equal(found ? 1 : 0, b.Notes.Count(n => n.kind == Game.Battle.Model.Events.EventKinds.HiddenFound && n.army == me.Id)); // 장수 기록 (R-217)
                 if (!found) continue;
                 // 드러난 뒤 다가가도 기습 없음
                 for (int t = 0; t < 10; t++) { Teleport(me, Forest + new Vec(Fix.FromInt(6), Fix.Zero)); b.Step(); }

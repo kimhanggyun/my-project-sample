@@ -525,6 +525,7 @@ namespace Game.Flow
 
             RecordContests(state, result, report);
             BattleRecords.Record(state, plan.PlayerCorps, result);
+            FlagRecords.RecordAttack(state, plan.PlayerCorps.Values, report.Won); // 공격 전적 (R-217)
 
             if (report.Won) GrantBattleExp(state, plan, step, report);
             report.Secrets.AddRange(new SecretEngine().Evaluate(new SecretContext { Defs = _defs, State = state, Step = step, Plan = plan, Result = result, Won = report.Won, NowUnixSeconds = Time.UtcNow.ToUnixTimeSeconds() }));

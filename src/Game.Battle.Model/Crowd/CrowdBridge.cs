@@ -250,8 +250,21 @@ namespace Game.Battle.Model.Crowd
                 Contests = new List<Contests.ContestResult>(),
                 GeneralInjuries = injuries,
                 Captures = new List<CaptureRecord>(),
-                Events = new List<Events.BattleEvent>(),
+                Events = EventsOf(b, playerTeam, enemyTeam),
             };
+        }
+
+        /// <summary>전투가 적어 둔 일 → 결과의 이벤트 (R-217): 군단 id로, 불은 놓은 편의 팀 이름으로.</summary>
+        private static List<Events.BattleEvent> EventsOf(CrowdBattle b, string playerTeam, string enemyTeam)
+        {
+            var list = new List<Events.BattleEvent>();
+            foreach (var (tick, kind, army, data) in b.Notes)
+                list.Add(new Events.BattleEvent
+                {
+                    Tick = tick, Kind = kind, CorpsId = b.Armies[army].Key,
+                    Data = kind != Events.EventKinds.FireHit ? data : data == CrowdBattle.Ally.ToString(System.Globalization.CultureInfo.InvariantCulture) ? playerTeam : enemyTeam,
+                });
+            return list;
         }
 
         /// <summary>깃발전 상태 지문 (FNV-1a 64): 틱 · 이긴 편 · 깃발 · 병사 자리 · 체력 · 부대 사기 (기기 · 서버 비교, R-166).</summary>

@@ -235,6 +235,9 @@ app.MapPost("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatf
 // 출석 상태 보기 (R-185): 화면을 열 때 받지 않고 묻는다
 app.MapGet("/v1/games/{game}/attendance", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
     InGame(req, p, r, game, Now(), (id, g) => Json(g.AttendanceStatus(id))));
+// 내 장수들의 수비 · 깃발 기록 (R-217)
+app.MapGet("/v1/games/{game}/territory/records", (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
+    InGame(req, p, r, game, Now(), (id, g) => Json(g.FlagRecordsOf(id))));
 // 쿠폰 쓰기 (R-197): 되면 보상 우편. 거절(없는 코드 · 이미 씀 · 기한 · 횟수)도 200 + Result
 app.MapPost("/v1/games/{game}/coupon", async (string game, HttpRequest req, IPlatformStore p, GameRegistry r) =>
 {
