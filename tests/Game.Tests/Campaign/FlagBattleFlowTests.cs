@@ -237,7 +237,7 @@ namespace Game.Tests.Campaign
             var draft = new HireDraft(Kit.D);
             draft.Take(merc);
             draft.MoveTo(2, 1);
-            string chosen = draft.FormationOf(state) == "circle" ? "echelon" : "circle"; // 처음 진형이 아닌 것
+            string chosen = state.LearnedFormations.First(f => f != draft.FormationOf(state)); // 처음 진형이 아닌 것
             Assert.True(draft.SetFormation(state, chosen));
             var (comps, hired) = draft.Build(state, "field", "me", out var error);
             Assert.Null(error);

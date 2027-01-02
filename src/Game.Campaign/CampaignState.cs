@@ -68,6 +68,10 @@ namespace Game.Campaign
             return null;
         }
         public List<string> LearnedFormations { get; set; } = new List<string>();
+        /// <summary>진형을 닫을 때 (2027-01-03) 쓰고 있던 진형을 익힌 것으로 옮겨 적었나 (R-218). 예전 세이브는 false → 불러올 때 한 번.</summary>
+        public bool FormationsKept { get; set; }
+        /// <summary>떠돌이 부대 (R-218): 부대 키 → 이 시각까지 공격할 수 없음 (이김 = 떠나는 시각, 짐 = 다시 공격할 수 있는 시각). 예전 세이브는 빈 것.</summary>
+        public Dictionary<string, long> BandWaits { get; set; } = new Dictionary<string, long>();
         /// <summary>장수별 부대 (R-174): 장수 id → 병종 묶음 · 인원 · 진형. 없으면 기본 편성의 그 장수 군단을 쓴다.</summary>
         public Dictionary<string, GeneralUnit> GeneralUnits { get; set; } = new Dictionary<string, GeneralUnit>();
         public Dictionary<string, long> Wallet { get; set; } = new Dictionary<string, long>();

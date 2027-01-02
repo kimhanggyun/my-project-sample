@@ -230,7 +230,7 @@ namespace Game.Campaign.Roster
     }
 
     /// <summary>
-    /// 쓸 수 있는 진형 (R-174): 계정이 익힌 진형. campaign.json formationsAllOpen이면 진형 데이터 전부 (2026-11-30 사용자: 익히는 길이 생길 때까지 다 열어 둠).
+    /// 쓸 수 있는 진형 (R-174): 계정이 익힌 진형 — 처음엔 startingKit.json formations, 나머지는 떠돌이 부대를 이겨 배운다 (R-218). campaign.json formationsAllOpen이면 진형 데이터 전부.
     /// 차례 = 익힌 진형 다음 나머지 (데이터 차례).
     /// </summary>
     public static class FormationAccess
@@ -245,5 +245,20 @@ namespace Game.Campaign.Roster
 
         public static bool Knows(DefinitionSet defs, CampaignState state, string formation) =>
             formation != null && (state.LearnedFormations.Contains(formation) || (defs?.Campaign != null && defs.Campaign.FormationsAllOpen && defs.Formations.ContainsKey(formation)));
+
+        /// <summary>
+        /// 진형이 다 열려 있던 때(2027-01-03 앞)의 세이브: 장수 부대 · 군단 편성에 쓰고 있던 진형을 익힌 것으로 적는다 (R-218). 세이브마다 한 번 —
+        /// 기기 · 서버가 같은 불러오기에서 하므로 결과가 같다.
+        /// </summary>
+        public static void KeepUsed(CampaignState state)
+        {
+            if (state.FormationsKept) return;
+            state.FormationsKept = true;
+            void Keep(string f) { if (!string.IsNullOrEmpty(f) && !state.LearnedFormations.Contains(f)) state.LearnedFormations.Add(f); }
+            var ids = new List<string>(state.GeneralUnits?.Keys ?? (IEnumerable<string>)new string[0]);
+            ids.Sort(System.StringComparer.Ordinal); // 사전 차례에 기대지 않게 (익힌 차례 = 화면 · 자동 편성의 차례)
+            foreach (var id in ids) Keep(state.GeneralUnits[id]?.Formation);
+            foreach (var key in state.ArmyKeys()) foreach (var c in state.CompositionsFor(key)) Keep(c.Formation);
+        }
     }
 }

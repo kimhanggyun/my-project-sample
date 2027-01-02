@@ -83,6 +83,8 @@ namespace Game.Flow
         /// <summary>배신으로 돌려받은 고용비 (자원 → 양).</summary>
         public Dictionary<string, long> Refunded { get; } = new Dictionary<string, long>();
         public long SupplyCaptured { get; internal set; }
+        /// <summary>떠돌이 부대를 이겨 새로 배운 진형 (R-218, 없거나 이미 알던 것이면 null).</summary>
+        public string FormationLearned { get; internal set; }
         public Dictionary<string, string> Injuries { get; } = new Dictionary<string, string>();
         public List<string> CapturedOwn { get; } = new List<string>();
         public List<string> NewPrisoners { get; } = new List<string>();
@@ -217,7 +219,9 @@ namespace Game.Flow
             if (hired != null) { state = WithHires(state, hired, plan.Errors); plan.Hired = hired; }
             if (step.IsTerritory)
             {
-                var err = TerritoryBattles.CheckSortie(Territory, TerritoryBattles.RegionOf(step.Id), request.Location, _defs, state);
+                string region = TerritoryBattles.RegionOf(step.Id);
+                var err = Bands.IsKey(region) ? Bands.Check(_defs, Territory, state, region, plan.PreparedAtUnixSeconds)
+                    : TerritoryBattles.CheckSortie(Territory, region, request.Location, _defs, state);
                 if (err != null) plan.Errors.Add(err);
             }
 
@@ -495,9 +499,11 @@ namespace Game.Flow
                 report.Injuries[kv.Key] = kv.Value;
             }
 
+            bool band = Bands.IsStep(step.Id);
             var captivity = Captivity;
             foreach (var cap in result.Captures)
             {
+                if (cap.CapturedByTeam == PlayerTeam && band) continue; // 떠돌이 부대의 장수는 포로가 되지 않는다 (R-218)
                 if (cap.CapturedByTeam == PlayerTeam && plan.Defense != null) continue; // 다른 유저의 수비 편성 장수는 포로로 데려오지 않는다 (스냅샷)
                 if (cap.CapturedByTeam == PlayerTeam)
                 {
@@ -528,6 +534,7 @@ namespace Game.Flow
             FlagRecords.RecordAttack(state, plan.PlayerCorps.Values, report.Won); // 공격 전적 (R-217)
 
             if (report.Won) GrantBattleExp(state, plan, step, report);
+            if (band) report.FormationLearned = Bands.Settle(_defs, Territory, state, TerritoryBattles.RegionOf(step.Id), report.Won, Time.UtcNow.ToUnixTimeSeconds());
             report.Secrets.AddRange(new SecretEngine().Evaluate(new SecretContext { Defs = _defs, State = state, Step = step, Plan = plan, Result = result, Won = report.Won, NowUnixSeconds = Time.UtcNow.ToUnixTimeSeconds() }));
 
             return report;

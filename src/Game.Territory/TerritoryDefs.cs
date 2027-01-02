@@ -75,6 +75,8 @@ namespace Game.Territory
         public int AllianceNameMax { get; private set; } = 12;
         /// <summary>영토 깃발 (territory-v2.md, R-96·R-97). flags.json이 없으면 null.</summary>
         public FlagDefs Flags { get; private set; }
+        /// <summary>떠돌이 부대 (bands.json, 없으면 null, R-218).</summary>
+        public BandDefs Bands { get; private set; }
 
         private static Dictionary<string, long> ReadIncome(JObject o, string ctx)
         {
@@ -166,6 +168,7 @@ namespace Game.Territory
             var result = new TerritoryDefs { Levels = levels, Regions = regions, Ordered = ordered, IncomeCapHours = cap,
                 AllianceMemberMax = al.Value<int?>("memberMax") ?? 30, AllianceNameMin = al.Value<int?>("nameMin") ?? 2, AllianceNameMax = al.Value<int?>("nameMax") ?? 12 };
             result.Flags = source.Exists(FlagDefs.File) ? FlagDefs.Load(source) : null;
+            result.Bands = result.Flags != null && source.Exists(BandDefs.File) ? BandDefs.Load(source, result.Flags) : null;
             if (result.AllianceMemberMax < 1 || result.AllianceNameMin < 1 || result.AllianceNameMax < result.AllianceNameMin) throw new DataException($"{File}.alliance: 인원 상한·이름 길이가 잘못되었습니다.");
             return result;
         }

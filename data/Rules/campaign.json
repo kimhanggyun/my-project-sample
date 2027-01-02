@@ -39,8 +39,8 @@
       "advanced": 2000
     }
   },
-  "_formationsAllOpen": "진형 모두 열기 (2026-11-30 사용자: 진형을 익히는 길이 없어 다 열어 둠, 나중에 false로 닫음)",
-  "formationsAllOpen": true,
+  "_formationsAllOpen": "진형 모두 열기 (2026-11-30에 열어 둔 것을 2027-01-03에 닫음: 처음엔 방진 · 장사, 나머지는 떠돌이 부대를 이겨 배움 R-218. 그 전에 쓰던 진형은 세이브에 남는다)",
+  "formationsAllOpen": false,
   "formationSituations": [
     "field",
     "siege",

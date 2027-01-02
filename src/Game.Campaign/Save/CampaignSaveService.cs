@@ -80,6 +80,7 @@ namespace Game.Campaign.Save
                 foreach (var k in state.CompositionPresets.Keys) if (CampaignState.ArmyNumber(k) < 2) old.Add(k);
                 foreach (var k in old) state.CompositionPresets.Remove(k);
             }
+            if (state != null) Game.Campaign.Roster.FormationAccess.KeepUsed(state); // 진형이 다 열려 있던 때 쓰던 진형은 그대로 (R-218)
             if (state != null) Game.Campaign.Roster.GeneralUnits.Clamp(state); // 장수 부대 인원 합 ≤ 보유 병력 (R-174, 전투 손실이 부대에 안 빠지던 세이브)
             return state;
         }

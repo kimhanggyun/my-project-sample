@@ -723,11 +723,17 @@ namespace Game.Flow
         /// <summary>그 깃발의 원이 내 깃발 원 하나와 겹치나 (중심 거리 &lt; 두 반지름의 합, R-172).</summary>
         public static bool OverlapsMine(FlagDefs fd, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, TerritoryOwner target)
         {
-            if (fd == null || owners == null || target == null || !FlagDefs.TryParseKey(target.RegionId, out var tc)) return false;
+            return target != null && FlagDefs.TryParseKey(target.RegionId, out var tc) && OverlapsMine(fd, owners, accountId, tc, target.RadiusM);
+        }
+
+        /// <summary>그 자리 · 반지름의 원이 내 깃발 원 하나와 겹치나 (떠돌이 부대도 같은 규칙, R-218).</summary>
+        public static bool OverlapsMine(FlagDefs fd, IReadOnlyDictionary<string, TerritoryOwner> owners, string accountId, Game.Foundation.Geo.GeoPoint tc, long radiusM)
+        {
+            if (fd == null || owners == null) return false;
             foreach (var o in owners.Values)
             {
                 if (o.OwnerAccountId != accountId || !FlagDefs.TryParseKey(o.RegionId, out var c)) continue;
-                long sum = o.RadiusM + target.RadiusM;
+                long sum = o.RadiusM + radiusM;
                 if (fd.DistanceSquaredM(tc, c) < sum * sum) return true;
             }
             return false;

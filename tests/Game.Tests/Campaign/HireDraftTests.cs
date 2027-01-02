@@ -128,6 +128,7 @@ namespace Game.Tests.Campaign
         public void PicksFormation()
         {
             var state = Kit.Veteran();
+            state.LearnedFormations.Add("circle");
             var draft = new HireDraft(Kit.D);
             Assert.Null(draft.FormationOf(state));
             Assert.False(draft.SetFormation(state, "circle"));

@@ -58,14 +58,27 @@ namespace Game.Territory
         public bool IsWater(GeoPoint p)
         {
             if (_geo == null) return false;
+            var t = TileOf(p);
+            return GeoTiles.InLake(t, p.LatE6, p.LonE6) || GeoTiles.NearRiver(t, p.LatE6, p.LonE6, RiverBufferM, MetersPerDegreeLat, MetersPerDegreeLon);
+        }
+
+        /// <summary>그 점이 마른 땅인가 (바다 · 호수 · 강 가까이가 아님): 떠돌이 부대 자리 (R-218). 지도 자료가 없는 곳은 바다로 본다.</summary>
+        public bool IsDryLand(GeoPoint p)
+        {
+            if (_geo == null) return false;
+            var t = TileOf(p);
+            return GeoTiles.OnLand(t, p.LatE6, p.LonE6) && !GeoTiles.NearRiver(t, p.LatE6, p.LonE6, RiverBufferM, MetersPerDegreeLat, MetersPerDegreeLon);
+        }
+
+        private GeoTile TileOf(GeoPoint p)
+        {
             var (a, b) = GeoTiles.IndexOf(p.LatE6, p.LonE6);
-            GeoTile t;
             lock (_tiles)
             {
                 long k = a * 1000L + b;
-                if (!_tiles.TryGetValue(k, out t)) _tiles[k] = t = GeoTiles.Load(_geo, a, b);
+                if (!_tiles.TryGetValue(k, out var t)) _tiles[k] = t = GeoTiles.Load(_geo, a, b);
+                return t;
             }
-            return GeoTiles.InLake(t, p.LatE6, p.LonE6) || GeoTiles.NearRiver(t, p.LatE6, p.LonE6, RiverBufferM, MetersPerDegreeLat, MetersPerDegreeLon);
         }
 
         public static FlagDefs Load(IDataSource source)

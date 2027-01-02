@@ -23,6 +23,7 @@ namespace Game.Flow
         public static StepDef StepFor(TerritoryDefs defs, string regionId)
         {
             if (defs == null || regionId == null) return null;
+            if (Bands.IsKey(regionId)) return Bands.StepFor(defs, regionId); // 떠돌이 부대 (R-218)
             if (FlagDefs.IsFlagKey(regionId))
             {
                 // 깃발 공성전 (R-97): 틀은 flags.json battle, 적은 깃발 주인의 수비 스냅샷으로 바뀐다
@@ -57,9 +58,9 @@ namespace Game.Flow
             return Why.Of("region.tooFar", regionId);
         }
 
-        /// <summary>맞은 제출이 영토를 차지하는가: 영토 전투이고 아군(공격자)이 이겼다 (R-46: 이기면 주인이 공격자로 바뀐다).</summary>
+        /// <summary>맞은 제출이 영토를 차지하는가: 영토 전투이고 아군(공격자)이 이겼다 (R-46: 이기면 주인이 공격자로 바뀐다). 떠돌이 부대의 자리는 차지하지 않는다 (R-218).</summary>
         public static bool Captures(Game.Online.BattleSubmission s, Game.Online.BattleVerdict v) =>
-            v != null && v.Valid && s != null && IsTerritoryStep(s.StepId) && v.Winner == StoryFlow.PlayerTeam;
+            v != null && v.Valid && s != null && IsTerritoryStep(s.StepId) && !Bands.IsStep(s.StepId) && v.Winner == StoryFlow.PlayerTeam;
 
         /// <summary>데이터에 영토가 있으면 읽는다 (없으면 null).</summary>
         public static TerritoryDefs TryLoad(IDataSource source) =>
