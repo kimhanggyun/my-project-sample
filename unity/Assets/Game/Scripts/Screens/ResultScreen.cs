@@ -99,7 +99,7 @@ namespace Game.Unity.Screens
         private void Loot(RectTransform body, bool won)
         {
             string key = Game.Flow.TerritoryBattles.RegionOf(_plan.Step.Id);
-            if (!won || key == null || _onlineOutcome != Game.Flow.SyncOutcomes.Accepted) return;
+            if (!won || !Game.Territory.FlagDefs.IsFlagKey(key) || _onlineOutcome != Game.Flow.SyncOutcomes.Accepted) return;
             var slot = Ui.Rect(body, "Loot");
             Ui.Column(slot, 0, 0);
             slot.gameObject.SetActive(false);
@@ -172,8 +172,9 @@ namespace Game.Unity.Screens
             var col = SortiePrep.Band(hero, 96f);
             if (_plan.Step.IsTerritory)
             {
+                bool wander = Bands.IsStep(_plan.Step.Id); // 떠돌이 부대 (R-218)
                 bool refused = _onlineOutcome == SyncOutcomes.Rejected; // 서버가 받지 않았으면 깃발은 그대로 (2026-12-06: 거절인데 "꽂았다"로 나왔음)
-                var a = Ui.Label(col, (won && !refused ? "⚑ " : "") + T(refused ? "ui.result.flagRefused" : won ? "ui.result.flagSwap" : "ui.result.flagHold"), 26, TextAnchor.MiddleLeft, won && !refused ? new Color(0.72f, 0.92f, 0.7f) : Color.white);
+                var a = Ui.Label(col, (won && !refused && !wander ? "⚑ " : "") + (wander ? BandLine(won, refused) : T(refused ? "ui.result.flagRefused" : won ? "ui.result.flagSwap" : "ui.result.flagHold")), 26, TextAnchor.MiddleLeft, won && !refused ? new Color(0.72f, 0.92f, 0.7f) : Color.white);
                 a.fontStyle = FontStyle.Bold; a.horizontalOverflow = HorizontalWrapMode.Overflow; a.raycastTarget = false;
                 Ui.Size(a, 36);
             }
@@ -184,6 +185,16 @@ namespace Game.Unity.Screens
                 Ui.Size(o, 28);
             }
         }
+
+        /// <summary>떠돌이 부대 결과 한 줄: 배운 진형 · 물리침 · 짐 (다시 공격할 수 있는 때).</summary>
+        private string BandLine(bool won, bool refused)
+        {
+            if (refused) return T("ui.result.bandRefused");
+            if (!won) return T("ui.result.bandLost", (Ctx.Territory?.Flags?.ProtectSeconds ?? 0) / 60);
+            return _report.FormationLearned != null ? T("ui.result.bandLearned", FormationName(_report.FormationLearned)) : T("ui.result.bandWon");
+        }
+
+        private string FormationName(string id) => Ctx.Defs.Formations.TryGetValue(id, out var f) ? T(f.NameKey) : id;
 
         // ---------------- 숫자 셋 ----------------
 
@@ -410,6 +421,7 @@ namespace Game.Unity.Screens
         private void Gains(RectTransform body)
         {
             var tiles = new List<System.Action<RectTransform>>();
+            if (_report.FormationLearned != null && _onlineOutcome != SyncOutcomes.Rejected) tiles.Add(r => TextTile(r, FormationName(_report.FormationLearned), T("ui.result.formationNote")));
             if (_report.SupplyCaptured > 0) tiles.Add(r => GainTile(r, Game.Economy.ResourceIds.Supply, "+" + _report.SupplyCaptured.ToString("N0"), T("ui.result.caughtNote")));
             if (_report.CosmeticRefundGold > 0) tiles.Add(r => GainTile(r, Game.Economy.ResourceIds.Gold, "+" + _report.CosmeticRefundGold.ToString("N0"), T("ui.result.cosmeticRefundNote")));
             foreach (var c in _report.Cosmetics) { string id = c; tiles.Add(r => TextTile(r, T("cos." + id), T("ui.result.cosmeticNote"))); }

@@ -31,7 +31,7 @@
   "compositions": [
     {
       "general": "general_a",
-      "formation": "fishScale",
+      "formation": "square",
       "role": "vanguard",
       "slots": {
         "vanguard": "infantry"
@@ -40,9 +40,7 @@
   ],
   "formations": [
     "square",
-    "column",
-    "fishScale",
-    "craneWing"
+    "column"
   ],
   "wallet": {
     "supply": 1500000,

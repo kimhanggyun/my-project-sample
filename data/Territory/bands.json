@@ -1,0 +1,38 @@
+{
+  "_comment": "떠돌이 부대 (R-218, territory-v2.md 2.7, 2027-01-03 사용자): 지도에 잠깐 머무는 적 부대. 한 진형으로 서 있고, 이기면 그 진형을 배운다. 지도를 areaKm × areaKm 구역으로 나누고, 구역마다 stayDays일씩 chance 확률로 하나가 선다 (구역 · 기간으로 정해지는 난수 — 기기 · 서버 · 모든 유저가 같은 자리, 장부에 저장하지 않음). 하루마다 구역의 1/stayDays이 바뀐다. 바다 · 호수 · 강 가까이는 피한다. 값은 모두 임시 (나중에 한꺼번에 맞춤)",
+  "areaKm": 20,
+  "stayDays": 2,
+  "chance": 0.25,
+  "radiusM": 1000,
+  "_maps": "전장 (flags.json maps에 있는 것만, 성 · 산성 맵은 뺌)",
+  "maps": ["crowd_plain", "crowd_highland", "crowd_gorge", "crowd_river", "crowd_marsh", "crowd_forest", "crowd_pass"],
+  "_tiers": "weight = 나올 무게, corps = 부대 수 (9까지), troops = 부대마다 병력, exp = 이겼을 때 경험치 (깃발전 rewards.exp 자리), generals = 앞 부대부터 차례로 맡는 장수, formations = 그 단계의 진형과 그 진형으로 서는 병종. 기본 진형(방진 · 장사)은 처음부터 있어서 넣지 않는다",
+  "tiers": [
+    {
+      "id": "beginner", "weight": 4, "corps": 2, "troops": 3000, "exp": 300,
+      "generals": ["enemy_general_01", "enemy_general_02"],
+      "formations": [
+        { "id": "line", "troopType": "archer" },
+        { "id": "fishScale", "troopType": "infantry" },
+        { "id": "craneWing", "troopType": "archer" }
+      ]
+    },
+    {
+      "id": "intermediate", "weight": 2, "corps": 3, "troops": 6000, "exp": 600,
+      "generals": ["gen_0013", "gen_0021", "gen_0022"],
+      "formations": [
+        { "id": "loose", "troopType": "archer" },
+        { "id": "circle", "troopType": "infantry" },
+        { "id": "echelon", "troopType": "cavalry" }
+      ]
+    },
+    {
+      "id": "advanced", "weight": 1, "corps": 5, "troops": 10000, "exp": 1000,
+      "generals": ["general_d", "gen_0020", "gen_0025", "gen_0026", "gen_0031"],
+      "formations": [
+        { "id": "arrowhead", "troopType": "cavalry" },
+        { "id": "crescent", "troopType": "spearman" }
+      ]
+    }
+  ]
+}

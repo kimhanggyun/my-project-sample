@@ -17,9 +17,11 @@ namespace Game.Flow
         /// <summary>깃발의 전장 맵 (모르는 맵이면 기본).</summary>
         public static string MapOf(FlagDefs fd, TerritoryOwner flag) => fd != null && fd.IsMap(flag?.MapId) ? flag.MapId : fd?.DefaultMap ?? "crowd_plain";
 
-        /// <summary>영지 깃발 공성전인가 (깃발 key 스텝).</summary>
-        public static bool IsFlagStep(string stepId) =>
-            TerritoryBattles.IsTerritoryStep(stepId) && FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(stepId));
+        /// <summary>깃발전인가: 영지 깃발 공성전 (깃발 key 스텝) 또는 떠돌이 부대 (R-218, 같은 전투). 진짜 깃발만은 <see cref="TakesFlag"/>.</summary>
+        public static bool IsFlagStep(string stepId) => TakesFlag(stepId) || Bands.IsStep(stepId);
+
+        /// <summary>이기면 깃발을 뺏거나 없애는 전투인가 (영지 깃발 공성전).</summary>
+        public static bool TakesFlag(string stepId) => TerritoryBattles.IsTerritoryStep(stepId) && FlagDefs.IsFlagKey(TerritoryBattles.RegionOf(stepId));
 
         public static CrowdTerrain Terrain(DefinitionSet defs, IDataSource source, CrowdRules rules, string mapId)
         {
@@ -49,7 +51,9 @@ namespace Game.Flow
                 traps = new List<CrowdTrapSpec>();
                 foreach (var t in board.Traps) traps.Add(new CrowdTrapSpec { Team = CrowdBattle.Enemy, Kind = t.Kind, X = t.X, Y = t.Y });
             }
-            var fd = TerritoryBattles.TryLoad(source)?.Flags;
+            var territory = TerritoryBattles.TryLoad(source);
+            var fd = territory?.Flags;
+            if (Bands.IsStep(step.Id)) flagMap = Bands.MapOf(territory, TerritoryBattles.RegionOf(step.Id)); // 떠돌이 부대의 전장은 키에서 정해진다 (R-218)
             string map = fd != null && fd.IsMap(flagMap) ? flagMap : fd?.DefaultMap ?? "crowd_plain";
             List<Game.Battle.Model.Geometry.Vec> points = null;
             if (board?.AmbushPoints != null && board.AmbushPoints.Count > 0)
@@ -94,7 +98,7 @@ namespace Game.Flow
                 DefenseVersion = plan.Defense?.Version ?? 0,
                 CrowdCommands = new List<CrowdCommand>(b.Commands),
             };
-            if (IsFlagStep(plan.Step.Id)) s.FlagAction = FlagActions.IsRemove(flagAction) ? FlagActions.Remove : FlagActions.Take;
+            if (TakesFlag(plan.Step.Id)) s.FlagAction = FlagActions.IsRemove(flagAction) ? FlagActions.Remove : FlagActions.Take;
             if (plan.Hired != null && !plan.Hired.IsEmpty)
             {
                 s.Hires = new List<HireUse>(plan.Hired.Uses);

@@ -231,6 +231,9 @@ namespace Game.Server
             if (flagKey != null && _store.WithTerritory(Code, TerritoryScope.Keys(flagKey).Or(TerritoryScope.Owner(accountId)),
                     owners => ServerSteps.SiegeRefusal(_territory, _defs, save.Json, accountId, owners, flagKey, s, Now, who => AllianceBook.Of(allies, who)?.Id)) != null)
                 return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
+            // 떠돌이 부대 (R-218): 내 깃발 원과 겹침 · 파견 중 장수
+            if (Bands.IsStep(s.StepId) && _store.WithTerritory(Code, TerritoryScope.Owner(accountId), owners => ServerSteps.BandRefusal(_territory, accountId, owners, s)) != null)
+                return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = save };
             var verdict = BattleVerifier.VerifySave(_defs, _source, save, s, Now, out var json, out var at, out var hired, id => _store.GetListing(Code, id), accountId,
                 _store.HireLog(Code, accountId, Now), region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => TerritoryLedger.DefenseOf(owners, region)),
                 region => _store.WithTerritory(Code, TerritoryScope.Keys(region), owners => CrowdSorties.MapOf(_territory?.Flags, owners.TryGetValue(region ?? "", out var fo) ? fo : null)));

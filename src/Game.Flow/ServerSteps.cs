@@ -23,6 +23,13 @@ namespace Game.Flow
         }
 
         /// <summary>
+        /// 떠돌이 부대 전투를 받을 수 없는 까닭 (R-218, 그 전투가 아니거나 괜찮으면 null): 내 깃발 원과 겹침 · 파견 중인 장수 출진.
+        /// 서 있는 시간 · 이미 이김 · 진 뒤 대기는 출진 준비 (<see cref="Bands.Check"/>)가 그 전투 시각으로 본다.
+        /// </summary>
+        public static string BandRefusal(Game.Territory.TerritoryDefs territory, string accountId, IReadOnlyDictionary<string, TerritoryOwner> owners, BattleSubmission s) =>
+            !Bands.IsStep(s?.StepId) ? null : Bands.CheckReach(territory, accountId, owners, TerritoryBattles.RegionOf(s.StepId)) ?? TerritoryFlags.SortieOnFlag(s, owners, accountId);
+
+        /// <summary>
         /// 공성전 전투를 받을 수 없는 까닭 (없으면 null): 깃발 · 보호 · 범위 (R-97) → 준비 시간 (R-113) → 파견 중인 장수 출진 (R-175).
         /// </summary>
         public static string SiegeRefusal(Game.Territory.TerritoryDefs territory, DefinitionSet defs, string saveJson, string accountId,

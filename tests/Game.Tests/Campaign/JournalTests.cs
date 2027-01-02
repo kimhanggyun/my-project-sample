@@ -112,7 +112,7 @@ namespace Game.Tests.Campaign
         private static PlayerAction ChangeFormation(CampaignState state)
         {
             var draft = new Game.Campaign.Roster.FormationEditor(Kit.D, state).Draft;
-            draft[0].Formation = draft[0].Formation == "craneWing" ? "column" : "craneWing";
+            draft[0].Formation = draft[0].Formation == "column" ? "square" : "column";
             return PlayerActionRunner.SaveFormation(null, draft);
         }
 

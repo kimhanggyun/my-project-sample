@@ -277,6 +277,16 @@ namespace Game.Unity.Screens
                     }
                 }
             }
+            // 떠돌이 부대 (R-218, 2027-01-03 사용자): 깃발 대신 말, 원은 적 깃발과 같게. [적 깃발] 단추로 같이 켜고 끈다
+            var bands = Mode < 2 && ShowOthers
+                ? Bands.Around(ctx.Defs, ctx.Territory, ctx.State, center, (long)(Mathf.Sqrt(widthPx * widthPx + MapHeight * MapHeight) / 2f * 1.2f / ppm), ctx.Clock.UtcNow.ToUnixTimeSeconds())
+                : new List<Band>();
+            foreach (var b in bands)
+            {
+                var p = Pos(b.Cell);
+                if (Mode == 0) Disc(layer, p, b.RadiusM * 2 * ppm, new Color(OtherRed.r, OtherRed.g, OtherRed.b, 0.22f));
+                HorseMarker(layer, p, OtherRed, 60);
+            }
             // 내 깃발 위 수입 (곡식 · 엽전, 누르면 그 깃발만 받기)
             if (Owners != null && ShowMine && Mode < 2)
                 foreach (var o in Owners.Values)
@@ -309,6 +319,8 @@ namespace Game.Unity.Screens
                 var tapPoint = new GeoPoint(
                     center.LatE6 + (long)(lp.y / ppm * GeoPoint.Scale / (double)flags.MetersPerDegreeLat),
                     center.LonE6 + (long)(lp.x / ppm * GeoPoint.Scale / (double)flags.MetersPerDegreeLon));
+                foreach (var b in bands)
+                    if ((Pos(b.Cell) - lp).sqrMagnitude <= 44f * 44f) { OpenBandSheet(app, root, b); return; }
                 if (Owners != null && Mode < 2)
                 {
                     // 깃발 표식을 눌렀나 (남의 깃발 포함)
@@ -1313,6 +1325,43 @@ namespace Game.Unity.Screens
             Ui.FitSheet(content);
         }
 
+        /// <summary>
+        /// 떠돌이 부대 판 (R-218, 2027-01-03 사용자 "동일한 UI"): 적 깃발 판 그대로 — 생산 · 창고 값은 "-". 내 위치는 보지 않으므로 [공격]은 바로 공격 준비로.
+        /// </summary>
+        private static void OpenBandSheet(GameApp app, RectTransform root, Band band)
+        {
+            var ctx = app.Context;
+            var (content, close) = Ui.BottomSheet(root, null, 640);
+            Ui.Column(content, 14, 0);
+            FlagViews.FlagCard(app, root, content, Bands.AsFlag(band), FlagViews.Kind.Enemy, close, name: ctx.T("ui.band.name"));
+            string Error()
+            {
+                long now = ctx.Clock.UtcNow.ToUnixTimeSeconds(), until = Bands.WaitUntil(ctx.State, band.Key, now);
+                string why = Bands.Check(ctx.Defs, ctx.Territory, ctx.State, band.Key, now);
+                if (why != null) return until > 0 && now < band.EndsAt ? ctx.T("ui.band.wait", (until - now + 59) / 60) : WhyText.Of(ctx, why);
+                return Owners == null ? null : WhyText.Of(ctx, Bands.CheckReach(ctx.Territory, ctx.AccountId, Owners, band.Key));
+            }
+            string err = Error();
+            if (err == null)
+                Ui.PrimaryButton(content, ctx.T("ui.terr.attack"), () =>
+                {
+                    string why = Owners == null ? ctx.T("ui.territory.needOnline") : Error();
+                    if (why != null) { Game.Unity.UI.Toast.Show(why, bad: true); return; }
+                    close();
+                    app.Show(new TerritorySortieScreen(band.Key, Last != null && Last.Ok ? Last.Point.ToString() : null));
+                }, 100, 32);
+            else Ui.Label(content, err, 24, TextAnchor.MiddleLeft, Palette.TextDim);
+            Ui.FitSheet(content);
+        }
+
+        /// <summary>떠돌이 부대 표식: 둥근 판 위 흰 말.</summary>
+        private static void HorseMarker(RectTransform parent, Vector2 pos, Color c, float size)
+        {
+            Disc(parent, pos, size + 6, Color.white);
+            Disc(parent, pos, size, c);
+            Icons.Centered(parent, "ico.horse", size * 0.74f, Color.white).rectTransform.anchoredPosition = pos;
+        }
+
         private static void Marker(GameContext ctx, RectTransform parent, Vector2 pos, Color c, string letter, float size)
         {
             Box(parent, pos + new Vector2(0, size * 0.5f), new Vector2(4, size * 1.1f), new Color(0.16f, 0.13f, 0.1f));
@@ -2066,6 +2115,10 @@ namespace Game.Unity.Screens
         public TerritorySortieScreen(string regionId, string location, TerritoryDefense defense = null) { _regionId = regionId; _location = location; _defense = defense; }
 
         private string StepId => TerritoryBattles.StepIdOf(_regionId);
+        /// <summary>공격할 깃발 (모르면 null). 떠돌이 부대는 주인 없는 깃발 모양으로 (R-218).</summary>
+        private TerritoryOwner Target =>
+            Bands.IsKey(_regionId) ? Bands.AsFlag(Bands.Find(Ctx.Defs, Ctx.Territory, _regionId))
+            : TerritoryTabView.Owners != null && TerritoryTabView.Owners.TryGetValue(_regionId, out var o) ? o : null;
 
         // ---- 출진판 (앱이 켜져 있는 동안, 전투를 시작하거나 군단을 다시 누를 때까지) ----
         private static string _boardFor, _boardArmy;
@@ -2080,8 +2133,7 @@ namespace Game.Unity.Screens
         {
             var step = Ctx.Flow.LoadStep(StepId);
             var (header, body, footer) = Ui.PageLayout(Root, 130);
-            TerritoryOwner fo = null;
-            if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out fo);
+            TerritoryOwner fo = Target;
             var titleRight = Ui.TitleBar(header, fo?.OwnerAccountId != null ? T("ui.sortie.siegeOf", Ctx.DisplayName(fo.OwnerAccountId)) : T(step.NameKey), () => App.ShowMain("territory"));
             if (fo != null)
             {
@@ -2089,7 +2141,7 @@ namespace Game.Unity.Screens
                 place.horizontalOverflow = HorizontalWrapMode.Overflow;
                 Ui.Size(place, 60, place.preferredWidth + 6f).flexibleWidth = 0;
             }
-            bool flagBattle = FlagDefs.IsFlagKey(_regionId);
+            bool flagBattle = CrowdSorties.IsFlagStep(StepId); // 깃발 · 떠돌이 부대
             if (_ed == null || _boardFor != _regionId) { _boardFor = _regionId; LoadArmy(Ctx.State.ArmyFor(step.BattleType)); }
             else if (_edState != Ctx.State) Rebind();
             FormationTabView.SeatAll(_ed); // 용병이 설 칸을 판과 같게 (R-211)
@@ -2330,9 +2382,7 @@ namespace Game.Unity.Screens
 
         private void FlagBattle(SortiePlan plan)
         {
-            TerritoryOwner flag = null;
-            if (TerritoryTabView.Owners != null) TerritoryTabView.Owners.TryGetValue(_regionId, out flag);
-            var screen = CrowdSortie.Start(App, plan, CrowdSorties.MapOf(Ctx.Territory?.Flags, flag));
+            var screen = CrowdSortie.Start(App, plan, CrowdSorties.MapOf(Ctx.Territory?.Flags, Target));
             screen.StartOverview = _observe;
             App.Show(screen);
         }

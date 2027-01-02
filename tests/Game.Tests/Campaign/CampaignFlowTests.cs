@@ -50,6 +50,7 @@ namespace Game.Tests.Campaign
             Corps("general_a", "fishScale", "vanguard", ("spearman", 8500));
             Corps("general_b", "craneWing", "flank", ("infantry", 9000));
             Corps("general_c", "square", "rear", ("archer", 9000));
+            foreach (var f in new[] { "fishScale", "craneWing" }) if (!s.LearnedFormations.Contains(f)) s.LearnedFormations.Add(f); // 처음엔 방진 · 장사만 (R-218)
             return s;
         }
     }

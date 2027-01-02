@@ -152,6 +152,7 @@ namespace Game.Flow
             if (saved?.Setup == null || saved.StepId == null || saved.Format != SuspendedBattle.CurrentFormat) return null;
             var s = Copy(saved);
             var step = flow.LoadStep(s.StepId);
+            if (step == null) return null;
             flow.ApplyStepRules(s.Setup, step);
             var plan = new SortiePlan
             {

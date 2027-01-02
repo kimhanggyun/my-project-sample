@@ -28,6 +28,7 @@ namespace Game.Campaign
                 state.Compositions.Add(comp);
             }
             state.LearnedFormations.AddRange(kit.Formations);
+            state.FormationsKept = true; // 옮겨 적을 옛 진형이 없음 (R-218)
             foreach (var w in kit.Wallet) state.Wallet[w.Key] = w.Value;
             Army.Normalize(defs, state); // 칸 편성 → 병종 칸 (army-v2.md)
             return state;

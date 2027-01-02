@@ -70,13 +70,15 @@ namespace Game.Flow
             }
             // 영토: 서버의 지금 수비 편성과 같은 판이어야 같은 전투 (R-48)
             TerritoryDefense defense = null;
-            if (TerritoryBattles.IsTerritoryStep(s.StepId))
+            bool band = Bands.IsStep(s.StepId); // 떠돌이 부대 (R-218): 장부에 없다 — 적 · 전장은 키에서
+            if (TerritoryBattles.IsTerritoryStep(s.StepId) && !band)
             {
                 defense = findDefense?.Invoke(TerritoryBattles.RegionOf(s.StepId));
                 if ((defense?.Version ?? 0) != s.DefenseVersion) { hired = null; return new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie }; }
             }
             var clock = new ManualTimeProvider(System.DateTimeOffset.FromUnixTimeSeconds(at));
-            string mapId = s.CrowdCommands != null && CrowdSorties.IsFlagStep(s.StepId) ? findMap?.Invoke(TerritoryBattles.RegionOf(s.StepId)) : null; // 깃발전 전장은 서버 장부의 깃발 맵 (R-168)
+            string mapId = s.CrowdCommands != null && CrowdSorties.IsFlagStep(s.StepId)
+                ? band ? Bands.MapOf(TerritoryBattles.TryLoad(source), TerritoryBattles.RegionOf(s.StepId)) : findMap?.Invoke(TerritoryBattles.RegionOf(s.StepId)) : null; // 깃발전 전장은 서버 장부의 깃발 맵 (R-168)
             var v = new BattleVerifier(defs, source, clock).VerifyAndApply(state, s, hired, defense, mapId, out _);
             if (!v.Valid) hired = null;
             if (v.Valid) json = SaveJson.Write(state);

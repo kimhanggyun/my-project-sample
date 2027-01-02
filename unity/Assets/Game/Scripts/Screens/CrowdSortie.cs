@@ -44,7 +44,7 @@ namespace Game.Unity.Screens
             {
                 NameOf = a => a.Key != null && names.TryGetValue(a.Key, out var n) ? n : null,
                 GeneralIdOf = a => a.Key != null && gids.TryGetValue(a.Key, out var g) ? g : null, // 전투 장수도 초상과 같은 차림
-                FlagChoice = flag,
+                FlagChoice = CrowdSorties.TakesFlag(plan.Step.Id), // 떠돌이 부대는 뺏을 깃발이 없다 (R-218)
                 Existing = existing,
                 AutoFinish = autoFinish,
                 Suspend = b => ctx.SuspendCrowdBattle(plan, b, flagMap),

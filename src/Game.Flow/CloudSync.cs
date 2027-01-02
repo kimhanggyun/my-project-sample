@@ -365,6 +365,8 @@ namespace Game.Flow
             string flagKey = ServerSteps.FlagKeyOf(s);
             if (flagKey != null && ServerSteps.SiegeRefusal(TerritoryData, _defs, _save.Json, AccountId, _owners, flagKey, s, Now, AllianceIdOf) != null)
             { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
+            if (ServerSteps.BandRefusal(TerritoryData, AccountId, _owners, s) != null) // 떠돌이 부대 (R-218)
+            { done?.Invoke(new BattleVerdict { Valid = false, Reason = VerdictReasons.BadSortie, Save = Copy(_save) }); return; }
             var v = BattleVerifier.VerifySave(_defs, _source, _save, s, Now, out var json, out var at, out var hired, FindListing, AccountId, _hireLog,
                 region => TerritoryLedger.DefenseOf(_owners, region), region => CrowdSorties.MapOf(TerritoryData?.Flags, _owners.TryGetValue(region ?? "", out var fo) ? fo : null));
             // 전투 뒤처리는 참고 서버와 같은 함수로 (ServerSteps, 검토 7-20g)

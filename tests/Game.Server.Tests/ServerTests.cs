@@ -382,6 +382,36 @@ namespace Game.Server.Tests
             Assert.Equal(HttpStatusCode.Forbidden, seed.StatusCode);
         }
 
+        [Fact(DisplayName = "R-218 떠돌이 부대 (서버): 겹친 내 깃발이 없으면 거절, 있으면 명령 기록으로 확인해 반영 — 이긴 · 진 기록이 세이브에 남고 영토 장부에는 아무것도 안 생김")]
+        public async Task BandBattle()
+        {
+            var me = await SignedIn();
+            var source = new FileDataSource(DataRoot);
+            var defs = DefinitionSet.Load(source, "ancientwar");
+            var flow = new StoryFlow(defs, source, new ManualTimeProvider(Clock));
+            Game.Foundation.Geo.GeoPoint.TryParse("36.5000,127.8000", out var center);
+            var band = Bands.Around(defs, flow.Territory, null, center, 100_000, Clock.ToUnixTimeSeconds()).Find(b => b.Tier.Id == "beginner");
+            var cloud = await Read<CloudSave>(await me.GetAsync(Save));
+            var state = SaveJson.Read(cloud.Json);
+            flow.Tick(state);
+            var plan = flow.Prepare(state, new SortieRequest { StepId = TerritoryBattles.StepIdOf(band.Key), Seed = 9, Delegate = true });
+            Assert.True(plan.Ok, string.Join("\n", plan.Errors));
+            var battle = CrowdSorties.New(defs, source, CrowdSorties.Setup(defs, source, plan));
+            for (int t = 0; t < 6000 && !battle.IsOver; t++) battle.Step();
+            var sub = CrowdSorties.SubmissionOf(plan, battle, cloud.Revision);
+            Assert.Equal(VerdictReasons.BadSortie, (await Read<BattleVerdict>(await me.PostAsync(Battles, Body(sub)))).Reason); // 겹친 내 깃발이 없음
+            await OwnFlagNear(_factory.Services, me, band.Cell.ToString(), 1000);
+            var v = await Read<BattleVerdict>(await me.PostAsync(Battles, Body(sub)));
+            Assert.True(v.Valid, v.Reason);
+            var after = SaveJson.Read(v.Save.Json);
+            bool won = v.Winner == StoryFlow.PlayerTeam;
+            Assert.Equal(won, Bands.Beaten(after, band));
+            Assert.Equal(won, after.LearnedFormations.Contains(band.Formation));
+            Assert.True(after.BandWaits.ContainsKey(band.Key));
+            var owners = await Read<TerritoryResponse>(await me.GetAsync(OnlineRoutes.Territory(ServerSetup.DefaultGame)));
+            Assert.DoesNotContain(owners.Owners, o => Bands.IsKey(o.RegionId));
+        }
+
         [Fact(DisplayName = "R-195 파견 = 집을 떠남 (서버): 꽂으면 서버가 내 세이브에서 그 장수 병사를 빼고 저장 (판 + 1, Save로 돌려줌), 기기 판이 다르면 staleSave, 회수하면 남은 병사가 돌아온 세이브")]
         public async Task DispatchWritesSave()
         {
