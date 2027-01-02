@@ -557,14 +557,16 @@ namespace Game.Unity.Screens
                     if (m.Kind == MailKinds.SiegeAlert) { MailRow(list, m.Id, T("ui.mail.siegeAlert", T("ui.mail.myFlag")), "bell", null, true, null); continue; }
                     if (MailKinds.ReadOnly(m.Kind))
                     {
-                        // 연합장이 됨 (R-214): 받을 것 없이 [확인] = 지움
-                        MailRow(list, m.Id, T("ui.mail.allianceLeader", m.Note), "ico.crown", null, false, () => { Ctx.ReadMail(item); Replace(new MailScreen(null, _backTab)); }, T("ui.common.ok"));
+                        // 연합장이 됨 (R-214) · 깃발을 빼앗김 (R-216, 잃은 창고): 받을 것 없이 [확인] = 지움
+                        bool lost = m.Kind == MailKinds.FlagLost;
+                        var gone = lost ? MailKinds.ReadAmounts(m.Note) : null;
+                        MailRow(list, m.Id, lost ? T(gone.Count > 0 ? "ui.mail.flagLostStore" : "ui.mail.flagLost") : T("ui.mail.allianceLeader", m.Note), lost ? "ico.flag" : "ico.crown", lost && gone.Count > 0 ? gone : null, lost, () => { Ctx.ReadMail(item); Replace(new MailScreen(null, _backTab)); }, T("ui.common.ok"));
                         continue;
                     }
-                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.Coupon ? "coupon" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : "hire";
+                    string kind = m.Kind == MailKinds.Attendance ? "attendance" : m.Kind == MailKinds.Comeback ? "comeback" : m.Kind == MailKinds.AdminGift ? "adminGift" : m.Kind == MailKinds.Coupon ? "coupon" : m.Kind == MailKinds.TerritoryIncome ? "territoryIncome" : m.Kind == MailKinds.TerritoryLoot ? "territoryLoot" : "hire";
                     string title = T("ui.mail.kind." + kind)
                         + (m.Kind == MailKinds.AdminGift && !string.IsNullOrEmpty(m.Note) ? " · " + m.Note : "")
-                        + (m.Kind != MailKinds.AdminGift && m.RegionId != null ? " · " + T("region." + m.RegionId) : "");
+                        + (m.Kind != MailKinds.AdminGift && m.Kind != MailKinds.TerritoryLoot && m.RegionId != null ? " · " + T("region." + m.RegionId) : "");
                     MailRow(list, m.Id, title, m.Resource ?? ResourceIds.Supply, Sum(new[] { m }), false, m.Amount > 0 ? () => ClaimOne(item) : (System.Action)null);
                 }
             });

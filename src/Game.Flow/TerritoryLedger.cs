@@ -13,12 +13,29 @@ namespace Game.Flow
     {
         /// <summary>
         /// 차지 (R-46): 주인이 바뀌면 이전 주인에게 그때까지 쌓인 수입을 우편으로 보내고, 새 주인은 지금부터 쌓인다.
+        /// 깃발은 다르다 (R-216): 징수하지 않은 창고는 빼앗은 사람 것 (<see cref="Loot"/>).
         /// </summary>
         public static void Capture(TerritoryDefs defs, Dictionary<string, TerritoryOwner> owners, string regionId, string accountId, long at, Action<string, Mail> sendMail)
         {
             if (owners.TryGetValue(regionId, out var old) && old.OwnerAccountId == accountId) return; // 이미 내 지역: 그대로 (수입도 이어서)
-            if (old != null) foreach (var m in MailsFor(defs, regionId, old, at)) sendMail(old.OwnerAccountId, m);
+            if (old != null && FlagDefs.IsFlagKey(regionId)) Loot(defs, old, accountId, at, sendMail);
+            else if (old != null) foreach (var m in MailsFor(defs, regionId, old, at)) sendMail(old.OwnerAccountId, m);
             owners[regionId] = new TerritoryOwner { RegionId = regionId, OwnerAccountId = accountId, SinceUnixSeconds = at, CollectedUnixSeconds = at };
+        }
+
+        /// <summary>
+        /// 창고 빼앗기 (R-216): 이긴 사람에게 징수하지 않은 창고를 우편(territoryLoot)으로, 진 주인에게는 깃발을 잃은 알림(flagLost, 받을 것 없음, Note = 잃은 양).
+        /// </summary>
+        public static void Loot(TerritoryDefs defs, TerritoryOwner flag, string winnerId, long at, Action<string, Mail> sendMail)
+        {
+            var lost = new SortedDictionary<string, long>(StringComparer.Ordinal);
+            foreach (var m in MailsFor(defs, flag.RegionId, flag, at))
+            {
+                m.Kind = MailKinds.TerritoryLoot;
+                lost[m.Resource] = m.Amount;
+                sendMail?.Invoke(winnerId, m);
+            }
+            sendMail?.Invoke(flag.OwnerAccountId, new Mail { Kind = MailKinds.FlagLost, RegionId = flag.RegionId, Note = MailKinds.WriteAmounts(lost), CreatedAtUnixSeconds = at });
         }
 
         /// <summary>깃발 · 지역 내놓기 (R-109 깃발 거두기): 주인에게 그때까지 쌓인 수입을 우편으로 보내고 장부에서 지운다. 보낸 우편.</summary>

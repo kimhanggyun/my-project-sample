@@ -110,17 +110,6 @@ namespace Game.Unity.Screens
         }
 
         /// <summary>
-        /// 깃발에 나간 군단의 카드 (내 깃발 판 · 수비진형 화면 공통): 인원 · 병종은 집 편성이 아니라 깃발의 것 (지금 / 통솔 한도, R-193 · R-194).
-        /// 파견하면 병사가 집을 떠나므로 (R-195) 집 편성으로 그리면 0명 · 병종 그림 없음이 된다 (2026-12-09 폰 캡처: 수비진형의 파견 부대가 0명).
-        /// </summary>
-        public static RectTransform FlagCorpsCard(GameContext ctx, Transform row, Game.Online.TerritoryOwner flag, Game.Campaign.Roster.CorpsComposition comp, string tag, Color tagColor, float rightPad = 8f)
-        {
-            var (now, full) = TerritoryFlags.TroopsOf(ctx.Defs, flag, comp.GeneralId);
-            string troopsText = now < full ? now.ToString("N0") + "<size=20> / " + full.ToString("N0") + "</size>" : now.ToString("N0");
-            return CorpsCard(ctx, row, comp, tag: tag, tagColor: tagColor, rightPad: rightPad, troopsText: troopsText, flagTroopType: TerritoryFlags.UnitOn(flag, comp.GeneralId).troopType);
-        }
-
-        /// <summary>
         /// 깃발 전장 띠 (공통, 2026-12-03: 출진 화면 · 남의 깃발 판 · 내 깃발 판이 같은 띠): 어두운 둥근 판에 전장 맵을 깔고,
         /// 왼쪽 위 꼬리표 · 큰 제목 · 칩 줄. 돌려준 판에 <see cref="Band"/>(아래 어두운 띠)나 단추를 더 붙인다.
         /// </summary>

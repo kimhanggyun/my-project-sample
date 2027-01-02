@@ -413,7 +413,7 @@ namespace Game.Unity.Screens
         private static long Stat(GameContext ctx, GeneralState g, string id) => CorpsValidator.EffectiveStat(ctx.Defs, g, id).FloorToLong();
 
         /// <summary>[등급: 전체 ▾]: 목록에 등급마다 인원. 고르면 pick(등급 id, 전체 = null).</summary>
-        internal static void GradeButton(GameContext ctx, RectTransform head, RectTransform root, string grade, IReadOnlyCollection<GeneralState> generals, System.Action<string> pick, float width = 230)
+        internal static void GradeButton(GameContext ctx, RectTransform head, RectTransform root, string grade, IReadOnlyCollection<GeneralState> generals, System.Action<string> pick, float width = 230, bool brief = false)
         {
             var grades = new List<(string, string)>();
             string Line(string name, int n) => name + "  " + Ui.Colored(ctx.T("ui.generals.count", n.ToString("N0")), Palette.TextDim);
@@ -422,15 +422,15 @@ namespace Game.Unity.Screens
             byRank.Sort((a, b) => b.Rank.CompareTo(a.Rank));
             foreach (var gr in byRank)
                 grades.Add((gr.Id, Line(ctx.T("grade." + gr.Id), Game.Flow.GeneralRoster.OfGrade(ctx.Defs, generals, gr.Id).Count)));
-            Ui.PickButton(head, root, ctx.T("ui.generals.grade", ctx.T(grade == null ? "ui.filter.all" : "grade." + grade)), grades, grade ?? "", id => pick(id == "" ? null : id), width);
+            Ui.PickButton(head, root, brief ? ctx.T(grade == null ? "ui.generals.sort.grade" : "grade." + grade) : ctx.T("ui.generals.grade", ctx.T(grade == null ? "ui.filter.all" : "grade." + grade)), grades, grade ?? "", id => pick(id == "" ? null : id), width);
         }
 
         /// <summary>[정렬: 등급 ▾].</summary>
-        internal static void SortButton(GameContext ctx, RectTransform head, RectTransform root, string sort, System.Action<string> pick, float width = 230)
+        internal static void SortButton(GameContext ctx, RectTransform head, RectTransform root, string sort, System.Action<string> pick, float width = 230, bool brief = false)
         {
             var sorts = new List<(string, string)>();
             foreach (var s in Game.Flow.GeneralSorts.All) sorts.Add((s, ctx.T("ui.generals.sort." + s)));
-            Ui.PickButton(head, root, ctx.T("ui.generals.sort", ctx.T("ui.generals.sort." + sort)), sorts, sort, pick, width);
+            Ui.PickButton(head, root, brief ? ctx.T("ui.generals.sortShort") : ctx.T("ui.generals.sort", ctx.T("ui.generals.sort." + sort)), sorts, sort, pick, width);
         }
 
         public void Build(GameApp app, RectTransform root)

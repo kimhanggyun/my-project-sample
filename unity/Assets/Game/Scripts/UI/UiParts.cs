@@ -1373,6 +1373,29 @@ namespace Game.Unity.UI
             return (content, close);
         }
 
+        /// <summary>아래 판 높이를 내용에 맞춘다 (내용을 다 넣은 뒤 부름, 제목 줄 없는 판).</summary>
+        public static void FitSheet(RectTransform content)
+        {
+            var panel = (RectTransform)content.parent;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
+            panel.sizeDelta = new Vector2(0, LayoutUtility.GetPreferredHeight(content) + 56f + 12f);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
+        }
+
+        /// <summary>판 제목 줄: 굵은 제목 + 바로 옆 ⓘ (설명은 누를 때만). 오른쪽에 더 붙일 수 있게 줄을 돌려준다.</summary>
+        public static RectTransform InfoTitle(Transform parent, RectTransform overlayRoot, string title, string tip, int fontSize = 30, float height = 56)
+        {
+            var row = Row(parent, "InfoTitle", height, 12);
+            var h = row.GetComponent<HorizontalLayoutGroup>();
+            h.childForceExpandWidth = false; h.childForceExpandHeight = false; h.childAlignment = TextAnchor.MiddleLeft;
+            var t = Label(row, title, fontSize, TextAnchor.MiddleLeft);
+            t.fontStyle = FontStyle.Bold; t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Size(t, height, t.preferredWidth + 4f).flexibleWidth = 0;
+            if (tip != null) SmallInfo(row, a => TextTip(overlayRoot, a, tip), 42);
+            Size(Rect(row, "Gap"), height, 0).flexibleWidth = 1;
+            return row;
+        }
+
         /// <summary>확인 창 버튼 모양: 보조 · 주요 · 되돌리기 어려운 일 (붉은색).</summary>
         public enum ConfirmTone { Plain, Primary, Danger }
 

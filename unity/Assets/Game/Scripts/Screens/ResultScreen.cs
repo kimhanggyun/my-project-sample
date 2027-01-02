@@ -38,7 +38,7 @@ namespace Game.Unity.Screens
             _animate = animate;
         }
 
-        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false) { FlagMap = FlagMap, RejectReason = RejectReason });
+        private void Reopen() => App.Show(new ResultScreen(_plan, _result, _report, _onlineOutcome, false) { FlagMap = FlagMap, RejectReason = RejectReason, _loot = _loot });
 
         /// <summary>서버가 받지 않은 까닭 (진단용, 거절일 때 띠에 작게).</summary>
         public string RejectReason { get; set; }
@@ -54,6 +54,7 @@ namespace Game.Unity.Screens
             bool won = _report.Won;
 
             Hero(body, won);
+            Loot(body, won);
             Score(body);
             if (!won) Tip(body);
             if (_report.Betrayed.Count > 0)
@@ -89,6 +90,34 @@ namespace Game.Unity.Screens
                 var back = Ui.PrimaryButton(footer, T("ui.result.toTerritory"), () => App.ShowMain("territory"), 120, 32);
                 Ui.Size(back, flexibleWidth: 1);
             }
+        }
+
+        /// <summary>빼앗은 창고 (R-216, 다시 그려도 남게).</summary>
+        private System.Collections.Generic.SortedDictionary<string, long> _loot;
+
+        /// <summary>깃발을 빼앗았으면 그 창고 (서버가 보낸 우편)를 곧바로 받아 보인다. 서버 확인이 아직이면 (대기) 우편함에서 받는다.</summary>
+        private void Loot(RectTransform body, bool won)
+        {
+            string key = Game.Flow.TerritoryBattles.RegionOf(_plan.Step.Id);
+            if (!won || key == null || _onlineOutcome != Game.Flow.SyncOutcomes.Accepted) return;
+            var slot = Ui.Rect(body, "Loot");
+            Ui.Column(slot, 0, 0);
+            slot.gameObject.SetActive(false);
+            void Show()
+            {
+                if (slot == null || _loot == null || _loot.Count == 0) return;
+                slot.gameObject.SetActive(true);
+                var card = Ui.Row(slot, "Card", 84, 24);
+                var h = card.GetComponent<HorizontalLayoutGroup>();
+                h.childForceExpandWidth = false; h.childAlignment = TextAnchor.MiddleLeft; h.padding = new RectOffset(22, 22, 0, 0);
+                var bg = Ui.Background(card, Palette.Card); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
+                var t = Ui.Label(card, T("ui.result.loot"), 27, TextAnchor.MiddleLeft);
+                t.fontStyle = FontStyle.Bold;
+                Ui.Size(t, 84, -1, -1, 1);
+                foreach (var kv in _loot) Ui.Size(Icons.Value(Ctx, card, kv.Key, "+" + kv.Value.ToString("N0"), 44f, 29, Palette.Good), 84).flexibleWidth = 0;
+            }
+            if (_loot != null) { Show(); return; }
+            Ctx.ClaimMailWhere(m => m.Kind == Game.Online.MailKinds.TerritoryLoot && m.RegionId == key, sum => { _loot = sum; Show(); });
         }
 
         /// <summary>도장 찍기: 크게 → 원래 크기로 (0.35초).</summary>
