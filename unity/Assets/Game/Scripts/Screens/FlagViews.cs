@@ -410,28 +410,29 @@ namespace Game.Unity.Screens
                 RuleLine(rules, ctx.T("ui.rules.lose"), EnemyRed, ctx.T("ui.rules.loseWhat"));
                 return;
             }
-            Values(ctx, Box(pair, ctx.T("ui.flagCard.produce"), false), fd, null, false);
-            if (kind != Kind.Mine || onCollect == null) { Values(ctx, Box(pair, ctx.T("ui.flagCard.store"), false), fd, store, true); return; }
-            var col = Ui.Rect(pair, "StoreCol");
-            Ui.Size(col, rowH, -1, -1, 1).preferredWidth = 0;
-            Ui.Column(col, 12, 0);
-            var sb = Box(col, ctx.T("ui.flagCard.store"), false);
-            Ui.Size(sb, 100, flexibleHeight: 1);
-            bool any = Values(ctx, sb, fd, store, true);
-            Ui.SetPrimaryEnabled(Ui.PrimaryButton(col, ctx.T("ui.flagCard.collect"), onCollect, 84, 28), any);
+            // 생산 | 창고: 글자 크게, [징수]는 "창고" 글자와 같은 줄 오른쪽 (2027-01-02 사용자)
+            Values(ctx, Box(pair, ctx.T("ui.flagCard.produce"), false, true), fd, null, false, true);
+            Button collect = null;
+            var sb = Box(pair, ctx.T("ui.flagCard.store"), false, true, kind != Kind.Mine || onCollect == null ? (System.Action<RectTransform>)null : head =>
+            {
+                collect = Ui.PrimaryButton(head, ctx.T("ui.flagCard.collect"), onCollect, 64, 27);
+                Ui.Size(collect, 64, 130).flexibleWidth = 0;
+            });
+            bool any = Values(ctx, sb, fd, store, true, true);
+            if (collect != null) Ui.SetPrimaryEnabled(collect, any);
         }
 
         /// <summary>공격 준비 화면의 작은 상자 셋 (2027-01-02 사용자): 빼앗으면 바로 · 차지하면 /시간 · 승리 조건 ⓘ (적 궤멸 · 패배 조건 · 지면 n분 뒤).</summary>
         public static void PrizeBoxes(GameContext ctx, RectTransform root, Transform parent, TerritoryOwner o)
         {
             var fd = ctx.Territory?.Flags;
-            var row = Ui.Row(parent, "Prize", 156, 12);
+            var row = Ui.Row(parent, "Prize", 172, 12);
             Values(ctx, Box(row, ctx.T("ui.flagCard.loot"), true), fd, StoreOf(ctx, o), true);
             Values(ctx, Box(row, ctx.T("ui.flagCard.gain"), false), fd, null, false);
             var win = Box(row, ctx.T("ui.rules.win"), false);
             var wt = Ui.Label(win, ctx.T("ui.rules.winShort"), 28, TextAnchor.MiddleLeft);
             wt.fontStyle = FontStyle.Bold; wt.raycastTarget = false;
-            Ui.Size(wt, 48);
+            Ui.Size(wt, 90); // 값 두 줄과 같은 높이 → 머리말 줄이 나란히
             var info = (RectTransform)Ui.SmallInfo(win, a => Ui.TextTip(root, a, ctx.T("ui.rules.tip", (fd?.ProtectSeconds ?? 0) / 60)), 42).transform;
             info.GetComponent<LayoutElement>().ignoreLayout = true;
             info.anchorMin = info.anchorMax = info.pivot = Vector2.one; info.sizeDelta = new Vector2(42f, 42f); info.anchoredPosition = new Vector2(-10f, -10f);
@@ -443,22 +444,28 @@ namespace Game.Unity.Screens
             bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
         }
 
-        /// <summary>작은 상자: 회색 머리말 + 아래 값 줄 (나란히 같은 너비).</summary>
-        private static RectTransform Box(Transform row, string head, bool green)
+        /// <summary>작은 상자: 회색 머리말 + 아래 값 줄 (나란히 같은 너비). big = 내 깃발 · 연합 깃발 판의 큰 글자, side = 머리말 오른쪽에 붙일 것.</summary>
+        private static RectTransform Box(Transform row, string head, bool green, bool big = false, System.Action<RectTransform> side = null)
         {
             var box = Ui.Rect(row, "Box");
-            Ui.Size(box, -1, -1, -1, 1).preferredWidth = 0; // 내용 길이와 상관없이 같은 너비
+            var ble = Ui.Size(box, -1, -1, -1, 1);
+            ble.minWidth = 0; ble.preferredWidth = 0; // 내용 길이와 상관없이 같은 너비
             Tint(box, green);
             var g = Ui.Column(box, 6, 16);
             g.childAlignment = TextAnchor.MiddleLeft;
-            var h = Ui.Label(box, head, 22, TextAnchor.MiddleLeft, green ? MineGreen : Palette.TextDim);
-            h.fontStyle = FontStyle.Bold; h.raycastTarget = false;
-            Ui.Size(h, 32);
+            float hh = big ? 64f : 32f;
+            var line = Ui.Row(box, "Head", hh, 8);
+            var lg = line.GetComponent<HorizontalLayoutGroup>();
+            lg.childForceExpandWidth = false; lg.childForceExpandHeight = false; lg.childAlignment = TextAnchor.MiddleLeft;
+            var h = Ui.Label(line, head, big ? 30 : 22, TextAnchor.MiddleLeft, green ? MineGreen : Palette.TextDim);
+            h.fontStyle = FontStyle.Bold; h.raycastTarget = false; h.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Ui.Size(h, hh, -1, -1, 1);
+            side?.Invoke(line);
             return box;
         }
 
         /// <summary>자원 줄 (아이콘 + 값). store = 쌓인 것 (0이면 흐리게), 아니면 시간당 생산. 하나라도 있으면 true.</summary>
-        private static bool Values(GameContext ctx, RectTransform box, FlagDefs fd, IReadOnlyDictionary<string, long> store, bool stored)
+        private static bool Values(GameContext ctx, RectTransform box, FlagDefs fd, IReadOnlyDictionary<string, long> store, bool stored, bool big = false)
         {
             bool any = false;
             if (fd == null) return false;
@@ -466,7 +473,7 @@ namespace Game.Unity.Screens
             {
                 long v = !stored ? kv.Value : store != null && store.TryGetValue(kv.Key, out var sv) ? sv : 0;
                 any |= v > 0;
-                Ui.Size(Icons.Value(ctx, box, kv.Key, Ui.Compact(v, 1000), 38f, 28, v > 0 ? (Color?)null : Palette.TextDim), 42);
+                Ui.Size(Icons.Value(ctx, box, kv.Key, Ui.Compact(v, 1000), big ? 56f : 38f, big ? 40 : 28, v > 0 ? (Color?)null : Palette.TextDim), big ? 66 : 42);
             }
             return any;
         }

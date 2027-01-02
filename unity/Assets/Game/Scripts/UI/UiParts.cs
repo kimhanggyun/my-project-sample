@@ -41,7 +41,7 @@ namespace Game.Unity.UI
         public static void SetPrimaryEnabled(Button b, bool on)
         {
             b.interactable = on;
-            if (b.targetGraphic != null) b.targetGraphic.color = on ? UiKit.Spec("button.primary").Col("color", Palette.ButtonActive) : Palette.ButtonDisabled;
+            if (b.targetGraphic != null) b.targetGraphic.color = on ? UiKit.Spec(b.GetComponent<KitAnim>() != null ? "button.sortie" : "button.primary").Col("color", Palette.ButtonActive) : Palette.ButtonDisabled; // 출진 버튼은 자기 색
             var t = b.GetComponentInChildren<Text>();
             if (t != null) t.color = on ? OnAccent : Palette.TextDim;
             Fade(b, on);
@@ -51,8 +51,19 @@ namespace Game.Unity.UI
         public static Button SecondaryButton(Transform parent, string text, Action onClick, float height = ButtonHeight, int fontSize = FontBody) =>
             UiKit.DressButton(Button(parent, text, onClick, height, Palette.Button, fontSize), "button.secondary");
 
-        /// <summary>출진 버튼 (역할 button.sortie: 말 달림 · 검 부딪침, ui-kit.md 4.2).</summary>
-        public static Button SortieButton(Transform parent, string text, Action onClick, float height = 130) => UiKit.SortieButton(parent, text, onClick, height);
+        /// <summary>되돌리기 어려운 쪽을 낮춰 보이는 버튼: 보조 버튼 바탕 + 버튼 모양 그대로의 붉은 테두리 · 붉은 굵은 글자 (전군 철수 · 저장 안 함).</summary>
+        public static Button DangerOutlineButton(Transform parent, string text, Action onClick, float height = ButtonHeight, int fontSize = FontBody)
+        {
+            var b = SecondaryButton(parent, text, onClick, height, fontSize);
+            UiKit.Outline(b, "button.secondary", 4, Palette.Danger);
+            var t = b.GetComponentInChildren<Text>();
+            t.color = Palette.Danger;
+            t.fontStyle = FontStyle.Bold;
+            return b;
+        }
+
+        /// <summary>출진 버튼 (역할 button.sortie: 말 달림 · 검 부딪침, ui-kit.md 4.2). 병력을 내보내는 버튼 — 공격 개시 · 깃발 꽂기 · 파견 (2027-01-02 사용자).</summary>
+        public static Button SortieButton(Transform parent, string text, Action onClick, float height = 130, int fontSize = FontBody + 4) => UiKit.SortieButton(parent, text, onClick, height, fontSize);
 
         /// <summary>뒤로가기 버튼 (역할 button.back: ‹ · 활 · 둥근).</summary>
         public static Button BackButton(Transform parent, Action onBack, float size = TitleBackSize) => UiKit.BackButton(parent, onBack, size);
@@ -1064,7 +1075,24 @@ namespace Game.Unity.UI
             var t = Label(hint, "›", Mathf.RoundToInt(Mathf.Min(48, h * 0.6f)), TextAnchor.MiddleCenter, Palette.TextDim);
             Fill(t.rectTransform);
             var scroll = bar.GetComponentInChildren<ScrollRect>();
-            if (scroll != null) scroll.onValueChanged.AddListener(v => hint.gameObject.SetActive(v.x < 0.98f));
+            if (scroll == null) return;
+            var watch = bar.gameObject.AddComponent<MoreHintWatch>();
+            watch.Scroll = scroll; watch.Hint = hint.gameObject;
+        }
+
+        /// <summary>오른쪽에 더 볼 것이 있을 때만 › 를 보인다 (다 들어오면 없음, 2027-01-02).</summary>
+        private sealed class MoreHintWatch : MonoBehaviour
+        {
+            public ScrollRect Scroll;
+            public GameObject Hint;
+
+            private void LateUpdate()
+            {
+                if (Scroll == null || Hint == null || Scroll.content == null) return;
+                var view = Scroll.viewport != null ? Scroll.viewport : (RectTransform)Scroll.transform;
+                bool more = Scroll.content.rect.width > view.rect.width + 4f && Scroll.horizontalNormalizedPosition < 0.98f;
+                if (Hint.activeSelf != more) Hint.SetActive(more);
+            }
         }
 
         // ================= 세그먼트 세 단계 (2026-11-27 사용자 "전체적으로 틀은 맞춰야 해, 전수 검사") =================
@@ -1415,12 +1443,25 @@ namespace Game.Unity.UI
         }
 
         /// <summary>
-        /// 확인 창 (역할 pop.confirm), 버튼마다 모양을 정함. 둘까지는 한 줄 좌우 (왼쪽 보조 · 오른쪽 주요, 2026-11-27 사용자), 셋부터는 세로로 쌓음 (주요가 맨 위, 2027-01-02 사용자).
+        /// 확인 창 (역할 pop.confirm), 버튼마다 모양을 정함. 둘까지는 한 줄 좌우 (왼쪽 보조 · 오른쪽 주요, 2026-11-27 사용자).
+        /// 셋이고 그중 하나가 하는 일 없는 취소면 취소는 오른쪽 위 ✕로, 남은 둘을 나란히 — 붉은 쪽은 테두리만 (2027-01-02 사용자 시안). 그래도 셋이면 세로로 쌓음.
         /// 버튼이 둘 이상이면 바깥을 눌러도 닫힌다 (아무 일도 하지 않음). 하나뿐인 알림 창은 [확인]을 눌러야 닫힌다.
         /// </summary>
         public static RectTransform ConfirmWith(RectTransform overlayRoot, string title, string body, (string label, Action act, ConfirmTone tone) main, params (string label, Action act, ConfirmTone tone)[] others)
         {
             const float ButtonH = 92f, Gap = 16f;
+            bool cross = false;
+            if (others.Length > 1)
+            {
+                int cancel = Array.FindIndex(others, o => o.act == null && o.tone == ConfirmTone.Plain);
+                if (cancel >= 0)
+                {
+                    cross = true;
+                    var rest = new List<(string label, Action act, ConfirmTone tone)>(others);
+                    rest.RemoveAt(cancel);
+                    others = rest.ToArray();
+                }
+            }
             bool stacked = others.Length > 1;
             var dim = Rect(overlayRoot, "ConfirmDim");
             dim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
@@ -1460,12 +1501,22 @@ namespace Game.Unity.UI
             {
                 void Tap() { Close(); x.act?.Invoke(); }
                 var b = x.tone == ConfirmTone.Primary ? PrimaryButton(row, x.label, Tap, ButtonH, 32)
-                    : x.tone == ConfirmTone.Danger ? DangerButton(row, x.label, Tap, ButtonH, 30)
+                    : x.tone == ConfirmTone.Danger ? cross ? DangerOutlineButton(row, x.label, Tap, ButtonH, 30) : DangerButton(row, x.label, Tap, ButtonH, 30)
                     : SecondaryButton(row, x.label, Tap, ButtonH, 28);
                 Size(b, ButtonH, 0).flexibleWidth = 1;
             }
             if (stacked) { Add(main); foreach (var o in others) Add(o); }
             else { foreach (var o in others) Add(o); Add(main); }
+            if (cross)
+            {
+                var xb = Button(box, "✕", Close, 72, new Color(0, 0, 0, 0), 40);
+                xb.GetComponentInChildren<Text>().color = Palette.TextDim;
+                var xl = xb.GetComponent<LayoutElement>(); if (xl == null) xl = xb.gameObject.AddComponent<LayoutElement>();
+                xl.ignoreLayout = true;
+                var xr = (RectTransform)xb.transform;
+                xr.anchorMin = xr.anchorMax = xr.pivot = Vector2.one;
+                xr.sizeDelta = new Vector2(72f, 72f); xr.anchoredPosition = new Vector2(-10f, -10f);
+            }
             return box;
         }
 

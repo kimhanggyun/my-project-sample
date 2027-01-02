@@ -132,7 +132,7 @@ namespace Game.Unity.Screens
             var ctx = Ctx;
             var fd = ctx.Territory?.Flags;
             string map = Game.Flow.CrowdSorties.MapOf(fd, _flag);
-            var (header, body, footer, titleRight) = Ui.TitledPage(Root, T("ui.defBoard.title"), Leave, 120);
+            var (header, body, footer, titleRight) = Ui.TitledPage(Root, T("ui.defBoard.title"), Leave, 120, false);
             InfoByTitle(header);
             var ids = Game.Flow.TerritoryFlags.GeneralsOf(_flag);
             _board.Places.RemoveAll(p => !ids.Contains(p.GeneralId));
@@ -142,15 +142,15 @@ namespace Game.Unity.Screens
             foreach (var p in _board.Places) if (p.AmbushPoint > _board.AmbushPoints.Count) { p.AmbushPoint = 0; p.Ambush = false; }
             _saved = _saved ?? OnlineJson.Write(_board); // 처음 자리(기본 자리 채움)까지가 "그대로"
 
-            // 도구 줄 (늘 보임): 구덩이 · 마름쇠 · 매복 지점 — 고르면 지도를 눌러 놓기, 다시 누르면 풀림. 끝에 도구 설명 ⓘ
+            // 함정 줄 (2027-01-02 사용자 시안): 그림 칸이 옆으로 밀리는 줄 — 종류가 늘어도 높이 그대로. 고르면 초록 + 아래에 그 함정 설명 한 줄, 지도를 눌러 놓기, 다시 누르면 풀림
             var field = FlagField.Of(ctx, map, FlagField.DefenderSpecs(ctx, _board.Places));
             _noCover = !HasCover(field);
             if (_noCover && _tool == Point) _tool = null;
-            var tools = Ui.Row(body, "Tools", 76, 10);
-            tools.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            tools.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
-            foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point }) ToolPill(tools, k);
-            Ui.SmallInfo(tools, a => ToolInfo(a, maxTraps, maxPoints), 46);
+            var tools = Ui.HScrollRow(body, "Tools", ToolH + 8f, 12, 4);
+            foreach (var k in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point }) ToolTile(tools, k);
+            ScrollMemory.Keep(tools, "defBoard.tools");
+            Ui.MoreHint((RectTransform)tools.parent.parent, ToolH, Palette.Background);
+            Ui.Size(Ui.Label(body, T(_tool == null ? "ui.defBoard.toolHow" : "ui.defBoard.toolDesc." + _tool), 24, TextAnchor.MiddleLeft, _tool == null ? Palette.TextDim : Palette.Text), 40);
 
             // 큰 전장 맵 (위 = 깃발 쪽)
             float w = Mathf.Min(GameApp.ReferenceWidth - 72f, 760f); // 2026-12-06 사용자 "맵이 너무 커": 폭 760 (높이 약 1,270), 가운데
@@ -220,36 +220,17 @@ namespace Game.Unity.Screens
         {
             var bar = header.Find("TitleBar");
             if (bar == null) return;
-            var title = bar.Find("Label")?.GetComponent<Text>();
+            bar.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false; // ⓘ가 줄 높이로 늘어나 찌그러지지 않게
+            var box = bar.Find("TitleBox"); // 제목 꾸밈이 글을 한 겹 감쌈 (UiKit.DressTitle)
+            if (box == null) box = bar.Find("Label");
+            var title = box == null ? null : box.GetComponentInChildren<Text>();
             var info = Ui.SmallInfo(bar, a => Ui.TextTip(Root, a, T("ui.defBoard.help"), 820), 46);
             if (title == null) return;
-            Ui.Size(title, Ui.TitleHeight, title.preferredWidth + 8f).flexibleWidth = 0;
-            info.transform.SetSiblingIndex(title.transform.GetSiblingIndex() + 1);
+            Ui.Size(box, Ui.TitleHeight, title.preferredWidth + 8f).flexibleWidth = 0;
+            info.transform.SetSiblingIndex(box.GetSiblingIndex() + 1);
             var gap = Ui.Rect(bar, "Gap");
             Ui.Size(gap, Ui.TitleHeight, -1, -1, 1);
             gap.SetSiblingIndex(info.transform.GetSiblingIndex() + 1);
-        }
-
-        /// <summary>도구 설명 판: 그림 + 이름 + 하는 일 셋, 아래 놓는 법.</summary>
-        private void ToolInfo(RectTransform anchor, int maxTraps, int maxPoints)
-        {
-            var panel = Ui.Popover(Root, anchor, 880, 560, new Color(0.23f, 0.2f, 0.16f, 0.97f));
-            Ui.Column(panel, 14, 26);
-            foreach (var kind in new[] { CrowdTrapKinds.Pit, CrowdTrapKinds.Slow, Point })
-            {
-                var row = Ui.Row(panel, "Tool_" + kind, 108, 18);
-                var h = row.GetComponent<HorizontalLayoutGroup>();
-                h.childForceExpandWidth = false; h.childForceExpandHeight = false; h.childAlignment = TextAnchor.MiddleLeft;
-                var ic = Ui.Rect(row, "Icon");
-                Ui.Size(ic, 64, 64).flexibleWidth = 0;
-                if (kind == Point) FlagViews.PointIcon(ic, 1, true, 64f); else FlagViews.TrapIcon(ic, kind, 64f);
-                var t = Ui.Label(row, "<b>" + ToolName(kind) + "</b>\n" + T("ui.defBoard.toolDesc." + kind), 24, TextAnchor.MiddleLeft, Palette.PromptText);
-                t.raycastTarget = false;
-                Ui.Size(t, 108, -1, -1, 1);
-            }
-            var foot = Ui.Label(panel, T("ui.defBoard.toolHow", maxTraps, maxPoints), 24, TextAnchor.UpperLeft, Palette.PromptText);
-            foot.raycastTarget = false;
-            Ui.Size(foot, 104);
         }
 
         private string ToolName(string kind) => T(kind == Point ? "ui.defBoard.tool.point" : "ui.test.traps." + kind);
@@ -323,7 +304,7 @@ namespace Game.Unity.Screens
                     var bg = Ui.Background(cell, p != null ? new Color(Palette.PictureBack.r, Palette.PictureBack.g, Palette.PictureBack.b, 0.94f) : new Color(1f, 1f, 1f, _tool != null ? 0.10f : 0.22f));
                     bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
                     targets.Add(cell, (row, col));
-                    if (chief) { BoardFx.GoldRing(cell, 14, 7); BoardFx.GlowRound(cell); } // 총대장: 굵은 금테 + 천천히 도는 빛 (2027-01-02 사용자: ★는 눈에 안 띔)
+                    if (chief) BoardFx.GoldRing(cell, 14, 7); // 총대장: 은은하게 밝아졌다 어두워지는 굵은 금테 (2027-01-02 사용자)
                     else
                     {
                         var ring = Ui.Fill(Ui.Rect(cell, "Ring")).gameObject.AddComponent<Image>();
@@ -349,9 +330,9 @@ namespace Game.Unity.Screens
                     if (p.AmbushPoint > 0) FlagViews.Chip(tags, T("ui.defBoard.ambushTag", p.AmbushPoint), new Color(0.20f, 0.30f, 0.18f), 30, 17);
                     if (chief)
                     {
-                        var crown = BoardFx.Crown(cell, 44f); // 칸 위에 얹은 금관
-                        crown.anchorMin = crown.anchorMax = new Vector2(0.5f, 1f); crown.pivot = new Vector2(0.5f, 0.5f);
-                        crown.anchoredPosition = Vector2.zero;
+                        var crown = BoardFx.Crown(cell, 44f); // 왼쪽 위 모서리의 금관 (이름을 가리지 않게)
+                        crown.anchorMin = crown.anchorMax = new Vector2(0f, 1f); crown.pivot = new Vector2(0.5f, 0.5f);
+                        crown.anchoredPosition = new Vector2(12f, -10f);
                     }
                     // 누르면 부대 판 (도구를 고른 동안은 지도 누름), 꾹 눌러 끌면 그 칸으로 (있던 장수와 맞바꿈, 칸 밖 = 제자리)
                     string gid = p.GeneralId;
@@ -432,30 +413,33 @@ namespace Game.Unity.Screens
             });
         }
 
-        /// <summary>함정 도구 알약: 그림 + 이름 + 남은 수, 고른 것 = 초록.</summary>
-        private void ToolPill(RectTransform parent, string kind)
+        private const float ToolW = 190f, ToolH = 156f;
+
+        /// <summary>함정 칸: 큰 그림 + 이름. 고른 것 = 초록. 놓을 수 없는 맵의 매복 = 흐리게 (누르면 까닭).</summary>
+        private void ToolTile(RectTransform row, string kind)
         {
-            bool on = _tool == kind;
-            var pill = Ui.Rect(parent, "Tool_" + kind);
-            Ui.Size(pill, 76, -1, -1, 1);
-            var bg = Ui.Background(pill, on ? Palette.Good : Palette.Button); bg.sprite = UiShapes.Rounded(16); bg.type = Image.Type.Sliced;
-            var row = Ui.Rect(pill, "Row");
-            Ui.Fill(row); row.offsetMin = new Vector2(12f, 0f); row.offsetMax = new Vector2(-10f, 0f);
-            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 10; h.childAlignment = TextAnchor.MiddleCenter; h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
-            var ic = Ui.Rect(row, "Icon");
-            Ui.Size(ic, 44, 44).flexibleWidth = 0;
-            if (kind == Point) FlagViews.PointIcon(ic, 1, true, 44f); else FlagViews.TrapIcon(ic, kind, 44f);
-            var l = Ui.Label(row, ToolName(kind), 24, TextAnchor.MiddleLeft, on ? Ui.OnAccent : Palette.Text);
-            l.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; l.raycastTarget = false; l.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var b = pill.gameObject.AddComponent<Button>();
+            bool on = _tool == kind, off = kind == Point && _noCover; // 매복할 숲 · 풀이 없는 맵
+            var tile = Ui.Rect(row, "Tool_" + kind);
+            Ui.Size(tile, ToolH, ToolW).flexibleWidth = 0;
+            var bg = Ui.Background(tile, on ? Palette.Good : Palette.Card); bg.sprite = UiShapes.Rounded(20); bg.type = Image.Type.Sliced;
+            if (!on)
+            {
+                var ring = Ui.Fill(Ui.Rect(tile, "Ring")).gameObject.AddComponent<Image>();
+                ring.sprite = UiKit.Ring(20, 2); ring.type = Image.Type.Sliced; ring.fillCenter = false; ring.raycastTarget = false; ring.color = Palette.Track;
+            }
+            var ic = Ui.Rect(tile, "Icon");
+            ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 1f); ic.pivot = new Vector2(0.5f, 1f);
+            ic.sizeDelta = new Vector2(84f, 84f); ic.anchoredPosition = new Vector2(0f, -14f);
+            if (kind == Point) FlagViews.PointIcon(ic, 1, true, 84f); else FlagViews.TrapIcon(ic, kind, 84f);
+            var l = Ui.Label(tile, ToolName(kind), 26, TextAnchor.LowerCenter, on ? Ui.OnAccent : Palette.Text);
+            l.fontStyle = FontStyle.Bold; l.raycastTarget = false; Ui.Fill(l.rectTransform); l.rectTransform.offsetMin = new Vector2(0f, 12f);
+            if (off) tile.gameObject.AddComponent<CanvasGroup>().alpha = 0.4f;
+            var b = tile.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
-            bool off = kind == Point && _noCover; // 매복할 숲 · 풀이 없는 맵
-            if (off) pill.gameObject.AddComponent<CanvasGroup>().alpha = 0.4f;
             b.onClick.AddListener(() =>
             {
                 if (off) { Toast.Show(T("ui.defBoard.noCover"), bad: true); return; }
-                Sfx.Play("click", 0.5f); _tool = _tool == kind ? null : kind; _hint = _tool != null; Rebuild();
+                Sfx.Play("click", 0.5f); _tool = on ? null : kind; _hint = _tool != null; Rebuild();
             });
         }
 

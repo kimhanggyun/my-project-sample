@@ -63,6 +63,7 @@ namespace Game.Unity.Screens
     internal static class TroopCard
     {
         public const float W = 400f, H = 312f;
+        private static readonly Color OutEdge = new Color(0.70f, 0.69f, 0.67f), OutBack = new Color(0.86f, 0.85f, 0.83f);
 
         /// <summary>가로 줄의 카드.</summary>
         public static RectTransform Add(GameContext ctx, RectTransform root, Transform row, TroopCardSpec s)
@@ -77,25 +78,27 @@ namespace Game.Unity.Screens
         public static void Draw(GameContext ctx, RectTransform root, RectTransform card, TroopCardSpec s, bool cell)
         {
             var gradeColor = s.Grade != null ? GradeLabel.ColorOf(s.Grade) : Palette.TextDim;
-            var frame = Ui.Background(card, s.Warn ? Palette.Bad : s.Commander ? BoardFx.Gold : gradeColor);
+            bool full = s.Out == null;
+            // 못 나가는 부대 = 회색 카드 (2027-01-02 사용자: 나갈 수 있는 부대처럼 보였음), 까닭 · − 는 또렷하게
+            var frame = Ui.Background(card, s.Warn ? Palette.Bad : !full ? OutEdge : s.Commander ? BoardFx.Gold : gradeColor);
             frame.sprite = UiShapes.Rounded(16); frame.type = Image.Type.Sliced;
             float edge = s.Commander || s.Warn ? 6f : 4f;
             var inner = Ui.Fill(Ui.Rect(card, "Inner"));
             inner.offsetMin = new Vector2(edge, edge); inner.offsetMax = new Vector2(-edge, -edge);
-            var ii = Ui.Background(inner, Palette.Card); ii.sprite = UiShapes.Rounded(12); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
+            var ii = Ui.Background(inner, full ? Palette.Card : OutBack); ii.sprite = UiShapes.Rounded(12); ii.type = Image.Type.Sliced; ii.raycastTarget = false;
             if (s.OnTap != null)
             {
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = ii;
                 b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); s.OnTap(); });
             }
-            bool full = s.Out == null;
             var body = Ui.Fill(Ui.Rect(card, "Body"));
 
             // 장수: 초상 · 이름 · (Lv) · 적성 그림
             float pad = cell ? 12f : 16f, face = cell ? 76f : 92f, tx = pad + face + 12f;
             var pic = Ui.Place(Ui.Rect(body, "Pic"), pad, pad, face, face);
             new Portrait(pic, face, true).Show(s.FaceId, s.Name, Palette.Ally);
+            if (!full) pic.gameObject.AddComponent<CanvasGroup>().alpha = 0.4f;
             float nameRight = s.OnRemove != null ? 58f : 14f;
             RectTransform tag = null;
             if (!cell && s.Tag != null)
@@ -104,7 +107,7 @@ namespace Game.Unity.Screens
                 tag = tags;
                 nameRight = tags.sizeDelta.x + 20f;
             }
-            var nm = Ui.Label(Line(body, "Name", tx, nameRight, pad, cell ? 34f : 38f), s.Name, cell ? 24 : 27, TextAnchor.MiddleLeft);
+            var nm = Ui.Label(Line(body, "Name", tx, nameRight, pad, cell ? 34f : 38f), s.Name, cell ? 24 : 27, TextAnchor.MiddleLeft, full ? Palette.Text : Palette.TextDim);
             nm.fontStyle = FontStyle.Bold;
             nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 15; nm.resizeTextMaxSize = cell ? 24 : 27;
             Ui.Fill(nm.rectTransform);
@@ -195,6 +198,7 @@ namespace Game.Unity.Screens
                 var info = (RectTransform)Ui.SmallInfo(card, a => Ui.TextTip(root, a, About(ctx, s)), cell ? 36f : 40f).transform;
                 info.GetComponent<LayoutElement>().ignoreLayout = true;
                 info.anchorMin = info.anchorMax = Vector2.zero; info.pivot = new Vector2(1f, 0f);
+                info.sizeDelta = Vector2.one * (cell ? 36f : 40f); // 레이아웃 밖이라 크기를 직접 (안 정하면 100 — 그림을 다 가렸음)
                 info.anchoredPosition = new Vector2(pad + (cell ? 92f : 112f) + 4f, pad - 4f);
             }
             if (s.Commander)

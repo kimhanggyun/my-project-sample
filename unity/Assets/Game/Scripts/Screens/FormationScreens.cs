@@ -193,6 +193,7 @@ namespace Game.Unity.Screens
                     });
                 }
             var errors = ed.Errors();
+            int chief = ActingChief(ctx, ed, onFlags, merc);
             for (int i = 0; i < ed.Draft.Count; i++)
             {
                 var c = ed.Draft[i];
@@ -200,18 +201,46 @@ namespace Game.Unity.Screens
                 if (merc == (cr, cc)) continue; // 이번 공격은 용병이 대신 (편성은 그대로)
                 var cell = cells[cr, cc];
                 bool warn = errors.Exists(e => Game.Foundation.Why.Mentions(e, c.GeneralId));
-                CorpsCell(app, root, cell, i, warn, targets, onFlags.Contains(c.GeneralId), () => TakeSpot(cr, cc));
+                CorpsCell(app, root, cell, i, warn, i == chief, targets, onFlags, () => TakeSpot(cr, cc));
             }
             if (_moveMerc) Ui.Hint(body, Ui.Colored(ctx.T("ui.merc.moveHint"), Palette.Good), 54);
 
             // ---- 고른 군단: 군단 칸을 누르면 아래에서 올라오는 판 (판을 가리지 않게, 2026-11-28 캡처) ----
-            if (_openSheet && _sel >= 0 && _sel < ed.Draft.Count) SelectedSheet(app, root, _sel);
+            if (_openSheet && _sel >= 0 && _sel < ed.Draft.Count) SelectedSheet(app, root, _sel, _sel == chief, onFlags);
             else if (_openPicker && _spot.HasValue) SpotPicker(app, root);
             _openPicker = false;
             _openSheet = false;
             if (ed.Draft.Count == 0) Ui.Hint(body, ctx.T("ui.army.newHint"), 50);
             if (errors.Count > 0) Ui.ErrorLine(body, WhyText.Of(ctx, errors[0]) + (errors.Count > 1 ? ctx.T("ui.formation.moreErrors", errors.Count - 1) : ""), 60);
             return errors;
+        }
+
+        /// <summary>그 군단이 못 나가는 까닭 (파견 중 R-175 · 부상 · 포로 · 병력 없음 R-190), 나갈 수 있으면 null.</summary>
+        private static string OutOf(GameContext ctx, FormationEditor ed, int index, HashSet<string> onFlags, out Color color)
+        {
+            string gid = ed.Draft[index].GeneralId;
+            var g = ctx.State.FindGeneral(gid);
+            bool onFlag = onFlags.Contains(gid), hurt = g != null && !GeneralStatus.CanDeploy(g.Status);
+            color = onFlag ? Palette.Seal : hurt ? Cards.StatusColor(g.Status) : FlagViews.ChipGray;
+            return onFlag ? ctx.T("ui.army.onFlag") : hurt ? ctx.T("ui.generals." + g.Status) : ed.Troops(index) <= 0 ? ctx.T("ui.sortie.noTroops") : null;
+        }
+
+        /// <summary>
+        /// 실제로 총대장이 될 군단 (2027-01-02 사용자 "못 나가는 부대가 총대장이면 안 된다"): 고른 총대장이 나갈 수 있으면 그 군단, 아니면 나갈 수 있는 첫 군단 (앞줄 왼쪽부터 —
+        /// 출진할 때와 같은 차례). 고른 것은 그대로 두므로 돌아오면 다시 그 장수. 아무도 못 나가면 -1.
+        /// </summary>
+        private static int ActingChief(GameContext ctx, FormationEditor ed, HashSet<string> onFlags, (int row, int col)? merc)
+        {
+            int best = -1, bestAt = int.MaxValue;
+            for (int i = 0; i < ed.Draft.Count; i++)
+            {
+                var c = ed.Draft[i];
+                int row = c.BoardRow ?? 0, col = c.BoardCol ?? 1;
+                if (merc == (row, col) || OutOf(ctx, ed, i, onFlags, out _) != null) continue;
+                if (c.Commander) return i;
+                if (row * 3 + col < bestAt) { bestAt = row * 3 + col; best = i; }
+            }
+            return best;
         }
 
         /// <summary>자리가 없는 군단(예전 편성 · 새 군단)은 기본 자리부터 (앞 가운데 → 가운데 왼 · 오른 → …).</summary>
@@ -270,7 +299,7 @@ namespace Game.Unity.Screens
             if (_host?.Editor != ed) { _sel = -1; _spot = null; _openSheet = false; _openPicker = false; }
             _host = new Host { Editor = ed, Redraw = redraw, Hires = hires };
             ed.RefreshFromUnits(); // [부대]에서 바꾼 것 (R-174)
-            Board(app, root, body, null, 324f); // [자동 편성]은 그 화면의 머리 줄에
+            Board(app, root, body, null, 328.6f); // [자동 편성]은 그 화면의 머리 줄에 · 판 폭 = 묶음 안쪽 폭 (1006)
         }
 
         /// <summary>
@@ -363,7 +392,7 @@ namespace Game.Unity.Screens
                 }, null, status, band, 156, 170);
             }
             if (shown == 0) Ui.Size(Ui.Label(row, ctx.T("ui.filter.none"), 24, TextAnchor.MiddleLeft, Palette.TextDim), 170, 600);
-            Ui.MoreHint((RectTransform)row.parent.parent, 176, Palette.Background);
+            Ui.MoreHint((RectTransform)row.parent.parent, 176, sortie ? Palette.Card : Palette.Background);
         }
 
         /// <summary>고른 빈 칸의 장수 고르기 판 (공용 <see cref="GeneralPicker"/>): 편성 가능한 장수만 (판에 있는 장수 · 파견 · 포로 · 병종 없음 빼고, 2026-12-06 사용자). 고르면 그 칸에 놓음.</summary>
@@ -438,22 +467,19 @@ namespace Game.Unity.Screens
         /// 판의 군단 칸 = 공용 부대 카드 (<see cref="TroopCard"/>, 2027-01-02 사용자: 수비진형의 새 카드를 그대로): 총대장 = 금테 + 관, 오른쪽 위 − = 바로 빼기,
         /// 누르면 부대 판, 꾹 눌러 끌면 자리 옮기기. 못 나가는 군단(파견 중 R-175 · 부상 · 포로 · 병력 없음 R-190)은 초상 · 이름 · 까닭만.
         /// </summary>
-        private static void CorpsCell(GameApp app, RectTransform root, RectTransform cell, int index, bool warn, DropTargets<(int row, int col)> targets, bool onFlag, System.Func<bool> tapFirst = null)
+        private static void CorpsCell(GameApp app, RectTransform root, RectTransform cell, int index, bool warn, bool chief, DropTargets<(int row, int col)> targets, HashSet<string> onFlags, System.Func<bool> tapFirst = null)
         {
             var ctx = app.Context;
             var ed = Ed(ctx);
             var c = ed.Draft[index];
             var s = TroopCardSpec.Of(ctx, c.GeneralId);
-            s.Commander = c.Commander || (index == 0 && !ed.Draft.Exists(x => x.Commander));
+            s.Commander = chief;
             s.Warn = warn;
             var pick = c.Picks.Count > 0 ? c.Picks[0] : null;
             s.TroopType = pick == null ? null : ctx.State.FindUnit(pick.UnitId)?.TroopType ?? pick.UnitId;
             s.Formation = c.Formation;
             s.Now = ed.Troops(index); s.Full = ed.Cap(index);
-            var gst = ctx.State.FindGeneral(c.GeneralId);
-            bool hurt = gst != null && !GeneralStatus.CanDeploy(gst.Status);
-            s.Out = onFlag ? ctx.T("ui.army.onFlag") : hurt ? ctx.T("ui.generals." + gst.Status) : s.Now <= 0 ? ctx.T("ui.sortie.noTroops") : null;
-            s.OutColor = onFlag ? Palette.Seal : hurt ? Cards.StatusColor(gst.Status) : FlagViews.ChipGray;
+            s.Out = OutOf(ctx, ed, index, onFlags, out s.OutColor);
             s.OnTap = () => { if (tapFirst != null && tapFirst()) return; _sel = index; _spot = null; _openSheet = true; Show(app); };
             s.OnRemove = () =>
             {
@@ -470,12 +496,11 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 고른 군단 판 (아래에서 올라옴, R-174 — 2026-12-06 공용 부대 판 <see cref="CorpsSheet"/>): [부대] 탭과 같은 장수 부대 카드 (병종 · 인원 · 진형을 그 자리에서) + 이름 옆 ⇄ 장수 바꾸기 · 오른쪽 위 총대장 관. 빼기는 판 칸의 −.
         /// </summary>
-        private static void SelectedSheet(GameApp app, RectTransform root, int index)
+        private static void SelectedSheet(GameApp app, RectTransform root, int index, bool commander, HashSet<string> onFlags)
         {
             var ctx = app.Context;
             var ed = Ed(ctx);
             var c = ed.Draft[index];
-            bool commander = c.Commander || (index == 0 && !ed.Draft.Exists(x => x.Commander));
             void Reopen() { _openSheet = true; Ui.KeepSheet(); Show(app); } // 판은 그 자리에 (다시 튀어 오르지 않게)
             CorpsSheet.Open(ctx, root, new CorpsSheetSpec
             {
@@ -483,7 +508,12 @@ namespace Game.Unity.Screens
                 OnChanged = Reopen, // 카드에서 부대 · 진형 바꿈 · 바로 치료 (R-189) → 판 다시 열기
                 GeneralId = c.GeneralId,
                 Commander = commander,
-                OnCommander = () => { ed.SetCommander(index); Reopen(); },
+                OnCommander = () =>
+                {
+                    string outWhy = OutOf(ctx, ed, index, onFlags, out _);
+                    if (outWhy != null) { Toast.Show(ctx.T("ui.army.cantCommand", outWhy), bad: true); return; } // 못 나가는 부대는 총대장이 될 수 없다
+                    ed.SetCommander(index); Reopen();
+                },
                 ChangeItems = () =>
                 {
                     var items = new List<(string, string, bool, System.Action)>();
