@@ -92,6 +92,7 @@ namespace Game.Unity.Screens
                 b.targetGraphic = ii;
                 b.onClick.AddListener(() => { Sfx.Play("click", 0.5f); s.OnTap(); });
             }
+            float infoTop = 0f; // 병사 그림 위쪽 (위에서부터)
             var body = Ui.Fill(Ui.Rect(card, "Body"));
 
             // 장수: 초상 · 이름 · (Lv) · 적성 그림
@@ -153,6 +154,7 @@ namespace Game.Unity.Screens
 
                 // 부대: 병사 그림 | 인원 · 막대 · 진형 그림
                 float ty = dy + 10f, pw = cell ? 92f : 112f, ix = pad + pw + 14f;
+                infoTop = ty;
                 var well = Ui.Rect(body, "Troop");
                 well.anchorMin = Vector2.zero; well.anchorMax = new Vector2(0f, 1f); well.pivot = new Vector2(0f, 0.5f);
                 well.offsetMin = new Vector2(pad, pad); well.offsetMax = new Vector2(pad + pw, -ty);
@@ -197,9 +199,9 @@ namespace Game.Unity.Screens
             {
                 var info = (RectTransform)Ui.SmallInfo(card, a => Ui.TextTip(root, a, About(ctx, s)), cell ? 36f : 40f).transform;
                 info.GetComponent<LayoutElement>().ignoreLayout = true;
-                info.anchorMin = info.anchorMax = Vector2.zero; info.pivot = new Vector2(1f, 0f);
+                info.anchorMin = info.anchorMax = new Vector2(0f, 1f); info.pivot = Vector2.one; // 병사 그림의 오른쪽 위 (2027-01-02 사용자)
                 info.sizeDelta = Vector2.one * (cell ? 36f : 40f); // 레이아웃 밖이라 크기를 직접 (안 정하면 100 — 그림을 다 가렸음)
-                info.anchoredPosition = new Vector2(pad + (cell ? 92f : 112f) + 4f, pad - 4f);
+                info.anchoredPosition = new Vector2(pad + (cell ? 92f : 112f) + 4f, -infoTop + 4f);
             }
             if (s.Commander)
             {

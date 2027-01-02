@@ -387,7 +387,8 @@ namespace Game.Unity.UI
             var box = Ui.Rect(rt.parent, "TitleBox");
             box.SetSiblingIndex(rt.GetSiblingIndex());
             var tle = title.GetComponent<LayoutElement>();
-            var ble = box.gameObject.AddComponent<LayoutElement>();
+            // 줄(Ui.Row)에 넣는 순간 FixedSizeLayout이 이미 붙여 놓았을 수 있다 — 또 붙이면 둘 중 늘어나는 쪽이 이겨 제목 칸이 안 줄어든다 (2027-01-02 수비진형 ⓘ가 가운데에 뜸)
+            var ble = box.GetComponent<LayoutElement>(); if (ble == null) ble = box.gameObject.AddComponent<LayoutElement>();
             if (tle != null)
             {
                 ble.minHeight = tle.minHeight; ble.preferredHeight = tle.preferredHeight; ble.flexibleHeight = tle.flexibleHeight;

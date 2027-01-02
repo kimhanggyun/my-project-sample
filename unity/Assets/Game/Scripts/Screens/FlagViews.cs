@@ -411,9 +411,9 @@ namespace Game.Unity.Screens
                 return;
             }
             // 생산 | 창고: 글자 크게, [징수]는 "창고" 글자와 같은 줄 오른쪽 (2027-01-02 사용자)
-            Values(ctx, Box(pair, ctx.T("ui.flagCard.produce"), false, true), fd, null, false, true);
+            Values(ctx, Box(pair, ctx.T("ui.flagCard.produce"), false, "ico.clock"), fd, null, false, true);
             Button collect = null;
-            var sb = Box(pair, ctx.T("ui.flagCard.store"), false, true, kind != Kind.Mine || onCollect == null ? (System.Action<RectTransform>)null : head =>
+            var sb = Box(pair, ctx.T("ui.flagCard.store"), false, "ico.store", kind != Kind.Mine || onCollect == null ? (System.Action<RectTransform>)null : head =>
             {
                 collect = Ui.PrimaryButton(head, ctx.T("ui.flagCard.collect"), onCollect, 64, 27);
                 Ui.Size(collect, 64, 130).flexibleWidth = 0;
@@ -444,23 +444,36 @@ namespace Game.Unity.Screens
             bg.sprite = UiShapes.Rounded(14); bg.type = Image.Type.Sliced; bg.raycastTarget = false;
         }
 
-        /// <summary>작은 상자: 회색 머리말 + 아래 값 줄 (나란히 같은 너비). big = 내 깃발 · 연합 깃발 판의 큰 글자, side = 머리말 오른쪽에 붙일 것.</summary>
-        private static RectTransform Box(Transform row, string head, bool green, bool big = false, System.Action<RectTransform> side = null)
+        /// <summary>작은 상자: 회색 머리말 + 아래 값 줄 (나란히 같은 너비). icon = 내 깃발 · 연합 깃발 판의 큰 상자: 아이콘 + 검은 굵은 제목을 맨 위에, 아래 가는 줄 (2027-01-02 사용자 시안). side = 머리말 오른쪽에 붙일 것.</summary>
+        private static RectTransform Box(Transform row, string head, bool green, string icon = null, System.Action<RectTransform> side = null)
         {
+            bool big = icon != null;
             var box = Ui.Rect(row, "Box");
             var ble = Ui.Size(box, -1, -1, -1, 1);
             ble.minWidth = 0; ble.preferredWidth = 0; // 내용 길이와 상관없이 같은 너비
             Tint(box, green);
             var g = Ui.Column(box, 6, 16);
-            g.childAlignment = TextAnchor.MiddleLeft;
+            g.childAlignment = big ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
             float hh = big ? 64f : 32f;
             var line = Ui.Row(box, "Head", hh, 8);
             var lg = line.GetComponent<HorizontalLayoutGroup>();
             lg.childForceExpandWidth = false; lg.childForceExpandHeight = false; lg.childAlignment = TextAnchor.MiddleLeft;
-            var h = Ui.Label(line, head, big ? 30 : 22, TextAnchor.MiddleLeft, green ? MineGreen : Palette.TextDim);
+            if (big)
+            {
+                var pic = Ui.Rect(line, "Icon");
+                Ui.Size(pic, 40, 40).flexibleWidth = 0;
+                Icons.Centered(pic, icon, 40f, Palette.Text);
+            }
+            var h = Ui.Label(line, head, big ? 32 : 22, TextAnchor.MiddleLeft, big ? Palette.Text : green ? MineGreen : Palette.TextDim);
             h.fontStyle = FontStyle.Bold; h.raycastTarget = false; h.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Size(h, hh, -1, -1, 1);
             side?.Invoke(line);
+            if (big)
+            {
+                var rule = Ui.Rect(box, "Rule");
+                Ui.Size(rule, 3);
+                Ui.Background(rule, Palette.Track).raycastTarget = false;
+            }
             return box;
         }
 
@@ -473,7 +486,11 @@ namespace Game.Unity.Screens
             {
                 long v = !stored ? kv.Value : store != null && store.TryGetValue(kv.Key, out var sv) ? sv : 0;
                 any |= v > 0;
-                Ui.Size(Icons.Value(ctx, box, kv.Key, Ui.Compact(v, 1000), big ? 56f : 38f, big ? 40 : 28, v > 0 ? (Color?)null : Palette.TextDim), big ? 66 : 42);
+                var line = Icons.Value(ctx, box, kv.Key, Ui.Compact(v, 1000), big ? 56f : 38f, big ? 40 : 28, v > 0 ? (Color?)null : Palette.TextDim);
+                if (!big) { Ui.Size(line, 42); continue; }
+                var lg = line.GetComponent<HorizontalLayoutGroup>(); // 큰 상자: 남는 높이를 값 줄들이 나눠 가짐
+                lg.childForceExpandHeight = false; lg.childAlignment = TextAnchor.MiddleLeft;
+                Ui.Size(line, 66, flexibleHeight: 1);
             }
             return any;
         }
