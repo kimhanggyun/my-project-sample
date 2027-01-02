@@ -302,14 +302,13 @@ namespace Game.Unity.Screens
         /// <summary>
         /// 승패 조건 줄 (공통): 승리 조건 깃발 점령 · 적 궤멸 / 패배 조건 시간 초과 · 아군 궤멸. attack = 공격 화면 (지면 n분 뒤 다시).
         /// </summary>
-        public static void RulesRow(GameContext ctx, Transform parent, bool attack)
+        public static void RulesRow(GameContext ctx, RectTransform root, Transform parent, bool attack)
         {
             var card = Ui.Card(parent, "Rules", 18, 8);
-            RuleLine(card, ctx.T("ui.rules.win"), MineGreen, ctx.T("ui.rules.winWhat"));
+            var win = RuleLine(card, ctx.T("ui.rules.win"), MineGreen, ctx.T("ui.rules.winWhat"));
             RuleLine(card, ctx.T("ui.rules.lose"), EnemyRed, ctx.T("ui.rules.loseWhat"));
             if (attack && ctx.Territory?.Flags != null)
-                Ui.Size(Ui.Label(card, ctx.T("ui.rules.retry", ctx.Territory.Flags.ProtectSeconds / 60), 20, TextAnchor.MiddleLeft, Palette.TextDim), 30);
-
+                Ui.SmallInfo(win, a => Ui.TextTip(root, a, ctx.T("ui.rules.retry", ctx.Territory.Flags.ProtectSeconds / 60)), 42);
         }
 
         // ---------------- 깃발 카드 ----------------
@@ -435,7 +434,7 @@ namespace Game.Unity.Screens
         public static void PrizeBoxes(GameContext ctx, RectTransform root, Transform parent, TerritoryOwner o)
         {
             var fd = ctx.Territory?.Flags;
-            var row = Ui.Row(parent, "Prize", 236, 12);
+            var row = Ui.Row(parent, "Prize", 252, 12); // 값 두 줄이 넘치지 않는 높이 (세 상자 높이가 같게)
             EnemyBoxes(ctx, root, row, fd, StoreOf(ctx, o));
             var win = Box(row, ctx.T("ui.rules.win"), "ico.flag", head => Ui.SmallInfo(head, a => Ui.TextTip(root, a, ctx.T("ui.rules.tip", (fd?.ProtectSeconds ?? 0) / 60)), 42));
             var wt = Ui.Label(win, ctx.T("ui.rules.winShort"), 28, TextAnchor.MiddleLeft);
@@ -492,7 +491,7 @@ namespace Game.Unity.Screens
             return any;
         }
 
-        private static void RuleLine(RectTransform c, string head, Color color, string what)
+        private static RectTransform RuleLine(RectTransform c, string head, Color color, string what)
         {
             var r = Ui.Row(c, "Line", 44, 12);
             r.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
@@ -501,6 +500,7 @@ namespace Game.Unity.Screens
             var w = Ui.Label(r, what, 23, TextAnchor.MiddleLeft);
             w.fontStyle = FontStyle.Bold; w.raycastTarget = false;
             Ui.Size(w, 44, -1, -1, 1);
+            return r;
         }
 
         /// <summary>

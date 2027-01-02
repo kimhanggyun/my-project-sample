@@ -12,15 +12,13 @@ namespace Game.Flow
     public sealed class HirePick
     {
         public HireListing Listing { get; set; }
-        /// <summary>출진판 칸 (줄 0 = 앞, 칸 0 = 왼쪽). 없으면 첫 빈 칸.</summary>
+        /// <summary>출진판 칸 (줄 0 = 앞, 칸 0 = 왼쪽). 없으면 아직 판에 세우지 않음 = 나가지 않음.</summary>
         public int? Row { get; set; }
         public int? Col { get; set; }
-        /// <summary>칸을 사용자가 골랐나. 아니면 판이 바뀔 때마다 빈 칸을 다시 찾는다.</summary>
-        public bool Chosen { get; set; }
     }
 
     /// <summary>
-    /// 출진 전 용병 (hiring-v2.md, R-43 · R-211): 한 번의 공격에 용병은 하나. 출진판의 빈 칸에 한 군단으로 더하거나, 내 부대가 있는 칸이면 그 부대 대신 나간다 (이번 공격만).
+    /// 출진 전 용병 (hiring-v2.md, R-43 · R-211): 한 번의 공격에 용병은 하나. 저절로 서지 않고, 사용자가 출진판의 빈 칸에 세우면 한 군단으로 나간다 (2027-01-02 사용자).
     /// 고용 해석(<see cref="HireRules.Resolve"/>)까지 해서 출진 요청에 넘길 편성 · 고용을 만든다. 화면은 이것만 부른다.
     /// </summary>
     public sealed class HireDraft
@@ -43,22 +41,30 @@ namespace Game.Flow
 
         public void Clear() => Pick = null;
 
-        /// <summary>출진판의 그 칸으로 (내 부대가 있으면 이번 공격은 그 부대 대신).</summary>
+        /// <summary>출진판의 그 칸에 세움 (옮김).</summary>
         public void MoveTo(int row, int col)
         {
             if (IsEmpty || row < 0 || row > 2 || col < 0 || col > 2) return;
-            Pick.Row = row; Pick.Col = col; Pick.Chosen = true;
+            Pick.Row = row; Pick.Col = col;
+        }
+
+        /// <summary>판에서만 내림 (고용은 그대로).</summary>
+        public void Lift()
+        {
+            if (IsEmpty) return;
+            Pick.Row = Pick.Col = null;
         }
 
         /// <summary>
-        /// 용병이 설 칸: 고른 칸, 안 골랐으면 첫 빈 칸. 판이 다 찼으면 총대장이 아닌 맨 뒤 부대의 칸 (그 부대 대신).
+        /// 용병이 선 칸. 세우지 않았으면 null. 그 칸에 내 부대가 들어왔으면 (군단 · 자동으로 판을 새로 채움) 첫 빈 칸, 판이 max 부대로 다 찼으면 null — 내 부대를 밀어내지 않는다.
         /// </summary>
-        public (int row, int col) SpotOn(IReadOnlyList<CorpsComposition> board)
+        public (int row, int col)? SeatOn(IReadOnlyList<CorpsComposition> board, int max)
         {
-            if (!IsEmpty && Pick.Chosen) return (Pick.Row.Value, Pick.Col.Value);
+            if (IsEmpty || !Pick.Row.HasValue || board.Count >= max) return null;
+            var at = (Pick.Row.Value, Pick.Col.Value);
+            if (At(board, at) == null) return at;
             foreach (var s in Spots) if (At(board, s) == null) return s;
-            for (int i = Spots.Length - 1; i >= 0; i--) if (!At(board, Spots[i]).Commander) return Spots[i];
-            return Spots[Spots.Length - 1];
+            return null;
         }
 
         private static CorpsComposition At(IReadOnlyList<CorpsComposition> board, (int row, int col) s)
@@ -93,14 +99,14 @@ namespace Game.Flow
             foreach (var c in comps)
                 if (!c.BoardRow.HasValue)
                     foreach (var s in Spots) if (At(comps, s) == null) { c.BoardRow = s.row; c.BoardCol = s.col; break; }
-            var spot = SpotOn(board ?? comps);
-            var mine = At(comps, spot);
-            if (mine != null) comps.Remove(mine);
+            var seat = SeatOn(board ?? comps, Army.Rank(_defs, state).Corps);
+            if (seat == null) return (comps, null); // 판에 세우지 않은 용병은 나가지 않고 값도 없다
+            var spot = seat.Value;
             var unit = hired.Units[0];
             // 장수 id는 해석한 것으로: 남의 닉네임 장수는 avatar_hired — 등록의 id(avatar)를 쓰면 내 닉네임 장수가 용병 부대를 이끌었다 (2027-01-01 고침)
             comps.Add(new CorpsComposition
             {
-                GeneralId = hired.Generals[0].GeneralId, Formation = mine?.Formation ?? known[0], BoardRow = spot.row, BoardCol = spot.col,
+                GeneralId = hired.Generals[0].GeneralId, Formation = known[0], BoardRow = spot.row, BoardCol = spot.col,
                 Picks = { new TroopPick { UnitId = unit.UnitId, Troops = unit.Troops, Hired = true } },
             });
             comps[comps.Count - 1].Role = Army.RoleOf(comps[comps.Count - 1]);

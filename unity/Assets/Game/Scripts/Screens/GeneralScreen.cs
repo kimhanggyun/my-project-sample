@@ -118,12 +118,14 @@ namespace Game.Unity.Screens
             var title = Ui.Label(head, T("ui.general.levelTitle"), 40);
             title.font = Ui.TitleFont;
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Ui.Size(title, 56, -1, -1, 1);
+            Ui.Size(title, 56, title.preferredWidth + 6f).flexibleWidth = 0;
+            long need = Ctx.Defs.Levels.ExpToNext(g.Level);
+            bool max = need <= 0 || g.Level >= LimitBreakService.MaxLevelOf(Ctx.Defs, g);
+            if (max) Ui.SmallInfo(head, a => Ui.TextTip(Root, a, T("ui.general.maxLevelNote")), 44);
+            Ui.Size(Ui.Rect(head, "Gap"), 56, 0).flexibleWidth = 1;
             var cap = Ui.Label(head, T("ui.general.cap", LimitBreakService.MaxLevelOf(Ctx.Defs, g)), 24, TextAnchor.MiddleRight, Palette.TextDim);
             cap.horizontalOverflow = HorizontalWrapMode.Overflow;
             Ui.Size(cap, 56, cap.preferredWidth + 4).flexibleWidth = 0;
-            long need = Ctx.Defs.Levels.ExpToNext(g.Level);
-            bool max = need <= 0 || g.Level >= LimitBreakService.MaxLevelOf(Ctx.Defs, g);
             Ui.GaugeRow(card, T("ui.general.exp"), max ? 1f : Mathf.Clamp01((float)g.Exp / need), new Color(0.247f, 0.435f, 0.69f),
                 max ? T("ui.general.maxLevel") : g.Exp.ToString("N0") + " / " + need.ToString("N0") + "  " + Ui.Colored(T("ui.general.toNext", (need - g.Exp).ToString("N0")), Palette.TextDim), barWidth: 420);
             // 표 머리: Lv.2 → Lv.3
@@ -153,7 +155,6 @@ namespace Game.Unity.Screens
                 else Cell(row, (now + rate).ToString("0.0"), 170, TextAnchor.MiddleRight, Palette.Good, 30).fontStyle = FontStyle.Bold;
                 Cell(row, max ? "" : "(+" + rate.ToString("0.0") + ")", 150, TextAnchor.MiddleLeft, Palette.Good, 24);
             }
-            if (max) Ui.Size(Ui.Label(card, T("ui.general.maxLevelNote"), 22, TextAnchor.MiddleLeft, Palette.TextDim), 36);
         }
 
         private static RectTransform TableRow(RectTransform card, float h)
@@ -181,9 +182,7 @@ namespace Game.Unity.Screens
             var lb = new LimitBreakService(Ctx.Defs);
             int stage = g.LimitBreak, maxStage = Ctx.Defs.Gacha.MaxLimitBreak;
             var card = Ui.Card(body, "LimitBreak", 24, 12);
-            var title = Ui.Label(card, T("ui.limitBreak.title"), 40);
-            title.font = Ui.TitleFont;
-            Ui.Size(title, 56);
+            Ui.InfoTitle(card, Root, T("ui.limitBreak.title"), T("ui.limitBreak.howShards"), 40, 56).GetComponentInChildren<Text>().font = Ui.TitleFont;
             var stars = Ui.Row(card, "Stars", 96, 6);
             stars.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             stars.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
@@ -213,7 +212,6 @@ namespace Game.Unity.Screens
                 b.GetComponentInChildren<Text>().color = Ui.OnAccent;
                 Ui.Size(b, 76, 200).flexibleWidth = 0;
                 Ui.SetEnabled(b, lb.Check(Ctx.State, _generalId) == LimitBreakService.Ok);
-                if (have < cost.Value) Ui.Size(Ui.Label(card, T("ui.limitBreak.howShards"), 22, TextAnchor.MiddleCenter, Palette.TextDim), 36);
             }
         }
 
@@ -431,7 +429,6 @@ namespace Game.Unity.Screens
             if (_generalId == AvatarGeneral.GeneralId)
             {
                 var merc = Ui.Card(body, "Merc", 18, 6);
-                Ui.Label(merc, T("ui.general.mercNote"), 22, TextAnchor.MiddleLeft, Palette.TextDim);
                 Ui.Button(merc, T("ui.general.toMerc"), () => App.ShowMain("hiring"), 72, fontSize: 24);
             }
         }

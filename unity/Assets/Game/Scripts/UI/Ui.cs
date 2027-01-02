@@ -357,6 +357,9 @@ namespace Game.Unity.UI
         /// <summary>판 안의 묶음 상자 바탕: 판 바탕보다 한 톤 어둡게 (안의 카드가 떠 보이게).</summary>
         public static Color GroupBack => Color.Lerp(Palette.Background, Palette.Text, 0.07f);
 
+        /// <summary>묶음 상자 안에서 고를 수 없는 카드 바탕 (상자 바탕보다 어둡게).</summary>
+        public static Color GroupDim => Color.Lerp(GroupBack, Palette.Text, 0.08f);
+
         /// <summary>묶음 상자 (2027-01-02 사용자 "영역화 · 묶음 느낌"): 한 톤 어두운 바탕 + 가는 테두리. Card는 판과 색이 같아 묶음이 보이지 않는 곳에.</summary>
         public static RectTransform GroupBox(Transform parent, string name, int padding = 16, int spacing = 12)
         {
